@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "refs": {
+      "minItems": 1,
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "baseItem",
+              "mod",
+              "uniqueItem",
+              "gem",
+              "passiveNode",
+              "passiveGroup",
+              "characterClass",
+              "ascendancy",
+              "craftingAction",
+              "statTranslation"
+            ],
+            "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      }
+    },
+    "keys": {
+      "minItems": 1,
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 256,
+        "pattern": "^(mod|condition|enemyCondition|multiplier|stat|skillType|skill|keystone|itemCondition|slot):\\S(?:[^\\n\\r\\t]*\\S)?$"
+      }
+    },
+    "relations": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "enables",
+          "exploitsDrawback",
+          "neutralizesDrawback",
+          "scales",
+          "itemCondition",
+          "mentions"
+        ]
+      }
+    },
+    "includeUncalibrated": {
+      "default": true,
+      "type": "boolean"
+    },
+    "limit": {
+      "default": 20,
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 50
+    }
+  }
+}

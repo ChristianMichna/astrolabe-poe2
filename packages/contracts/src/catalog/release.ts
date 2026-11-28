@@ -303,7 +303,14 @@ export const CatalogShard = z.discriminatedUnion("kind", [
 ]);
 export type CatalogShard = z.infer<typeof CatalogShard>;
 
-/** Entry file of a data release; the app verifies every shard hash before use. */
+/**
+ * Derived files of a data release that are not entity shards (ADR-0008). `mechanics` is the
+ * mechanics index (`MechanicsIndex`); `count` is its number of entities.
+ */
+export const ReleaseIndexKind = z.enum(["mechanics"]);
+export type ReleaseIndexKind = z.infer<typeof ReleaseIndexKind>;
+
+/** Entry file of a data release; the app verifies every shard and index hash before use. */
 export const CatalogManifest = z
   .object({
     schemaVersion: z.literal(CATALOG_SCHEMA_VERSION),
@@ -316,6 +323,17 @@ export const CatalogManifest = z
         count: z.int().nonnegative(),
       }),
     ),
+    /** Absent in releases built before indexes existed; a consumer that needs one says so. */
+    indexes: z
+      .array(
+        z.object({
+          kind: ReleaseIndexKind,
+          path: ReleasePath,
+          sha256: Sha256,
+          count: z.int().nonnegative(),
+        }),
+      )
+      .default([]),
   })
   .superRefine((m, ctx) => {
     const seen = new Set<string>();
@@ -324,6 +342,13 @@ export const CatalogManifest = z
         ctx.addIssue({ code: "custom", path: ["shards", i, "kind"], message: "duplicate kind" });
       }
       seen.add(s.kind);
+    });
+    const seenIndex = new Set<string>();
+    m.indexes.forEach((x, i) => {
+      if (seenIndex.has(x.kind)) {
+        ctx.addIssue({ code: "custom", path: ["indexes", i, "kind"], message: "duplicate kind" });
+      }
+      seenIndex.add(x.kind);
     });
   });
 export type CatalogManifest = z.infer<typeof CatalogManifest>;
