@@ -169,6 +169,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     ok: true,
     calcEngine: engine.calcEngine,
     dataReleaseId: options.catalog.dataReleaseId,
+    ...(options.synergy === undefined ? {} : { synergy: options.synergy.status() }),
     ...(options.catalogOnlyReason === undefined
       ? {}
       : { catalogOnly: true, catalogOnlyReason: options.catalogOnlyReason }),

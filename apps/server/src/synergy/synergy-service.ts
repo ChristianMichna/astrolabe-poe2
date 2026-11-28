@@ -1,0 +1,211 @@
+import { z } from "zod";
+import { S5_TARGET_KEY } from "@astrolabe/agents";
+import { TargetBuild, type BuildState } from "@astrolabe/contracts/build";
+import type { EntityRef } from "@astrolabe/contracts/common";
+import {
+  SynergyCandidate,
+  SynergyLookupInput,
+  SynergyLookupOutput,
+  SynergyNote,
+} from "@astrolabe/contracts/synergy";
+import { stateEntities } from "../engine/checks.js";
+import { ForgeError } from "../engine/errors.js";
+import type { RunRecord } from "../engine/run-record.js";
+import type { CatalogPort } from "../ports/catalog.js";
+import type { SynergyCandidateSource } from "../ports/synergy.js";
+import { indexStatus, type MechanicsIndexState } from "./mechanics-index.js";
+import type { SynergyStore } from "./synergy-store.js";
+
+/*
+ * synergy.lookup (ADR-0008, F-26): candidates of the loaded release from the candidate source,
+ * research notes from the local store and the measurements made in a run. Read-only. Without a
+ * usable mechanics index or without a candidate source the tool answers with an error that says
+ * why, never with an empty list.
+ */
+
+export interface SynergyServiceDeps {
+  catalog: CatalogPort;
+  index: MechanicsIndexState;
+  store: SynergyStore;
+  /** Absent until packages/synergy is wired in: lookups then fail with the reason. */
+  source?: SynergyCandidateSource;
+  /** The run record for a run id; throws `unknown_run` for an unknown id. */
+  loadRun: (runId: string) => Promise<RunRecord>;
+}
+
+const refKey = (ref: EntityRef): string => `${ref.kind}\u0000${ref.id}`;
+
+export class SynergyService {
+  constructor(private readonly deps: SynergyServiceDeps) {}
+
+  /** What the app shows: whether the index is usable and whether candidates can be generated. */
+  status(): ReturnType<typeof indexStatus> & { candidates: boolean } {
+    return { ...indexStatus(this.deps.index), candidates: this.deps.source !== undefined };
+  }
+
+  /** The answer to synergy.lookup; the input is parsed here too, so any caller gets the checks. */
+  async lookup(raw: unknown): Promise<SynergyLookupOutput> {
+    const parsed = SynergyLookupInput.safeParse(raw);
+    if (!parsed.success) throw new ForgeError("invalid_request", z.prettifyError(parsed.error));
+    const input = parsed.data;
+    const { catalog, store } = this.deps;
+    const index = this.deps.index;
+    if (index.status !== "loaded") {
+      throw new ForgeError("synergy_unavailable", `No synergies: ${index.message}`);
+    }
+    const source = this.deps.source;
+    if (source === undefined) {
+      throw new ForgeError(
+        "synergy_unavailable",
+        "No synergies: candidate generation is not part of this app version yet.",
+      );
+    }
+    const unknownRefs = (input.refs ?? []).filter((ref) => catalog.get(ref) === undefined);
+    if (unknownRefs.length > 0) {
+      throw new ForgeError(
+        "invalid_request",
+        `Not in the catalog of ${catalog.dataReleaseId}: ${unknownRefs.map((r) => `${r.kind} ${r.id}`).join(", ")}. Use ids from catalog_search.`,
+      );
+    }
+    const knownKeys = new Set(index.index.keys.map((k) => k.key));
+    const unknownKeys = (input.keys ?? []).filter((k) => !knownKeys.has(k));
+    if (unknownKeys.length > 0) {
+      throw new ForgeError(
+        "invalid_request",
+        `Not in the mechanics index of ${catalog.dataReleaseId}: ${unknownKeys.join(", ")}. Use keys from earlier synergy_lookup results.`,
+      );
+    }
+    const build = input.runId === undefined ? undefined : await this.targetOf(input.runId);
+    const notes = store.listNotes(catalog.dataReleaseId);
+    const release = catalog.release;
+    const generated = source.candidates({
+      index: index.index,
+      catalog,
+      filter: {
+        includeUncalibrated: input.includeUncalibrated,
+        ...(input.refs === undefined ? {} : { refs: input.refs }),
+        ...(input.keys === undefined ? {} : { keys: input.keys }),
+        ...(input.relations === undefined ? {} : { relations: input.relations }),
+      },
+      ...(build === undefined ? {} : { build }),
+      notes,
+      ...(release?.rarities === undefined
+        ? {}
+        : { rarityIds: release.rarities.rarities.map((r) => r.id) }),
+      ...(release?.itemSlots === undefined
+        ? {}
+        : { slotIds: release.itemSlots.slots.map((s) => s.id) }),
+    });
+    // The source is another package: its answer is checked like any input.
+    const checked = z.array(SynergyCandidate).safeParse(generated);
+    if (!checked.success) {
+      throw new Error(
+        `Synergy candidates do not match the contract: ${z.prettifyError(checked.error)}`,
+      );
+    }
+    const relations = input.relations === undefined ? undefined : new Set(input.relations);
+    const matching = checked.data.filter(
+      (c) =>
+        (relations === undefined || relations.has(c.relation)) &&
+        (input.includeUncalibrated || c.pobSupport !== "none"),
+    );
+    const shown = matching.slice(0, input.limit);
+    const measured = input.runId === undefined ? undefined : store.measurementsOf(input.runId);
+    return SynergyLookupOutput.parse({
+      dataReleaseId: catalog.dataReleaseId,
+      candidates: shown.map((candidate) => ({
+        candidate,
+        measurements: measured?.get(candidate.id) ?? [],
+      })),
+      notes: notesFor(notes, {
+        refs: [
+          ...(input.refs ?? []),
+          ...(build === undefined ? [] : stateEntities(build).map((e) => e.ref)),
+        ],
+        keys: input.keys ?? [],
+        noteIds: shown.flatMap((c) => c.noteIds),
+      }),
+      truncated: matching.length > shown.length,
+    });
+  }
+
+  /**
+   * Stores a research note for the loaded release after the app's checks: every entity exists
+   * (G1), every mechanic key is in the index, and the paraphrase carries no number.
+   */
+  addNote(raw: unknown): SynergyNote {
+    const parsed = SynergyNote.safeParse(raw);
+    if (!parsed.success) throw new ForgeError("invalid_request", z.prettifyError(parsed.error));
+    const note = parsed.data;
+    const { catalog } = this.deps;
+    const problems: string[] = [];
+    if (note.dataReleaseId !== catalog.dataReleaseId) {
+      problems.push(
+        `the note is for ${note.dataReleaseId}, the loaded release is ${catalog.dataReleaseId}`,
+      );
+    }
+    for (const ref of note.entities) {
+      if (catalog.get(ref) === undefined)
+        problems.push(`${ref.kind} ${ref.id} is not in the catalog`);
+    }
+    const index = this.deps.index;
+    if (note.mechanicKeys.length > 0) {
+      if (index.status !== "loaded") {
+        problems.push(`mechanic keys cannot be checked: ${index.message}`);
+      } else {
+        const known = new Set(index.index.keys.map((k) => k.key));
+        for (const key of note.mechanicKeys) {
+          if (!known.has(key)) problems.push(`mechanic key ${key} is not in the index`);
+        }
+      }
+    }
+    note.claim.forEach((segment, i) => {
+      if (segment.type === "text" && /\d/.test(segment.text)) {
+        problems.push(`claim segment ${i} has a number; numbers come from the engine`);
+      }
+    });
+    if (problems.length > 0) throw new ForgeError("invalid_request", problems.join("; "));
+    this.deps.store.saveNote(note);
+    return note;
+  }
+
+  private async targetOf(runId: string): Promise<BuildState> {
+    const run = await this.deps.loadRun(runId);
+    if (run.request.dataReleaseId !== this.deps.catalog.dataReleaseId) {
+      throw new ForgeError(
+        "invalid_request",
+        `Run ${runId} was planned on ${run.request.dataReleaseId}, the loaded release is ${this.deps.catalog.dataReleaseId}.`,
+      );
+    }
+    const stored = run.results[S5_TARGET_KEY];
+    if (stored === undefined) {
+      throw new ForgeError(
+        "invalid_request",
+        `Run ${runId} has no target build yet; look up synergies by refs or keys until it has one.`,
+      );
+    }
+    const target = TargetBuild.safeParse(stored.value);
+    if (!target.success) {
+      throw new Error(`Stored target build of run ${runId} does not match the contract`, {
+        cause: target.error,
+      });
+    }
+    return target.data.state;
+  }
+}
+
+/** Notes about the given entities or keys, or named by a shown candidate; stale ones included. */
+function notesFor(
+  notes: readonly SynergyNote[],
+  about: { refs: readonly EntityRef[]; keys: readonly string[]; noteIds: readonly string[] },
+): SynergyNote[] {
+  const refs = new Set(about.refs.map(refKey));
+  const keys = new Set(about.keys);
+  const ids = new Set(about.noteIds);
+  return notes.filter(
+    (n) =>
+      ids.has(n.id) ||
+      n.entities.some((e) => refs.has(refKey(e))) ||
+      n.mechanicKeys.some((k) => keys.has(k)),
+  );
+}

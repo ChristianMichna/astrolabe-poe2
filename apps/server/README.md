@@ -360,3 +360,32 @@ Kontext, bleiben auch nach neuer Gem-Wahl erhalten), die ihn in Knoten-Vorgaben 
 (`requiredNodeIds`, `forbiddenNodeIds`, `priorityNodeIds`, nur Hauptbaum, Katalog-Gate G1). Der
 Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründung kommt in
 `TargetBuild.rationale`.
+
+## Synergie-Lookup (F-26, ADR-0008)
+
+- **Mechanik-Index**: Beim Start liest der Server den Index, den das Manifest unter
+  `indexes` (`kind: "mechanics"`) nennt, prüft SHA-256, Vertrag (`MechanicsIndex`),
+  Daten-Release, PoB-Version, Anzahl und dass jede Entität und Zeile im Katalog existiert (G1).
+  Ergebnis ist ein Zustand: `loaded` oder `unavailable` mit Grund `missing` (Release ohne Index)
+  bzw. `invalid` (mit Meldung). Ein unbrauchbarer Index stoppt den Server nicht, wird aber nie
+  teilweise oder als leere Liste benutzt. `/api/health` zeigt ihn unter `synergy`
+  (`status`, `reason`/`message` oder `entities`/`keys`, dazu `candidates`).
+- **MCP-Tool `synergy_lookup`** (`SynergyTools["synergy.lookup"]`, nur lesend): prüft Refs gegen
+  den Katalog und Schlüssel gegen den Index, holt Kandidaten über den Port
+  `SynergyCandidateSource` (`src/ports/synergy.ts`, gefüllt von `packages/synergy`, Option
+  `synergySource`), prüft deren Antwort gegen den Vertrag, filtert `relations`/
+  `includeUncalibrated`, schneidet auf `limit` und setzt `truncated`. Mit `runId` bekommt die
+  Quelle den Zielbuild aus `S5.target`, und die Antwort enthält die Messungen dieses Laufs.
+  Ohne Index oder ohne Kandidatenquelle antwortet das Tool mit `synergy_unavailable` und dem
+  Grund, nie mit einer leeren Liste.
+- **Notizen und Messungen** (`SynergyStore`, gleiche SQLite-Datei): `synergy_notes` je
+  Daten-Release, `synergy_measurements` je Lauf, Kandidat und Calc-Profil.
+  `SynergyService.addNote` speichert nur Notizen des geladenen Release, deren Entitäten im
+  Katalog und Schlüssel im Index stehen und deren Text keine Ziffern hat.
+- **Übernahme in neue Releases**: Beim Start werden Notizen früherer Releases entlang der
+  `CatalogDiff`-Kette übernommen (über `releasesDir` auch über übersprungene Releases). Ist eine
+  Entität entfernt, geändert oder fehlt im Katalog, wird die Notiz `stale` mit `staleReason`;
+  eine schon veraltete Notiz bleibt veraltet, bis sie neu gemessen ist. Fehlt ein Diff, gilt das
+  nie als „unverändert": Die Notizen bleiben im alten Release, der Server protokolliert die Lücke.
+- Offen: ein Weg für Claude, Notizen einzureichen (Vertrag hat bisher nur `synergy.lookup`),
+  `satisfiedKeys` aus dem Build, Anbindung von `packages/synergy` in `main.ts`/Desktop.
