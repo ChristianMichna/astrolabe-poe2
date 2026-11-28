@@ -47,7 +47,8 @@ Entitäts-Segment im Guide steht, fällt nicht unter G1; das deckt der Critic (G
 - **Fälle:** 16 Skill-Gems × Klasse, jede Klasse zweimal, alle 17 konfigurierten Tag-Familien
   (Schadensarten, Angriff/Zauber/Nahkampf/Projektil, Minion, Totem, Channelling, Warcry, Hazard,
   Grenade, Companion, Shapeshift). Familien, die das Release nicht als Tag führt (Fallen, Stances,
-  Schaden über Zeit), stehen in `coverage.uncovered` mit Grund. Ausgewählt hat
+  Schaden über Zeit), stehen in `coverage.uncovered` mit Grund. Das Auswahlskript bricht ab, sobald ein Release eine
+  dieser Familien als Tag führt oder ein Tag/eine Gem-Art aus `selection` nicht mehr kennt. Ausgewählt hat
   `scripts/select-suite-cases.mjs` mechanisch nach der Regel in `selection` (Katalogdaten: Gem-Art,
   Tags, Level-Anzahl, Attribut-Tag passend zum höchsten Grundattribut der Klasse); die drei Skills mit
   aufgezeichneten Läufen sind gesetzt.

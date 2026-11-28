@@ -69,7 +69,7 @@
     }
   },
   "coverage": {
-    "$comment": "Families are skill tags of the data release. Families the projektplan names but the release does not tag (traps, stances, damage over time) are listed in `uncovered` until the catalog marks them.",
+    "$comment": "Families are skill tags of the data release. Families the projektplan names but the release does not tag (traps, stances, damage over time) are listed in `uncovered` until the catalog marks them. scripts/select-suite-cases.mjs fails when a release starts tagging an uncovered family (tag id = family id), so the list cannot go stale silently.",
     "everyClass": true,
     "families": [
       {
@@ -161,15 +161,15 @@
     "uncovered": [
       {
         "family": "trap",
-        "reason": "Data release poe2-0.5.5.10+r15 has no skill tag for traps."
+        "reason": "The data release of this suite has no skill tag for traps."
       },
       {
         "family": "stance",
-        "reason": "Data release poe2-0.5.5.10+r15 has no skill tag for stances."
+        "reason": "The data release of this suite has no skill tag for stances."
       },
       {
         "family": "damage-over-time",
-        "reason": "Data release poe2-0.5.5.10+r15 has no skill tag for damage over time."
+        "reason": "The data release of this suite has no skill tag for damage over time."
       }
     ]
   },

@@ -48,31 +48,41 @@ export function inventedId(catalog: CatalogPort, kind: EntityKind, n: number): s
 const unescape = (part: string): string => part.replaceAll("~1", "/").replaceAll("~0", "~");
 
 /**
- * A copy of `doc` where the reference at `pointer` names `id` instead. The pointer is one of
- * `refSites`: it ends at an id string or at an `{ kind, id }` object. Anything else is an error,
- * so a case never silently mutates nothing.
+ * A copy of `doc` where the reference at each pointer names the given id instead. The pointers
+ * are those of `refSites`: each ends at an id string or at an `{ kind, id }` object. Anything else
+ * is an error, so a case never silently mutates nothing. The document is copied once.
  */
-export function withIdAt(doc: unknown, pointer: string, id: string): unknown {
-  const parts = pointer.split("/").slice(1).map(unescape);
+export function withIdsAt(
+  doc: unknown,
+  edits: readonly { readonly pointer: string; readonly id: string }[],
+): unknown {
   const copy: unknown = structuredClone(doc);
-  let parent: unknown = copy;
-  for (const part of parts.slice(0, -1)) {
-    parent = (parent as Record<string, unknown> | undefined)?.[part];
-  }
-  const last = parts.at(-1);
-  const holder = parent as Record<string, unknown> | undefined;
-  if (last === undefined || typeof holder !== "object" || holder === null) {
-    throw new Error(`no reference at ${pointer}`);
-  }
-  const value = holder[last];
-  if (typeof value === "string") {
-    holder[last] = id;
-  } else if (typeof value === "object" && value !== null && "id" in value) {
-    holder[last] = { ...value, id };
-  } else {
-    throw new Error(`no id at ${pointer}`);
+  for (const { pointer, id } of edits) {
+    const parts = pointer.split("/").slice(1).map(unescape);
+    let parent: unknown = copy;
+    for (const part of parts.slice(0, -1)) {
+      parent = (parent as Record<string, unknown> | undefined)?.[part];
+    }
+    const last = parts.at(-1);
+    const holder = parent as Record<string, unknown> | undefined;
+    if (last === undefined || typeof holder !== "object" || holder === null) {
+      throw new Error(`no reference at ${pointer}`);
+    }
+    const value = holder[last];
+    if (typeof value === "string") {
+      holder[last] = id;
+    } else if (typeof value === "object" && value !== null && "id" in value) {
+      holder[last] = { ...value, id };
+    } else {
+      throw new Error(`no id at ${pointer}`);
+    }
   }
   return copy;
+}
+
+/** A copy of `doc` where the reference at `pointer` names `id` instead (see `withIdsAt`). */
+export function withIdAt(doc: unknown, pointer: string, id: string): unknown {
+  return withIdsAt(doc, [{ pointer, id }]);
 }
 
 /** A pipeline context with only what the deterministic gates read: the catalog and no results. */

@@ -10,6 +10,7 @@ import {
   refSites,
   releaseWithout,
   withIdAt,
+  withIdsAt,
   type RefSite,
 } from "../src/hallucination.js";
 
@@ -70,10 +71,10 @@ describe.each(GUIDES)("hallucinations in the %s guide", (name) => {
   });
 
   it("fails at every place when every id is invented, and names each place once", async () => {
-    let mutated = guide;
-    sites.forEach((s, n) => {
-      mutated = withIdAt(mutated, s.path, inventedId(catalog, s.ref.kind, n));
-    });
+    const mutated = withIdsAt(
+      guide,
+      sites.map((s, n) => ({ pointer: s.path, id: inventedId(catalog, s.ref.kind, n) })),
+    );
     const errors = await g1Errors(mutated, catalog);
     expect(errors.every((f) => f.code === "unknown_entity")).toBe(true);
     expect(errors.map((f) => f.path).sort()).toEqual(sites.map((s) => s.path).sort());

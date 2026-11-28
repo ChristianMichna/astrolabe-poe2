@@ -29,6 +29,24 @@ const damage = suite.coverage.families
   .filter((f) => f.group === "damage")
   .flatMap((f) => f.anyOfTags);
 
+// The selection rules and the coverage claims name catalog values; a release that no longer has
+// one (or starts tagging an uncovered family) must stop the selection instead of changing it silently.
+const allTags = new Set(gems.flatMap((g) => g.tags));
+const allKinds = new Set(gems.map((g) => g.kind));
+const absent = [
+  ...[sel.activeTag, ...sel.excludeTags, ...Object.keys(sel.attributeTags), ...families]
+    .filter((t) => !allTags.has(t))
+    .map((t) => `tag ${t}`),
+  ...sel.excludeKinds.filter((k) => !allKinds.has(k)).map((k) => `gem kind ${k}`),
+];
+if (absent.length > 0) throw new Error(`not in the release: ${absent.join(", ")}`);
+const nowTagged = suite.coverage.uncovered.filter((u) => allTags.has(u.family));
+if (nowTagged.length > 0) {
+  throw new Error(
+    `the release tags families listed as uncovered: ${nowTagged.map((u) => u.family).join(", ")}`,
+  );
+}
+
 const candidates = gems.filter(
   (g) =>
     g.id.startsWith(sel.gemIdPrefix) &&

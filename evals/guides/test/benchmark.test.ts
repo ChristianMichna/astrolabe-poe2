@@ -53,6 +53,17 @@ describe("benchmark suite", () => {
   });
 });
 
+// The first case of the suite and its reference guide: the boneshatter reference build is that
+// case's skill and class (both read from the suite and the guide, not written here).
+function firstCase(): { first: (typeof suite.cases)[number]; profile: string } {
+  const first = suite.cases[0];
+  const profile = first?.profiles[0];
+  if (first === undefined || profile === undefined) throw new Error("the suite has no case");
+  return { first, profile };
+}
+const { first: FIRST, profile: FIRST_PROFILE } = firstCase();
+const FIRST_KEY = `${FIRST.id}@${FIRST_PROFILE}`;
+
 /** A stored run in the shape of GET /api/runs/:id, made of a reference guide. */
 function storedRun(over: {
   runId?: string;
@@ -65,7 +76,7 @@ function storedRun(over: {
   verdicts?: { id: string; met: boolean }[];
   profile?: string;
 }) {
-  const profile = suite.profiles[over.profile ?? "league-start-trade"];
+  const profile = suite.profiles[over.profile ?? FIRST_PROFILE];
   const createdAt = over.createdAt ?? "2026-11-28T10:00:00.000Z";
   const end = new Date(Date.parse(createdAt) + (over.minutes ?? 60) * 60_000).toISOString();
   const draft = over.draft ?? reference("boneshatter");
@@ -97,7 +108,7 @@ function storedRun(over: {
       "S0.skill": {
         type: "S0.skill",
         by: "claude",
-        value: { mainSkillId: "Metadata/Items/Gems/SkillGemBoneshatter" },
+        value: { mainSkillId: FIRST.mainSkillId },
         at: new Date(Date.parse(createdAt) + 60_000).toISOString(),
       },
       ...(over.verdicts === undefined
@@ -127,10 +138,17 @@ function storedRun(over: {
 }
 
 describe("metrics of a stored run", () => {
+  it("uses the reference guide of the suite's first case", () => {
+    const summary = (
+      reference("boneshatter") as { summary: { mainSkillId: string; classId: string } }
+    ).summary;
+    expect([summary.mainSkillId, summary.classId]).toEqual([FIRST.mainSkillId, FIRST.classId]);
+  });
+
   it("finds the case and profile, gates, quality share, runtime per stage and returns", () => {
     const m = measureRun(storedRun({ returns: { S6: 1, S7: 2 }, minutes: 90 }), suite, rubric);
-    expect(m.key).toBe("warrior-boneshatter@league-start-trade");
-    expect(m.classId).toBe("Warrior");
+    expect(m.key).toBe(FIRST_KEY);
+    expect(m.classId).toBe(FIRST.classId);
     expect(m.passed).toBe(true);
     expect(m.gates["G1"]).toEqual({ passed: true, errors: 0, warnings: 0 });
     expect(m.returns).toBe(3);
@@ -196,7 +214,7 @@ describe("report and comparison", () => {
     const older = measure({ runId: "a", createdAt: "2026-11-28T10:00:00.000Z" });
     const newer = measure({ runId: "b", createdAt: "2026-11-28T12:00:00.000Z" });
     const report = buildReport(suite, [newer, older], "2026-11-28T13:00:00.000Z");
-    expect(report.runs["warrior-boneshatter@league-start-trade"]?.runId).toBe("b");
+    expect(report.runs[FIRST_KEY]?.runId).toBe("b");
     expect(report.missing).toHaveLength(suiteKeys(suite).length - 1);
     expect(StoredReport.safeParse(JSON.parse(JSON.stringify(report))).success).toBe(true);
   });
@@ -219,7 +237,7 @@ describe("report and comparison", () => {
   it("passes an unchanged report", () => {
     const c = compareReports(reportOf({}), reportOf({}), suite.tolerances);
     expect(c.regressions).toEqual([]);
-    expect(c.common).toEqual(["warrior-boneshatter@league-start-trade"]);
+    expect(c.common).toEqual([FIRST_KEY]);
   });
 
   it("fails on a lost gate pass, a hallucination, a slower run and more returns", () => {
@@ -239,13 +257,13 @@ describe("report and comparison", () => {
     // The thin guide under the case of the detailed one, so both reports hold the same key.
     const thinGuide = reference("skeletal-storm") as { summary: Record<string, unknown> };
     const thin = reportOf({
-      draft: { ...thinGuide, summary: { ...thinGuide.summary, classId: "Warrior" } },
+      draft: { ...thinGuide, summary: { ...thinGuide.summary, classId: FIRST.classId } },
     });
     expect(compareReports(reportOf({}), thin, suite.tolerances).regressions.join("\n")).toMatch(
       /quality share/,
     );
     const base = reportOf({});
-    const key = "warrior-boneshatter@league-start-trade";
+    const key = FIRST_KEY;
     const run = base.runs[key];
     if (run?.quality === undefined) throw new Error("fixture run has no quality");
     const otherRubric = {
