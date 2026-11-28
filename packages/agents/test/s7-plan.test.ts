@@ -20,11 +20,11 @@ const crafted: ItemSpec = {
   socketables: [],
 };
 const text = [{ type: "text" as const, text: "Fits" }];
-const entry = (slot: string, target: ItemSpec) => ({
+const entry = (slot: string, target: ItemSpec, acquisition = "trade") => ({
   slot,
   priority: "core",
   target,
-  acquisition: "trade",
+  acquisition,
   rationale: [{ reason: text }],
 });
 const target = {
@@ -127,6 +127,10 @@ describe("S7 plan job", () => {
       ["SlotA", "ok"],
       ["SlotB", "uncalibrated"],
     ]);
+    // A bought rare must not claim that a crafting plan sets its cost.
+    const rareCost = tier?.slots.find((x) => x.slot === "SlotB")?.cost;
+    expect(rareCost?.reason).toContain("buy or find");
+    expect(rareCost?.reason).not.toContain("crafting plan");
     // Removing the unique drops M from 120 to 110: gain 10/120 per price 4.
     expect(tier?.upgradeOrder[0]).toMatchObject({ slot: "SlotA", gainPerCost: { status: "ok" } });
     expect(tier?.upgradeOrder[0]?.gainPerCost.value).toBeCloseTo(10 / 120 / 4, 6);
@@ -134,6 +138,13 @@ describe("S7 plan job", () => {
       slot: "SlotB",
       gainPerCost: { status: "uncalibrated" },
     });
+  });
+
+  it("points a self-crafted rare to its crafting plan and never claims a price", async () => {
+    const plan = await run({ choice: [entry("SlotB", crafted, "craft")] });
+    const cost = plan.tiers[0]?.slots[0]?.cost;
+    expect(cost?.status).toBe("uncalibrated");
+    expect(cost?.reason).toContain("crafting plan");
   });
 
   it("marks every price uncalibrated without an economy service, never zero", async () => {

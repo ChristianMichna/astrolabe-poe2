@@ -4,7 +4,7 @@ import { join } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { BuildRequest, type BuildState } from "@astrolabe/contracts/build";
+import { BuildRequest, type BuildState, CandidateComparisonView } from "@astrolabe/contracts/build";
 import { CalcResult } from "@astrolabe/contracts/calc";
 import { CalcId } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
@@ -28,6 +28,7 @@ import { buildGuideView } from "../guides/guide-view.js";
 import { withCatalogIds } from "../tree-icons/catalog-ids.js";
 import type { BuiltIconAtlas } from "../tree-icons/atlas.js";
 import type { TreeIconSource } from "../tree-icons/source.js";
+import { buildCandidateView } from "../runs/candidate-view.js";
 import { buildPassiveTreeData } from "../guides/tree-data.js";
 import { buildFileResolvers } from "../export/build-file-resolvers.js";
 import type { GuideSweeper } from "../tools/guide-sweep.js";
@@ -500,6 +501,13 @@ export function createApp(options: AppOptions): FastifyInstance {
   app.get("/api/runs/:runId", async (request) => {
     const { runId } = RunParams.parse(request.params);
     return engine.view(runId);
+  });
+
+  app.get("/api/runs/:runId/candidates", async (request) => {
+    const { runId } = RunParams.parse(request.params);
+    return CandidateComparisonView.parse(
+      await buildCandidateView(await engine.view(runId), options.catalog, options.calc),
+    );
   });
 
   app.post("/api/runs/:runId/session-code", async (request) => {

@@ -348,6 +348,14 @@ local function getState(handle)
 	return state
 end
 
+-- A state restored by calc.evalTree has the stored build's numbers but not its saved form; what
+-- saves or walks PoB's object (patches, reachability) must start from a fresh load.
+local function ensureFresh()
+	if current and current.restored then
+		current = nil
+	end
+end
+
 -- Loads a state into PoB with the given profile and main skill (nil = as saved).
 local function ensureLoaded(handle, profileId, mainSkill, overrides)
 	local state = getState(handle)
@@ -784,6 +792,7 @@ methods["build.applyPatch"] = function(params)
 	if type(params.ops) ~= "table" or #params.ops == 0 then
 		fail("invalid_params", "ops must be a non-empty list")
 	end
+	ensureFresh()
 	ensureLoaded(params.handle, nil, nil)
 	-- From here on PoB holds a changed build; any failure must not leave it
 	-- marked as the stored state.
@@ -859,6 +868,7 @@ end
 -- the current tree, with the number of unallocated nodes on the shortest path
 -- (the node itself included). The supervisor builds calc.nodePower on it.
 methods["tree.reachable"] = function(params)
+	ensureFresh()
 	ensureLoaded(params.handle, nil, nil)
 	local out = {}
 	for id, node in pairs(build.spec.nodes) do
@@ -927,6 +937,215 @@ methods["calc.stats"] = function(params)
 		warnings = setmetatable(warnings, { __jsontype = "array" }),
 		unsupportedMods = setmetatable(collectUnsupported(), { __jsontype = "array" }),
 	}
+end
+
+-- Worker-internal (not part of the contract): values tree-only candidates on the
+-- build that is loaded already. Each candidate is applied to PoB's live passive
+-- spec and its stats are read; before the next candidate the spec is put back
+-- with PoB's own undo state (PassiveSpec:CreateUndoState / RestoreUndoState).
+-- No XML is saved or loaded, which is what makes `calc.evalBatch` slow.
+-- After the last candidate the spec is restored once more and all stats are
+-- compared with the base before the first one. If they differ (`drifted`), the
+-- numbers of this request must not be used: the worker reloads the build from
+-- its stored XML and the supervisor calculates the candidates the slow way.
+local TREE_OPS = { allocateNodes = true, deallocateNodes = true }
+
+local function sameStats(a, b)
+	for key, value in pairs(a) do
+		if b[key] ~= value then
+			return false
+		end
+	end
+	for key in pairs(b) do
+		if a[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+-- The passive spec's state the way PoB saves it (PassiveSpec:Save): without free granted nodes,
+-- with the weapon set of each node and the secondary ascendancy. PoB's own CreateUndoState keeps
+-- granted nodes and reads the secondary ascendancy from another field, so a restore from it
+-- does not return to the saved build.
+local function snapshotSpec(spec)
+	local hashList, weaponSets = {}, {}
+	for nodeId, node in pairs(spec.allocNodes) do
+		if not (node.isGrantedPassive and node.isFreeAllocate) then
+			hashList[#hashList + 1] = nodeId
+		end
+		if spec.nodes[nodeId].allocMode and spec.nodes[nodeId].allocMode ~= 0 then
+			weaponSets[nodeId] = spec.nodes[nodeId].allocMode
+		end
+	end
+	local selections = {}
+	for mastery, effect in pairs(spec.masterySelections) do
+		selections[mastery] = effect
+	end
+	return {
+		classId = spec.curClassId,
+		ascendClassId = spec.curAscendClassId,
+		secondaryAscendClassId = spec.curSecondaryAscendClassId,
+		hashList = hashList,
+		weaponSets = weaponSets,
+		hashOverrides = copyTable(spec.hashOverrides, true),
+		masteryEffects = selections,
+		treeVersion = spec.treeVersion,
+	}
+end
+
+local function sameSpec(a, b)
+	if a.classId ~= b.classId or a.ascendClassId ~= b.ascendClassId or a.secondaryAscendClassId ~= b.secondaryAscendClassId then
+		return false
+	end
+	local function sorted(list)
+		local copy = {}
+		for i, v in ipairs(list) do
+			copy[i] = tostring(v)
+		end
+		table.sort(copy)
+		return table.concat(copy, ",")
+	end
+	if sorted(a.hashList) ~= sorted(b.hashList) then
+		return false
+	end
+	for id, set in pairs(a.weaponSets) do
+		if b.weaponSets[id] ~= set then
+			return false
+		end
+	end
+	for id in pairs(b.weaponSets) do
+		if a.weaponSets[id] == nil then
+			return false
+		end
+	end
+	for mastery, effect in pairs(a.masteryEffects) do
+		if b.masteryEffects[mastery] ~= effect then
+			return false
+		end
+	end
+	for mastery in pairs(b.masteryEffects) do
+		if a.masteryEffects[mastery] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+local function restoreSpec(spec, state)
+	-- PoB appends unknown (cluster subgraph) ids on every import and a failed allocation can leave
+	-- the weapon set mode behind; neither may carry over from one candidate to the next.
+	spec.allocMode = 0
+	for i = #spec.allocSubgraphNodes, 1, -1 do
+		spec.allocSubgraphNodes[i] = nil
+	end
+	spec:ImportFromNodeList(nil, state.classId, state.ascendClassId, state.secondaryAscendClassId, state.hashList, state.weaponSets, copyTable(state.hashOverrides, true), state.masteryEffects, state.treeVersion)
+end
+
+local function asRpcError(err)
+	if getmetatable(err) == RpcError then
+		return err
+	end
+	return setmetatable({ kind = "calc_failed", message = "Path of Building raised an error", detail = tostring(err) }, RpcError)
+end
+
+methods["calc.evalTree"] = function(params)
+	local profile = params.profile
+	if type(profile) ~= "string" then
+		fail("invalid_params", "profile is required")
+	end
+	if type(params.candidates) ~= "table" or #params.candidates == 0 then
+		fail("invalid_params", "candidates must be a non-empty list")
+	end
+	if type(params.metrics) ~= "table" then
+		fail("invalid_params", "metrics is required")
+	end
+	for i, candidate in ipairs(params.candidates) do
+		for _, op in ipairs(candidate.ops or {}) do
+			if not TREE_OPS[op.op] then
+				fail("invalid_params", "calc.evalTree only takes tree patches", "candidate " .. i .. ": " .. tostring(op.op))
+			end
+		end
+	end
+	ensureLoaded(params.handle, profile, params.mainSkill, params.overrides)
+	local loaded = current
+	local baseStats = collectStats({})
+	local snapshot = snapshotSpec(build.spec)
+	local function recalc()
+		build.buildFlag = true
+		runCallback("OnFrame")
+		local prompt = takePrompt()
+		if prompt then
+			fail("calc_failed", "Path of Building reported an error", prompt)
+		end
+	end
+	-- Anything unexpected leaves PoB in an unknown state: the next request must reload.
+	current = nil
+	local results = {}
+	local dirty = false
+	local drifted = false
+	for i, candidate in ipairs(params.candidates) do
+		if dirty then
+			-- A tree that does not return to the base makes every further number untrustworthy;
+			-- the supervisor calculates the whole chunk the slow way.
+			local back = pcall(function()
+				restoreSpec(build.spec, snapshot)
+				if not sameSpec(snapshot, snapshotSpec(build.spec)) then
+					error("drift", 0)
+				end
+			end)
+			if not back then
+				drifted = true
+				break
+			end
+			dirty = false
+		end
+		local result = { key = candidate.key }
+		local ok, err = pcall(function()
+			dirty = true
+			local warnings = {}
+			for j, op in ipairs(candidate.ops) do
+				local where = "op " .. j .. " (" .. tostring(op.op) .. ")"
+				local applied, applyErr = pcall(patchOps[op.op], op, warnings)
+				if not applied then
+					applyErr = asRpcError(applyErr)
+					applyErr.detail = where .. (applyErr.detail and ": " .. applyErr.detail or "")
+					error(applyErr, 0)
+				end
+			end
+			recalc()
+			local stats = collectStats({})
+			local picked = {}
+			for _, metric in ipairs(params.metrics) do
+				picked[metric] = stats[metric]
+			end
+			result.ok = true
+			result.stats = setmetatable(picked, { __jsontype = "object" })
+		end)
+		if not ok then
+			err = asRpcError(err)
+			result.ok = false
+			result.error = { kind = err.kind, detail = err.detail or err.message }
+		end
+		results[i] = result
+	end
+	-- Back to the base, then prove it: same stats as before the first candidate.
+	local restored = pcall(function()
+		restoreSpec(build.spec, snapshot)
+		recalc()
+		if not sameStats(baseStats, collectStats({})) then
+			error("drift", 0)
+		end
+	end)
+	if restored and not drifted then
+		-- Same numbers as the stored build, but PoB's object is not the one the stored XML
+		-- produces (order of nodes when saved): patches and reachability reload it first.
+		current = { handle = loaded.handle, profile = loaded.profile, mainSkill = loaded.mainSkill, overrides = loaded.overrides, restored = true }
+	else
+		drifted = true
+		ensureLoaded(params.handle, profile, params.mainSkill, params.overrides)
+	end
+	return { results = setmetatable(results, { __jsontype = "array" }), drifted = drifted }
 end
 
 -- ---------------------------------------------------------------- loop
