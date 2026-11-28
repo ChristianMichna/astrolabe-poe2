@@ -43,13 +43,21 @@ Katalog-Shards (`MechanicsIndex`, im Manifest unter `indexes` mit SHA-256). Je Z
 - `facets`: Beziehung (`effect`, `grants`, `requires`, `scalesWith`, `overrides`, `mentions`) zu
   einem **Mechanik-Schlüssel** `<namespace>:<name>` mit Vorzeichen statt Wert. Namensräume sind
   Astrolabes Gruppierung der PoB-Tag-Arten (`mod`, `condition`, `enemyCondition`, `multiplier`,
-  `stat`, `skillType`, `skill`, `keystone`, `itemCondition`, `slot`). Welche Tag-Art in welchen
-  Namensraum geht, steht in `config/data-pipeline/mechanics.json`, nicht im Code.
+  `enemyMultiplier`, `modFlag`, `stat`, `skillType`, `skill`, `keystone`, `itemCondition`,
+  `slot`). Welche Tag-Art in welchen Namensraum geht, steht in
+  `config/data-pipeline/mechanics.json` (kommt mit dem Pipeline-PR), nicht im Code. Jede Facette
+  nennt den PoB-Modifier, aus dem sie stammt, damit eine Bedingung bei ihrer Wirkung bleibt.
+  `keystone`- und `skill`-Schlüssel tragen zusätzlich die aufgelöste Katalog-ID (Leitprinzip 2).
 - Je Schlüssel `usualPolarity`: das übliche Vorzeichen über die rollbaren Affixe des Releases.
   Damit ist „negativer Wert auf etwas, das sonst positiv rollt" als **Nachteil** erkennbar, ohne
   Spielwissen.
 
-Keine Zahl der Spieldaten steht im Index; Werte bleiben im Katalog (`GamedataSource`).
+Keine Zahl der Spieldaten steht im Index; Werte bleiben im Katalog (`GamedataSource`). Der
+Zeilentext ist Katalogtext und nie Guide-Inhalt.
+
+Bewusste Grenze der ersten Fassung: Gems (Supports, die Bedingungen setzen) stehen nicht im Index,
+weil PoB ihre Wirkung über Skill-Stat-Tabellen statt über den ModParser abbildet. Sie kommen über
+Recherche-Notizen und in einer späteren Fassung dazu.
 
 ### 2. Kandidaten, Messung, Hinweis
 

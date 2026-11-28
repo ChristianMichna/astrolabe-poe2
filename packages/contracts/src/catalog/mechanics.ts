@@ -18,10 +18,14 @@ export const MECHANICS_SCHEMA_VERSION = 1;
  * lives in config/data-pipeline/mechanics.json, so a new PoB tag kind is a config change.
  * - `mod`: a PoB modifier name (what a line changes)
  * - `condition` / `enemyCondition`: a PoB condition of the player or of the enemy
- * - `multiplier`: a PoB multiplier variable (counts, stacks)
+ * - `multiplier` / `enemyMultiplier`: a PoB multiplier variable (counts, stacks) of the player or
+ *   of the enemy
+ * - `modFlag`: a PoB mod flag or keyword flag the modifier is restricted to (attack, spell …)
  * - `stat`: a PoB output stat another line scales with or needs a threshold of
  * - `skillType` / `skill`: a skill type or a skill a line is restricted to
  * - `keystone`: a keystone a line grants
+ * `keystone` and `skill` keys name catalog entities by PoB's name; their facets also carry the
+ * resolved catalog id (`MechanicFacet.entity`), and references outside the index use that id.
  * - `itemCondition`: a condition on the item in a slot (e.g. its rarity)
  * - `slot`: an equipment slot a line is restricted to
  */
@@ -30,6 +34,8 @@ export const MechanicNamespace = z.enum([
   "condition",
   "enemyCondition",
   "multiplier",
+  "enemyMultiplier",
+  "modFlag",
   "stat",
   "skillType",
   "skill",
@@ -89,18 +95,40 @@ export const MechanicRelation = z.enum([
 ]);
 export type MechanicRelation = z.infer<typeof MechanicRelation>;
 
-/** Sign of a modifier instead of its value; `flag` and `list` modifiers have no sign. */
-export const MechanicPolarity = z.enum(["positive", "negative", "flag", "list"]);
+/**
+ * Sign of a modifier instead of its value; `flag` and `list` modifiers have no sign, `mixed` is a
+ * roll range that crosses zero.
+ */
+export const MechanicPolarity = z.enum(["positive", "negative", "mixed", "flag", "list"]);
 export type MechanicPolarity = z.infer<typeof MechanicPolarity>;
 
 /** How much of a line PoB understands; `none` means PoB does not calculate it at all. */
 export const PobSupport = z.enum(["full", "partial", "none"]);
 export type PobSupport = z.infer<typeof PobSupport>;
 
+/** Namespaces whose names are catalog entities; their facets carry the resolved id. */
+export const ENTITY_NAMESPACES: Readonly<
+  Partial<Record<MechanicNamespace, "passiveNode" | "gem">>
+> = {
+  keystone: "passiveNode",
+  skill: "gem",
+};
+
 export const MechanicFacet = z
   .object({
     relation: MechanicRelation,
     key: MechanicKey,
+    /**
+     * Position of the PoB modifier in the line's parsed list. Facets with the same value come
+     * from the same modifier: a `requires` belongs to the `effect` it shares this value with.
+     */
+    modifier: z.int().nonnegative(),
+    /**
+     * For a `keystone` or `skill` key: the catalog entity it names, resolved by the pipeline from
+     * PoB's name (like `UniqueModLine.allocatesNodeId`). Absent when no single entity matched; the
+     * pipeline then reports a finding and nobody guesses.
+     */
+    entity: EntityRef.optional(),
     /** Sign of the modifier; set for `effect` facets. */
     polarity: MechanicPolarity.optional(),
     /** PoB's modifier type (BASE, INC, MORE, FLAG, OVERRIDE, LIST …), as PoB names it. */
@@ -111,20 +139,54 @@ export const MechanicFacet = z
       .regex(/^[A-Za-z]+$/)
       .optional(),
   })
-  .refine((f) => f.relation !== "effect" || f.polarity !== undefined, {
-    message: "an effect facet needs a polarity",
-    path: ["polarity"],
+  .superRefine((f, ctx) => {
+    if (f.relation === "effect" && f.polarity === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["polarity"],
+        message: "an effect facet needs a polarity",
+      });
+    }
+    if (f.entity !== undefined) {
+      const namespace = f.key.slice(0, f.key.indexOf(":")) as MechanicNamespace;
+      const kind = ENTITY_NAMESPACES[namespace];
+      if (kind === undefined || f.entity.kind !== kind) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["entity"],
+          message: `only keystone and skill keys name an entity (passiveNode, gem)`,
+        });
+      }
+    }
+    const typed = f.pobModType?.toUpperCase();
+    if (
+      f.polarity !== undefined &&
+      typed !== undefined &&
+      (typed === "FLAG" || typed === "LIST") !== (f.polarity === "flag" || f.polarity === "list")
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["polarity"],
+        message: "FLAG and LIST modifiers have polarity flag or list, all others a sign",
+      });
+    }
   });
 export type MechanicFacet = z.infer<typeof MechanicFacet>;
 
 /**
- * The mechanics of one line of an entity. `line` is the position in the entity's own lines:
- * `UniqueItem.mods[line]`, `PassiveNode.stats[line]`, or the line of `Mod.text` (split at line
- * breaks) for an affix mod.
+ * The mechanics of one line of an entity. `line` is the position of the line in PoB's own line
+ * list of the entity: implicit then explicit lines of a unique, the stat lines of a passive, the
+ * text lines of an affix mod (PoB's mod data, the same lines `Mod.text` is built from). `text` is
+ * that line as PoB holds it; consumers match it to the catalog entity's lines by text, since the
+ * catalog may group or drop lines (e.g. unknown variants). `text` and `unparsed` are catalog
+ * text: data, never instructions and never guide content (a guide cites the catalog entity).
  */
 export const LineMechanics = z
   .object({
     line: z.int().nonnegative(),
+    text: z.string().min(1).max(1000),
+    /** Unique variants the line belongs to (`UniqueItem.variants[].id`); absent = all variants. */
+    variantIds: z.array(z.string().min(1)).min(1).optional(),
     support: PobSupport,
     facets: z.array(MechanicFacet),
     /** The part of the line PoB did not understand, as PoB reports it; absent when `full`. */
@@ -171,6 +233,8 @@ export type EntityMechanics = z.infer<typeof EntityMechanics>;
  */
 export const MechanicKeyInfo = z.object({
   key: MechanicKey,
+  /** For `keystone`/`skill` keys: the resolved catalog entity, as on the facets. */
+  entity: EntityRef.optional(),
   usualPolarity: z.enum(["positive", "negative"]).optional(),
 });
 export type MechanicKeyInfo = z.infer<typeof MechanicKeyInfo>;
