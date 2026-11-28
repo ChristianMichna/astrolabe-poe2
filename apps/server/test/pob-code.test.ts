@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BuildState } from "@astrolabe/contracts/build";
+import type { CalcResult } from "@astrolabe/contracts/calc";
+import type { PobExportSettings } from "../src/calc/pob-calc.js";
 import { PublishedGuide } from "@astrolabe/contracts/guide";
 import { CalcFake } from "../src/calc/calc-fake.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
@@ -21,16 +23,34 @@ const stored = {
 };
 const STAGE = stored.progression.stages[0];
 if (STAGE === undefined) throw new Error("the guide fixture has no stage");
-const url = (stageKey: string) => `/api/guides/${GUIDE_ID}/stages/${stageKey}/pob-code`;
+const url = (stageKey: string, query = "") =>
+  `/api/guides/${GUIDE_ID}/stages/${stageKey}/pob-code${query}`;
+/** The stored result behind the fixture stage's `fixture-profile` outcome (calc-1). */
+const STORED: CalcResult = {
+  calcId: "calc-1",
+  pobVersion: "v0.0.1-test",
+  dataReleaseId: RELEASE,
+  calcProfile: "fixture-profile",
+  inputHash: "a".repeat(64),
+  computedAt: "2026-11-26T12:00:00Z",
+  mainSkill: "Fixture Group",
+  overrides: { fixtureOption: 3 },
+  stats: { FixtureStatA: 1 },
+  warnings: [],
+  unsupportedMods: [],
+} as CalcResult;
 
 function app(options: {
   findGuide?: (id: string) => unknown;
-  exportPobCode?: (state: BuildState) => Promise<string>;
+  exportPobCode?: (state: BuildState, settings?: PobExportSettings) => Promise<string>;
   catalogOnlyReason?: string;
+  results?: Record<string, CalcResult>;
 }) {
   const store = new RunStore(":memory:");
   const catalog = fixtureCatalog();
   const calc = new CalcFake({ dataReleaseId: RELEASE });
+  const results = options.results;
+  if (results !== undefined) calc.getResult = (calcId) => Promise.resolve(results[calcId]);
   return createApp({
     engine: new ForgeEngine({
       store,
@@ -137,5 +157,65 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
     }).inject({ method: "GET", url: url(STAGE.key), headers });
     expect(res.statusCode).toBe(400);
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(/revalidate it first/);
+  });
+
+  it("writes the profile, overrides and main skill of the shown result into the code", async () => {
+    const calls: (PobExportSettings | undefined)[] = [];
+    const res = await app({
+      findGuide: () => stored,
+      results: { "calc-1": STORED },
+      exportPobCode: (_state, settings) => {
+        calls.push(settings);
+        return Promise.resolve("fixture-pob-code");
+      },
+    }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ calcProfile: string }>().calcProfile).toBe("fixture-profile");
+    expect(calls).toEqual([
+      { profile: "fixture-profile", overrides: { fixtureOption: 3 }, mainSkill: "Fixture Group" },
+    ]);
+  });
+
+  it("refuses a profile the stage has no result for instead of exporting other settings", async () => {
+    const res = await app({
+      findGuide: () => stored,
+      results: { "calc-1": STORED },
+      exportPobCode: () => Promise.resolve("unused"),
+    }).inject({ method: "GET", url: url(STAGE.key, "?profile=other-profile"), headers });
+    expect(res.statusCode).toBe(404);
+    expect(res.json<{ error: { message: string } }>().error.message).toMatch(/no result/);
+  });
+
+  it("says when the shown result is no longer stored", async () => {
+    const res = await app({
+      findGuide: () => stored,
+      results: {},
+      exportPobCode: () => Promise.resolve("unused"),
+    }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
+    expect(res.statusCode).toBe(409);
+    expect(res.json<{ error: { message: string } }>().error.message).toMatch(/not stored/);
+  });
+
+  it("says when the stage's calculation with the profile failed", async () => {
+    const first = stored.progression.stages[0];
+    const failed = {
+      ...stored,
+      progression: {
+        stages: [
+          {
+            ...first,
+            calcs: {
+              "fixture-profile": { status: "failed", error: { code: "x", message: "boom" } },
+            },
+          },
+        ],
+      },
+    };
+    const res = await app({
+      findGuide: () => failed,
+      exportPobCode: () => Promise.resolve("unused"),
+    }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
+    expect(res.statusCode).toBe(409);
+    expect(res.json<{ error: { message: string } }>().error.message).toMatch(/failed: boom/);
   });
 });

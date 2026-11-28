@@ -187,4 +187,18 @@ describe("PobCalc", () => {
     await expect(calc.exportCode(wanted)).rejects.toThrow(/did not apply the patch/);
     expect(calls.some((c) => c.method === "build.export")).toBe(false);
   });
+
+  it("passes the result's profile, overrides and main skill to the export", async () => {
+    const { pool, calls } = fakePool();
+    const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+    await calc.exportCode(wanted, { profile: "mapping", overrides: {}, mainSkill: "Group" });
+    const exported = calls.find((c) => c.method === "build.export");
+    // Empty overrides are the profile alone and are not sent.
+    expect(exported?.params).toEqual({
+      handle: "h2",
+      format: "code",
+      profile: "mapping",
+      mainSkill: "Group",
+    });
+  });
 });

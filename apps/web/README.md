@@ -31,8 +31,9 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
   Build Planners. Was das Release nicht kennt (`omitted`), steht als Hinweis unter dem Knopf; Fehler
   des Servers erscheinen mit seinem Text, dann wird nichts gespeichert.
 - **PoB-Code je Stufe** (`src/views/StagePobCode.tsx`, `src/api/pob-code.ts`, F-12): Jede Stufe hat
-  „Get Path of Building code“ (`GET /api/guides/:id/stages/:key/pob-code`, erst auf Klick, weil PoB
-  dafür rechnet). Der Code steht in einem Lesefeld, „Copy code“ kopiert ihn; verweigert das Fenster
+  „Get Path of Building code“ (`GET /api/guides/:id/stages/:key/pob-code?profile=…`, erst auf Klick,
+  weil PoB dafür rechnet). Das Profil ist das der angezeigten Stufen-Zahlen (`shownCalc` in
+  `guide/guide-stats.ts`), damit PoB dieselben Zahlen zeigt. Der Code steht in einem Lesefeld, „Copy code“ kopiert ihn; verweigert das Fenster
   die Zwischenablage, wird das Feld markiert (Ctrl+C). Fehler des Servers stehen mit seinem Text da.
 - Im Nur-Katalog-Modus (`calcEngine: "none"`) ersetzt ein Hinweis das Planungsformular.
 

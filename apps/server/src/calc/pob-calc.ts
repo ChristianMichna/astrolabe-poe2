@@ -42,6 +42,23 @@ export interface PobCalcOptions {
   logger: Logger;
 }
 
+/** What a calculation was made with; written into an exported build (see `exportCode`). */
+export interface PobExportSettings {
+  profile: CalcProfileId;
+  overrides?: ConfigOverrides;
+  mainSkill?: string;
+}
+
+/** Leaves out empty overrides and an absent main skill, which PoB treats as "as saved". */
+function exportSettings(settings: PobExportSettings): PobExportSettings {
+  const { profile, overrides, mainSkill } = settings;
+  return {
+    profile,
+    ...(overrides === undefined || Object.keys(overrides).length === 0 ? {} : { overrides }),
+    ...(mainSkill === undefined ? {} : { mainSkill }),
+  };
+}
+
 /** PoB applied the patch only in part; a result would describe another build than asked for. */
 class PatchDivergedError extends Error {
   readonly kind = "patch_diverged";
@@ -122,12 +139,17 @@ export class PobCalc implements CalcPort {
   }
 
   /**
-   * The Path of Building build code of exactly `state`: the build the
-   * numbers of `state` were calculated on, encoded like PoB's own export.
+   * The Path of Building build code of exactly `state`, encoded like PoB's own export.
+   * With `settings` (the profile, overrides and main skill of a result) PoB writes them
+   * into the build's Config tab, so the code opens in PoB with that result's numbers.
    */
-  async exportCode(state: BuildState): Promise<string> {
+  async exportCode(state: BuildState, settings?: PobExportSettings): Promise<string> {
     return this.withBuild(state, async (handle) => {
-      const exported = await this.options.pool.request("build.export", { handle, format: "code" });
+      const exported = await this.options.pool.request("build.export", {
+        handle,
+        format: "code",
+        ...(settings === undefined ? {} : exportSettings(settings)),
+      });
       return exported.payload;
     });
   }

@@ -581,9 +581,23 @@ methods["build.export"] = function(params)
 	if params.format ~= "xml" then
 		fail("invalid_params", "The worker only exports build XML; the supervisor encodes build codes", tostring(params.format))
 	end
-	-- Exactly the XML the state's inputHash was taken from: exporting and
-	-- loading it again gives the same inputHash and calcId.
-	return { payload = getState(params.handle).xml }
+	if params.profile == nil then
+		if params.overrides ~= nil or params.mainSkill ~= nil then
+			fail("invalid_params", "overrides and mainSkill need a profile")
+		end
+		-- Exactly the XML the state's inputHash was taken from: exporting and
+		-- loading it again gives the same inputHash and calcId.
+		return { payload = getState(params.handle).xml }
+	end
+	if type(params.profile) ~= "string" then
+		fail("invalid_params", "profile must be a string")
+	end
+	-- The build as calc.stats calculates it with this profile: the profile's and the
+	-- player's Config tab options and the main skill are saved with the build, so
+	-- PoB shows the same numbers when it opens the export as saved.
+	ensureFresh()
+	ensureLoaded(params.handle, params.profile, params.mainSkill, params.overrides)
+	return { payload = build:SaveDB("Astrolabe") }
 end
 
 -- ---------------------------------------------------------------- patches
