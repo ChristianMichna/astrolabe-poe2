@@ -699,3 +699,24 @@ function processesOf(image: string): string[] {
 function astrolabeProcesses(): string[] {
   return [...processesOf("Astrolabe.exe"), ...processesOf("luajit.exe")];
 }
+
+let failed = false;
+try {
+  await main();
+} catch (error) {
+  failed = true;
+  console.error(error);
+  await shot("failure");
+} finally {
+  mcp?.close();
+  await browser?.close().catch(() => undefined);
+  killTree(app);
+  await writeFile(join(outDir, "results.json"), JSON.stringify(results, null, 2));
+  if (mcp !== undefined) await writeFile(join(outDir, "extension.log"), mcp.log);
+  console.log(
+    results
+      .map((r) => `${r.ok ? "PASS" : "FAIL"}  ${r.step} (${r.seconds.toFixed(1)}s)`)
+      .join("\n"),
+  );
+}
+process.exit(failed ? 1 : 0);
