@@ -131,19 +131,27 @@
   --ef-tracking-caps: 0.18em;
   --ef-tracking-display: 0.08em;
 
-  /* Spacing scale 4/8/12/16/24/32/48 */
-  --ef-space-1: 4px;
-  --ef-space-2: 8px;
-  --ef-space-3: 12px;
-  --ef-space-4: 16px;
-  --ef-space-5: 24px;
-  --ef-space-6: 32px;
-  --ef-space-7: 48px;
+  /* Root type size: 16px up to a 1920 px wide window, then growing with the window so text,
+     spacing and cards keep their physical size on 27"/32" monitors (24px at 3840 px). Every
+     length below is in rem, so it scales with this one value. */
+  --ef-root-size: clamp(16px, 8px + 0.4167vw, 24px);
+
+  /* Reading measure: the longest comfortable line of running text. */
+  --ef-measure: 78ch;
+
+  /* Spacing scale 4/8/12/16/24/32/48 (px at the base root size) */
+  --ef-space-1: 0.25rem;
+  --ef-space-2: 0.5rem;
+  --ef-space-3: 0.75rem;
+  --ef-space-4: 1rem;
+  --ef-space-5: 1.5rem;
+  --ef-space-6: 2rem;
+  --ef-space-7: 3rem;
 
   /* Shape: hairlines and corner brackets, no rounding */
-  --ef-chamfer-sm: 4px;
-  --ef-chamfer-md: 8px;
-  --ef-bracket: 14px;
+  --ef-chamfer-sm: 0.25rem;
+  --ef-chamfer-md: 0.5rem;
+  --ef-bracket: 0.875rem;
   --ef-hairline: 1px;
 
   --ef-shadow-tooltip: 0 24px 60px rgb(0 0 0 / 75%);
@@ -153,16 +161,16 @@
   --ef-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   /* Layout */
-  --ef-page-max-width: 1400px;
+  --ef-page-max-width: 87.5rem;
   /* the guide page grows with large monitors; from the wide breakpoint it has no cap */
-  --ef-page-max-width-guide: 2600px;
-  --ef-topbar-height: 72px;
-  --ef-tooltip-width: 340px;
-  --ef-dial-size: 360px;
-  --ef-dial-label-room: 120px;
-  --ef-tree-card-width: 300px;
-  --ef-tree-search-width: 260px;
-  --ef-tree-control-size: 34px;
+  --ef-page-max-width-guide: 162.5rem;
+  --ef-topbar-height: 4.5rem;
+  --ef-tooltip-width: 21.25rem;
+  --ef-dial-size: 22.5rem;
+  --ef-dial-label-room: 7.5rem;
+  --ef-tree-card-width: 18.75rem;
+  --ef-tree-search-width: 16.25rem;
+  --ef-tree-control-size: 2.125rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
