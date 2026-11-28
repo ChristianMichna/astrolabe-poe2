@@ -61,9 +61,15 @@ export {
   S6_STAGES_KEY,
 } from "./stages/s6-progression.js";
 export { GuideSpec, itemsFor, specRubricGaps, withGuideSpec } from "./guide-spec.js";
-export { QualityRubric } from "./quality/rubric.js";
-export { rubricFindings } from "./stages/s10-quality.js";
-export type { GuideDraft } from "./stages/s10-validate.js";
+export {
+  QualityRubric,
+  RUBRIC_SECTIONS,
+  rubricChecks,
+  type RubricCheck,
+  type RubricSection,
+} from "./quality/rubric.js";
+export { qualityKey, rubricFindings } from "./stages/s10-quality.js";
+export { draftEntities, GuideDraft, runGates } from "./stages/s10-validate.js";
 export { gearKey } from "./stages/s7-gear.js";
 export { commentEffect, type CommentEffect } from "./section-dependents.js";
 export { craftDetailKey, slotDetailKey, stageDetailKey } from "./stages/s9-detail.js";

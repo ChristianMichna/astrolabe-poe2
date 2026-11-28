@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { measureRubric, matchPath, QualityRubric, wordsOf } from "../src/quality/rubric.js";
+import {
+  measureRubric,
+  matchPath,
+  QualityRubric,
+  rubricChecks,
+  wordsOf,
+} from "../src/quality/rubric.js";
 import {
   DETAIL_KEYS,
   judgedFindings,
@@ -88,6 +94,16 @@ describe("measured rules", () => {
     const codes = measureRubric(guide(0, false), rubric, DETAIL_KEYS, only).map((f) => f.code);
     expect(codes).toContain("rubric-stage-intro");
     expect(codes).toContain("rubric-stage-checklist");
+  });
+  it("lists every place a rule applies to, met or not, and the findings are exactly the unmet ones", () => {
+    const checks = rubricChecks(guide(5), rubric, only);
+    expect(checks.length).toBeGreaterThan(1);
+    const unmet = checks.filter((c) => !c.met).map((c) => [`rubric-${c.rule.id}`, c.pointer]);
+    expect(unmet).toEqual(
+      measureRubric(guide(5), rubric, DETAIL_KEYS, only).map((f) => [f.code, f.path]),
+    );
+    const intro = checks.find((c) => c.pointer === "/progression/stages/0/guide/intro");
+    expect(intro).toMatchObject({ have: 5, met: false });
   });
 });
 

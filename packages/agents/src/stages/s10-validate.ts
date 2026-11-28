@@ -338,6 +338,27 @@ function currencyEntities(value: unknown, path: string): Found[] {
   );
 }
 
+const isEntityRef = (v: unknown): v is EntityRef =>
+  typeof v === "object" &&
+  v !== null &&
+  typeof (v as { kind?: unknown }).kind === "string" &&
+  typeof (v as { id?: unknown }).id === "string";
+
+/**
+ * Catalog entities a measured value was derived from (`source.entity`, `source.inputs[].entity`).
+ * The engine writes them, but a stored guide checked against a later release must fail when one
+ * is gone, like every other reference.
+ */
+function sourceEntities(value: unknown, path: string): Found[] {
+  if (Array.isArray(value)) return value.flatMap((x, i) => sourceEntities(x, `${path}/${i}`));
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([k, x]) =>
+    k === "entity" && isEntityRef(x)
+      ? [{ path: `${path}/${k}`, ref: x }]
+      : sourceEntities(x, `${path}/${k}`),
+  );
+}
+
 const prefixed = (found: Found[], base: string): Found[] =>
   found.map((e) => ({ path: `${base}${e.path}`, ref: e.ref }));
 
@@ -377,10 +398,15 @@ export function draftEntities(draft: GuideDraft): Found[] {
       out.push(
         ...prefixed(walkSection({ guide: sl.guide }).entities, `/gear/tiers/${i}/slots/${j}`),
       );
-      for (const item of [sl.target, sl.minimum, ...sl.alternatives]) {
+      const items = [
+        { at: "/target", item: sl.target },
+        { at: "/minimum", item: sl.minimum },
+        ...sl.alternatives.map((item, k) => ({ at: `/alternatives/${k}`, item })),
+      ];
+      for (const { at, item } of items) {
         if (item === undefined) continue;
         for (const e of itemEntities(item)) {
-          out.push({ path: `/gear/tiers/${i}/slots/${j}${e.path}`, ref: e.ref });
+          out.push({ path: `/gear/tiers/${i}/slots/${j}${at}${e.path}`, ref: e.ref });
         }
       }
     }),
@@ -399,7 +425,16 @@ export function draftEntities(draft: GuideDraft): Found[] {
       ),
     );
   });
+  draft.research.forEach((r, i) => {
+    out.push(
+      ...prefixed(walkSection({ claim: r.claim }).entities, `/research/${i}`),
+      ...r.entities.map((e, j) => ({ path: `/research/${i}/entities/${j}`, ref: e })),
+    );
+  });
   out.push(
+    ...sourceEntities(draft.progression, "/progression"),
+    ...sourceEntities(draft.gear, "/gear"),
+    ...sourceEntities(draft.crafting, "/crafting"),
     ...currencyEntities(draft.progression, "/progression"),
     ...currencyEntities(draft.gear, "/gear"),
     ...currencyEntities(draft.crafting, "/crafting"),
