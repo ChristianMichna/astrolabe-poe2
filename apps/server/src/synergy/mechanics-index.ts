@@ -122,7 +122,9 @@ function indexProblems(
     problems.push(`belongs to ${index.dataReleaseId}, the loaded release is ${releaseId}`);
   }
   const releasePob = catalog.release?.pobVersion;
-  if (releasePob !== undefined && index.pobVersion !== releasePob) {
+  if (releasePob === undefined) {
+    problems.push("the loaded catalog has no release facts, so the PoB version cannot be checked");
+  } else if (index.pobVersion !== releasePob) {
     problems.push(`made with PoB ${index.pobVersion}, the release names PoB ${releasePob}`);
   }
   if (index.entities.length !== count) {

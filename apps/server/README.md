@@ -369,23 +369,32 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
   Ergebnis ist ein Zustand: `loaded` oder `unavailable` mit Grund `missing` (Release ohne Index)
   bzw. `invalid` (mit Meldung). Ein unbrauchbarer Index stoppt den Server nicht, wird aber nie
   teilweise oder als leere Liste benutzt. `/api/health` zeigt ihn unter `synergy`
-  (`status`, `reason`/`message` oder `entities`/`keys`, dazu `candidates`).
+  (`status`, `reason`/`message` oder `entities`/`keys`, dazu `candidates` und `notes`:
+  `complete`, `partial` mit Lücken oder `failed` mit Meldung, wenn Notizen früherer Releases
+  nicht übernommen werden konnten).
 - **MCP-Tool `synergy_lookup`** (`SynergyTools["synergy.lookup"]`, nur lesend): prüft Refs gegen
   den Katalog und Schlüssel gegen den Index, holt Kandidaten über den Port
   `SynergyCandidateSource` (`src/ports/synergy.ts`, gefüllt von `packages/synergy`, Option
   `synergySource`), prüft deren Antwort gegen den Vertrag, filtert `relations`/
-  `includeUncalibrated`, schneidet auf `limit` und setzt `truncated`. Mit `runId` bekommt die
+  `includeUncalibrated`, schneidet auf `limit` und setzt `truncated`. Zusätzlich G1 an der
+  Grenze: Jedes Mitglied steht im Katalog und mit den genannten Zeilen im Index, jeder Schlüssel
+  im Index, jede `noteId` unter den Notizen des Release; sonst ist das ein Fehler, kein Filter. Mit `runId` bekommt die
   Quelle den Zielbuild aus `S5.target`, und die Antwort enthält die Messungen dieses Laufs.
   Ohne Index oder ohne Kandidatenquelle antwortet das Tool mit `synergy_unavailable` und dem
   Grund, nie mit einer leeren Liste.
 - **Notizen und Messungen** (`SynergyStore`, gleiche SQLite-Datei): `synergy_notes` je
   Daten-Release, `synergy_measurements` je Lauf, Kandidat und Calc-Profil.
   `SynergyService.addNote` speichert nur Notizen des geladenen Release, deren Entitäten im
-  Katalog und Schlüssel im Index stehen und deren Text keine Ziffern hat.
+  Katalog und Schlüssel im Index stehen, deren Text keine Ziffern, keine Calc-Referenzen und
+  keine Guide-Zitate hat, deren `entity`-Segmente im Katalog stehen und deren Quelle auf einen
+  Host aus `config/agents/research.json` zeigt (`hostAllowed` aus `packages/agents`).
 - **Übernahme in neue Releases**: Beim Start werden Notizen früherer Releases entlang der
   `CatalogDiff`-Kette übernommen (über `releasesDir` auch über übersprungene Releases). Ist eine
   Entität entfernt, geändert oder fehlt im Katalog, wird die Notiz `stale` mit `staleReason`;
   eine schon veraltete Notiz bleibt veraltet, bis sie neu gemessen ist. Fehlt ein Diff, gilt das
-  nie als „unverändert": Die Notizen bleiben im alten Release, der Server protokolliert die Lücke.
-- Offen: ein Weg für Claude, Notizen einzureichen (Vertrag hat bisher nur `synergy.lookup`),
+  nie als „unverändert": Die Notizen bleiben im alten Release, Log und Status nennen die Lücke.
+  Der Ordner eines Vorgängers muss das Release enthalten, das sein Name nennt, und jeder Diff muss
+  die beiden Releases verbinden.
+- Offen: ein Weg für Claude, Notizen einzureichen (Vertrag hat bisher nur `synergy.lookup`), ein
+  Feld in `SynergyLookupOutput` für unvollständige Notizen (heute nur im Status),
   `satisfiedKeys` aus dem Build, Anbindung von `packages/synergy` in `main.ts`/Desktop.

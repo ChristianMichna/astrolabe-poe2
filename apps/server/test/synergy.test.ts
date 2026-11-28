@@ -111,7 +111,9 @@ describe("loadMechanicsIndex", () => {
       writeSynergyRelease({ index: fixtureIndex(), path: "../outside.json" }),
       catalog,
     );
-    expect(state.status).toBe("unavailable");
+    // the manifest contract already refuses such a path; the loader's own check is a second line
+    expect(state).toMatchObject({ status: "unavailable", reason: "invalid" });
+    if (state.status === "unavailable") expect(state.message).toContain("manifest.json");
   });
 });
 
@@ -224,6 +226,44 @@ describe("synergy notes across data releases", () => {
     store.close();
   });
 
+  it("reports a gap when a release folder holds another release", async () => {
+    const R0 = DataReleaseId.parse("poe2-9.8.7+r0");
+    const store = new SynergyStore(dbPath());
+    store.saveNote(SynergyNote.parse(note("note_far", R0, ["FixUniqueA", "FixUniqueB"])));
+    const wrongFolder: ReleaseForRevalidation = {
+      release: releaseFacts(R3, { previousReleaseId: R0, diffPath: "diff.json" }),
+      diff: diff(R0, R3, []),
+    };
+    const report = await carryNotesForward({
+      store,
+      catalog: synergyCatalog(),
+      current: current(diff(SYN_PREVIOUS, SYN_RELEASE, [])),
+      loadRelease: () => Promise.resolve(wrongFolder),
+      logger: createMemoryLogger(),
+    });
+    expect(report.carried).toBe(0);
+    expect(report.gaps).toEqual([
+      { releaseId: R0, reason: `the folder of ${SYN_PREVIOUS} holds release ${R3}` },
+    ]);
+    expect(store.listNotes(SYN_PREVIOUS)).toEqual([]);
+    store.close();
+  });
+
+  it("reports a diff that does not connect the releases", async () => {
+    const store = new SynergyStore(dbPath());
+    store.saveNote(SynergyNote.parse(note("note_old", SYN_PREVIOUS, ["FixUniqueA", "FixUniqueB"])));
+    const report = await carryNotesForward({
+      store,
+      catalog: synergyCatalog(),
+      current: current(diff(R3, SYN_RELEASE, [])),
+      loadRelease: () => Promise.reject(new Error("not needed")),
+      logger: createMemoryLogger(),
+    });
+    expect(report.carried).toBe(0);
+    expect(report.gaps[0]?.reason).toContain(`goes from ${R3}`);
+    store.close();
+  });
+
   it("marks a note stale whose entity is gone from the catalog", () => {
     const carried = carryNote(
       SynergyNote.parse(note("note_gone", SYN_PREVIOUS, ["FixUniqueA", "FixUniqueNotThere"])),
@@ -241,7 +281,9 @@ describe("synergy notes across data releases", () => {
   });
 });
 
-function service(over: Partial<ConstructorParameters<typeof SynergyService>[0]> = {}): {
+type Deps = ConstructorParameters<typeof SynergyService>[0];
+
+function service(over: { [K in keyof Deps]?: Deps[K] | undefined } = {}): {
   service: SynergyService;
   store: SynergyStore;
 } {
@@ -253,7 +295,10 @@ function service(over: Partial<ConstructorParameters<typeof SynergyService>[0]> 
       index: loaded(),
       store,
       loadRun: () => Promise.reject(new ForgeError("unknown_run", "no run")),
-      ...over,
+      carry: { carried: 0, markedStale: 0, gaps: [] },
+      researchHosts: ["example.org"],
+      // undefined values are on purpose: they switch a dependency off
+      ...(over as Partial<Deps>),
     }),
   };
 }
@@ -301,6 +346,51 @@ describe("SynergyService.lookup", () => {
       code: "synergy_unavailable",
     });
     expect(s.status()).toMatchObject({ status: "loaded", candidates: false });
+  });
+
+  it("shows notes that could not be carried in the status", () => {
+    const gaps = [{ releaseId: SYN_PREVIOUS, reason: "release is not installed" }];
+    expect(service({ carry: { carried: 0, markedStale: 0, gaps } }).service.status().notes).toEqual(
+      {
+        status: "partial",
+        gaps,
+      },
+    );
+    expect(service({ carry: { failed: "broken diff" } }).service.status().notes).toEqual({
+      status: "failed",
+      message: "broken diff",
+    });
+    expect(service().service.status().notes).toEqual({ status: "complete" });
+  });
+
+  it.each([
+    [
+      "an entity outside the catalog",
+      {
+        members: [
+          { ref: { kind: "uniqueItem", id: "FixUniqueInvented" }, role: "provider", lines: [0] },
+          { ref: { kind: "uniqueItem", id: "FixUniqueB" }, role: "consumer", lines: [0] },
+        ],
+      },
+      /FixUniqueInvented is not in the catalog/,
+    ],
+    [
+      "a line the index does not have",
+      {
+        members: [
+          { ref: { kind: "uniqueItem", id: "FixUniqueA" }, role: "provider", lines: [5] },
+          { ref: { kind: "uniqueItem", id: "FixUniqueB" }, role: "consumer", lines: [0] },
+        ],
+      },
+      /no indexed line 5/,
+    ],
+    ["a key outside the index", { keys: ["mod:Invented"] }, /key mod:Invented/],
+    ["an unknown note", { noteIds: ["note_invented"] }, /note note_invented is unknown/],
+  ])("refuses source candidates with %s (G1)", async (_what, extra, message) => {
+    const { service: s } = service({
+      source: { candidates: () => [candidate("syn_0000000000000001", extra)] as never },
+    });
+    await expect(s.lookup({ keys: ["mod:FixtureResist"] })).rejects.toThrow(message);
   });
 
   it("refuses refs outside the catalog and keys outside the index", async () => {
@@ -432,6 +522,22 @@ describe("SynergyService.addNote", () => {
     expect(() => s.addNote(note("note_old", SYN_PREVIOUS, ["FixUniqueA", "FixUniqueB"]))).toThrow(
       /loaded release/,
     );
+    const odd = note("note_odd", SYN_RELEASE, ["FixUniqueA", "FixUniqueB"], {
+      claim: [
+        { type: "calc", ref: { calcId: "calc_x", stat: "Life" } },
+        { type: "entity", ref: { kind: "uniqueItem", id: "FixUniqueGone" } },
+      ],
+      source: {
+        url: "https://elsewhere.test/page",
+        title: "Elsewhere",
+        retrievedAt: "2026-11-28T00:00:00Z",
+      },
+    });
+    expect(() => s.addNote(odd)).toThrow(/calc reference[\s\S]*FixUniqueGone[\s\S]*host/);
+    const { service: noHosts } = service({ researchHosts: undefined });
+    expect(() =>
+      noHosts.addNote(note("note_nohost", SYN_RELEASE, ["FixUniqueA", "FixUniqueB"])),
+    ).toThrow(/no research host allowlist/);
   });
 });
 
@@ -504,7 +610,12 @@ describe("server start with synergies", () => {
     for (const [opts, expected] of [
       [
         { ...base, calc: "fake" as const },
-        { status: "unavailable", reason: "missing", candidates: false },
+        {
+          status: "unavailable",
+          reason: "missing",
+          candidates: false,
+          notes: { status: "complete" },
+        },
       ],
       [
         { ...withIndex, databasePath: dbPath(), calc: "fake" as const },

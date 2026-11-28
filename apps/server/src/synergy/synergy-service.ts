@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { S5_TARGET_KEY } from "@astrolabe/agents";
+import { hostAllowed, S5_TARGET_KEY } from "@astrolabe/agents";
 import { TargetBuild, type BuildState } from "@astrolabe/contracts/build";
+import type { MechanicsIndex } from "@astrolabe/contracts/catalog";
 import type { EntityRef } from "@astrolabe/contracts/common";
 import {
   SynergyCandidate,
@@ -15,6 +16,7 @@ import type { CatalogPort } from "../ports/catalog.js";
 import type { SynergyCandidateSource } from "../ports/synergy.js";
 import { indexStatus, type MechanicsIndexState } from "./mechanics-index.js";
 import type { SynergyStore } from "./synergy-store.js";
+import type { CarryReport } from "./carry-notes.js";
 
 /*
  * synergy.lookup (ADR-0008, F-26): candidates of the loaded release from the candidate source,
@@ -31,7 +33,20 @@ export interface SynergyServiceDeps {
   source?: SynergyCandidateSource;
   /** The run record for a run id; throws `unknown_run` for an unknown id. */
   loadRun: (runId: string) => Promise<RunRecord>;
+  /**
+   * Outcome of carrying notes of earlier releases over at start: `failed` with the error message
+   * when carrying broke off. Shown in the status, so a short note list is never mistaken for all.
+   */
+  carry: CarryReport | { failed: string };
+  /** Hosts a note's source may point to (config/agents/research.json); absent = notes refused. */
+  researchHosts?: readonly string[];
 }
+
+/** Whether notes of earlier releases reached the loaded release: all, some, or none for an error. */
+export type NotesStatus =
+  | { status: "complete" }
+  | { status: "partial"; gaps: CarryReport["gaps"] }
+  | { status: "failed"; message: string };
 
 const refKey = (ref: EntityRef): string => `${ref.kind}\u0000${ref.id}`;
 
@@ -39,8 +54,20 @@ export class SynergyService {
   constructor(private readonly deps: SynergyServiceDeps) {}
 
   /** What the app shows: whether the index is usable and whether candidates can be generated. */
-  status(): ReturnType<typeof indexStatus> & { candidates: boolean } {
-    return { ...indexStatus(this.deps.index), candidates: this.deps.source !== undefined };
+  status(): ReturnType<typeof indexStatus> & { candidates: boolean; notes: NotesStatus } {
+    return {
+      ...indexStatus(this.deps.index),
+      candidates: this.deps.source !== undefined,
+      notes: this.notesStatus(),
+    };
+  }
+
+  notesStatus(): NotesStatus {
+    const { carry } = this.deps;
+    if ("failed" in carry) return { status: "failed", message: carry.failed };
+    return carry.gaps.length === 0
+      ? { status: "complete" }
+      : { status: "partial", gaps: carry.gaps };
   }
 
   /** The answer to synergy.lookup; the input is parsed here too, so any caller gets the checks. */
@@ -103,6 +130,12 @@ export class SynergyService {
         `Synergy candidates do not match the contract: ${z.prettifyError(checked.error)}`,
       );
     }
+    const wrong = candidateProblems(checked.data, index.index, catalog, notes);
+    if (wrong.length > 0) {
+      throw new Error(
+        `Synergy candidates refer to things the release does not have: ${wrong.slice(0, MAX_PROBLEMS).join("; ")}${wrong.length > MAX_PROBLEMS ? ` (and ${wrong.length - MAX_PROBLEMS} more)` : ""}`,
+      );
+    }
     const relations = input.relations === undefined ? undefined : new Set(input.relations);
     const matching = checked.data.filter(
       (c) =>
@@ -163,7 +196,26 @@ export class SynergyService {
       if (segment.type === "text" && /\d/.test(segment.text)) {
         problems.push(`claim segment ${i} has a number; numbers come from the engine`);
       }
+      if (segment.type === "calc") {
+        problems.push(`claim segment ${i} is a calc reference; a note paraphrases without numbers`);
+      }
+      if (segment.type === "source") {
+        problems.push(`claim segment ${i} cites a guide finding; a note names its own source`);
+      }
+      if (segment.type === "entity" && catalog.get(segment.ref) === undefined) {
+        problems.push(
+          `claim segment ${i}: ${segment.ref.kind} ${segment.ref.id} is not in the catalog`,
+        );
+      }
     });
+    const hosts = this.deps.researchHosts;
+    if (hosts === undefined) {
+      problems.push("no research host allowlist is configured, so no source can be accepted");
+    } else if (!hostAllowed(note.source.url, hosts)) {
+      problems.push(
+        `the host of ${note.source.url} is not allowed; use one of: ${hosts.join(", ")}`,
+      );
+    }
     if (problems.length > 0) throw new ForgeError("invalid_request", problems.join("; "));
     this.deps.store.saveNote(note);
     return note;
@@ -192,6 +244,44 @@ export class SynergyService {
     }
     return target.data.state;
   }
+}
+
+/** How many problems an error names; the rest are counted. */
+const MAX_PROBLEMS = 5;
+
+/**
+ * G1 at the port: every member exists in the catalog and in the index with the named lines, every
+ * key is in the index, every note id is a note of the release.
+ */
+function candidateProblems(
+  candidates: readonly SynergyCandidate[],
+  index: MechanicsIndex,
+  catalog: CatalogPort,
+  notes: readonly SynergyNote[],
+): string[] {
+  const lines = new Map(
+    index.entities.map((e) => [refKey(e.ref), new Set(e.lines.map((l) => l.line))]),
+  );
+  const keys = new Set(index.keys.map((k) => k.key));
+  const noteIds = new Set(notes.map((n) => n.id));
+  const problems: string[] = [];
+  for (const c of candidates) {
+    for (const m of c.members) {
+      const name = `${c.id}: ${m.ref.kind} ${m.ref.id}`;
+      if (catalog.get(m.ref) === undefined) problems.push(`${name} is not in the catalog`);
+      const known = lines.get(refKey(m.ref));
+      if (known === undefined) {
+        problems.push(`${name} is not in the mechanics index`);
+      } else {
+        for (const l of m.lines)
+          if (!known.has(l)) problems.push(`${name} has no indexed line ${l}`);
+      }
+    }
+    for (const k of c.keys)
+      if (!keys.has(k)) problems.push(`${c.id}: key ${k} is not in the index`);
+    for (const n of c.noteIds) if (!noteIds.has(n)) problems.push(`${c.id}: note ${n} is unknown`);
+  }
+  return problems;
 }
 
 /** Notes about the given entities or keys, or named by a shown candidate; stale ones included. */

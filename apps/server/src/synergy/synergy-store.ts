@@ -82,7 +82,15 @@ export class SynergyStore {
       }
       this.db.exec("COMMIT");
     } catch (error) {
-      this.db.exec("ROLLBACK");
+      try {
+        this.db.exec("ROLLBACK");
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [error, rollbackError],
+          "Could not store carried synergy notes, and the rollback failed",
+          { cause: rollbackError },
+        );
+      }
       throw new Error("Could not store carried synergy notes", { cause: error });
     }
     return inserted;

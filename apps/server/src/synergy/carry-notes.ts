@@ -61,6 +61,10 @@ export async function carryNotesForward(deps: CarryDeps): Promise<CarryReport> {
       stop = `the chain of releases loops at ${previous}`;
       break;
     }
+    if (cursor.diff.from !== previous || cursor.diff.to !== cursor.release.id) {
+      stop = `the diff of ${cursor.release.id} goes from ${cursor.diff.from} to ${cursor.diff.to}`;
+      break;
+    }
     seen.add(previous);
     chain.unshift(cursor.diff);
     pending.delete(previous);
@@ -68,6 +72,11 @@ export async function carryNotesForward(deps: CarryDeps): Promise<CarryReport> {
     const next = await deps.loadRelease(previous);
     if (next === undefined) {
       stop = `release ${previous} is not installed`;
+      break;
+    }
+    // The folder name comes from the file system: the manifest must name the same release.
+    if (next.release.id !== previous) {
+      stop = `the folder of ${previous} holds release ${next.release.id}`;
       break;
     }
     cursor = next;
