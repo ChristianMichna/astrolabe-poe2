@@ -114,6 +114,7 @@ describe("buildCandidateView", () => {
     };
     const view = await buildCandidateView(
       run({
+        pipelineId: "poc",
         results,
         interventions: [
           { intervention: { kind: "chooseVariant", candidateKey: "a" }, at, delivered: true },
@@ -123,9 +124,22 @@ describe("buildCandidateView", () => {
       calc,
     );
     expect(view.chosenKey).toBe("a");
+    // The forge pipeline reports a pick only once S4 stored it.
+    const forge = await buildCandidateView(
+      run({
+        results,
+        interventions: [
+          { intervention: { kind: "chooseVariant", candidateKey: "a" }, at, delivered: true },
+        ],
+      }),
+      catalog,
+      calc,
+    );
+    expect(forge.chosenKey).toBeUndefined();
     // A pick of something that is not a candidate is not reported.
     const stray = await buildCandidateView(
       run({
+        pipelineId: "poc",
         results,
         interventions: [
           { intervention: { kind: "chooseVariant", candidateKey: "zz" }, at, delivered: true },

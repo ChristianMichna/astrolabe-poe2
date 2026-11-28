@@ -1,3 +1,4 @@
+import { FORGE_PIPELINE_ID, S3_KEY, S4_KEY } from "@astrolabe/agents";
 import type { CandidateComparisonView } from "@astrolabe/contracts/build";
 import { ArchetypeCandidate, ArchetypeEvaluation } from "@astrolabe/contracts/build";
 import { CalcResult } from "@astrolabe/contracts/calc";
@@ -11,9 +12,12 @@ import { refName } from "../guides/guide-view.js";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
 
+/** Inverse of `candidateKey` from @astrolabe/agents (`S2.candidate-<n>`). */
 const CANDIDATE_KEY = /^S2\.candidate-(\d+)$/;
-/** The forge pipeline stores one S3 result; the PoC pipeline keys it by the measured candidates. */
-const FORGE_S3_KEY = "S3.evaluations";
+/**
+ * The forge pipeline stores one S3 result (`S3_KEY`); the PoC pipeline keys it by the measured
+ * candidates (same form as in pipelines/poc-pipeline.ts).
+ */
 const pocS3Key = (candidateKeys: readonly string[]): string =>
   `S3.evaluate:${candidateKeys.join(",")}`;
 const Selection = z.object({ candidateKey: z.string().min(1) });
@@ -48,7 +52,7 @@ export async function buildCandidateView(
 
   // Only the measurement of exactly these candidates counts; one of an earlier candidate set is
   // never shown as the current one.
-  const evaluationKey = [FORGE_S3_KEY, pocS3Key(candidates.map((c) => c.key))].find(
+  const evaluationKey = [S3_KEY, pocS3Key(candidates.map((c) => c.key))].find(
     (key) => run.results[key] !== undefined,
   );
   const evaluations =
@@ -61,14 +65,19 @@ export async function buildCandidateView(
         );
 
   const listed = new Set(candidates.map((c) => c.key));
-  const selection = run.results["S4.selection"];
+  const selection = run.results[S4_KEY];
+  // The forge pipeline reports a pick only once S4 stored it; the PoC pipeline has no S4 result
+  // and takes the player's last choice.
+  const forge = run.pipelineId === FORGE_PIPELINE_ID;
   const picked =
     selection === undefined
-      ? run.interventions
-          .map((i) => i.intervention)
-          .filter((i) => i.kind === "chooseVariant")
-          .map((i) => i.candidateKey)
-          .at(-1)
+      ? forge
+        ? undefined
+        : run.interventions
+            .map((i) => i.intervention)
+            .filter((i) => i.kind === "chooseVariant")
+            .map((i) => i.candidateKey)
+            .at(-1)
       : parseStored(Selection, selection.value, "selection").candidateKey;
   const chosenKey = picked !== undefined && listed.has(picked) ? picked : undefined;
 
