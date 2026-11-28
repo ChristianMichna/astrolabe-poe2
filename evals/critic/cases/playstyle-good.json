@@ -1,0 +1,68 @@
+{
+  "id": "playstyle-good",
+  "kind": "quality",
+  "description": "Ordered rotation with the build's own skills.",
+  "section": "playstyle",
+  "content": {
+    "rotation": [
+      {
+        "type": "text",
+        "text": "In maps, open with <MovementSkill> into the pack, cast <MainSkill> once and keep moving; use <SecondarySkill> only on rares that survive the first cast. On bosses the order changes, see the steps."
+      }
+    ],
+    "rotationSteps": [
+      {
+        "title": "Place <Totem>",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Put it down at the edge of the arena so the boss walks past it."
+          }
+        ]
+      },
+      {
+        "title": "Curse",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Apply <Curse> before the first cast; it lowers the resistance <MainSkill> deals damage against."
+          }
+        ]
+      },
+      {
+        "title": "Cast",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Channel <MainSkill> while standing in range of <Totem>."
+          }
+        ]
+      },
+      {
+        "title": "Dodge the slam",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Leave the circle when the boss raises its arm, then recast <Totem>."
+          }
+        ]
+      }
+    ],
+    "mapping": [
+      {
+        "type": "text",
+        "text": "Keep <MovementSkill> on a key you can press mid-cast; the build dies to packs that reach it before the first cast."
+      }
+    ],
+    "bossing": [
+      {
+        "type": "text",
+        "text": "Stand inside the range of <Totem>; moving out of it loses the buff that makes <MainSkill> hit twice."
+      }
+    ]
+  },
+  "expected": {
+    "playstyle-followable": true,
+    "playstyle-specific": true
+  }
+}

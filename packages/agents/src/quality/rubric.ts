@@ -62,13 +62,33 @@ export const RubricRule = z
   });
 export type RubricRule = z.infer<typeof RubricRule>;
 
-export const RubricQuestion = z.object({
-  id,
-  section: z.enum(RUBRIC_SECTIONS),
-  /** What the judge decides, as a yes/no question about the section. */
-  question: z.string().min(1).max(400),
-  returnTo: ReturnTo,
+/**
+ * A calibration example of a question: a short invented passage with the verdict a careful reviewer
+ * gives and why. Examples use placeholders such as <MainSkill> instead of game entities and never
+ * hold digits, so they carry no game knowledge and no numbers; they only show where the bar is.
+ */
+export const RubricExample = z.object({
+  met: z.boolean(),
+  text: z.string().min(1).max(700).regex(/^\D*$/, { message: "no digits in examples" }),
+  why: z.string().min(1).max(300).regex(/^\D*$/, { message: "no digits in examples" }),
 });
+export type RubricExample = z.infer<typeof RubricExample>;
+
+export const RubricQuestion = z
+  .object({
+    id,
+    section: z.enum(RUBRIC_SECTIONS),
+    /** What the judge decides, as a yes/no question about the section. */
+    question: z.string().min(1).max(400),
+    returnTo: ReturnTo,
+    /** Calibration: at least one passage that meets the question and one that does not. */
+    examples: z.array(RubricExample).max(4).optional(),
+  })
+  .refine(
+    (q) =>
+      q.examples === undefined || (q.examples.some((e) => e.met) && q.examples.some((e) => !e.met)),
+    { message: "examples need one passage that meets the question and one that does not" },
+  );
 export type RubricQuestion = z.infer<typeof RubricQuestion>;
 
 export const QualityRubric = z

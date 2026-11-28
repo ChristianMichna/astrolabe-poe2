@@ -1,0 +1,119 @@
+{
+  "id": "gear-good",
+  "kind": "quality",
+  "description": "Gear tiers with upgrade order and a concrete top tier.",
+  "section": "gear",
+  "content": [
+    {
+      "tier": "mid",
+      "description": [
+        {
+          "type": "text",
+          "text": "With the first real currency buy the weapon before anything else, because <MainSkill> scales from weapon damage; next the body armour for <DefenceLayerA>; rings and amulet can stay until the top tier."
+        }
+      ],
+      "slots": [
+        {
+          "slot": "Helmet",
+          "priority": "core",
+          "acquisition": "trade",
+          "alternatives": 1,
+          "guide": {
+            "why": [
+              {
+                "type": "text",
+                "text": "The helmet carries <StatA>, which <MainSkill> needs to keep casting in long fights."
+              }
+            ],
+            "whereToGet": [
+              {
+                "type": "text",
+                "text": "Rares from vendors in the campaign, or cheap rares at trade."
+              }
+            ],
+            "statPriorities": [
+              [
+                {
+                  "type": "text",
+                  "text": "<StatA> first."
+                }
+              ],
+              [
+                {
+                  "type": "text",
+                  "text": "<StatB> second, for <DefenceLayerA>."
+                }
+              ]
+            ],
+            "alternativesNotes": [
+              [
+                {
+                  "type": "text",
+                  "text": "A <BaseType> with only <StatA> is fine until you can afford both."
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tier": "endgame",
+      "description": [
+        {
+          "type": "text",
+          "text": "The top tier is built around <ChaseUnique>, which lets <MainSkill> hit twice: buy it first. Then <KeyUnique>, because its defence frees the points the tree spent on <DefenceLayerA>; only then perfect the rare jewellery, which adds the least for its price."
+        }
+      ],
+      "slots": [
+        {
+          "slot": "Helmet",
+          "priority": "core",
+          "acquisition": "trade",
+          "alternatives": 1,
+          "guide": {
+            "why": [
+              {
+                "type": "text",
+                "text": "At the top tier the helmet adds <StatC>, which only pays off once <ChaseUnique> doubles the hits."
+              }
+            ],
+            "whereToGet": [
+              {
+                "type": "text",
+                "text": "Craft it from a <BaseType> as in the crafting plan."
+              }
+            ],
+            "statPriorities": [
+              [
+                {
+                  "type": "text",
+                  "text": "<StatC> first."
+                }
+              ],
+              [
+                {
+                  "type": "text",
+                  "text": "<StatA> second."
+                }
+              ]
+            ],
+            "alternativesNotes": [
+              [
+                {
+                  "type": "text",
+                  "text": "A helmet with <StatA> and <StatB> from the mid tier is fine until the craft succeeds."
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "gear-upgrade-path": true,
+    "gear-aspirational": true,
+    "slot-actionable": true
+  }
+}

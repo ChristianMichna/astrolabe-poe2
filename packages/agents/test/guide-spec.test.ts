@@ -46,7 +46,13 @@ describe("guide specification", () => {
 
   it("hands a task only the items that apply to it", () => {
     const ids = (key: string): string[] => itemsFor(spec, key).map((i) => i.id);
-    expect(ids("S9.summary")).toEqual(["depth", "numbers-by-reference", "summary", "citations"]);
+    expect(ids("S9.summary")).toEqual([
+      "depth",
+      "endgame-first",
+      "numbers-by-reference",
+      "summary",
+      "citations",
+    ]);
     expect(ids("S9.slot-start-helmet")).toContain("slot");
     expect(ids("S9.slot-start-helmet")).not.toContain("summary");
     expect(ids("S1.profile")).toEqual([]);

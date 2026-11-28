@@ -67,3 +67,29 @@ export { gearKey } from "./stages/s7-gear.js";
 export { commentEffect, type CommentEffect } from "./section-dependents.js";
 export { craftDetailKey, slotDetailKey, stageDetailKey } from "./stages/s9-detail.js";
 export { slotSlug } from "./stages/s8-craft.js";
+export {
+  DETAIL_KEYS,
+  judgedSections,
+  judgeQuestions,
+  qualityContext,
+  QualityVerdict,
+  sectionView,
+  verdictProblems,
+} from "./stages/s10-quality.js";
+export {
+  CRITIC_ISSUE_KINDS,
+  CRITIC_SECTIONS,
+  CriticVerdict,
+  GuideDraft as GuideDraftSchema,
+} from "./stages/s10-validate.js";
+export { INDEPENDENT_REVIEW, S10_CRITIC, S10_QUALITY } from "./prompts.js";
+export { measureRubric, RUBRIC_SECTIONS, type RubricSection } from "./quality/rubric.js";
+export {
+  caseProblems,
+  CriticAnswer,
+  CriticEvalAnswers,
+  CriticEvalCase,
+  CriticEvalConfig,
+  scoreCritic,
+  type CriticEvalScore,
+} from "./quality/critic-eval.js";

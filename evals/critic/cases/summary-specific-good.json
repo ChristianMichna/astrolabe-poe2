@@ -1,0 +1,72 @@
+{
+  "id": "summary-specific-good",
+  "kind": "quality",
+  "description": "Introduction names the build's own skill, defences, switch point and key items.",
+  "section": "summary",
+  "content": {
+    "introduction": [
+      [
+        {
+          "type": "text",
+          "text": "<MainSkill> fires a fan of projectiles that pierce through packs, so the build clears a screen with one cast and spends most of its time moving to the next pack."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "It defends with <DefenceLayerA> from the passive tree and adds <DefenceLayerB> once <KeyUnique> is worn; until then the danger is a pack that reaches you before the first cast, which is why the campaign setup keeps <MovementSkill> on a short key."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Through the campaign you play <LevelingSkill>; switch to <MainSkill> when it drops and you can link it to <SupportGem>. In the endgame the build is built around <ChaseUnique>, which is the item that turns it from a fast mapper into a boss killer."
+        }
+      ]
+    ],
+    "strengths": [
+      [
+        {
+          "type": "text",
+          "text": "Clears dense packs from range with a single <MainSkill> cast."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "<DefenceLayerB> from <KeyUnique> covers the damage that <DefenceLayerA> leaves open."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Needs few buttons: <MainSkill>, <MovementSkill> and one curse."
+        }
+      ]
+    ],
+    "weaknesses": [
+      [
+        {
+          "type": "text",
+          "text": "Before <KeyUnique> the build has only <DefenceLayerA>, so damage over time from <ModifierA> maps gets through."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Single targets take longer until <ChaseUnique>, because <MainSkill> spreads its hits over packs."
+        }
+      ]
+    ],
+    "closing": [
+      {
+        "type": "text",
+        "text": "A fast mapper from the first map on, and a full boss killer once <ChaseUnique> arrives."
+      }
+    ]
+  },
+  "expected": {
+    "summary-concrete": true,
+    "summary-specific": true
+  }
+}

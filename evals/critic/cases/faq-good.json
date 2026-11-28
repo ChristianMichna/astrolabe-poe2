@@ -1,0 +1,25 @@
+{
+  "id": "faq-good",
+  "kind": "quality",
+  "description": "Symptom-based answers with steps.",
+  "section": "faq",
+  "content": [
+    {
+      "question": [
+        {
+          "type": "text",
+          "text": "My minions die on bosses."
+        }
+      ],
+      "answer": [
+        {
+          "type": "text",
+          "text": "Check that <Aura> is active and that the minion gem is linked to <SupportGem>; if they still die, take <KeyPassive> before more damage nodes and recast the minions before the boss enters its second phase."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "faq-actionable": true
+  }
+}

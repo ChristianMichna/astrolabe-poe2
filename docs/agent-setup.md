@@ -43,6 +43,7 @@ Konten, Rate Limits, OAuth) sind deshalb bewusst weggelassen.
 | `.claude/agents/pob-number-auditor.md` | **neu** | Keine Zahl ohne Engine |
 | `.claude/agents/catalog-integrity-auditor.md` | **neu** | Keine Entität ohne Katalog-ID, patch-agnostisch |
 | `.claude/agents/pr-acceptance-reviewer.md` | teils ECC `code-reviewer` | Getrenntes Review gegen Ticket, Verträge, DoD |
+| `.claude/agents/guide-critic.md` | **neu** (28.11.2026) | Unabhängige Prüfung der Guides (S10, offline, Layout, Eval) |
 | `.claude/skills/search-first` | ECC, angepasst | Erst PoB/Community/npm prüfen |
 | `.claude/skills/contract-first` | ECC, gekürzt | Verträge zuerst, Vertrags-PR, Fakes |
 | `.claude/skills/tdd-workflow` | ECC, stark gekürzt | Testebenen des Plans, Golden, `calc-fake`, `llm-replay` |
@@ -51,6 +52,7 @@ Konten, Rate Limits, OAuth) sind deshalb bewusst weggelassen.
 | `.claude/skills/verification-loop` | ECC, angepasst | Prüfschleife vor PR |
 | `.claude/skills/architecture-decision-records` | ECC, angepasst | ADRs in `docs/adr/` |
 | `.claude/skills/poe-ui-design` | teils ECC `design-system` | Dark-Fantasy-Tokens, UI-Audit |
+| `.claude/skills/guide-critique` | **neu** (28.11.2026) | Arbeitsweise des Guide-Critics; Fachliches in Repo-Dateien |
 | `.claude/hooks/protect-vendored.mjs` | **neu** | Blockiert Edits im PoB-Submodul |
 | `.claude/hooks/format-on-edit.mjs` | Idee aus ECC (`post:edit:format`), neu geschrieben | Prettier nach Edits, No-op ohne Prettier |
 | `.claude/settings.json` | neu | Registriert die zwei Hooks |
@@ -146,3 +148,13 @@ Konten, Rate Limits, OAuth) sind deshalb bewusst weggelassen.
   (Schritt 6 der Umsetzung).
 
 [ecc]: https://github.com/affaan-m/everything-claude-code
+
+### Guide-Critic (28.11.2026)
+- **guide-critic** (Agent) und **guide-critique** (Skill): Im Forge-Lauf hat
+  der schreibende Claude seinen Guide in S10 selbst geprüft; der Auto-Modus
+  blockierte das als Umgehung der Kontrolle, und Christian will Guides auf
+  Maxroll-Niveau. Der Agent läuft ohne Schreibkontext und gibt die
+  S10-Aufgaben selbst ab. Bewusst nur ein Agent und eine Skill: Rubrik,
+  Beispiele, Referenzmuster und Layout-Checkliste liegen modellneutral im
+  Repo (`docs/guide-critic/`, `config/agents/`), damit später auch Gemini
+  dieselbe Messlatte bekommt. Details: `docs/guide-critic/README.md`.

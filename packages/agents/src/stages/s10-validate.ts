@@ -53,6 +53,22 @@ export const CRITIC_SECTIONS = [
 ] as const;
 export type CriticSection = (typeof CRITIC_SECTIONS)[number];
 
+/**
+ * Kinds of critic issues: a contradiction inside the draft, a claim about an entity its catalog
+ * entry does not support, a quantity stated in words without a calculation behind it, advice that
+ * would fit any build, steps that cannot be followed in their order, and advice that does not fit
+ * the player's mode or budget.
+ */
+export const CRITIC_ISSUE_KINDS = [
+  "contradiction",
+  "catalog-mismatch",
+  "unbacked-quantity",
+  "generic",
+  "order",
+  "mode-or-budget",
+] as const;
+export type CriticIssueKind = (typeof CRITIC_ISSUE_KINDS)[number];
+
 export const CriticVerdict = z.object({
   reviewed: z
     .array(z.enum(CRITIC_SECTIONS))
@@ -71,6 +87,8 @@ export const CriticVerdict = z.object({
          * problem go back to the one detail task that wrote the text.
          */
         part: z.string().min(1).max(200).optional(),
+        /** What kind of problem it is (CRITIC_ISSUE_KINDS); it heads the finding's message. */
+        kind: z.enum(CRITIC_ISSUE_KINDS).optional(),
         message: z
           .string()
           .min(1)
@@ -210,7 +228,7 @@ function criticGate(verdict: CriticVerdict | undefined, ctx: PipelineContext): F
       finding(
         "G8",
         "inconsistency",
-        `${i.section}: ${i.message}`,
+        `${i.section}${i.kind === undefined ? "" : ` (${i.kind})`}: ${i.message}`,
         undefined,
         detailCause(ctx, i) ?? causeOf(i.section),
       ),

@@ -95,15 +95,32 @@ export const S9_DETAIL = [
   NO_MEMORY_RULES,
 ].join(" ");
 
+/**
+ * Review tasks must not be judged by whoever wrote the guide: a self-review passes what the author
+ * meant, not what the text says. Docs: docs/guide-critic.md.
+ */
+export const INDEPENDENT_REVIEW =
+  "This is a review task. Judge only the text in the context, as a reviewer who did not write it and has not seen how it was written. If your client can hand this task to a separate reviewer without the writing history (for example a reviewer subagent), do so and submit its answer unchanged.";
+
 export const S10_QUALITY = [
   "Judge one section of a finished build guide against the questions in the context, as a demanding reviewer who knows what a thorough, well explained build guide of a leading guide site looks like: concrete steps and priorities instead of general statements, reasons for every choice, named alternatives, and advice a player can follow without guessing.",
-  "Answer every question exactly once with met true or false and the evidence in plain words without digits. When a question is not met and the problem is in one progression stage, gear tier or slot, or crafting plan, give its key in part (a stage key, a tier id and slot joined by a slash, a tier id, or a crafting plan key from the content). Do not rewrite anything, do not invent problems, and say met when the section really does what the question asks. Measured values are not in the content; do not judge numbers.",
+  "Some questions carry examples: short invented passages with the verdict a careful reviewer gives and why. They show where the bar is; hold the section to the same bar, and do not judge the examples themselves.",
+  "A passage that would read just as true in a guide for a different build is generic and does not meet a question that asks for concrete advice. Where a question asks whether statements about skills, items or passives agree with the catalog, look the entities up with catalog_get and compare; claim a mismatch only for what the entry says or plainly does not say.",
+  "Answer every question exactly once with met true or false and the evidence in plain words without digits: quote or name the passage you judged. When a question is not met and the problem is in one progression stage, gear tier or slot, or crafting plan, give its key in part (a stage key, a tier id and slot joined by a slash, a tier id, or a crafting plan key from the content). Do not rewrite anything, do not invent problems, and say met when the section really does what the question asks. Measured values are not in the content; do not judge numbers.",
+  INDEPENDENT_REVIEW,
   NO_MEMORY_RULES,
 ].join(" ");
 
 export const S10_CRITIC = [
-  "Read the finished guide draft in the context as a critical reviewer. Look only for contradictions inside the draft and the request: prose that disagrees with the plans, items or choices it describes, or with itself, advice that does not fit the player's mode or budget as the request states them, and steps that cannot be followed in the order the plans give.",
-  "Report each problem as an issue with the section it is in and a short plain-text message without digits, and name every section you actually read in `reviewed`. When an issue is in the prose of one progression stage, gear tier or slot, or crafting plan, give its key in `part` (a stage key, a tier id and slot joined by a slash, a tier id, or a crafting plan key from the draft). Do not rewrite anything, do not invent problems, and report no issue when there is none. Measured values are not in the draft; the gates check them, so do not judge numbers.",
+  "Read the finished guide draft in the context as a critical reviewer. Look for these problems and give each issue its kind:",
+  "contradiction: prose that disagrees with the plans, items or choices it describes, with another section or with itself;",
+  "catalog-mismatch: a statement about what a skill, support, item or passive does that its catalog entry (catalog_get) does not support;",
+  "unbacked-quantity: a quantity or comparison stated in words (for example doubles, most, far more) that no calc segment nearby backs;",
+  "generic: advice that would read just as true in a guide for any other build;",
+  "order: steps that cannot be followed in the order the plans give;",
+  "mode-or-budget: advice that does not fit the player's mode or budget as the request states them.",
+  "Report each problem as an issue with the section it is in, its kind and a short plain-text message without digits that names the passage, and name every section you actually read in `reviewed`. When an issue is in the prose of one progression stage, gear tier or slot, or crafting plan, give its key in `part` (a stage key, a tier id and slot joined by a slash, a tier id, or a crafting plan key from the draft). Do not rewrite anything, do not invent problems, and report no issue when there is none. Measured values are not in the draft; the gates check them, so do not judge numbers.",
+  INDEPENDENT_REVIEW,
   NO_MEMORY_RULES,
 ].join(" ");
 

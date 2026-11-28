@@ -1,6 +1,6 @@
 {
-  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back.",
-  "version": "guide-rubric-1",
+  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md.",
+  "version": "guide-rubric-2",
   "rules": [
     {
       "id": "summary-intro-paragraphs",
@@ -305,55 +305,289 @@
       "id": "summary-concrete",
       "section": "summary",
       "question": "Does the introduction explain what the build does, how it defends and how it changes from leveling to the endgame, and name the items that matter?",
-      "returnTo": "S9.summary"
+      "returnTo": "S9.summary",
+      "examples": [
+        {
+          "met": true,
+          "text": "<MainSkill> chains between packs on its own, so clearing is fast; the build stands on <DefenceLayer> from the passive tree and gains a second layer once <KeyUnique> is affordable. In the campaign it plays as a simpler self-cast version and turns into the full setup after the second ascendancy.",
+          "why": "Says what the build does, how it defends, how it changes, and names the items that matter."
+        },
+        {
+          "met": false,
+          "text": "This is a strong and fun build that can clear all content. It is tanky and does good damage, and it scales well with gear.",
+          "why": "Every sentence fits any build; nothing names how it defends, how it grows or which items matter."
+        }
+      ]
     },
     {
       "id": "mechanics-reasons",
       "section": "mechanics",
       "question": "Is every key interaction explained with a reason a player can understand, rather than only named?",
-      "returnTo": "S9.mechanics"
+      "returnTo": "S9.mechanics",
+      "examples": [
+        {
+          "met": true,
+          "text": "<SupportGem> is linked to <MainSkill> because it turns every hit into a chance to apply <Ailment>, and <KeyPassive> makes enemies with that ailment take more damage, so the two together are why single targets fall quickly.",
+          "why": "Names the interaction and the reason it matters."
+        },
+        {
+          "met": false,
+          "text": "<SupportGem> works well with <MainSkill>. <KeyPassive> also helps a lot.",
+          "why": "Interactions are named, not explained."
+        }
+      ]
     },
     {
       "id": "stage-concrete",
       "section": "progression",
       "question": "Does every stage tell the player concretely what to do with skills, passives and gear, and why, with every gem change justified?",
-      "returnTo": "detail:stage"
+      "returnTo": "detail:stage",
+      "examples": [
+        {
+          "met": true,
+          "text": "Swap <OldSkill> for <MainSkill> as soon as it drops, because it hits several packs at once; move the support from the old skill over and take the <PassiveCluster> path next, since it is on the way to <KeyPassive>. Before moving on, check that you have the movement skill bound.",
+          "why": "Concrete action, order and reason for each change."
+        },
+        {
+          "met": false,
+          "text": "Level up and use your skills. Pick up damage on the tree and upgrade gear when you can.",
+          "why": "Nothing a player can act on; no gem change is justified."
+        }
+      ]
     },
     {
       "id": "slot-actionable",
       "section": "gear",
       "question": "Can a player act on each slot's advice without guessing: priorities in order, where to get it, and what to use instead?",
-      "returnTo": "detail:slot"
+      "returnTo": "detail:slot",
+      "examples": [
+        {
+          "met": true,
+          "text": "Look first for <StatA> on the helmet, then <StatB>; both come from rares sold at vendors or bought for little at trade. Until you find one, a <BaseType> with only <StatA> is fine. Upgrade when <KeyUnique> becomes affordable, because it replaces both stats.",
+          "why": "Priorities in order, a source, an alternative and an upgrade trigger."
+        },
+        {
+          "met": false,
+          "text": "Get a good helmet with useful stats.",
+          "why": "The player has to guess every step."
+        }
+      ]
     },
     {
       "id": "craft-followable",
       "section": "crafting",
       "question": "Do the crafting guides explain the strategy and its pitfalls so that a player can follow them step by step?",
-      "returnTo": "detail:craft"
+      "returnTo": "detail:craft",
+      "examples": [
+        {
+          "met": true,
+          "text": "Start from a <BaseType> that already has <ModA>, because rerolling it in later is the expensive part. Use <CurrencyA> until <ModB> appears; if <ModC> rolls instead, stop and sell the base rather than continue.",
+          "why": "Strategy, order and a clear stop rule for the pitfall."
+        },
+        {
+          "met": false,
+          "text": "Craft the item with currency until it is good.",
+          "why": "No strategy, no order, no pitfall."
+        }
+      ]
     },
     {
       "id": "playstyle-followable",
       "section": "playstyle",
       "question": "Could a player follow the rotation and the boss advice in a real fight, with the order of actions clear?",
-      "returnTo": "S9.playstyle"
+      "returnTo": "S9.playstyle",
+      "examples": [
+        {
+          "met": true,
+          "text": "Against a boss, place <Totem> first, then apply <Curse>, then channel <MainSkill> while standing in range of the totem; leave the circle when the boss raises its arm and recast the totem after the slam.",
+          "why": "Ordered actions tied to what the fight shows."
+        },
+        {
+          "met": false,
+          "text": "Dodge the boss's attacks and keep doing damage.",
+          "why": "No order of actions; fits any build."
+        }
+      ]
     },
     {
       "id": "atlas-concrete",
       "section": "atlas",
       "question": "Does the endgame advice name concrete phases and priorities instead of general statements?",
-      "returnTo": "S9.atlas"
+      "returnTo": "S9.atlas",
+      "examples": [
+        {
+          "met": true,
+          "text": "First unlock the atlas passives that add <Mechanic>, because the build clears its packs fastest; once the map tier allows it, move on to <Encounter>, which the build can only start after <KeyUnique>.",
+          "why": "Phases in order with a reason and a condition."
+        },
+        {
+          "met": false,
+          "text": "Run maps, do the endgame content and progress the atlas.",
+          "why": "General statements without phases or priorities."
+        }
+      ]
     },
     {
       "id": "variants-reasoned",
       "section": "variants",
       "question": "Does each variant say what changes and why it fits its budget or mode?",
-      "returnTo": "S9.variants"
+      "returnTo": "S9.variants",
+      "examples": [
+        {
+          "met": true,
+          "text": "The budget version drops <KeyUnique> for a rare with <StatA>, which costs some damage but keeps the defence the same, so it fits a fresh character in a new league.",
+          "why": "Says what changes and why it fits its budget."
+        },
+        {
+          "met": false,
+          "text": "There is also a cheaper version and a more expensive version.",
+          "why": "No change and no reason given."
+        }
+      ]
     },
     {
       "id": "faq-actionable",
       "section": "faq",
       "question": "Do the answers address real problems of this build with steps the player can take?",
-      "returnTo": "S9.faq"
+      "returnTo": "S9.faq",
+      "examples": [
+        {
+          "met": true,
+          "text": "Q: My minions die on bosses. A: Check that <Aura> is active and that the minion gem is linked to <SupportGem>; if they still die, take <KeyPassive> before more damage nodes.",
+          "why": "A real problem of this build with steps in order."
+        },
+        {
+          "met": false,
+          "text": "Q: Is the build good? A: Yes, it is very good.",
+          "why": "No problem, no steps."
+        }
+      ]
+    },
+    {
+      "id": "summary-specific",
+      "section": "summary",
+      "question": "Would the introduction, the strengths and the weaknesses read wrong in a guide for a different build, because they name this build's own skills, items and defences rather than qualities any build could claim?",
+      "returnTo": "S9.summary",
+      "examples": [
+        {
+          "met": true,
+          "text": "Weakness: <MainSkill> needs a moment to build up, so packs that rush in before the first cast are dangerous until <DefenceLayer> is in place.",
+          "why": "Tied to this build's skill and defence."
+        },
+        {
+          "met": false,
+          "text": "Weakness: can be squishy if you are not careful. Strength: good clear speed and boss damage.",
+          "why": "Would fit almost any guide."
+        }
+      ]
+    },
+    {
+      "id": "mechanics-catalog",
+      "section": "mechanics",
+      "question": "Does every statement about what a skill, support, item or passive does agree with its catalog entry (look it up with catalog_get), with nothing claimed that the entry does not say?",
+      "returnTo": "S9.mechanics",
+      "examples": [
+        {
+          "met": true,
+          "text": "<KeyUnique> converts part of <DamageTypeA> into <DamageTypeB>, which is why the tree takes <DamageTypeB> nodes. (The entry of <KeyUnique> has that conversion.)",
+          "why": "The claim matches the entry."
+        },
+        {
+          "met": false,
+          "text": "<KeyUnique> also grants immunity to <Ailment>. (The entry says nothing about the ailment.)",
+          "why": "A claim the catalog entry does not support."
+        }
+      ]
+    },
+    {
+      "id": "stage-specific",
+      "section": "progression",
+      "question": "Does every stage name this build's own gems, passives and items for the decisions it describes, instead of advice that would fit any build at that level?",
+      "returnTo": "detail:stage",
+      "examples": [
+        {
+          "met": true,
+          "text": "Take <PassiveA> before <PassiveB>: <MainSkill> runs out of mana in long fights until <PassiveA> is in, and <PassiveB> only matters once <SupportGem> is linked.",
+          "why": "Decisions named and tied to this build."
+        },
+        {
+          "met": false,
+          "text": "At this point focus on getting more life and damage and keep your resistances up.",
+          "why": "Fits any build at any level."
+        }
+      ]
+    },
+    {
+      "id": "gear-upgrade-path",
+      "section": "gear",
+      "question": "Does each budget tier say which slot to upgrade next when currency arrives, in order, and why that upgrade matters most for this build?",
+      "returnTo": "detail:tier",
+      "examples": [
+        {
+          "met": true,
+          "text": "With the first real currency, buy the weapon before anything else, because <MainSkill> scales from weapon damage; next the body armour for <DefenceLayer>; rings and amulet can stay as they are until <KeyUnique>.",
+          "why": "Upgrade order with reasons specific to the build."
+        },
+        {
+          "met": false,
+          "text": "Upgrade your gear as you get more currency.",
+          "why": "No order and no reason."
+        }
+      ]
+    },
+    {
+      "id": "playstyle-specific",
+      "section": "playstyle",
+      "question": "Does the playstyle advice use this build's own skills by name, in the order they are used, rather than general advice such as staying mobile or avoiding damage?",
+      "returnTo": "S9.playstyle",
+      "examples": [
+        {
+          "met": true,
+          "text": "In maps, open with <MovementSkill> into the pack, cast <MainSkill> once and keep moving; <SecondarySkill> is only for rares that survive the first cast.",
+          "why": "Own skills, used in order."
+        },
+        {
+          "met": false,
+          "text": "Stay mobile, avoid standing in bad effects and kill things quickly.",
+          "why": "Advice that fits every build."
+        }
+      ]
+    },
+    {
+      "id": "atlas-build-specific",
+      "section": "atlas",
+      "question": "Does the endgame advice follow from this build's own strengths and weaknesses, naming which map modifiers or encounters it should avoid or seek and why?",
+      "returnTo": "S9.atlas",
+      "examples": [
+        {
+          "met": true,
+          "text": "Skip maps with <ModifierA>: the build relies on <DefenceLayer>, which that modifier turns off. Seek <Encounter> instead, because its dense packs suit <MainSkill>.",
+          "why": "Avoid and seek, each with a reason from the build."
+        },
+        {
+          "met": false,
+          "text": "Avoid dangerous map modifiers and run content you like.",
+          "why": "Nothing follows from this build."
+        }
+      ]
+    },
+    {
+      "id": "gear-aspirational",
+      "section": "gear",
+      "question": "Does the most expensive gear tier name the chase items it is built around, what each one adds for this build and in which order to acquire them?",
+      "returnTo": "detail:tier",
+      "examples": [
+        {
+          "met": true,
+          "text": "The top tier is built around <ChaseUnique>, which lets <MainSkill> hit twice; buy it first, then <KeyUnique> for the defence it frees on the tree, and only then perfect the rare jewellery.",
+          "why": "Named chase items, what they add and the order."
+        },
+        {
+          "met": false,
+          "text": "With more currency you can get better items and push harder content.",
+          "why": "No items, no order, no reason."
+        }
+      ]
     }
   ]
 }

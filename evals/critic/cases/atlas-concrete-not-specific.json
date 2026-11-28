@@ -1,0 +1,61 @@
+{
+  "id": "atlas-concrete-not-specific",
+  "kind": "quality",
+  "description": "Concrete phases, but nothing follows from this build.",
+  "section": "atlas",
+  "content": {
+    "strategy": [
+      {
+        "type": "text",
+        "text": "Complete the atlas in order: first the passives for <Mechanic>, then <Encounter>, then the pinnacle bosses. Spend points where the atlas tree offers the most currency."
+      }
+    ],
+    "phases": [
+      {
+        "title": "Phase one",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Unlock the passives for <Mechanic>."
+          }
+        ]
+      },
+      {
+        "title": "Phase two",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Run <Encounter> for its rewards."
+          }
+        ]
+      },
+      {
+        "title": "Phase three",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Fight the pinnacle bosses."
+          }
+        ]
+      }
+    ],
+    "waystoneTips": [
+      [
+        {
+          "type": "text",
+          "text": "Avoid modifiers that make maps harder."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Prefer modifiers that add rewards."
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "atlas-concrete": true,
+    "atlas-build-specific": false
+  }
+}

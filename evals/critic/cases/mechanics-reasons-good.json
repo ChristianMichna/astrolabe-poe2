@@ -1,0 +1,37 @@
+{
+  "id": "mechanics-reasons-good",
+  "kind": "quality",
+  "description": "Each interaction is explained with its reason.",
+  "section": "mechanics",
+  "content": {
+    "explanation": [
+      {
+        "type": "text",
+        "text": "<SupportGem> on <MainSkill> turns each hit into a chance to apply <Ailment>, and <KeyPassive> makes enemies with that ailment take more damage, so the pair is why single targets fall quickly. <KeyUnique> adds the projectiles that spread the ailment over a pack."
+      }
+    ],
+    "interactions": [
+      [
+        {
+          "type": "text",
+          "text": "<SupportGem> with <MainSkill>: applies <Ailment> on hit, the condition that <KeyPassive> needs."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "<KeyUnique> with <MainSkill>: more projectiles, so the ailment spreads to every enemy of a pack."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "<Curse> lowers the resistance that <MainSkill> deals damage against, which matters most on bosses."
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "mechanics-reasons": true
+  }
+}
