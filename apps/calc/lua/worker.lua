@@ -348,6 +348,14 @@ local function getState(handle)
 	return state
 end
 
+-- A state restored by calc.evalTree has the stored build's numbers but not its saved form; what
+-- saves or walks PoB's object (patches, reachability) must start from a fresh load.
+local function ensureFresh()
+	if current and current.restored then
+		current = nil
+	end
+end
+
 -- Loads a state into PoB with the given profile and main skill (nil = as saved).
 local function ensureLoaded(handle, profileId, mainSkill, overrides)
 	local state = getState(handle)
@@ -784,6 +792,7 @@ methods["build.applyPatch"] = function(params)
 	if type(params.ops) ~= "table" or #params.ops == 0 then
 		fail("invalid_params", "ops must be a non-empty list")
 	end
+	ensureFresh()
 	ensureLoaded(params.handle, nil, nil)
 	-- From here on PoB holds a changed build; any failure must not leave it
 	-- marked as the stored state.
@@ -859,6 +868,7 @@ end
 -- the current tree, with the number of unallocated nodes on the shortest path
 -- (the node itself included). The supervisor builds calc.nodePower on it.
 methods["tree.reachable"] = function(params)
+	ensureFresh()
 	ensureLoaded(params.handle, nil, nil)
 	local out = {}
 	for id, node in pairs(build.spec.nodes) do
@@ -984,7 +994,51 @@ local function snapshotSpec(spec)
 	}
 end
 
+local function sameSpec(a, b)
+	if a.classId ~= b.classId or a.ascendClassId ~= b.ascendClassId or a.secondaryAscendClassId ~= b.secondaryAscendClassId then
+		return false
+	end
+	local function sorted(list)
+		local copy = {}
+		for i, v in ipairs(list) do
+			copy[i] = tostring(v)
+		end
+		table.sort(copy)
+		return table.concat(copy, ",")
+	end
+	if sorted(a.hashList) ~= sorted(b.hashList) then
+		return false
+	end
+	for id, set in pairs(a.weaponSets) do
+		if b.weaponSets[id] ~= set then
+			return false
+		end
+	end
+	for id in pairs(b.weaponSets) do
+		if a.weaponSets[id] == nil then
+			return false
+		end
+	end
+	for mastery, effect in pairs(a.masteryEffects) do
+		if b.masteryEffects[mastery] ~= effect then
+			return false
+		end
+	end
+	for mastery in pairs(b.masteryEffects) do
+		if a.masteryEffects[mastery] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 local function restoreSpec(spec, state)
+	-- PoB appends unknown (cluster subgraph) ids on every import and a failed allocation can leave
+	-- the weapon set mode behind; neither may carry over from one candidate to the next.
+	spec.allocMode = 0
+	for i = #spec.allocSubgraphNodes, 1, -1 do
+		spec.allocSubgraphNodes[i] = nil
+	end
 	spec:ImportFromNodeList(nil, state.classId, state.ascendClassId, state.secondaryAscendClassId, state.hashList, state.weaponSets, copyTable(state.hashOverrides, true), state.masteryEffects, state.treeVersion)
 end
 
@@ -1031,12 +1085,23 @@ methods["calc.evalTree"] = function(params)
 	local dirty = false
 	local drifted = false
 	for i, candidate in ipairs(params.candidates) do
+		if dirty then
+			-- A tree that does not return to the base makes every further number untrustworthy;
+			-- the supervisor calculates the whole chunk the slow way.
+			local back = pcall(function()
+				restoreSpec(build.spec, snapshot)
+				if not sameSpec(snapshot, snapshotSpec(build.spec)) then
+					error("drift", 0)
+				end
+			end)
+			if not back then
+				drifted = true
+				break
+			end
+			dirty = false
+		end
 		local result = { key = candidate.key }
 		local ok, err = pcall(function()
-			if dirty then
-				restoreSpec(build.spec, snapshot)
-				dirty = false
-			end
 			dirty = true
 			local warnings = {}
 			for j, op in ipairs(candidate.ops) do
@@ -1072,8 +1137,10 @@ methods["calc.evalTree"] = function(params)
 			error("drift", 0)
 		end
 	end)
-	if restored then
-		current = loaded
+	if restored and not drifted then
+		-- Same numbers as the stored build, but PoB's object is not the one the stored XML
+		-- produces (order of nodes when saved): patches and reachability reload it first.
+		current = { handle = loaded.handle, profile = loaded.profile, mainSkill = loaded.mainSkill, overrides = loaded.overrides, restored = true }
 	else
 		drifted = true
 		ensureLoaded(params.handle, profile, params.mainSkill, params.overrides)

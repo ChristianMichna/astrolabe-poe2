@@ -35,7 +35,9 @@ export type PoolEvent =
   | { type: "slot-disabled"; slot: number; error: CalcServiceError }
   | { type: "release-failed"; slot: number; handle: string; error: unknown }
   /** A fast-path chunk did not restore the tree exactly; its candidates were calculated the slow way. */
-  | { type: "tree-drift"; candidates: number };
+  | { type: "tree-drift"; candidates: number }
+  /** A fast-path chunk failed (worker error or unreadable answer); calculated the slow way. */
+  | { type: "tree-fallback"; candidates: number; reason: string };
 
 const TemplateResult = z.object({ payload: z.string().min(1) });
 
@@ -523,32 +525,8 @@ export class CalcPool {
     indexes: readonly number[],
   ): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]][]> {
     const chosen = indexes.map((i) => p.candidates[i] as (typeof p.candidates)[number]);
-    const raw = await this.withBuild(p.handle, (worker, wh) =>
-      worker.call(
-        "calc.evalTree",
-        {
-          handle: wh,
-          profile: p.profile,
-          ...overridesOf(p),
-          metrics: p.metrics,
-          candidates: chosen,
-        },
-        this.opts.config.requestTimeoutMs,
-      ),
-    );
-    const parsed = EvalTreeResult.safeParse(raw);
-    if (!parsed.success || parsed.data.results.length !== chosen.length) {
-      throw new CalcServiceError(
-        "calc_failed",
-        "Calc worker returned an invalid result for calc.evalTree",
-        parsed.success ? "wrong number of results" : parsed.error.message,
-        parsed.success ? undefined : { cause: parsed.error },
-      );
-    }
-    if (parsed.data.drifted) {
-      // The worker reloaded the build. Nothing from this chunk is used: calculate it the slow way.
-      this.emit({ type: "tree-drift", candidates: chosen.length });
-      return Promise.all(
+    const slowWay = (): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]][]> =>
+      Promise.all(
         indexes.map(
           async (i): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]]> => [
             i,
@@ -556,6 +534,41 @@ export class CalcPool {
           ],
         ),
       );
+    let parsed: ReturnType<typeof EvalTreeResult.safeParse>;
+    try {
+      const raw = await this.withBuild(p.handle, (worker, wh) =>
+        worker.call(
+          "calc.evalTree",
+          {
+            handle: wh,
+            profile: p.profile,
+            ...overridesOf(p),
+            metrics: p.metrics,
+            candidates: chosen,
+          },
+          // each candidate gets the time of a request of its own
+          this.opts.config.requestTimeoutMs * chosen.length,
+        ),
+      );
+      parsed = EvalTreeResult.safeParse(raw);
+    } catch (error) {
+      // One failing chunk must not fail the batch, like a failing candidate on the slow path.
+      if (this.closed || !(error instanceof CalcServiceError)) throw error;
+      this.emit({ type: "tree-fallback", candidates: chosen.length, reason: error.message });
+      return slowWay();
+    }
+    if (!parsed.success || parsed.data.results.length !== chosen.length) {
+      this.emit({
+        type: "tree-fallback",
+        candidates: chosen.length,
+        reason: parsed.success ? "wrong number of results" : parsed.error.message,
+      });
+      return slowWay();
+    }
+    if (parsed.data.drifted) {
+      // The worker reloaded the build. Nothing from this chunk is used: calculate it the slow way.
+      this.emit({ type: "tree-drift", candidates: chosen.length });
+      return slowWay();
     }
     return parsed.data.results.map(
       (result, k): [number, CalcResultOf<"calc.evalBatch">["results"][number]] => {

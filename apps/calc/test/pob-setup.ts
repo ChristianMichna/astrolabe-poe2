@@ -34,6 +34,7 @@ export const golden = (id: string): Promise<string> =>
 export async function startPobPool(
   size: number,
   onEvent?: (event: PoolEvent) => void,
+  configOverride: { fastTreeEval?: boolean } = {},
 ): Promise<CalcPool> {
   const config = await loadPoolConfig(join(repoRoot, "config", "calc", "pool.json"));
   return CalcPool.start({
@@ -42,7 +43,7 @@ export async function startPobPool(
       fileURLToPath(new URL("./fixtures/calc-profiles", import.meta.url)),
     ),
     size,
-    config,
+    config: { ...config, ...configOverride },
     ...(onEvent === undefined ? {} : { onEvent }),
   });
 }

@@ -86,6 +86,9 @@ const handlers = {
   "calc.evalTree": (p, id) => {
     const xml = states.get(p.handle);
     if (xml === undefined) return rpcError(id, "unknown_handle", "Unknown build handle", p.handle);
+    if (JSON.stringify(p.candidates).includes("failChunk")) {
+      return rpcError(id, "calc_failed", "Fake chunk failure");
+    }
     const results = p.candidates.map((c) => {
       const text = JSON.stringify(c.ops);
       if (text.includes("badNode")) {

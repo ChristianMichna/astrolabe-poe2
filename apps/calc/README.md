@@ -210,9 +210,15 @@ schreibt (ohne freie Granted-Knoten, mit Waffensets und Sekundär-Ascendancy;
 PoBs `CreateUndoState` tut das nicht und liefert nach dem Zurücksetzen andere
 Zahlen, z. B. `sharedManaEffectiveLife`). Nach einem Chunk (`fastTreeChunk`
 Kandidaten je Worker-Anfrage) wird der Baum wieder zurückgesetzt und **alle**
-Stats werden mit der Basis verglichen. Weicht etwas ab (`tree-drift`-Event),
+Stats werden mit der Basis verglichen. Zusätzlich vergleicht der Worker nach jedem Zurücksetzen billig die Struktur des
+Baums (Knoten, Waffensets, Klasse, Mastery). Weicht etwas ab (`tree-drift`-Event),
 wird nichts aus dem Chunk verwendet: der Worker lädt den Build neu und die
-Kandidaten laufen über den vollen Pfad. Die `calcId` eines schnellen Kandidaten
+Kandidaten laufen über den vollen Pfad. Scheitert ein Chunk als Ganzes (Worker-Fehler,
+unlesbare Antwort, `tree-fallback`-Event), läuft er ebenfalls über den vollen Pfad;
+der Batch scheitert dadurch nicht. Nach einem schnellen Chunk lädt der Worker den
+Build vor `build.applyPatch` und `tree.reachable` neu (gleiche Zahlen, aber PoBs
+Objekt hat nicht die gespeicherte Form), damit gespeicherte Zustände und `inputHash`
+nicht von der Vorgeschichte des Workers abhängen. Die `calcId` eines schnellen Kandidaten
 wird aus der Basis-`calcId` und seinen Ops abgeleitet; sie identifiziert nur den
 Kandidaten (siehe Vertragshinweis), die Zahlen sind gleich denen des vollen
 Pfades (Test `patch.pob.test.ts`, alle Stats des Builds, exakt gleich).

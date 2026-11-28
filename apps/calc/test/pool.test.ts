@@ -342,6 +342,28 @@ describe("CalcPool with the fake worker", () => {
       expect(pool.status().builds).toBe(1);
     });
 
+    it("does not fail the batch when a fast chunk fails; its candidates are calculated the slow way", async () => {
+      const { pool, events } = await fakePool({}, { size: 2 });
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      const res = await pool.request("calc.evalBatch", {
+        handle,
+        profile: "as-saved",
+        metrics: ["FakeFast"],
+        candidates: [
+          tree("a", "failChunk"),
+          tree("b", "52"),
+          tree("c", "53"),
+          tree("d", "54"),
+          tree("e", "55"),
+        ],
+      });
+      expect(events.filter((e) => e.type === "tree-fallback")).toHaveLength(1);
+      expect(res.results).toHaveLength(5);
+      // the failed chunk (4 candidates) ran the slow way, the next chunk stayed fast
+      const fast = res.results.map((r) => (r.ok ? r.deltas.FakeFast : undefined));
+      expect(fast).toEqual([0, 0, 0, 0, 1]);
+    });
+
     it("keeps the slow path when the fast path is switched off", async () => {
       const { pool } = await fakePool({ fastTreeEval: false }, { size: 1 });
       const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
