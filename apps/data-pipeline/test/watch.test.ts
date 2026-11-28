@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
+  bumpPin,
+  bumpPlanOf,
   decide,
   exitCodeFor,
+  pinNote,
   readPinnedCommit,
   renderReport,
   watchConfigSchema,
@@ -153,5 +156,57 @@ describe("GitHub readers", () => {
         5,
       ),
     ).rejects.toThrow(/Could not reach/);
+  });
+});
+
+describe("bumpPin", () => {
+  const file = [
+    "set -euo pipefail",
+    `POB_REF="\${POB_REF:-${SHA_A}}"   # PoB-PoE2 release v0.23.1 (tag, 2026-07-28) = what players run`,
+    'LUAJIT_REF="x"',
+  ].join("\n");
+
+  it("replaces the commit and the line comment, nothing else", () => {
+    const bumped = bumpPin(file, PATTERN, SHA_B, pinNote("v0.24.0"));
+    expect(bumped.split("\n")).toEqual([
+      "set -euo pipefail",
+      `POB_REF="\${POB_REF:-${SHA_B}}"   # PoB-PoE2 release v0.24.0 = what players run`,
+      'LUAJIT_REF="x"',
+    ]);
+    expect(readPinnedCommit(bumped, PATTERN)).toBe(SHA_B);
+  });
+
+  it("adds a comment when the pin line had none", () => {
+    const bare = `POB_REF="\${POB_REF:-${SHA_A}}"`;
+    expect(bumpPin(bare, PATTERN, SHA_B, "note")).toBe(`POB_REF="\${POB_REF:-${SHA_B}}"   # note`);
+  });
+
+  it("refuses a malformed commit, a multi-line note and ambiguous pins", () => {
+    expect(() => bumpPin(file, PATTERN, "abc", "n")).toThrow(/40-character/);
+    expect(() => bumpPin(file, PATTERN, SHA_B, "a\nb")).toThrow(/one line/);
+    expect(() => bumpPin(`${file}\n${file}`, PATTERN, SHA_B, "n")).toThrow(/expected exactly one/);
+  });
+
+  it("works on the real pin file", () => {
+    const root = new URL("../../..", import.meta.url);
+    const config = watchConfigSchema.parse(
+      JSON.parse(readFileSync(new URL("config/data-pipeline/watch.json", root), "utf8")),
+    );
+    const pin = readFileSync(new URL(config.pinFile, root), "utf8");
+    const bumped = bumpPin(pin, config.pinPattern, SHA_B, pinNote("v9.9.9"));
+    expect(readPinnedCommit(bumped, config.pinPattern)).toBe(SHA_B);
+    expect(bumped.split("\n").length).toBe(pin.split("\n").length);
+  });
+});
+
+describe("bumpPlanOf", () => {
+  it("plans a branch per release only when the pin is behind", () => {
+    const base = { gamePatch: "1", dataGameVersions: ["1"] };
+    expect(
+      bumpPlanOf({ ...base, pob: { pinnedSha: SHA_A, latestTag: "v0.24.0", latestSha: SHA_A } }),
+    ).toBeUndefined();
+    expect(
+      bumpPlanOf({ ...base, pob: { pinnedSha: SHA_A, latestTag: "v0.24.0", latestSha: SHA_B } }),
+    ).toEqual({ tag: "v0.24.0", sha: SHA_B, branch: "pob-bump/v0.24.0" });
   });
 });

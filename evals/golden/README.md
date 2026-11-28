@@ -56,12 +56,21 @@ CI den Vergleich mit einem Hinweis.
 
 ## Nach einem PoB-Update
 
-1. `POB_REF` in `tools/setup_pob.sh` ändern (eigener PR).
-2. Workflow *Golden builds* von Hand mit `mode: record` starten oder lokal
-   `record` ausführen.
-3. Den Diff aller `expected/*.json` im PR prüfen und begründen. Unerwartete
-   Änderungen sind entweder ein PoB-Fehler (upstream melden) oder ein Fehler
-   bei uns.
+Den Bump bereitet der Patch-Watcher vor (`.github/workflows/patch-watch.yml`,
+Branch `pob-bump/<tag>`, Details in `apps/data-pipeline/README.md`). Von Hand
+geht es so:
+
+1. `POB_REF` in `tools/setup_pob.sh` ändern (eigener PR) und `tools/setup_pob.sh` ausführen.
+2. `python tools/golden_builds.py compare --out compare.md`: rechnet alle
+   Builds mit dem neuen PoB und listet jeden Wert, der sich gegenüber den mit
+   dem alten Pin aufgezeichneten Sollwerten bewegt hat, exakt ohne Toleranz (vorher, nachher,
+   Prozent). Ein Build, der nicht mehr rechnet, steht als Fehler in der Tabelle.
+3. `python tools/golden_builds.py record --pob-update`: zeichnet alle Builds
+   neu auf, ohne den GUI-Abgleich (die GUI-Werte in der Datei stammen vom alten
+   PoB); `expected/<id>.json` nennt den ersetzten Commit in `replacedPobRef`.
+4. Die Tabelle im PR prüfen und jede Änderung mit den Release Notes von PoB
+   begründen. Unerwartete Änderungen sind entweder ein PoB-Fehler (upstream
+   melden) oder ein Fehler bei uns.
 
 ## Welche Builds taugen als Golden Build
 
