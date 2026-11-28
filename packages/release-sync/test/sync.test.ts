@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import {
   mkdirSync,
-  rmSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
   existsSync,
@@ -202,6 +202,19 @@ describe("pickNewRelease", () => {
 });
 
 describe("installRelease", () => {
+  it("installs a release from before indexes existed", async () => {
+    const dir = tmp();
+    const legacy = await pack(ID, (d) => {
+      rmSync(join(d, "mechanics.json"));
+      const manifest = JSON.parse(readFileSync(join(d, "manifest.json"), "utf8")) as Record<
+        string,
+        unknown
+      >;
+      delete manifest.indexes;
+      writeFileSync(join(d, "manifest.json"), JSON.stringify(manifest));
+    });
+    expect(await install(dir, serve(legacy))).toMatchObject({ id: ID, alreadyInstalled: false });
+  });
   it("installs a verified release and does not overwrite it later", async () => {
     const dir = tmp();
     const result = await install(dir, serve(await pack()));
