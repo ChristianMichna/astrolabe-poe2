@@ -91,7 +91,7 @@ export {
   GuideDraft as GuideDraftSchema,
 } from "./stages/s10-validate.js";
 export { INDEPENDENT_REVIEW, S10_CRITIC, S10_QUALITY } from "./prompts.js";
-export { measureRubric, RUBRIC_SECTIONS, type RubricSection } from "./quality/rubric.js";
+export { measureRubric } from "./quality/rubric.js";
 export {
   caseProblems,
   CriticAnswer,
