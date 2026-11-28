@@ -54,7 +54,10 @@ export interface SynergyDerivation {
   unknownEntities: readonly EntityRef[];
   /** Unique-only mods left to their unique (never a member next to it). */
   representedByUnique: readonly EntityRef[];
-  /** Notes none of whose entities link through the index: they became `noted` candidates. */
+  /**
+   * Notes none of whose entities link through the index. They, and notes the index links only in
+   * part, also became a `noted` candidate with all their entities.
+   */
   unlinkedNotes: readonly SynergyNoteId[];
   /** Notes naming an entity the catalog does not have (G1): not used. */
   invalidNotes: readonly SynergyNoteId[];
@@ -137,15 +140,16 @@ export function deriveCandidates(
         : buildLinks(tables, catalog, config, { among }).links.filter(
             (l) => l.provider !== undefined,
           );
-    if (links.length === 0) {
-      unlinkedNotes.push(note.id);
+    // the whole note stays a question when the index links none or only some of its entities
+    const linked = new Set(links.flatMap((l) => [l.provider?.entity, l.consumer.entity]));
+    if (!note.entities.every((e) => linked.has(entityKey(e)))) {
+      if (links.length === 0) unlinkedNotes.push(note.id);
       const noted = notedCandidate(note);
       const existing = assembled.get(noted.candidate.id);
       assembled.set(
         noted.candidate.id,
         existing === undefined ? noted : withNote(existing, note.id),
       );
-      continue;
     }
     for (const link of links) {
       // the note explains an index candidate of the same pair: it gets the note, no twin

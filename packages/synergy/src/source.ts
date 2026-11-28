@@ -26,9 +26,9 @@ export interface CandidateSourceInput {
   filter: SynergyFilter;
   build?: BuildState | undefined;
   notes: readonly SynergyNote[];
-  /** `DataRelease.rarities` ids; without them an item condition names no rarity. */
+  /** `DataRelease.rarities` ids; without them no item condition can be checked (all skipped). */
   rarityIds?: readonly string[] | undefined;
-  /** `DataRelease.itemSlots` ids; without them slots are not checked. */
+  /** `DataRelease.itemSlots` ids; without them no item condition can be checked (all skipped). */
   slotIds?: readonly string[] | undefined;
   /** Keys the build satisfies (skill types, conditions); without them nothing is filtered on keys. */
   satisfiedKeys?: readonly MechanicKey[] | undefined;

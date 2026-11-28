@@ -70,18 +70,6 @@ export interface Tables {
   unknownEntities: EntityRef[];
   /** Unique-only mods of the index, left to their unique. */
   representedByUnique: EntityRef[];
-  /** Mod → the uniques that have it as a line. */
-  owners: ReadonlyMap<EntityKey, ReadonlySet<EntityKey>>;
-}
-
-/** Two entities of one item: a unique and its own mod, or two mods of one unique. */
-function sameItem(tables: Tables, a: EntityKey, b: EntityKey): boolean {
-  const oa = tables.owners.get(a);
-  const ob = tables.owners.get(b);
-  if (oa?.has(b) === true || ob?.has(a) === true) return true;
-  if (oa === undefined || ob === undefined) return false;
-  for (const o of oa) if (ob.has(o)) return true;
-  return false;
 }
 
 export interface LinkSide {
@@ -132,8 +120,8 @@ export function buildTables(index: MechanicsIndex, catalog: SynergyCatalog): Tab
   const unknownEntities: EntityRef[] = [];
   const representedByUnique: EntityRef[] = [];
 
-  // a mod that is a line of a unique belongs to that unique; a unique-only mod (no positive
-  // spawn weight) is represented by the unique and never a member of its own
+  // a unique-only mod (a line of a unique without positive spawn weight) is represented by the
+  // unique and never a member of its own; a rollable mod stays, it can sit on another item
   const owners = new Map<EntityKey, Set<EntityKey>>();
   for (const e of index.entities) {
     if (e.ref.kind !== "uniqueItem" || !catalog.has(e.ref)) continue;
@@ -185,7 +173,6 @@ export function buildTables(index: MechanicsIndex, catalog: SynergyCatalog): Tab
     entityCount: entities.size,
     unknownEntities,
     representedByUnique,
-    owners,
   };
 }
 
@@ -334,7 +321,7 @@ export function buildLinks(
         }
         const confidence = cross ? "low" : rule.confidence;
         // sizes over the whole index, also when linking only among a note's entities
-        const poolSizes = () => ({
+        const pool = {
           providers:
             among === undefined
               ? providers.size
@@ -343,11 +330,10 @@ export function buildLinks(
             among === undefined
               ? consumers.size
               : group(rule.consumers(consumerTable), undefined).size,
-        });
+        };
         for (const [pk, plines] of providers) {
           for (const [ck, clines] of consumers) {
-            if (pk === ck || sameItem(tables, pk, ck)) continue;
-            const pool = poolSizes();
+            if (pk === ck) continue;
             const id = `${rule.relation}\u0000${pk}\u0000${ck}`;
             let link = merged.get(id);
             if (link === undefined) {
@@ -457,8 +443,6 @@ function itemConditionLinks(
   skipped: Map<string, SkippedKey>,
 ): Link[] {
   const links: Link[] = [];
-  const consumersOf = (key: MechanicKey): number =>
-    new Set((tables.byKey.get(key)?.requires ?? []).map((o) => o.entity)).size;
   const skippedConsumers = new Map<string, { entry: SkippedKey; entities: Set<EntityKey> }>();
   const skip = (key: MechanicKey, reason: SkipReason, ek: EntityKey) => {
     const id = `itemCondition\u0000${key}\u0000${reason}`;
@@ -512,7 +496,7 @@ function itemConditionLinks(
             keys: new Set([condition.key, slotFacet.key]),
             confidence: "high",
             requirement: { slot, rarity: rarity.data },
-            pool: { consumers: consumersOf(condition.key) },
+            pool: { consumers: 0 }, // set below from the links actually made
           });
         }
       }
@@ -521,7 +505,18 @@ function itemConditionLinks(
   for (const [id, { entry, entities }] of skippedConsumers) {
     skipped.set(id, { ...entry, consumers: entities.size });
   }
-  return links;
+  const consumers = new Map<string, Set<EntityKey>>();
+  for (const l of links) {
+    const k = [...l.keys].join("\u0000");
+    let set = consumers.get(k);
+    if (set === undefined) consumers.set(k, (set = new Set()));
+    set.add(l.consumer.entity);
+  }
+  return links.map((l) => {
+    const n = consumers.get([...l.keys].join("\u0000"))?.size;
+    if (n === undefined) throw new Error("item condition link without its own count");
+    return { ...l, pool: { consumers: n } };
+  });
 }
 
 /** For one pair, a weaker relation through keys a stronger one already covers is dropped. */

@@ -53,8 +53,9 @@ gegen das übliche Vorzeichen des Schlüssels (`usualPolarity`) ist ein **Nachte
   eine Slot-ID des Release. Sonst entsteht kein Kandidat, und die Bedingung steht in `skipped`
   (`unknownItemCondition`, `unknownSlot`, `itemConditionWithoutSlot`). Ohne `rarities`/`itemSlots`
   im Release gibt es also keine `itemCondition`-Kandidaten.
-- Ein Unique und seine eigenen Zeilen-Mods werden nie gepaart. Mods, die nur auf Uniques stehen
-  (kein positives Spawn-Gewicht), vertritt das Unique; sie stehen in `representedByUnique`.
+- Mods, die nur auf Uniques stehen (Zeile eines Uniques, kein positives Spawn-Gewicht), vertritt
+  das Unique; sie stehen in `representedByUnique` und sind nie selbst Mitglied. Rollbare Mods
+  bleiben, auch wenn ein Unique sie trägt: Sie können auf einem anderen Gegenstand sitzen.
 - Ein Paar (A, B) hat je Schlüsselmenge nur die stärkste Beziehung (`relationPriority` in der
   Config); mehrere Schlüssel derselben Beziehung werden zu einem Kandidaten zusammengefasst.
 - `lines` nennt nur die Zeilen der Modifier, auf denen die Beziehung ruht; `pobSupport` ist die
@@ -117,5 +118,10 @@ Skill-Typen trägt der `BuildState` nicht, die liefert der Aufrufer.
   Häufigkeitsgrenze. Gibt es für dasselbe Paar und dieselbe Beziehung schon einen
   Index-Kandidaten, bekommt er die `noteIds`; sonst entsteht ein Kandidat mit
   `origin: "research"` und echter Beziehung, Rollen, Schlüsseln und Zeilen.
-- Verknüpft der Index die Entitäten gar nicht, entsteht ein `noted`-Kandidat (Rolle `member`,
-  keine Schlüssel, kein `pobSupport`), und die Notiz steht in `unlinkedNotes`.
+- Verknüpft der Index nicht alle Entitäten der Notiz (z. B. ein Gem), entsteht zusätzlich ein
+  `noted`-Kandidat mit allen Entitäten (Rolle `member`, keine Schlüssel, kein `pobSupport`).
+  Verknüpft er gar keine, steht die Notiz außerdem in `unlinkedNotes`.
+- Notizen mit `status: "stale"` werden wie gültige genutzt; ihr Status steht an der Notiz, die
+  `synergy.lookup` mitliefert, und die Messung entscheidet neu.
+- `createSynergyCatalog` kennt Uniques, Passives, Mods, Gems und über `otherRefs` weitere
+  Katalog-Entitäten, die Notizen nennen dürfen.

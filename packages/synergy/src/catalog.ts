@@ -36,6 +36,8 @@ export interface SynergyCatalogInput {
   mods: readonly Pick<Mod, "id" | "spawnWeights">[];
   /** Gems, for research notes that name one (they are not in the mechanics index). */
   gems?: readonly Pick<Gem, "id">[] | undefined;
+  /** Other catalog entities research notes may name (base items, ascendancies …). */
+  otherRefs?: readonly EntityRef[] | undefined;
   rarities?: ReleaseRarities | undefined;
   itemSlots?: ItemSlots | undefined;
 }
@@ -52,6 +54,7 @@ export function createSynergyCatalog(input: SynergyCatalogInput): SynergyCatalog
     input.mods.map((m) => [m.id, m.spawnWeights.some((w) => w.weight > 0)]),
   );
   const gems = new Set<string>((input.gems ?? []).map((g) => g.id));
+  const others = new Set<string>((input.otherRefs ?? []).map((r) => `${r.kind}\u0000${r.id}`));
   const passives = new Map<string, string | undefined>(
     input.passiveNodes.map((p) => [p.id, p.ascendancyId]),
   );
@@ -68,7 +71,7 @@ export function createSynergyCatalog(input: SynergyCatalogInput): SynergyCatalog
         case "gem":
           return gems.has(ref.id);
         default:
-          return false;
+          return others.has(`${ref.kind}\u0000${ref.id}`);
       }
     },
     passiveAscendancy: (id) => passives.get(id),

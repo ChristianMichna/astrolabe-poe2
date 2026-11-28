@@ -10,9 +10,14 @@ export const SynergyConfig = z
     version: z.string().min(1),
     /** Weight per relation; every relation must be listed (a missing one is an error, not 0). */
     relationWeights: z.record(SynergyRelation, weight),
-    confidenceWeights: z.object({ high: weight, low: weight }),
+    confidenceWeights: z.strictObject({ high: weight, low: weight }),
     /** `unknown`: a research candidate whose support is not known before measuring. */
-    supportWeights: z.object({ full: weight, partial: weight, none: weight, unknown: weight }),
+    supportWeights: z.strictObject({
+      full: weight,
+      partial: weight,
+      none: weight,
+      unknown: weight,
+    }),
     /** Key rarity used for a candidate without keys (`noted`). */
     keylessRarity: weight,
     /** Factor for a candidate with a member the build already has. */

@@ -5,6 +5,7 @@ import {
   ModId,
   PassiveNodeId,
   SynergyCandidate,
+  UniqueItemId,
   SynergyNote,
 } from "@astrolabe/contracts";
 import type { MechanicKey, MechanicsIndex } from "@astrolabe/contracts";
@@ -306,7 +307,7 @@ describe("limits and catalog", () => {
     );
   });
 
-  it("never pairs a unique with its own lines, and leaves unique-only mods to their unique", () => {
+  it("leaves unique-only mods to their unique and keeps rollable ones", () => {
     const index = makeIndex([
       { kind: "uniqueItem", id: "Self Crown", lines: [{ facets: [fx.grants("condition:Own")] }] },
       { kind: "mod", id: "self-crown-line", lines: [{ facets: [fx.requires("condition:Own")] }] },
@@ -318,7 +319,11 @@ describe("limits and catalog", () => {
       unrollable: ["self-crown-line"],
     });
     const result = derive(index, {}, catalog);
-    expect(pairs(result.candidates)).toEqual(["enables provider:Self Crown consumer:p-own"]);
+    // the rollable mod can sit on another item next to the unique: a real candidate
+    expect(pairs(result.candidates).sort()).toEqual([
+      "enables provider:Self Crown consumer:p-own",
+      "enables provider:Self Crown consumer:self-crown-roll",
+    ]);
     expect(result.representedByUnique).toEqual([ref("mod", "self-crown-line")]);
   });
 
@@ -364,23 +369,66 @@ describe("ids and ranking", () => {
     expect(derive(b).candidates).toEqual(derive(a).candidates);
   });
 
-  it("ranks rare keys above common ones for the same relation", () => {
-    const filler: EntityInput[] = ["1", "2", "3", "4"].map((n) => ({
-      kind: "mod",
-      id: `filler-${n}`,
-      lines: [{ facets: [fx.effect("condition:Busy")] }],
-    }));
+  it("ranks a link whose roles few entities play above a common one, per role", () => {
+    const givers = (key: string, n: number, prefix: string): EntityInput[] =>
+      Array.from({ length: n }, (_, i) => ({
+        kind: "passiveNode",
+        id: `${prefix}-${i}`,
+        lines: [{ facets: [fx.grants(key)] }],
+      }));
+    const takers = (key: string, n: number, prefix: string): EntityInput[] =>
+      Array.from({ length: n }, (_, i) => ({
+        kind: "uniqueItem",
+        id: `${prefix}-${i}`,
+        lines: [{ facets: [fx.requires(key)] }],
+      }));
+    // Busy: three providers, one consumer; Crowd: one provider, three consumers; Rare: one each
     const index = makeIndex([
-      ...filler,
-      { kind: "passiveNode", id: "p-busy", lines: [{ facets: [fx.grants("condition:Busy")] }] },
-      { kind: "uniqueItem", id: "Busy Ring", lines: [{ facets: [fx.requires("condition:Busy")] }] },
-      { kind: "passiveNode", id: "p-rare", lines: [{ facets: [fx.grants("condition:Rare")] }] },
-      { kind: "uniqueItem", id: "Rare Ring", lines: [{ facets: [fx.requires("condition:Rare")] }] },
+      ...givers("condition:Busy", 3, "busy-giver"),
+      ...takers("condition:Busy", 1, "busy-taker"),
+      ...givers("condition:Crowd", 1, "crowd-giver"),
+      ...takers("condition:Crowd", 3, "crowd-taker"),
+      ...givers("condition:Rare", 1, "rare-giver"),
+      ...takers("condition:Rare", 1, "rare-taker"),
     ]);
-    expect(pairs(derive(index).candidates)).toEqual([
-      "enables provider:p-rare consumer:Rare Ring",
-      "enables provider:p-busy consumer:Busy Ring",
+    const ranked = derive(index).candidates.map((c) => c.keys[0]);
+    expect(ranked[0]).toBe("condition:Rare");
+    expect(ranked.slice(1).every((k) => k !== "condition:Rare")).toBe(true);
+    // a crowded provider side weighs like a crowded consumer side
+    const busy = ranked.indexOf(key("condition:Busy"));
+    const crowd = ranked.indexOf(key("condition:Crowd"));
+    expect(busy).toBeGreaterThan(0);
+    expect(crowd).toBeGreaterThan(0);
+  });
+
+  it("ranks a link merged over several keys by its rarest key", () => {
+    const index = makeIndex([
+      ...["a", "b", "c"].map((id): EntityInput => ({
+        kind: "passiveNode",
+        id: `common-${id}`,
+        lines: [{ facets: [fx.grants("condition:Common")] }],
+      })),
+      {
+        kind: "passiveNode",
+        id: "p-both",
+        lines: [{ facets: [fx.grants("condition:Common"), fx.grants("condition:Rare")] }],
+      },
+      {
+        kind: "uniqueItem",
+        id: "Both Ring",
+        lines: [{ facets: [fx.requires("condition:Common"), fx.requires("condition:Rare")] }],
+      },
+      { kind: "passiveNode", id: "p-solo", lines: [{ facets: [fx.grants("condition:Solo")] }] },
+      ...["x", "y"].map((id): EntityInput => ({
+        kind: "uniqueItem",
+        id: `solo-taker-${id}`,
+        lines: [{ facets: [fx.requires("condition:Solo")] }],
+      })),
     ]);
+    const ranked = pairs(derive(index).candidates);
+    // p-both → Both Ring runs through Common (4 providers) and Rare (1): ranked by Rare
+    expect(ranked[0]).toBe("enables provider:p-both consumer:Both Ring");
+    expect(derive(index).candidates[0]?.keys).toEqual(["condition:Common", "condition:Rare"]);
   });
 
   it("drops candidates below minScore and counts them", () => {
@@ -605,6 +653,36 @@ describe("research notes", () => {
       relation: "noted",
       noteIds: ["note_gem"],
     });
+  });
+
+  it("keeps a note the index links only in part as a noted candidate with all its entities", () => {
+    const index = makeIndex([
+      { kind: "passiveNode", id: "p-g", lines: [{ facets: [fx.grants("condition:Glint")] }] },
+      {
+        kind: "uniqueItem",
+        id: "Glint Ring",
+        lines: [{ facets: [fx.requires("condition:Glint")] }],
+      },
+    ]);
+    const catalog = createSynergyCatalog({
+      dataReleaseId: index.dataReleaseId,
+      uniqueItems: [{ id: UniqueItemId.parse("Glint Ring"), mods: [] }],
+      passiveNodes: [{ id: PassiveNodeId.parse("p-g") }],
+      mods: [],
+      gems: [{ id: GemId.parse("gem-glint") }],
+    });
+    const notes = [
+      note("note_part", [
+        ["passiveNode", "p-g"],
+        ["uniqueItem", "Glint Ring"],
+        ["gem", "gem-glint"],
+      ]),
+    ];
+    const result = derive(index, { notes }, catalog);
+    expect(result.unlinkedNotes).toEqual([]);
+    const withNote = result.candidates.filter((c) => c.noteIds.some((id) => id === "note_part"));
+    expect(withNote.map((c) => c.relation).sort()).toEqual(["enables", "noted"]);
+    expect(withNote.find((c) => c.relation === "noted")?.members).toHaveLength(3);
   });
 
   it("refuses notes of another release", () => {
