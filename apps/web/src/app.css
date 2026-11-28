@@ -281,7 +281,7 @@ code {
 
 .swatch-groups {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(11.875rem, 1fr));
   gap: var(--ef-space-5);
 }
 
@@ -374,7 +374,7 @@ code {
 
 .space-scale__row {
   display: grid;
-  grid-template-columns: 72px 1fr;
+  grid-template-columns: 4.5rem 1fr;
   align-items: center;
 }
 
@@ -806,12 +806,13 @@ code {
 
 .power-curve {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: var(--ef-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--ef-space-5);
 }
 
 .power-curve__chart {
   margin: 0;
+  max-width: 44rem;
 }
 
 .power-curve__chart figcaption {
@@ -826,8 +827,10 @@ code {
 }
 
 .power-curve__chart > svg {
+  display: block;
   width: 100%;
   height: auto;
+  overflow: visible;
 }
 
 .power-curve__axis {
@@ -847,10 +850,37 @@ code {
   stroke-width: 1.5;
 }
 
+.power-curve__stage--current .power-curve__dot {
+  fill: var(--ef-color-verdigris-bright);
+}
+
+.power-curve__marker {
+  stroke: var(--ef-color-verdigris-deep);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+/* Sizes below are units of the chart viewBox, not screen pixels; the chart scales as a whole. */
+.power-curve__value {
+  fill: var(--ef-color-text-muted);
+  font-family: var(--ef-font-mono);
+  font-size: 8px;
+}
+
 .power-curve__tick {
+  fill: var(--ef-color-text-muted);
+  font-family: var(--ef-font-body);
+  font-size: 9px;
+}
+
+.power-curve__tick--level {
   fill: var(--ef-color-text-faint);
   font-family: var(--ef-font-mono);
-  font-size: 9px; /* units of the chart viewBox, not screen pixels */
+  font-size: 7px;
+}
+
+.power-curve__stage--current :is(.power-curve__value, .power-curve__tick) {
+  fill: var(--ef-color-verdigris-bright);
 }
 
 .gear-matrix {
@@ -932,6 +962,7 @@ code {
   border: var(--ef-hairline) solid var(--ef-color-line);
   background: transparent;
   color: var(--ef-color-text-muted);
+  font: inherit; /* buttons do not inherit the type size, so the picker would not scale */
   cursor: pointer;
   white-space: nowrap;
 }
@@ -1317,4 +1348,190 @@ code {
   margin: 0;
   color: var(--ef-color-text-muted);
   font-size: var(--ef-text-sm);
+}
+
+/* ---------------------------------------------------------------- large monitors
+   The root size grows with the window (tokens.css), so text and spacing keep their physical size;
+   running text keeps a readable measure, and the width beside it carries a second column. */
+
+/* Running text only: classed list items (craft steps, guide list) are layout, not prose. */
+.guide-main :is(p, li:not([class])) {
+  max-width: var(--ef-measure);
+}
+
+.guide-prose .ef-panel__kicker {
+  margin: 0;
+}
+
+.guide-columns {
+  margin-top: var(--ef-space-5);
+}
+
+.guide-prose .guide-in-short {
+  margin-top: var(--ef-space-5);
+}
+
+.guide-summary,
+.guide-split {
+  display: grid;
+  gap: var(--ef-space-6);
+  align-items: start;
+}
+
+@media (width >= 1600px) {
+  .guide-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1900px) {
+  .guide-summary {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+
+  .guide-summary .power-curve {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Stage: the astrolabe stays in view beside the stage while it is read. */
+#guide-stages .ef-tabs__dial {
+  position: sticky;
+  top: calc(var(--ef-space-4) + 4rem);
+}
+
+/* Numbers across the top, then two columns: what to do and the skills; why these nodes. */
+.stage {
+  display: grid;
+  gap: var(--ef-space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr));
+  align-items: start;
+}
+
+.stage > :is(.stage__numbers, .stage__comments) {
+  grid-column: 1 / -1;
+}
+
+.stage__column {
+  display: grid;
+  gap: var(--ef-space-5);
+  min-width: 0;
+}
+
+.guide-prose .guide-next,
+.guide-next {
+  margin-top: var(--ef-space-4);
+  padding: var(--ef-space-2) var(--ef-space-3);
+  border-left: 2px solid var(--ef-color-verdigris-dim);
+  background: var(--ef-color-surface-2);
+}
+
+/* Gear: paper doll and the picked slot side by side once there is room. */
+.gear-tier {
+  display: grid;
+  gap: var(--ef-space-5);
+  align-items: start;
+}
+
+@media (width >= 1600px) {
+  .gear-tier {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+
+  .gear-tier .gear-doll {
+    margin-bottom: 0;
+  }
+}
+
+.gear-tier__description,
+.gear-tier .gear-slot__notes {
+  max-width: var(--ef-measure);
+}
+
+.gear-stage-note {
+  margin: 0 0 var(--ef-space-3);
+  color: var(--ef-color-text-muted);
+}
+
+.gear-stage-note__back {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ef-color-verdigris);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.gear-stage-note__back:focus-visible {
+  outline: 1px solid var(--ef-color-verdigris);
+  outline-offset: 2px;
+}
+
+.gear-compare {
+  margin-top: var(--ef-space-5);
+}
+
+.gear-compare > summary {
+  cursor: pointer;
+  margin-bottom: var(--ef-space-3);
+  color: var(--ef-color-text-muted);
+}
+
+.gear-matrix__legend {
+  margin: 0 0 var(--ef-space-3);
+  color: var(--ef-color-text-muted);
+}
+
+@media (width >= 1900px) {
+  .gear-compare .gear-matrix {
+    max-width: 72rem;
+  }
+}
+
+/* Provenance chips in the guide wrap instead of cutting the calc profile ("mapp…"). */
+.guide-main .ef-prov {
+  white-space: normal;
+}
+
+.guide-main .ef-prov__text {
+  overflow: visible;
+}
+
+/* Crafting plan: explanation and the flow of steps side by side once there is room. */
+.craft-plan {
+  display: grid;
+  gap: var(--ef-space-5);
+  align-items: start;
+}
+
+.craft-plan__flow {
+  display: grid;
+  gap: var(--ef-space-4);
+  min-width: 0;
+}
+
+.craft-plan__flow .craft-flow {
+  margin: 0;
+}
+
+@media (width >= 1600px) {
+  .craft-plan {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.craft-other {
+  margin-top: var(--ef-space-4);
+}
+
+.craft-other > summary {
+  cursor: pointer;
+  margin-bottom: var(--ef-space-3);
+  color: var(--ef-color-text-muted);
+}
+
+/* Stage numbers fill the full row; narrower cells keep the six readouts on one line. */
+.stage__numbers .ef-stat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
 }

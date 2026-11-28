@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { App } from "../App";
 import { guideIdOf, parseRoute } from "../shell/route";
 import { publishedGuide } from "../fixtures/guide-fixture";
@@ -575,7 +575,11 @@ describe("guide page", () => {
     expect(screen.getByText("Fixture/BadMod").className).toContain("guide-unresolved");
     expect(screen.getByText("Fixture q")).toBeTruthy();
     expect(screen.getByText("Solo self-found")).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: /Second stage/ }));
+    fireEvent.click(
+      within(screen.getByRole("tablist", { name: "Guide stages" })).getByRole("tab", {
+        name: /Second stage/,
+      }),
+    );
     expect(await screen.findByText(/Changes since Fixture stage/)).toBeTruthy();
     expect(screen.getByText(/level 5 → 8/)).toBeTruthy();
   });
@@ -633,5 +637,92 @@ describe("guide page", () => {
     expect(await screen.findByText(/No stored guide\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to the list" }));
     expect(window.location.hash).toBe("#/guide");
+  });
+});
+
+describe("one stage picker for the whole guide", () => {
+  function twoStageGuide() {
+    const first = publishedGuide.progression.stages[0];
+    const tierA = publishedGuide.gear.tiers[0];
+    if (first === undefined || tierA === undefined) throw new Error("fixture without stage/tier");
+    const endgame = {
+      ...first,
+      key: "stage-end",
+      order: 1,
+      kind: "endgame" as const,
+      label: "Fixture endgame",
+      levelRange: [60, 90] as [number, number],
+    };
+    const guide = {
+      ...publishedGuide,
+      summary: {
+        ...publishedGuide.summary,
+        closing: [{ type: "text" as const, text: "In short: fixture closing" }],
+      },
+      progression: { stages: [first, endgame] },
+      gear: { tiers: [tierA, { ...tierA, budgetTier: "tier-b" }] },
+    };
+    const gear = [view.gear[0], { ...view.gear[0], budgetTier: "tier-b" }];
+    return { ...view, guide, gear };
+  }
+
+  it("moves the gear budget with the stage and says which budget is shown", async () => {
+    vi.stubGlobal("fetch", () => json(twoStageGuide()));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    const budgets = await screen.findByRole("tablist", { name: "Budget tier" });
+    // The campaign stage uses the leveling budget of the request, the endgame stage its endgame budget.
+    expect(
+      within(budgets)
+        .getByRole("tab", { name: /tier-a/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    const picker = screen.getByRole("navigation", { name: "Stage of the game" });
+    fireEvent.click(within(picker).getByRole("button", { name: /Fixture endgame/ }));
+    expect(
+      within(budgets)
+        .getByRole("tab", { name: /tier-b/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(screen.getByText(/the one for Fixture endgame/)).toBeTruthy();
+    // A tier picked by hand is said to differ from the stage, with a way back.
+    fireEvent.click(within(budgets).getByRole("tab", { name: /tier-a/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show the tier-b budget of Fixture endgame" }),
+    );
+    expect(
+      within(budgets)
+        .getByRole("tab", { name: /tier-b/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+
+  it("shows the crafting plans of the stage's budget and folds the others", async () => {
+    const base = twoStageGuide();
+    const plan = base.guide.crafting[0];
+    if (plan === undefined) throw new Error("fixture without crafting plan");
+    const guide = {
+      ...base.guide,
+      crafting: [
+        { ...plan, key: "craft-a", tier: "tier-a" },
+        { ...plan, key: "craft-b", tier: "tier-b" },
+      ],
+    };
+    vi.stubGlobal("fetch", () => json({ ...base, guide }));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    const folded = await screen.findByText(/1 crafting plan for another budget \(tier-b\)/);
+    expect(folded.closest("details")?.open).toBe(false);
+    const picker = screen.getByRole("navigation", { name: "Stage of the game" });
+    fireEvent.click(within(picker).getByRole("button", { name: /Fixture endgame/ }));
+    expect(screen.getByText(/1 crafting plan for another budget \(tier-a\)/)).toBeTruthy();
+  });
+
+  it("does not say the closing label twice", async () => {
+    vi.stubGlobal("fetch", () => json(twoStageGuide()));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    expect(await screen.findByText("In short: fixture closing")).toBeTruthy();
+    expect(screen.queryByText(/^In short:$/)).toBeNull();
   });
 });
