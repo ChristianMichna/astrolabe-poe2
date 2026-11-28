@@ -11,6 +11,7 @@ import { GuideNav, type NavSection } from "./GuideNav";
 import { PowerCurve } from "./PowerCurve";
 import { TreeSection } from "./GuideTree";
 import { StageNumbers } from "./StageNumbers";
+import { StageUnsupported } from "./StageUnsupported";
 import {
   AtlasSection,
   Bullets,
@@ -458,6 +459,7 @@ function StageView({
         ) : null}
       </Panel>
       <StageNumbers stage={stage} view={view} />
+      <StageUnsupported stage={stage} view={view} />
       <Panel title="Skills" kicker="Gems of this stage">
         <ul>
           {state.skills.map((skill) => (
