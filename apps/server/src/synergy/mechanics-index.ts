@@ -4,6 +4,7 @@ import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { CatalogManifest, MechanicsIndex } from "@astrolabe/contracts/catalog";
 import type { DataReleaseId, EntityRef } from "@astrolabe/contracts/common";
+import { pobMismatch } from "../calc/calc-none.js";
 import type { CatalogPort } from "../ports/catalog.js";
 
 /*
@@ -124,7 +125,7 @@ function indexProblems(
   const releasePob = catalog.release?.pobVersion;
   if (releasePob === undefined) {
     problems.push("the loaded catalog has no release facts, so the PoB version cannot be checked");
-  } else if (index.pobVersion !== releasePob) {
+  } else if (pobMismatch(index.pobVersion, releasePob)) {
     problems.push(`made with PoB ${index.pobVersion}, the release names PoB ${releasePob}`);
   }
   if (index.entities.length !== count) {

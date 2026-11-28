@@ -57,6 +57,14 @@ describe("loadMechanicsIndex", () => {
     if (state.status === "loaded") expect(state.index.entities).toHaveLength(3);
   });
 
+  it("accepts the PoB version with or without a leading v, as the calc check does", async () => {
+    const state = await loadMechanicsIndex(
+      writeSynergyRelease({ index: { ...fixtureIndex(), pobVersion: "9.9.9" } }),
+      catalog,
+    );
+    expect(state.status).toBe("loaded");
+  });
+
   it("reports a release without index as missing, not as an empty index", async () => {
     const state = await loadMechanicsIndex(writeSynergyRelease(), catalog);
     expect(state).toMatchObject({ status: "unavailable", reason: "missing" });
