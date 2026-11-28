@@ -1,0 +1,45 @@
+{
+  "id": "craft-good",
+  "kind": "quality",
+  "description": "A crafting guide with strategy, order and a stop rule.",
+  "section": "crafting",
+  "content": [
+    {
+      "key": "craft-mid-helmet",
+      "slot": "Helmet",
+      "guide": {
+        "overview": [
+          {
+            "type": "text",
+            "text": "Start from a <BaseType> that already has <ModA>, because the steps below depend on it. Use <CurrencyA> until <ModB> appears, then use <CurrencyB> to protect the result so far before you roll for <ModC>."
+          }
+        ],
+        "tips": [
+          [
+            {
+              "type": "text",
+              "text": "Buy several bases with <ModA> at once; most attempts end before <ModB>."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Stop at <ModB> and <ModC>; the last suffix adds little for its cost."
+            }
+          ]
+        ],
+        "pitfalls": [
+          [
+            {
+              "type": "text",
+              "text": "If <ModD> rolls instead of <ModB>, stop and sell the base: continuing costs more than starting over with a new base."
+            }
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "craft-followable": true
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "critic-order",
+  "kind": "critic",
+  "description": "A step uses an item that a later step makes.",
+  "section": "crafting",
+  "content": [
+    {
+      "key": "craft-helmet",
+      "slot": "Helmet",
+      "guide": {
+        "overview": [
+          {
+            "type": "text",
+            "text": "Step one: put the finished helmet into the slot and add <Augment>. Step two: start from a <BaseType> and use <CurrencyA> until <ModA> appears."
+          }
+        ],
+        "tips": [],
+        "pitfalls": []
+      }
+    }
+  ],
+  "expectedKinds": ["order"]
+}

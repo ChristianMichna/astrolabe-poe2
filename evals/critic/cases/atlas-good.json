@@ -1,0 +1,61 @@
+{
+  "id": "atlas-good",
+  "kind": "quality",
+  "description": "Endgame phases with build-specific avoid and seek advice.",
+  "section": "atlas",
+  "content": {
+    "strategy": [
+      {
+        "type": "text",
+        "text": "First unlock the atlas passives that add <Mechanic>, because the build clears its packs fastest; once <Encounter> is unlocked, move on to <Encounter>, which the build can only start after <KeyUnique>. Skip maps with <ModifierA>: the build relies on <DefenceLayerA>, which that modifier turns off."
+      }
+    ],
+    "phases": [
+      {
+        "title": "Early maps",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Run <Mechanic> for currency towards <KeyUnique>."
+          }
+        ]
+      },
+      {
+        "title": "After <KeyUnique>",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Add <Encounter>; its dense packs suit <MainSkill>."
+          }
+        ]
+      },
+      {
+        "title": "Bosses",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Start the final endgame encounters only with <ChaseUnique>, because before it single targets take too long."
+          }
+        ]
+      }
+    ],
+    "waystoneTips": [
+      [
+        {
+          "type": "text",
+          "text": "Avoid <ModifierA>, which turns off <DefenceLayerA>."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "<ModifierB> is safe: the build's damage does not depend on it."
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "atlas-concrete": true,
+    "atlas-build-specific": true
+  }
+}
