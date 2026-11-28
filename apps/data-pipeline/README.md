@@ -401,3 +401,30 @@ fehlschlagender Lauf halbiert, bis die einzelnen Dateien feststehen. Mehr als
 `itemArt.maxFailedShare` (`game-data.json`) ohne Bild lässt den Schritt scheitern.
 `catalog --item-art <dir>` setzt `BaseItem.icon` (`assets/items/<datei>`) und kopiert die Bilder
 ins Release; ohne Bild bleibt das Feld leer und `findings.json` nennt es.
+
+## Mechanik-Index (ADR-0008, F-26)
+
+`catalog` schreibt neben den Shards `mechanics.json` (`MechanicsIndex`, im Manifest unter
+`indexes` mit SHA-256). Grundlage sind drei Roh-Arten aus `lua/extract.lua`, die PoBs eigenen
+ModParser lesen:
+
+| Roh-Art            | Quelle in PoB                                                      |
+| ------------------ | ------------------------------------------------------------------ |
+| `uniqueModifiers`  | `main.uniqueDB`: `modList` und `extra` je Zeile (schon von PoB geparst) |
+| `passiveModifiers` | `main.tree[...].nodes[id].mods[i]` (`list`, `extra`)               |
+| `modModifiers`     | `modLib.parseMod` je Textzeile der Affix-Mods, Spanne ganz oben      |
+
+Werte verlassen PoB nicht: Der Extraktor behält nur das Vorzeichen, Flag-Namen statt Bitmasken
+und Skill-Typen als Namen. `src/normalize/mechanics.ts` macht daraus Facetten (`effect`,
+`grants`, `requires`, `scalesWith`, `overrides`, `mentions`) auf Schlüssel `<namespace>:<name>`.
+Welche PoB-Tag-Art in welchen Namensraum geht, steht in `config/data-pipeline/mechanics.json`
+(`--mechanics`, abschaltbar mit `--no-mechanics`); eine neue Tag-Art erscheint in
+`findings.json` unter `summary.mechanics.unknownTags`. Keystone- und Skill-Namen werden auf
+Katalog-IDs aufgelöst; mehrdeutige oder fehlende Namen sind Warnungen, nie geraten. Zeilen, an
+denen PoBs Parser scheitert, sind `support: none` mit Warnung. `usualPolarity` je Schlüssel ist
+das Mehrheits-Vorzeichen über die rollbaren Affixe (`usualPolarity` in der Konfig); ein Wert mit
+dem anderen Vorzeichen ist ein Nachteil.
+
+Stand PoB 0.23.1 (28.11.2026): 442 Uniques, 4494 Passives, 9054 Mods; 17 440 Zeilen voll, 578
+teilweise und 1911 nicht von PoB berechnet; 1376 Schlüssel, davon 180 mit üblichem Vorzeichen;
+rund 5 MB.

@@ -453,6 +453,188 @@ loaders["uniqueDB"] = function()
 	return t
 end
 
+-- Modifiers as PoB's own mod parser reads them (ADR-0008): per line the parsed
+-- modifiers and the rest PoB did not understand. Values are reduced to a sign;
+-- flag bitmasks become PoB's flag names; tags keep only plain fields.
+-- flag masks can exceed 32 bits; PoB's own AND64 handles that (as in ModTools)
+local band = AND64 or bit.band
+
+local function bitNames(mask, enum)
+	local names = {}
+	if mask and mask ~= 0 then
+		for name, bit in pairs(enum) do
+			if type(bit) == "number" and bit ~= 0 and band(mask, bit) == bit then
+				names[#names + 1] = name
+			end
+		end
+	end
+	table.sort(names)
+	return names
+end
+
+-- skill types appear in tags as PoB's internal numbers; the snapshot carries names
+local skillTypeNames = {}
+for name, value in pairs(SkillType) do
+	skillTypeNames[value] = name
+end
+
+local function skillTypeName(v)
+	local name = skillTypeNames[v]
+	if name == nil then
+		error("unknown SkillType value " .. tostring(v))
+	end
+	return name
+end
+
+local function plainTag(tag)
+	local out = {}
+	for k, v in pairs(tag) do
+		if k == "skillType" and type(v) == "number" then
+			v = skillTypeName(v)
+		elseif k == "skillTypeList" and type(v) == "table" then
+			local names = {}
+			for _, x in ipairs(v) do
+				names[#names + 1] = type(x) == "number" and skillTypeName(x) or x
+			end
+			v = names
+		end
+		local tv = type(v)
+		if tv == "string" or tv == "number" or tv == "boolean" then
+			out[k] = v
+		elseif tv == "table" and isSequence(v) then
+			local items = {}
+			for _, x in ipairs(v) do
+				if type(x) == "string" or type(x) == "number" then
+					items[#items + 1] = x
+				end
+			end
+			out[k] = items
+		end
+	end
+	return out
+end
+
+local function listValue(v)
+	if type(v) == "string" then
+		return { name = v }
+	elseif type(v) == "table" then
+		local out = {}
+		for _, k in ipairs({ "skillId", "name", "keystone", "type", "from" }) do
+			if type(v[k]) == "string" then
+				out[k] = v[k]
+			end
+		end
+		return out
+	end
+	return nil
+end
+
+local function plainMods(list)
+	if list == nil then
+		return nil
+	end
+	local out = {}
+	for _, m in ipairs(list) do
+		local sign
+		if type(m.value) == "number" then
+			sign = m.value > 0 and "positive" or (m.value < 0 and "negative" or "zero")
+		end
+		local tags = {}
+		for _, tag in ipairs(m) do
+			tags[#tags + 1] = plainTag(tag)
+		end
+		out[#out + 1] = {
+			name = m.name,
+			type = m.type,
+			sign = sign,
+			list = m.type == "LIST" and listValue(m.value) or nil,
+			flags = bitNames(m.flags, ModFlag),
+			keywordFlags = bitNames(m.keywordFlags, KeywordFlag),
+			tags = tags,
+		}
+	end
+	return out
+end
+
+local function trimmed(extra)
+	if type(extra) ~= "string" then
+		return nil
+	end
+	local rest = extra:gsub("^%s+", ""):gsub("%s+$", "")
+	return rest ~= "" and rest or nil
+end
+
+local function parsedLine(index, text, list, extra, variants)
+	return {
+		line = index,
+		text = text,
+		mods = plainMods(list),
+		extra = trimmed(extra),
+		variants = variants,
+	}
+end
+
+-- uniques: PoB has already parsed every line while building main.uniqueDB
+loaders["uniqueModifiers"] = function()
+	local t = {}
+	for key, item in pairs(main.uniqueDB.list) do
+		local lines = {}
+		for _, group in ipairs({ item.implicitModLines, item.explicitModLines }) do
+			for _, l in ipairs(group) do
+				lines[#lines + 1] = parsedLine(
+					#lines,
+					l.line,
+					l.modList,
+					l.extra,
+					l.variantList and sortedIndexKeys(l.variantList) or nil
+				)
+			end
+		end
+		t[key] = { lines = lines }
+	end
+	return t
+end
+
+-- passives: PoB parses the stat lines of every node when it processes the tree
+loaders["treeModifiers"] = function(src)
+	local version = src.treeVersion == "latest" and latestTreeVersion or src.treeVersion
+	local tree = main.tree[version] or main:LoadTree(version)
+	local t = {}
+	for id, node in pairs(tree.nodes) do
+		if node.sd and #node.sd > 0 then
+			local lines = {}
+			for i, text in ipairs(node.sd) do
+				local parsed = node.mods and node.mods[i]
+				lines[#lines + 1] = parsedLine(i - 1, text, parsed and parsed.list, parsed and parsed.extra)
+			end
+			t[tostring(id)] = { lines = lines }
+		end
+	end
+	return t, version
+end
+
+-- affix mods: each text line parsed at the top of its roll range
+loaders["modModifiers"] = function(src)
+	local mods = LoadModule(src.file)
+	local t = {}
+	for id, mod in pairs(mods) do
+		local lines = {}
+		for i, text in ipairs(mod) do
+			-- PoB's parser can fail on a line; that line is reported, never dropped
+			local ok, list, extra = pcall(modLib.parseMod, itemLib.applyRange(text, 1))
+			local entry = parsedLine(i - 1, text, ok and list or nil, ok and extra or nil)
+			if not ok then
+				entry.parseError = tostring(list)
+			end
+			lines[#lines + 1] = entry
+		end
+		if #lines > 0 then
+			t[id] = { lines = lines }
+		end
+	end
+	return t
+end
+
 -- per-level data of every gem's main granted effect, computed by PoB itself:
 -- level requirement, numeric level fields, cost per resource and attribute
 -- requirements via calcLib.getGemStatRequirement (PoB's in-game formula).

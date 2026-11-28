@@ -14,7 +14,9 @@ const relativeLuaPath = z
 const tag = z.record(z.string(), z.string()).optional();
 
 const moduleSource = z.discriminatedUnion("loader", [
-  z.object({ loader: z.enum(["return", "list"]), file: relativeLuaPath, tag }).strict(),
+  z
+    .object({ loader: z.enum(["return", "list", "modModifiers"]), file: relativeLuaPath, tag })
+    .strict(),
   z
     .object({
       loader: z.enum(["fill", "skills"]),
@@ -23,13 +25,13 @@ const moduleSource = z.discriminatedUnion("loader", [
       tag,
     })
     .strict(),
-  z.object({ loader: z.literal("uniqueDB") }).strict(),
+  z.object({ loader: z.enum(["uniqueDB", "uniqueModifiers"]) }).strict(),
   z.object({ loader: z.literal("gemLevels") }).strict(),
   z.object({ loader: z.literal("itemSlots") }).strict(),
   z.object({ loader: z.literal("statDescriptions"), file: relativeLuaPath }).strict(),
   z
     .object({
-      loader: z.literal("tree"),
+      loader: z.enum(["tree", "treeModifiers"]),
       treeVersion: z.union([z.literal("latest"), z.string().regex(/^\d+_\d+$/)]),
     })
     .strict(),

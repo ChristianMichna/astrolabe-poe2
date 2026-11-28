@@ -24,6 +24,11 @@ import { applyGameIds } from "./game-ids.ts";
 import { buildReleaseFacts } from "./release-facts.ts";
 import { StatMatcher } from "./stat-matcher.ts";
 import { validateCatalog } from "./validate.ts";
+import { buildMechanicsIndex, type MechanicsConfig, type MechanicsSummary } from "./mechanics.ts";
+
+/** Raw kinds the mechanics index is built from (lua/extract.lua). */
+const MECHANICS_RAW_KINDS = ["uniqueModifiers", "passiveModifiers", "modModifiers"] as const;
+const MECHANICS_FILE = "mechanics.json";
 
 /** Raw kinds the normalisation reads from a snapshot. */
 const RAW_KINDS = [
@@ -47,7 +52,7 @@ export interface CatalogBuildResult {
   manifest: CatalogManifest;
   /** non-blocking: data PoB does not provide, dropped dangling references … */
   warnings: Finding[];
-  summary: NormalizeSummary;
+  summary: NormalizeSummary & { mechanics?: MechanicsSummary };
 }
 
 /** `<id>+r<n>` → n; the release id format is checked by the contract. */
@@ -78,12 +83,19 @@ export async function buildCatalog(
   outDir: string,
   cfg: { config: NormalizeConfig; sha256: string },
   now: Date = new Date(),
-  extra: { gameDataDir?: string; itemArtDir?: string } = {},
+  extra: {
+    gameDataDir?: string;
+    itemArtDir?: string;
+    /** Builds the mechanics index (ADR-0008); the snapshot must then have the modifier kinds. */
+    mechanics?: { config: MechanicsConfig; sha256: string };
+  } = {},
 ): Promise<CatalogBuildResult> {
   const snap = await readManifest(snapshotDir);
   const pipelineRevision = pipelineRevisionOf(snap.releaseId);
   const raw: Record<string, Record<string, Json>> = {};
   for (const kind of RAW_KINDS) raw[kind] = await readShard(snapshotDir, snap, kind);
+  if (extra.mechanics !== undefined)
+    for (const kind of MECHANICS_RAW_KINDS) raw[kind] = await readShard(snapshotDir, snap, kind);
   const matcher = new StatMatcher(raw.statDescriptions ?? {});
   const norm = normalizeCatalog(raw, { mod: matcher, passiveNode: matcher }, cfg.config);
   const questRewards = raw.questRewards;
@@ -223,6 +235,21 @@ export async function buildCatalog(
     gameIdSummary = ids.summary;
   }
   const validation = validateCatalog(norm.entities);
+  const mechanics =
+    extra.mechanics === undefined
+      ? undefined
+      : buildMechanicsIndex({
+          releaseId: snap.releaseId,
+          pobVersion: snap.pobVersion,
+          raw,
+          catalog: {
+            uniqueItem: validation.entities.uniqueItem,
+            passiveNode: validation.entities.passiveNode,
+            mod: validation.entities.mod,
+            gem: validation.entities.gem,
+          },
+          config: extra.mechanics.config,
+        });
   const errors = [
     ...norm.errors,
     ...validation.errors,
@@ -249,6 +276,7 @@ export async function buildCatalog(
           ...norm.summary,
           ...(gameIdSummary ? { gameIds: gameIdSummary } : {}),
           ...(currencyActionSummary ? { currencyActions: currencyActionSummary } : {}),
+          ...(mechanics ? { mechanics: mechanics.summary } : {}),
         },
         errors,
         warnings: [
@@ -258,6 +286,7 @@ export async function buildCatalog(
           ...essenceFindings,
           ...gameIdFindings,
           ...itemArtFindings,
+          ...(mechanics?.warnings ?? []),
         ],
         unresolved: norm.unresolved,
         hiddenStatGroups: norm.hiddenStatGroups,
@@ -301,9 +330,22 @@ export async function buildCatalog(
     shards.push({ kind, path, sha256: sha256(text), count: shard.entities.length });
   }
 
+  const indexes: CatalogManifest["indexes"] = [];
+  if (mechanics !== undefined) {
+    const text = JSON.stringify(mechanics.index) + "\n";
+    await writeFile(join(out, MECHANICS_FILE), text);
+    indexes.push({
+      kind: "mechanics",
+      path: MECHANICS_FILE,
+      sha256: sha256(text),
+      count: mechanics.index.entities.length,
+    });
+  }
+
   const sourceHashes: Record<string, string> = { ...snap.sourceHashes };
   for (const s of snap.shards) sourceHashes[`raw/${s.kind}`] = s.sha256;
   sourceHashes["normalize.json"] = cfg.sha256;
+  if (extra.mechanics !== undefined) sourceHashes["mechanics.json"] = extra.mechanics.sha256;
 
   const manifest = parseOrThrow(
     CatalogManifest,
@@ -319,6 +361,7 @@ export async function buildCatalog(
         createdAt: now.toISOString(),
       },
       shards,
+      indexes,
     },
     "catalog manifest",
   );
@@ -332,11 +375,13 @@ export async function buildCatalog(
       ...essenceFindings,
       ...gameIdFindings,
       ...itemArtFindings,
+      ...(mechanics?.warnings ?? []),
     ],
     summary: {
       ...norm.summary,
       ...(gameIdSummary ? { gameIds: gameIdSummary } : {}),
       ...(currencyActionSummary ? { currencyActions: currencyActionSummary } : {}),
+      ...(mechanics ? { mechanics: mechanics.summary } : {}),
     },
   };
 }
