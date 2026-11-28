@@ -174,6 +174,13 @@ export const StageConfig = z
                 message: "needs a gain for at least one stage kind",
               }),
           })
+          // Gate G6 rejects every respec without a measured respec cost, and nothing
+          // measures that cost yet: a positive maxRespecs would fail every guide that respecs.
+          .refine((r) => r.maxRespecs === 0, {
+            message:
+              "maxRespecs must stay 0 until respec costs are measured (gate G6 needs one for every respec)",
+            path: ["maxRespecs"],
+          })
           .optional(),
       })
       .optional(),

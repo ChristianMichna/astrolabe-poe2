@@ -552,9 +552,14 @@ describe("PobSkeleton", () => {
           respecSkipped: [{ stageKey: "late", reason: "evaluation_budget" }],
         },
       );
+      const warn = vi.spyOn(logger, "warn");
       await skeleton.optimizeProgression(input);
-      expect(logger.entries.map((e) => e.message)).toContain(
+      expect(warn).toHaveBeenCalledWith(
         "progression skipped respec checks it could not calculate",
+        {
+          candidate: input.candidate.key,
+          respecSkipped: [{ stageKey: "late", reason: "evaluation_budget" }],
+        },
       );
     });
 
