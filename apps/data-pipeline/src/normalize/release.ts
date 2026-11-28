@@ -256,6 +256,7 @@ export async function buildCatalog(
     ...factErrors,
     ...currencyErrors,
     ...gameIdErrors,
+    ...(mechanics?.errors ?? []),
   ];
 
   const out = resolve(outDir);

@@ -130,6 +130,28 @@
       "field": "skillId"
     }
   },
+  "wrappers": {
+    "$comment": "LIST modifiers wrapping a modifier PoB applies to someone else (ModParser: EnemyModifier, MinionModifier, ExtraAura, ExtraSkillMod). Enemy conditions and multipliers move to their enemy namespaces, so a granted enemy condition meets the tag that requires it.",
+    "modifiers": {
+      "EnemyModifier": {
+        "prefix": "Enemy",
+        "namespaces": {
+          "condition": "enemyCondition",
+          "multiplier": "enemyMultiplier"
+        }
+      },
+      "MinionModifier": {
+        "prefix": "Minion"
+      },
+      "ExtraAura": {
+        "prefix": "Aura"
+      },
+      "ExtraSkillMod": {
+        "prefix": "SkillMod"
+      }
+    }
+  },
+  "prefixNamespaces": ["mod", "condition", "multiplier", "stat"],
   "overrideTypes": ["OVERRIDE"],
   "flagTypes": ["FLAG", "Flag"],
   "listTypes": ["LIST"],
@@ -148,6 +170,13 @@
   "entityNames": {
     "$comment": "Catalog kinds whose names keystone/skill keys are resolved against.",
     "keystone": "passiveNode",
-    "skill": "gem"
+    "skill": "gem",
+    "keystoneNodeKinds": ["keystone"]
+  },
+  "gate": {
+    "$comment": "Release fails above these limits instead of shipping a hollow index (values from the first real index, 28.11.2026: about 10% none, under 1% unmapped).",
+    "maxNoneShare": 0.2,
+    "maxUnmappedShare": 0.05,
+    "minCoverage": 0.5
   }
 }

@@ -425,6 +425,16 @@ denen PoBs Parser scheitert, sind `support: none` mit Warnung. `usualPolarity` j
 das Mehrheits-Vorzeichen über die rollbaren Affixe (`usualPolarity` in der Konfig); ein Wert mit
 dem anderen Vorzeichen ist ein Nachteil.
 
+LIST-Modifier, die einen anderen Modifier umschließen (PoB wendet ihn auf Gegner, Minions oder
+per Aura an), stehen unter `wrappers`: Ihre inneren Facetten ersetzen die Hülle und bekommen
+ein Präfix (`mod:Enemy/...`); Bedingungen und Multiplikatoren von Gegnern wandern in
+`enemyCondition`/`enemyMultiplier`, damit eine gesetzte Gegner-Bedingung die Facette trifft,
+die sie verlangt.
+
+Probleme werden je Art zusammengefasst (Anzahl und Beispiele in `findings.json`). Das `gate`
+der Konfig lässt den Release scheitern, wenn zu viele Zeilen `none` sind, zu viele Zeilen
+Teile haben, die die Konfig nicht abbildet, oder zu wenige Katalog-Entitäten im Index stehen.
+
 Stand PoB 0.23.1 (28.11.2026): 442 Uniques, 4494 Passives, 9054 Mods; 17 440 Zeilen voll, 578
-teilweise und 1911 nicht von PoB berechnet; 1376 Schlüssel, davon 180 mit üblichem Vorzeichen;
-rund 5 MB.
+teilweise und 1911 nicht von PoB berechnet; 47 Zeilen mit nicht abgebildeten Teilen; 1530
+Schlüssel, davon 209 mit üblichem Vorzeichen; rund 5,5 MB.

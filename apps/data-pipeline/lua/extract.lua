@@ -456,20 +456,25 @@ end
 -- Modifiers as PoB's own mod parser reads them (ADR-0008): per line the parsed
 -- modifiers and the rest PoB did not understand. Values are reduced to a sign;
 -- flag bitmasks become PoB's flag names; tags keep only plain fields.
--- flag masks can exceed 32 bits; PoB's own AND64 handles that (as in ModTools)
-local band = AND64 or bit.band
+-- flag masks can exceed 32 bits; PoB's own AND64 (Data/Global.lua) handles that, as ModTools does
+assert(type(AND64) == "function" and type(OR64) == "function", "PoB's AND64/OR64 are not loaded")
+local band = AND64
 
+-- Names of the single bits set in a mask. Bits no enum name covers are returned
+-- as a count, so the caller can report them instead of dropping them.
 local function bitNames(mask, enum)
-	local names = {}
+	local names, covered = {}, 0
 	if mask and mask ~= 0 then
 		for name, bit in pairs(enum) do
 			if type(bit) == "number" and bit ~= 0 and band(mask, bit) == bit then
 				names[#names + 1] = name
+				covered = OR64(covered, bit)
 			end
 		end
 	end
 	table.sort(names)
-	return names
+	local uncovered = mask and mask ~= 0 and covered ~= mask
+	return names, uncovered
 end
 
 -- skill types appear in tags as PoB's internal numbers; the snapshot carries names
@@ -486,7 +491,8 @@ local function skillTypeName(v)
 	return name
 end
 
-local function plainTag(tag)
+-- Plain copy of a tag; fields that are not plain values are listed in `dropped`.
+local function plainTag(tag, dropped)
 	local out = {}
 	for k, v in pairs(tag) do
 		if k == "skillType" and type(v) == "number" then
@@ -506,30 +512,57 @@ local function plainTag(tag)
 			for _, x in ipairs(v) do
 				if type(x) == "string" or type(x) == "number" then
 					items[#items + 1] = x
+				else
+					dropped[#dropped + 1] = "tag." .. tostring(tag.type) .. "." .. tostring(k) .. "[]"
 				end
 			end
 			out[k] = items
+		else
+			dropped[#dropped + 1] = "tag." .. tostring(tag.type) .. "." .. tostring(k)
 		end
 	end
 	return out
 end
 
-local function listValue(v)
+-- A LIST value: its names (strings and lists of strings) and a wrapped modifier
+-- (`mod`, e.g. a modifier PoB applies to enemies or minions). Numbers are never
+-- carried; other fields are listed in `dropped`.
+local plainMods
+local function listValue(v, dropped)
 	if type(v) == "string" then
 		return { name = v }
 	elseif type(v) == "table" then
 		local out = {}
-		for _, k in ipairs({ "skillId", "name", "keystone", "type", "from" }) do
-			if type(v[k]) == "string" then
-				out[k] = v[k]
+		for k, x in pairs(v) do
+			local tx = type(x)
+			if type(k) ~= "string" then
+				dropped[#dropped + 1] = "list." .. tostring(k)
+			elseif tx == "string" then
+				out[k] = x
+			elseif k == "mod" and tx == "table" and type(x.name) == "string" then
+				out.mod = plainMods({ x })[1]
+			elseif tx == "table" and isSequence(x) then
+				local names = {}
+				for _, y in ipairs(x) do
+					if type(y) == "string" then
+						names[#names + 1] = y
+					else
+						dropped[#dropped + 1] = "list." .. k .. "[]"
+						break
+					end
+				end
+				out[k] = names
+			elseif tx == "table" then
+				dropped[#dropped + 1] = "list." .. k
 			end
 		end
 		return out
 	end
+	dropped[#dropped + 1] = "list"
 	return nil
 end
 
-local function plainMods(list)
+function plainMods(list)
 	if list == nil then
 		return nil
 	end
@@ -539,18 +572,28 @@ local function plainMods(list)
 		if type(m.value) == "number" then
 			sign = m.value > 0 and "positive" or (m.value < 0 and "negative" or "zero")
 		end
+		local dropped = {}
 		local tags = {}
 		for _, tag in ipairs(m) do
-			tags[#tags + 1] = plainTag(tag)
+			tags[#tags + 1] = plainTag(tag, dropped)
+		end
+		local flags, flagsUncovered = bitNames(m.flags, ModFlag)
+		local keywordFlags, keywordsUncovered = bitNames(m.keywordFlags, KeywordFlag)
+		if flagsUncovered then
+			dropped[#dropped + 1] = "flags"
+		end
+		if keywordsUncovered then
+			dropped[#dropped + 1] = "keywordFlags"
 		end
 		out[#out + 1] = {
 			name = m.name,
 			type = m.type,
 			sign = sign,
-			list = m.type == "LIST" and listValue(m.value) or nil,
-			flags = bitNames(m.flags, ModFlag),
-			keywordFlags = bitNames(m.keywordFlags, KeywordFlag),
+			list = m.type == "LIST" and listValue(m.value, dropped) or nil,
+			flags = flags,
+			keywordFlags = keywordFlags,
 			tags = tags,
+			dropped = #dropped > 0 and dropped or nil,
 		}
 	end
 	return out
@@ -621,7 +664,9 @@ loaders["modModifiers"] = function(src)
 		local lines = {}
 		for i, text in ipairs(mod) do
 			-- PoB's parser can fail on a line; that line is reported, never dropped
-			local ok, list, extra = pcall(modLib.parseMod, itemLib.applyRange(text, 1))
+			local ok, list, extra = pcall(function()
+				return modLib.parseMod(itemLib.applyRange(text, 1))
+			end)
 			local entry = parsedLine(i - 1, text, ok and list or nil, ok and extra or nil)
 			if not ok then
 				entry.parseError = tostring(list)

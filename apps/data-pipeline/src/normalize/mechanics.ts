@@ -10,6 +10,7 @@ import {
   type MechanicKeyInfo,
   type MechanicNamespace,
   MechanicNamespace as MechanicNamespaceSchema,
+  splitMechanicKey,
 } from "@astrolabe/contracts/catalog";
 import type { EntityRef } from "@astrolabe/contracts/common";
 import type { Json } from "../json.ts";
@@ -52,6 +53,28 @@ export const mechanicsConfigSchema = z
       z.string().min(1),
       z.object({ namespace: MechanicNamespaceSchema, field: z.string().min(1) }),
     ),
+    /**
+     * LIST modifiers that wrap another modifier (PoB applies it to someone else, e.g. enemies).
+     * The wrapped modifier's facets replace the wrapper's effect; their names get `prefix/`
+     * in the `prefixNamespaces`, unless `namespaces` moves the facet to another namespace.
+     */
+    wrappers: z
+      .object({
+        $comment: z.string().optional(),
+        modifiers: z.record(
+          z.string().min(1),
+          z
+            .object({
+              prefix: z.string().regex(/^[A-Za-z]+$/),
+              namespaces: z
+                .partialRecord(MechanicNamespaceSchema, MechanicNamespaceSchema)
+                .default({}),
+            })
+            .strict(),
+        ),
+      })
+      .strict(),
+    prefixNamespaces: z.array(MechanicNamespaceSchema),
     overrideTypes: z.array(z.string().min(1)),
     flagTypes: z.array(z.string().min(1)),
     listTypes: z.array(z.string().min(1)),
@@ -71,7 +94,19 @@ export const mechanicsConfigSchema = z
     entityNames: z.object({
       $comment: z.string().optional(),
       keystone: z.literal("passiveNode"),
+      /** Passive node kinds (`PassiveNode.kind`) a keystone name may resolve to. */
+      keystoneNodeKinds: z.array(z.string().min(1)).min(1),
       skill: z.literal("gem"),
+    }),
+    /** Limits that make the release fail instead of shipping a hollow index. */
+    gate: z.object({
+      $comment: z.string().optional(),
+      /** Largest share of lines PoB does not calculate at all. */
+      maxNoneShare: z.number().min(0).max(1),
+      /** Largest share of lines with a PoB part the config could not map (unknown tag …). */
+      maxUnmappedShare: z.number().min(0).max(1),
+      /** Smallest share of catalog entities of each indexed kind that have an index entry. */
+      minCoverage: z.number().min(0).max(1),
     }),
   })
   .strict();
@@ -123,7 +158,11 @@ export interface MechanicsInput {
 
 export interface MechanicsSummary {
   entities: Record<"uniqueItem" | "passiveNode" | "mod", number>;
+  /** Catalog entities of each kind without any index entry (no PoB lines). */
+  missing: Record<"uniqueItem" | "passiveNode" | "mod", number>;
   lines: Record<"full" | "partial" | "none", number>;
+  /** Lines where part of PoB's parse could not be mapped to facets (see warnings). */
+  linesWithUnmappedParts: number;
   keys: number;
   keysWithUsualPolarity: number;
   unresolvedEntityNames: number;
@@ -133,6 +172,8 @@ export interface MechanicsSummary {
 export interface MechanicsResult {
   index: MechanicsIndex;
   warnings: Finding[];
+  /** Gate failures (config `gate`); the release must not ship with them. */
+  errors: Finding[];
   summary: MechanicsSummary;
 }
 
@@ -158,6 +199,8 @@ export function containsTokens(outer: readonly string[], inner: readonly string[
 }
 
 interface RawMod {
+  /** Fields the extractor could not carry over (lua/extract.lua `dropped`). */
+  dropped: string[];
   name: string;
   type: string;
   sign?: "positive" | "negative" | "zero";
@@ -167,21 +210,33 @@ interface RawMod {
   tags: Obj[];
 }
 
-function rawMods(line: Obj): RawMod[] | undefined {
-  if (!Array.isArray(line.mods)) return line.mods === undefined ? undefined : [];
-  return line.mods.map((m) => {
-    const o = obj(m);
-    const sign = str(o.sign);
-    return {
-      name: str(o.name) ?? "",
-      type: str(o.type) ?? "",
-      ...(sign === "positive" || sign === "negative" || sign === "zero" ? { sign } : {}),
-      list: obj(o.list),
-      flags: list(o.flags).filter((f): f is string => typeof f === "string"),
-      keywordFlags: list(o.keywordFlags).filter((f): f is string => typeof f === "string"),
-      tags: list(o.tags).map(obj),
-    };
-  });
+/** Raw mods of a line; `undefined` = PoB has no parse, `"invalid"` = not what the extractor writes. */
+function rawMods(line: Obj): RawMod[] | undefined | "invalid" {
+  if (line.mods === undefined) return undefined;
+  // Lua writes an empty list as {}
+  if (!Array.isArray(line.mods)) {
+    return typeof line.mods === "object" &&
+      line.mods !== null &&
+      Object.keys(line.mods).length === 0
+      ? []
+      : "invalid";
+  }
+  return line.mods.map(rawMod);
+}
+
+function rawMod(m: Json | undefined): RawMod {
+  const o = obj(m);
+  const sign = str(o.sign);
+  return {
+    dropped: list(o.dropped).map(String),
+    name: str(o.name) ?? "",
+    type: str(o.type) ?? "",
+    ...(sign === "positive" || sign === "negative" || sign === "zero" ? { sign } : {}),
+    list: obj(o.list),
+    flags: list(o.flags).filter((f): f is string => typeof f === "string"),
+    keywordFlags: list(o.keywordFlags).filter((f): f is string => typeof f === "string"),
+    tags: list(o.tags).map(obj),
+  };
 }
 
 /** Builds the mechanics index of a release from the raw modifier kinds. */
@@ -190,11 +245,26 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
   const warnings: Finding[] = [];
   const summary: MechanicsSummary = {
     entities: { uniqueItem: 0, passiveNode: 0, mod: 0 },
+    missing: { uniqueItem: 0, passiveNode: 0, mod: 0 },
     lines: { full: 0, partial: 0, none: 0 },
+    linesWithUnmappedParts: 0,
     keys: 0,
     keysWithUsualPolarity: 0,
     unresolvedEntityNames: 0,
     unknownTags: {},
+  };
+  // problems are aggregated per kind of problem, with a few example entities each
+  const issues = new Map<string, { count: number; examples: string[] }>();
+  const note = (problem: string, where: { kind: string; id: string }) => {
+    const entry = issues.get(problem) ?? { count: 0, examples: [] };
+    entry.count++;
+    if (entry.examples.length < 5) entry.examples.push(`${where.kind} ${where.id}`);
+    issues.set(problem, entry);
+  };
+  let unmappedInLine: boolean; // set per line below
+  const unmapped = (problem: string, where: { kind: string; id: string }) => {
+    unmappedInLine = true;
+    note(problem, where);
   };
   const grants = config.grants.map((g) => ({ re: new RegExp(g.pattern), namespace: g.namespace }));
   const ignored = new Set(config.ignoredTags);
@@ -208,17 +278,24 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
     }
     return map;
   };
-  const nodeIdsByName = idsByName(input.catalog.passiveNode);
+  const keystoneKinds = new Set(config.entityNames.keystoneNodeKinds);
+  const nodeIdsByName = idsByName(
+    input.catalog.passiveNode.filter((n) => keystoneKinds.has(String(rec(n).kind))),
+  );
   const gemIdsByName = idsByName(input.catalog.gem);
   const gemIdsByEffect = new Map<string, string[]>();
-  for (const [gemId, g] of Object.entries(input.raw.gems ?? {})) {
+  const rawGems = input.raw.gems;
+  if (rawGems === undefined) throw new Error("snapshot has no gems shard (needed for skill ids)");
+  for (const [gemId, g] of Object.entries(rawGems)) {
     const effect = str(obj(g).grantedEffectId);
     if (effect) gemIdsByEffect.set(effect, [...(gemIdsByEffect.get(effect) ?? []), gemId]);
   }
+  const idsOf = (entities: readonly unknown[]): Set<string> =>
+    new Set(entities.map((e) => rec(e).id).filter((id): id is string => typeof id === "string"));
   const known: Record<IndexedKind, Set<string>> = {
-    uniqueItem: new Set(input.catalog.uniqueItem.map((e) => String(rec(e).id))),
-    passiveNode: new Set(input.catalog.passiveNode.map((e) => String(rec(e).id))),
-    mod: new Set(input.catalog.mod.map((e) => String(rec(e).id))),
+    uniqueItem: idsOf(input.catalog.uniqueItem),
+    passiveNode: idsOf(input.catalog.passiveNode),
+    mod: idsOf(input.catalog.mod),
   };
 
   const resolveEntity = (
@@ -240,10 +317,10 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
       };
     }
     summary.unresolvedEntityNames++;
-    warnings.push({
-      ...where,
-      message: `${namespace} "${name}" matches ${String(ids?.length ?? 0)} catalog entities; the facet has no entity id`,
-    });
+    note(
+      `${namespace} "${name}" matches ${String(ids?.length ?? 0)} catalog entities; the facet has no entity id`,
+      where,
+    );
     return undefined;
   };
 
@@ -267,28 +344,58 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
     ) => {
       const key = keyOf(namespace, name);
       if (key === undefined) {
-        warnings.push({ ...where, message: `unusable ${namespace} name ${JSON.stringify(name)}` });
+        unmapped(`unusable ${namespace} name ${JSON.stringify(name)}`, where);
         return;
       }
       out.push({ relation: rel, key, modifier: index, ...extra });
     };
     if (mod.name === "") {
-      warnings.push({ ...where, message: "PoB modifier without name skipped" });
+      unmapped("PoB modifier without name skipped", where);
       return out;
     }
+    for (const field of mod.dropped) {
+      // "tag.<kind>.<field>": fields of ignored tag kinds are not needed
+      const tagKind = /^tag\.([^.]+)\./.exec(field)?.[1];
+      if (tagKind !== undefined && ignored.has(tagKind)) continue;
+      unmapped(`extractor could not carry ${field}`, where);
+    }
     const pobModType = /^[A-Za-z]+$/.test(mod.type) ? { pobModType: mod.type } : {};
+    if (mod.type !== "" && pobModType.pobModType === undefined) {
+      note(`PoB modifier type ${JSON.stringify(mod.type)} is not a plain name; left out`, where);
+    }
     const isFlag = config.flagTypes.includes(mod.type);
     const isList = config.listTypes.includes(mod.type);
     const granted = grants
       .map((g) => ({ g, m: g.re.exec(mod.name) }))
       .find((x) => x.m?.[1] !== undefined);
     const listGrant = isList ? config.listGrants[mod.name] : undefined;
-    if (granted?.m?.[1] !== undefined && mod.sign !== "negative") {
+    const wrapper = isList ? config.wrappers.modifiers[mod.name] : undefined;
+    const wrapped = isList && mod.list.mod !== undefined ? rawMod(mod.list.mod) : undefined;
+    if (wrapped !== undefined && wrapper === undefined) {
+      unmapped(`LIST ${mod.name} wraps a modifier but is not in config wrappers`, where);
+    }
+    if (wrapper !== undefined && wrapped === undefined) {
+      unmapped(`LIST ${mod.name} without the wrapped modifier`, where);
+    }
+    if (wrapper !== undefined && wrapped !== undefined) {
+      for (const inner of facetsOf(wrapped, index, where)) {
+        const { namespace, name } = splitMechanicKey(inner.key);
+        const moved = wrapper.namespaces[namespace];
+        const key =
+          moved !== undefined
+            ? keyOf(moved, name)
+            : config.prefixNamespaces.includes(namespace)
+              ? keyOf(namespace, `${wrapper.prefix}/${name}`)
+              : inner.key;
+        if (key === undefined) unmapped(`unusable wrapped key for ${inner.key}`, where);
+        else out.push({ ...inner, key });
+      }
+    } else if (granted?.m?.[1] !== undefined && mod.sign !== "negative") {
       push("grants", granted.g.namespace, granted.m[1], pobModType);
     } else if (listGrant !== undefined) {
       const name = str(mod.list[listGrant.field]);
       if (name === undefined) {
-        warnings.push({ ...where, message: `${mod.name} without ${listGrant.field}` });
+        unmapped(`${mod.name} without ${listGrant.field}`, where);
       } else {
         const entity =
           listGrant.namespace === "keystone" || listGrant.namespace === "skill"
@@ -310,18 +417,18 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
             ? mod.sign
             : undefined;
       if (polarity === undefined) {
-        // a zero or missing value changes nothing PoB would show; the line keeps its other facets
-        warnings.push({
-          ...where,
-          message: `${mod.name} (${mod.type}) has no sign; no effect facet`,
-        });
+        // a zero or missing value: the line keeps its other facets, the gap is counted
+        unmapped(`${mod.type} modifier without sign: no effect facet`, where);
       } else {
         push("effect", "mod", mod.name, { ...pobModType, polarity });
       }
     }
     for (const tag of mod.tags) {
       const type = str(tag.type);
-      if (type === undefined) continue;
+      if (type === undefined) {
+        unmapped("PoB tag without type", where);
+        continue;
+      }
       const actor = str(tag.actor);
       const label = actor === undefined ? type : `${type}/${actor}`;
       // a tag naming the player is the plain tag; any other actor needs its own config entry
@@ -331,6 +438,7 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
       if (rule === undefined) {
         if (!ignored.has(label) && !ignored.has(type)) {
           summary.unknownTags[label] = (summary.unknownTags[label] ?? 0) + 1;
+          unmapped(`PoB tag kind ${label} is not in config/data-pipeline/mechanics.json`, where);
         }
         continue;
       }
@@ -340,6 +448,7 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
           ? [v]
           : list(v).filter((x): x is string => typeof x === "string");
       });
+      if (names.length === 0) unmapped(`PoB tag ${label} without ${rule.name.join("/")}`, where);
       const qualifier = rule.qualifier === undefined ? undefined : str(tag[rule.qualifier]);
       for (const raw of names) {
         const name = qualifier === undefined ? raw : `${raw}/${qualifier}`;
@@ -360,27 +469,38 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
   for (const kind of Object.keys(RAW_KIND) as IndexedKind[]) {
     const raw = input.raw[RAW_KIND[kind]];
     if (raw === undefined) throw new Error(`snapshot has no ${RAW_KIND[kind]} shard`);
+    const indexed = new Set<string>();
     for (const id of Object.keys(raw).sort()) {
       if (!known[kind].has(id)) {
-        warnings.push({ kind, id, message: "modifiers for an entity the catalog does not have" });
+        note("modifiers for an entity the catalog does not have", { kind, id });
         continue;
       }
       const lines: LineMechanics[] = [];
       for (const l of list(obj(raw[id]).lines).map(obj)) {
+        const where = { kind, id };
         const text = str(l.text);
         const line = l.line;
-        if (text === undefined || typeof line !== "number") continue;
-        const where = { kind, id };
-        const parseError = str(l.parseError);
-        if (parseError !== undefined) {
-          warnings.push({
-            ...where,
-            message: `PoB's mod parser failed on line ${String(line)}: ${parseError}`,
-          });
+        if (text === undefined || typeof line !== "number" || !Number.isInteger(line) || line < 0) {
+          note("raw line without text or line number (extractor contract broken)", where);
+          continue;
         }
-        const mods = parseError === undefined ? rawMods(l) : undefined;
+        const parseError = str(l.parseError);
+        if (parseError !== undefined) note(`PoB's mod parser failed: ${parseError}`, where);
+        let mods = parseError === undefined ? rawMods(l) : undefined;
+        if (mods === "invalid") {
+          note("raw mods are neither a list nor empty (extractor contract broken)", where);
+          mods = undefined;
+        }
+        unmappedInLine = false;
         const facets = (mods ?? []).flatMap((m, i) => facetsOf(m, i, where));
-        const unparsed = str(l.extra);
+        if (unmappedInLine) summary.linesWithUnmappedParts++;
+        if (text.length > MAX_TEXT)
+          note(`line text longer than ${String(MAX_TEXT)} characters cut`, where);
+        // a parser failure is PoB's own message: kept with the line so it is found there
+        const unparsed =
+          str(l.extra) ?? (parseError === undefined ? undefined : `parser error: ${parseError}`);
+        if (unparsed !== undefined && unparsed.length > MAX_UNPARSED)
+          note(`unparsed rest longer than ${String(MAX_UNPARSED)} characters cut`, where);
         const support =
           mods === undefined || (mods.length === 0 && unparsed !== undefined)
             ? "none"
@@ -391,19 +511,22 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
         const variants = list(l.variants).map(String);
         lines.push({
           line,
-          text: text.slice(0, 1000),
+          text: text.slice(0, MAX_TEXT),
           ...(variants.length > 0 ? { variantIds: variants } : {}),
           support,
           facets: support === "none" ? [] : dedupe(facets),
           ...(support !== "full" && unparsed !== undefined
-            ? { unparsed: unparsed.slice(0, 500) }
+            ? { unparsed: unparsed.slice(0, MAX_UNPARSED) }
             : {}),
         });
       }
       if (lines.length === 0) continue;
       summary.entities[kind]++;
+      indexed.add(id);
       entities.push({ ref: { kind, id }, lines });
     }
+    // entities without PoB lines are expected (e.g. a passive without stats); counted and gated
+    summary.missing[kind] = [...known[kind]].filter((id) => !indexed.has(id)).length;
   }
 
   addMentions(entities, config);
@@ -423,7 +546,50 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
       cause: parsed.error,
     });
   }
-  return { index: parsed.data, warnings, summary };
+  for (const [problem, { count, examples }] of [...issues].sort(([a], [b]) => a.localeCompare(b))) {
+    warnings.push({
+      kind: "mechanics",
+      id: problem,
+      message: `${String(count)}x, e.g. ${examples.join("; ")}`,
+    });
+  }
+  return { index: parsed.data, warnings, errors: gateErrors(summary, config), summary };
+}
+
+const MAX_TEXT = 1000;
+const MAX_UNPARSED = 500;
+
+/** Gate of config `gate`: a hollow index fails the release instead of shipping. */
+function gateErrors(summary: MechanicsSummary, config: MechanicsConfig): Finding[] {
+  const out: Finding[] = [];
+  const lines = summary.lines.full + summary.lines.partial + summary.lines.none;
+  const share = (n: number) => (lines === 0 ? 1 : n / lines);
+  if (lines === 0) out.push({ kind: "mechanics", id: "lines", message: "the index has no lines" });
+  if (share(summary.lines.none) > config.gate.maxNoneShare) {
+    out.push({
+      kind: "mechanics",
+      id: "gate.maxNoneShare",
+      message: `${String(summary.lines.none)} of ${String(lines)} lines are not calculated by PoB, above the limit ${String(config.gate.maxNoneShare)}`,
+    });
+  }
+  if (share(summary.linesWithUnmappedParts) > config.gate.maxUnmappedShare) {
+    out.push({
+      kind: "mechanics",
+      id: "gate.maxUnmappedShare",
+      message: `${String(summary.linesWithUnmappedParts)} of ${String(lines)} lines have parts the config cannot map (see warnings), above the limit ${String(config.gate.maxUnmappedShare)}`,
+    });
+  }
+  for (const kind of Object.keys(summary.entities) as (keyof MechanicsSummary["entities"])[]) {
+    const total = summary.entities[kind] + summary.missing[kind];
+    if (total > 0 && summary.entities[kind] / total < config.gate.minCoverage) {
+      out.push({
+        kind: "mechanics",
+        id: `gate.minCoverage.${kind}`,
+        message: `only ${String(summary.entities[kind])} of ${String(total)} ${kind} entities are in the index, below ${String(config.gate.minCoverage)}`,
+      });
+    }
+  }
+  return out;
 }
 
 function dedupe(facets: MechanicFacet[]): MechanicFacet[] {

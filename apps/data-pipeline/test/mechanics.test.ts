@@ -32,7 +32,7 @@ async function input(over: Partial<MechanicsInput["raw"]> = {}): Promise<Mechani
       uniqueItem: [{ id: "Glass Idol, Plain Ring" }, { id: "Mirror Coat, Plain Vest" }],
       passiveNode: [
         { id: "100", name: "Quiet Mind" },
-        { id: "200", name: "Iron Oath" },
+        { id: "200", name: "Iron Oath", kind: "keystone" },
       ],
       mod: [
         { id: "AffixA1", generationType: "Prefix" },
@@ -226,6 +226,57 @@ describe("mechanics index", () => {
     });
   });
 
+  it("moves wrapped enemy modifiers to enemy keys so granted and required conditions meet", async () => {
+    const base = await input();
+    const wrapped = (inner: Json) =>
+      mod("EnemyModifier", "LIST", undefined, [], { list: { mod: inner } });
+    const passiveModifiers = {
+      ...base.raw.passiveModifiers,
+      "100": {
+        lines: [
+          {
+            line: 0,
+            text: "Nearby enemies are Dazzled",
+            mods: [wrapped(mod("Condition:Dazzled", "FLAG"))],
+          },
+          {
+            line: 1,
+            text: "Nearby enemies take more Glow",
+            mods: [wrapped(mod("GlowResist", "BASE", "negative"))],
+          },
+          {
+            line: 2,
+            text: "Minion Glow",
+            mods: [
+              mod("MinionModifier", "LIST", undefined, [], {
+                list: { mod: mod("GlowResist", "BASE", "positive") },
+              }),
+            ],
+          },
+        ],
+      },
+    };
+    const { index, warnings } = buildMechanicsIndex({
+      ...base,
+      raw: { ...base.raw, passiveModifiers },
+    });
+    const node = index.entities.find((e) => e.ref.id === "100");
+    expect(node?.lines[0]?.facets).toEqual([
+      { relation: "grants", key: "enemyCondition:Dazzled", modifier: 0, pobModType: "FLAG" },
+    ]);
+    expect(node?.lines[1]?.facets).toEqual([
+      {
+        relation: "effect",
+        key: "mod:Enemy/GlowResist",
+        modifier: 0,
+        polarity: "negative",
+        pobModType: "BASE",
+      },
+    ]);
+    expect(node?.lines[2]?.facets[0]?.key).toBe("mod:Minion/GlowResist");
+    expect(warnings.some((w) => w.id.includes("wraps a modifier"))).toBe(false);
+  });
+
   it("derives the usual sign from rollable affixes only", async () => {
     const { index } = buildMechanicsIndex(await input());
     expect(index.keys.find((k) => k.key === "mod:GlowResist")?.usualPolarity).toBe("positive");
@@ -243,9 +294,49 @@ describe("mechanics index", () => {
     };
     const { index, warnings, summary } = buildMechanicsIndex({ ...base, raw });
     expect(summary.unknownTags).toEqual({ BrandNewTag: 1 });
-    expect(warnings.some((w) => w.id === "Orphan")).toBe(true);
-    expect(warnings.some((w) => w.id === "AffixA1" && w.message.includes("boom"))).toBe(true);
-    expect(index.entities.find((e) => e.ref.id === "AffixA1")?.lines[0]?.support).toBe("none");
+    expect(warnings).toContainEqual({
+      kind: "mechanics",
+      id: "modifiers for an entity the catalog does not have",
+      message: "1x, e.g. mod Orphan",
+    });
+    expect(warnings.some((w) => w.id.includes("boom") && w.message.includes("AffixA1"))).toBe(true);
+    const affix = index.entities.find((e) => e.ref.id === "AffixA1")?.lines[0];
+    expect(affix?.support).toBe("none");
+    expect(affix?.unparsed).toBe("parser error: boom");
+    expect(summary.linesWithUnmappedParts).toBe(1);
+  });
+
+  it("does not resolve keystone names against ordinary passives", async () => {
+    const base = await input();
+    const passiveNode = [
+      { id: "100", name: "Quiet Mind" },
+      { id: "200", name: "Iron Oath", kind: "notable" },
+    ];
+    const { index, summary } = buildMechanicsIndex({
+      ...base,
+      catalog: { ...base.catalog, passiveNode },
+    });
+    const ring = index.entities.find((e) => e.ref.id === "Glass Idol, Plain Ring");
+    expect(ring?.lines[1]?.facets[0]?.entity).toBeUndefined();
+    expect(summary.unresolvedEntityNames).toBeGreaterThan(0);
+  });
+
+  it("counts catalog entities without lines and gates a hollow index", async () => {
+    const base = await input();
+    const uniqueItem = [
+      ...base.catalog.uniqueItem,
+      { id: "Unread A, Plain Ring" },
+      { id: "Unread B, Plain Ring" },
+      { id: "Unread C, Plain Ring" },
+    ];
+    const { summary, errors } = buildMechanicsIndex({
+      ...base,
+      catalog: { ...base.catalog, uniqueItem },
+    });
+    expect(summary.missing.uniqueItem).toBe(3);
+    expect(errors.map((e) => e.id)).toContain("gate.minCoverage.uniqueItem");
+    // the fixture's unknown tag alone is above the unmapped share of a real release
+    expect(buildMechanicsIndex(base).errors.map((e) => e.id)).toEqual(["gate.maxUnmappedShare"]);
   });
 
   it("fails when a modifier kind is missing from the snapshot", async () => {

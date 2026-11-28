@@ -192,6 +192,12 @@ async function main(argv: string[]): Promise<void> {
       console.warn(`  unresolved ${kind} lines: ${parts.join(", ")}`);
     }
     for (const s of manifest.shards) console.warn(`  ${s.kind}: ${String(s.count)}`);
+    const m = summary.mechanics;
+    if (m === undefined) console.warn("  mechanics index: skipped (--no-mechanics)");
+    else
+      console.warn(
+        `  mechanics: ${String(m.entities.uniqueItem + m.entities.passiveNode + m.entities.mod)} entities, lines ${String(m.lines.full)} full / ${String(m.lines.partial)} partial / ${String(m.lines.none)} none, ${String(m.keys)} keys`,
+      );
     return;
   }
   if (command === "gamedata") {
