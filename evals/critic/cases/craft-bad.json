@@ -1,0 +1,45 @@
+{
+  "id": "craft-bad",
+  "kind": "quality",
+  "description": "A crafting guide without strategy or pitfalls.",
+  "section": "crafting",
+  "content": [
+    {
+      "key": "craft-mid-helmet",
+      "slot": "Helmet",
+      "guide": {
+        "overview": [
+          {
+            "type": "text",
+            "text": "Craft the helmet with currency until it has good modifiers."
+          }
+        ],
+        "tips": [
+          [
+            {
+              "type": "text",
+              "text": "Be patient."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Use good currency."
+            }
+          ]
+        ],
+        "pitfalls": [
+          [
+            {
+              "type": "text",
+              "text": "Crafting can be expensive."
+            }
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "craft-followable": false
+  }
+}

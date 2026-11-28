@@ -127,6 +127,7 @@ getrennt. Weitere Stack-Änderungen nur per ADR.
 | Architekturentscheidung | Skill `architecture-decision-records` |
 | Vor jedem PR | Skill `verification-loop`, dann Agent `pr-acceptance-reviewer` |
 | Zahlen, Calc, Guide-Inhalt | Agent `pob-number-auditor` |
+| Guide bewerten (S10-Prüfaufgaben, Referenz-Builds, Layout, Eval) | Agent `guide-critic` mit Skill `guide-critique` |
 | Entitäten, Prompts, Daten, Fixtures, Patch-Bezug | Agent `catalog-integrity-auditor` |
 | `.ts` / `.tsx` | Agents `typescript-reviewer` / zusätzlich `react-reviewer` |
 | Electron, lokaler Server/Port, Prozesse, Dateien, Downloads, Keys, MCP, Updates | Agent `electron-security-reviewer` |

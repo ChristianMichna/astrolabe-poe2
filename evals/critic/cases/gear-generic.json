@@ -1,0 +1,119 @@
+{
+  "id": "gear-generic",
+  "kind": "quality",
+  "description": "Gear tiers without order, chase items or actionable slots.",
+  "section": "gear",
+  "content": [
+    {
+      "tier": "mid",
+      "description": [
+        {
+          "type": "text",
+          "text": "Upgrade your gear as you get more currency."
+        }
+      ],
+      "slots": [
+        {
+          "slot": "Helmet",
+          "priority": "core",
+          "acquisition": "trade",
+          "alternatives": 1,
+          "guide": {
+            "why": [
+              {
+                "type": "text",
+                "text": "A good helmet."
+              }
+            ],
+            "whereToGet": [
+              {
+                "type": "text",
+                "text": "Trade."
+              }
+            ],
+            "statPriorities": [
+              [
+                {
+                  "type": "text",
+                  "text": "Good stats."
+                }
+              ],
+              [
+                {
+                  "type": "text",
+                  "text": "Life."
+                }
+              ]
+            ],
+            "alternativesNotes": [
+              [
+                {
+                  "type": "text",
+                  "text": "Any helmet."
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tier": "endgame",
+      "description": [
+        {
+          "type": "text",
+          "text": "With more currency you can get better items and push harder content."
+        }
+      ],
+      "slots": [
+        {
+          "slot": "Helmet",
+          "priority": "core",
+          "acquisition": "trade",
+          "alternatives": 1,
+          "guide": {
+            "why": [
+              {
+                "type": "text",
+                "text": "Get the best helmet you can."
+              }
+            ],
+            "whereToGet": [
+              {
+                "type": "text",
+                "text": "Trade."
+              }
+            ],
+            "statPriorities": [
+              [
+                {
+                  "type": "text",
+                  "text": "Best stats."
+                }
+              ],
+              [
+                {
+                  "type": "text",
+                  "text": "Resistances."
+                }
+              ]
+            ],
+            "alternativesNotes": [
+              [
+                {
+                  "type": "text",
+                  "text": "Whatever you find."
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "gear-upgrade-path": false,
+    "gear-aspirational": false,
+    "slot-actionable": false
+  }
+}

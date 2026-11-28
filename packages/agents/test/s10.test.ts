@@ -1003,6 +1003,20 @@ describe("S10 critic (G8)", () => {
     expect(codes).toContain("section_not_reviewed");
   });
 
+  it("heads an issue's message with its kind, and leaves it out when there is none", async () => {
+    const gate = await g8(
+      verdict({
+        issues: [
+          { section: "faq", kind: "contradiction", message: "Contradicts the gear plan" },
+          { section: "atlas", message: "Fits any build" },
+        ],
+      }),
+    );
+    const messages = gate?.findings.map((f) => f.message) ?? [];
+    expect(messages).toContain("faq (contradiction): Contradicts the gear plan");
+    expect(messages).toContain("atlas: Fits any build");
+  });
+
   it("names the problem as text when the draft cannot be assembled", () => {
     const c = { run: { request: {} }, result: () => undefined } as never as PipelineContext;
     const out = criticTask(c, { promptVersion: "t" } as StageConfig, {

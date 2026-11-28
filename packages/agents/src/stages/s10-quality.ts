@@ -99,6 +99,114 @@ export function sectionView(draft: GuideDraft, section: RubricSection): JsonValu
   }
 }
 
+/** The questions of one section as the judge sees them, with their calibration examples. */
+export function judgeQuestions(rubric: QualityRubric, section: RubricSection): JsonValue {
+  return rubric.questions
+    .filter((q) => q.section === section)
+    .map((q) => ({
+      id: q.id,
+      question: q.question,
+      ...(q.examples === undefined
+        ? {}
+        : { examples: q.examples.map((e) => ({ met: e.met, text: e.text, why: e.why })) }),
+    }));
+}
+
+/** What the judge of one section reads; the same in a run and in an offline review (tools/guide-critic.mjs). */
+export function qualityContext(
+  rubric: QualityRubric,
+  section: RubricSection,
+  draft: GuideDraft,
+  request?: JsonValue,
+): JsonValue {
+  return {
+    ...(request === undefined ? {} : { request }),
+    section,
+    content: sectionView(draft, section),
+    questions: judgeQuestions(rubric, section),
+  };
+}
+
+/** Problems of a verdict against the section's questions and parts; empty when it can be stored. */
+export function verdictProblems(
+  rubric: QualityRubric,
+  section: RubricSection,
+  draft: GuideDraft,
+  p: QualityVerdict,
+): Finding[] {
+  const questions = rubric.questions.filter((q) => q.section === section);
+  const ids = questions.map((q) => q.id);
+  const validParts = (v: { id: string }): ((part: string) => boolean) | undefined => {
+    const wantsSlot = questions.find((q) => q.id === v.id)?.returnTo === "detail:slot";
+    if (section === "progression") {
+      const keys = new Set(draft.progression.stages.map((s) => s.key));
+      return (part) => keys.has(part);
+    }
+    if (section === "crafting") {
+      const keys = new Set(draft.crafting.map((c) => c.key));
+      return (part) => keys.has(part);
+    }
+    if (section === "gear") {
+      const slots = new Set(
+        draft.gear.tiers.flatMap((t) => t.slots.map((s) => `${t.budgetTier}/${s.slot}`)),
+      );
+      const tiers = new Set(draft.gear.tiers.map((t) => t.budgetTier));
+      return (part) => slots.has(part) || (!wantsSlot && tiers.has(part));
+    }
+    return undefined;
+  };
+  const seen = new Set<string>();
+  const out: Finding[] = [];
+  p.verdicts.forEach((v, i) => {
+    if (!ids.includes(v.id) || seen.has(v.id)) {
+      out.push({
+        gate: "schema",
+        severity: "error",
+        code: "unknown_or_duplicate_question",
+        message: `Question ${v.id} is unknown or answered twice. Answer each of: ${ids.join(", ")}.`,
+        path: `/verdicts/${String(i)}/id`,
+      });
+    }
+    seen.add(v.id);
+  });
+  p.verdicts.forEach((v, i) => {
+    const needsPart = section === "progression" || section === "gear" || section === "crafting";
+    if (needsPart && !v.met && v.part === undefined) {
+      out.push({
+        gate: "schema",
+        severity: "error",
+        code: "part_missing",
+        message: `Name the stage, tier, slot or crafting plan the problem of ${v.id} is in, in part.`,
+        path: `/verdicts/${String(i)}/part`,
+      });
+    }
+  });
+  p.verdicts.forEach((v, i) => {
+    const valid = validParts(v);
+    if (!v.met && v.part !== undefined && valid !== undefined && !valid(v.part)) {
+      out.push({
+        gate: "schema",
+        severity: "error",
+        code: "part_unknown",
+        message: `Part ${v.part} does not exist in the ${section} section. Name a stage key, tier id, "<tier>/<slot>" or crafting plan key exactly as in the content.`,
+        path: `/verdicts/${String(i)}/part`,
+      });
+    }
+  });
+  for (const id of ids) {
+    if (!seen.has(id)) {
+      out.push({
+        gate: "schema",
+        severity: "error",
+        code: "missing_answer",
+        message: `Question ${id} has no answer.`,
+        path: "/verdicts",
+      });
+    }
+  }
+  return out;
+}
+
 /** The judge's task for one section: the section's questions, each answered once. */
 export function qualityTask(
   ctx: PipelineContext,
@@ -107,92 +215,16 @@ export function qualityTask(
   section: RubricSection,
   draft: GuideDraft,
 ): AnyTaskSpec {
-  const questions = rubric.questions.filter((q) => q.section === section);
-  const ids = questions.map((q) => q.id);
-  const validParts = (v: { id: string }): ((part: string) => boolean) | undefined => {
-    const wantsSlot = questions.find((q) => q.id === v.id)?.returnTo === "detail:slot";
-    if (section === "progression") {
-      const keys = new Set(draft.progression.stages.map((s) => s.key));
-      return (p) => keys.has(p);
-    }
-    if (section === "crafting") {
-      const keys = new Set(draft.crafting.map((c) => c.key));
-      return (p) => keys.has(p);
-    }
-    if (section === "gear") {
-      const slots = new Set(
-        draft.gear.tiers.flatMap((t) => t.slots.map((s) => `${t.budgetTier}/${s.slot}`)),
-      );
-      const tiers = new Set(draft.gear.tiers.map((t) => t.budgetTier));
-      return (p) => slots.has(p) || (!wantsSlot && tiers.has(p));
-    }
-    return undefined;
-  };
   return defineTask<QualityVerdict>({
     key: qualityKey(section),
     type: qualityKey(section),
     promptVersion: config.promptVersion,
     instructions: `${S10_QUALITY} Section to judge: ${section}.`,
-    context: {
-      request: requestContext(ctx),
-      section,
-      content: sectionView(draft, section),
-      questions: questions.map((q) => ({ id: q.id, question: q.question })),
-    },
+    context: qualityContext(rubric, section, draft, requestContext(ctx)),
     schema: QualityVerdict,
     allowedTools: ["catalog_get"],
-    check: (p: QualityVerdict): Promise<Finding[]> => {
-      const seen = new Set<string>();
-      const out: Finding[] = [];
-      p.verdicts.forEach((v, i) => {
-        if (!ids.includes(v.id) || seen.has(v.id)) {
-          out.push({
-            gate: "schema",
-            severity: "error",
-            code: "unknown_or_duplicate_question",
-            message: `Question ${v.id} is unknown or answered twice. Answer each of: ${ids.join(", ")}.`,
-            path: `/verdicts/${String(i)}/id`,
-          });
-        }
-        seen.add(v.id);
-      });
-      p.verdicts.forEach((v, i) => {
-        const needsPart = section === "progression" || section === "gear" || section === "crafting";
-        if (needsPart && !v.met && v.part === undefined) {
-          out.push({
-            gate: "schema",
-            severity: "error",
-            code: "part_missing",
-            message: `Name the stage, tier, slot or crafting plan the problem of ${v.id} is in, in part.`,
-            path: `/verdicts/${String(i)}/part`,
-          });
-        }
-      });
-      p.verdicts.forEach((v, i) => {
-        const valid = validParts(v);
-        if (!v.met && v.part !== undefined && valid !== undefined && !valid(v.part)) {
-          out.push({
-            gate: "schema",
-            severity: "error",
-            code: "part_unknown",
-            message: `Part ${v.part} does not exist in the ${section} section. Name a stage key, tier id, "<tier>/<slot>" or crafting plan key exactly as in the content.`,
-            path: `/verdicts/${String(i)}/part`,
-          });
-        }
-      });
-      for (const id of ids) {
-        if (!seen.has(id)) {
-          out.push({
-            gate: "schema",
-            severity: "error",
-            code: "missing_answer",
-            message: `Question ${id} has no answer.`,
-            path: "/verdicts",
-          });
-        }
-      }
-      return Promise.resolve(out);
-    },
+    check: (p: QualityVerdict): Promise<Finding[]> =>
+      Promise.resolve(verdictProblems(rubric, section, draft, p)),
     richText: () => [],
     entities: () => [],
   });

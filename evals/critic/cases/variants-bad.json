@@ -1,0 +1,49 @@
+{
+  "id": "variants-bad",
+  "kind": "quality",
+  "description": "Variants without a change or reason.",
+  "section": "variants",
+  "content": [
+    {
+      "kind": "alternative",
+      "replaces": {
+        "kind": "unique",
+        "id": "<KeyUnique>"
+      },
+      "with": [
+        {
+          "kind": "base",
+          "id": "<BaseType>"
+        }
+      ],
+      "explanation": [
+        {
+          "type": "text",
+          "text": "You can also use this instead."
+        }
+      ]
+    },
+    {
+      "kind": "ssf",
+      "replaces": {
+        "kind": "gem",
+        "id": "<SupportGem>"
+      },
+      "with": [
+        {
+          "kind": "gem",
+          "id": "<OtherSupport>"
+        }
+      ],
+      "explanation": [
+        {
+          "type": "text",
+          "text": "Another option for self-found."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "variants-reasoned": false
+  }
+}

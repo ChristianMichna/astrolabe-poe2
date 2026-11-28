@@ -1,0 +1,64 @@
+{
+  "id": "stage-good",
+  "kind": "quality",
+  "description": "A stage with concrete, build-specific steps.",
+  "section": "progression",
+  "content": [
+    {
+      "key": "act-2",
+      "label": "Act two",
+      "skills": [],
+      "tasks": [],
+      "dangers": [],
+      "rationale": [],
+      "guide": {
+        "intro": [
+          {
+            "type": "text",
+            "text": "Swap <LevelingSkill> for <MainSkill> as soon as it drops, because it hits several packs at once and the old skill struggles in long fights. Move <SupportGem> over from the old skill; it is the support that makes <MainSkill> apply <Ailment>."
+          }
+        ],
+        "treeNotes": [
+          [
+            {
+              "type": "text",
+              "text": "Take <PassiveA> before <PassiveB>: <MainSkill> runs out of mana until <PassiveA> is in, and <PassiveB> only pays off once <SupportGem> supports <MainSkill>."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Path towards <KeyPassive> through <PassiveCluster>, which also gives the attributes <MainSkill> needs."
+            }
+          ]
+        ],
+        "checklist": [
+          [
+            {
+              "type": "text",
+              "text": "<MainSkill> supported by <SupportGem>."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "<MovementSkill> bound to a key you can press while casting."
+            }
+          ]
+        ],
+        "gearNotes": [
+          [
+            {
+              "type": "text",
+              "text": "Keep the weapon with the most damage for <MainSkill>; armour can wait until the end of the act."
+            }
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "stage-concrete": true,
+    "stage-specific": true
+  }
+}
