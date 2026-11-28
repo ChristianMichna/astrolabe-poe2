@@ -1,0 +1,308 @@
+{
+  "$comment": "Benchmark suite of the guide generator (projektplan: Benchmark-Suite für Guides, WS9). Cases are skill gem x class x player profile, ids from the data release named here; scripts/select-suite-cases.mjs picks them mechanically from the release (rule in `selection`). Profiles and tolerances are product settings of the developers, not game facts. The suite never calls a model itself: runs come from the app (Claude through the local MCP endpoint) and are measured afterwards with `evals/guides/dist/cli.js measure`.",
+  "version": "guide-suite-1",
+  "dataReleaseId": "poe2-0.5.5.10+r15",
+  "profiles": {
+    "league-start-trade": {
+      "label": "League start, softcore trade (the app's default intake)",
+      "mode": {
+        "hardcore": false,
+        "ssf": false
+      },
+      "budget": {
+        "leveling": "start",
+        "endgame": "mid"
+      },
+      "preferences": {
+        "focus": "mapping",
+        "pace": "balanced",
+        "complexityTolerance": "medium"
+      }
+    },
+    "hardcore-ssf": {
+      "label": "Hardcore solo self-found",
+      "mode": {
+        "hardcore": true,
+        "ssf": true
+      },
+      "budget": {
+        "leveling": "start",
+        "endgame": "mid"
+      },
+      "preferences": {
+        "focus": "mapping",
+        "pace": "tanky",
+        "complexityTolerance": "low"
+      }
+    },
+    "endgame-boss": {
+      "label": "Endgame bossing",
+      "mode": {
+        "hardcore": false,
+        "ssf": false
+      },
+      "budget": {
+        "leveling": "start",
+        "endgame": "endgame"
+      },
+      "preferences": {
+        "focus": "bossing",
+        "pace": "balanced",
+        "complexityTolerance": "high"
+      }
+    },
+    "budget-mapping": {
+      "label": "Budget mapping",
+      "mode": {
+        "hardcore": false,
+        "ssf": false
+      },
+      "budget": {
+        "leveling": "start",
+        "endgame": "start"
+      },
+      "preferences": {
+        "focus": "mapping",
+        "pace": "fast",
+        "complexityTolerance": "low"
+      }
+    }
+  },
+  "coverage": {
+    "$comment": "Families are skill tags of the data release. Families the projektplan names but the release does not tag (traps, stances, damage over time) are listed in `uncovered` until the catalog marks them.",
+    "everyClass": true,
+    "families": [
+      {
+        "id": "physical",
+        "group": "damage",
+        "anyOfTags": ["physical"]
+      },
+      {
+        "id": "fire",
+        "group": "damage",
+        "anyOfTags": ["fire"]
+      },
+      {
+        "id": "cold",
+        "group": "damage",
+        "anyOfTags": ["cold"]
+      },
+      {
+        "id": "lightning",
+        "group": "damage",
+        "anyOfTags": ["lightning"]
+      },
+      {
+        "id": "chaos",
+        "group": "damage",
+        "anyOfTags": ["chaos"]
+      },
+      {
+        "id": "attack",
+        "group": "delivery",
+        "anyOfTags": ["attack"]
+      },
+      {
+        "id": "spell",
+        "group": "delivery",
+        "anyOfTags": ["spell"]
+      },
+      {
+        "id": "melee",
+        "group": "delivery",
+        "anyOfTags": ["melee"]
+      },
+      {
+        "id": "projectile",
+        "group": "delivery",
+        "anyOfTags": ["projectile"]
+      },
+      {
+        "id": "minion",
+        "group": "mechanic",
+        "anyOfTags": ["minion"]
+      },
+      {
+        "id": "totem",
+        "group": "mechanic",
+        "anyOfTags": ["totem"]
+      },
+      {
+        "id": "channelling",
+        "group": "mechanic",
+        "anyOfTags": ["channelling"]
+      },
+      {
+        "id": "warcry",
+        "group": "mechanic",
+        "anyOfTags": ["warcry"]
+      },
+      {
+        "id": "hazard",
+        "group": "mechanic",
+        "anyOfTags": ["hazard"]
+      },
+      {
+        "id": "grenade",
+        "group": "mechanic",
+        "anyOfTags": ["grenade"]
+      },
+      {
+        "id": "companion",
+        "group": "mechanic",
+        "anyOfTags": ["companion"]
+      },
+      {
+        "id": "shapeshift",
+        "group": "mechanic",
+        "anyOfTags": ["shapeshift"]
+      }
+    ],
+    "uncovered": [
+      {
+        "family": "trap",
+        "reason": "Data release poe2-0.5.5.10+r15 has no skill tag for traps."
+      },
+      {
+        "family": "stance",
+        "reason": "Data release poe2-0.5.5.10+r15 has no skill tag for stances."
+      },
+      {
+        "family": "damage-over-time",
+        "reason": "Data release poe2-0.5.5.10+r15 has no skill tag for damage over time."
+      }
+    ]
+  },
+  "selection": {
+    "gemIdPrefix": "Metadata/Items/Gems/SkillGem",
+    "activeTag": "grants_active_skill",
+    "excludeKinds": ["Support", "Meta", "Buff"],
+    "excludeTags": ["support", "lineage"],
+    "minGemLevels": 20,
+    "attributeTags": {
+      "strength": "str",
+      "dexterity": "dex",
+      "intelligence": "int"
+    },
+    "casesPerClass": 2,
+    "seeds": [
+      {
+        "classId": "Warrior",
+        "mainSkillId": "Metadata/Items/Gems/SkillGemBoneshatter"
+      },
+      {
+        "classId": "Ranger",
+        "mainSkillId": "Metadata/Items/Gems/SkillGemLightningArrow"
+      },
+      {
+        "classId": "Witch",
+        "mainSkillId": "Metadata/Items/Gems/SkillGemSkeletalStormMage"
+      }
+    ]
+  },
+  "tolerances": {
+    "$comment": "How much worse a measured report may be than the baseline before `compare` fails. Shares are absolute (0.05 = five percentage points); runtime is a factor on the median.",
+    "gatePassRateDrop": 0,
+    "qualityShareDrop": 0.02,
+    "runtimeFactor": 1.5,
+    "returnsPerRunRise": 0.5
+  },
+  "cases": [
+    {
+      "id": "warrior-boneshatter",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemBoneshatter",
+      "classId": "Warrior",
+      "profiles": ["league-start-trade", "hardcore-ssf", "endgame-boss", "budget-mapping"]
+    },
+    {
+      "id": "ranger-lightningarrow",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemLightningArrow",
+      "classId": "Ranger",
+      "profiles": ["league-start-trade", "hardcore-ssf", "endgame-boss", "budget-mapping"]
+    },
+    {
+      "id": "witch-skeletalstormmage",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemSkeletalStormMage",
+      "classId": "Witch",
+      "profiles": ["league-start-trade", "hardcore-ssf", "endgame-boss", "budget-mapping"]
+    },
+    {
+      "id": "druid-corpsecloud",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemCorpseCloud",
+      "classId": "Druid",
+      "profiles": ["budget-mapping"]
+    },
+    {
+      "id": "huntress-trailofcaltrops",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemTrailOfCaltrops",
+      "classId": "Huntress",
+      "profiles": ["league-start-trade"]
+    },
+    {
+      "id": "mercenary-artilleryballista",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemArtilleryBallista",
+      "classId": "Mercenary",
+      "profiles": ["hardcore-ssf"]
+    },
+    {
+      "id": "monk-comet",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemComet",
+      "classId": "Monk",
+      "profiles": ["endgame-boss"]
+    },
+    {
+      "id": "sorceress-flameblast",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemFlameblast",
+      "classId": "Sorceress",
+      "profiles": ["budget-mapping"]
+    },
+    {
+      "id": "druid-infernalcry",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemInfernalCry",
+      "classId": "Druid",
+      "profiles": ["league-start-trade"]
+    },
+    {
+      "id": "huntress-voltaicgrenade",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemVoltaicGrenade",
+      "classId": "Huntress",
+      "profiles": ["hardcore-ssf"]
+    },
+    {
+      "id": "mercenary-rollingmagma",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemRollingMagma",
+      "classId": "Mercenary",
+      "profiles": ["endgame-boss"]
+    },
+    {
+      "id": "monk-wolfpack",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemWolfPack",
+      "classId": "Monk",
+      "profiles": ["budget-mapping"]
+    },
+    {
+      "id": "ranger-bloodhunt",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemBloodHunt",
+      "classId": "Ranger",
+      "profiles": ["league-start-trade"]
+    },
+    {
+      "id": "sorceress-arc",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemArc",
+      "classId": "Sorceress",
+      "profiles": ["hardcore-ssf"]
+    },
+    {
+      "id": "warrior-armourbreaker",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemArmourBreaker",
+      "classId": "Warrior",
+      "profiles": ["endgame-boss"]
+    },
+    {
+      "id": "witch-balllightning",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemBallLightning",
+      "classId": "Witch",
+      "profiles": ["budget-mapping"]
+    }
+  ]
+}

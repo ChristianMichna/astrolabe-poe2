@@ -1,0 +1,211 @@
+{
+  "format": "astrolabe-bench-report",
+  "version": 1,
+  "suiteVersion": "guide-suite-1",
+  "measuredAt": "2026-11-28T22:50:17.726Z",
+  "runs": {
+    "warrior-boneshatter@league-start-trade": {
+      "runId": "0361eb74-efe2-4457-9e7d-c4693d78997a",
+      "createdAt": "2026-11-27T01:01:34.956Z",
+      "key": "warrior-boneshatter@league-start-trade",
+      "dataReleaseId": "poe2-0.5.5.10+r15",
+      "phase": "done",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemBoneshatter",
+      "classId": "Warrior",
+      "passed": true,
+      "reported": true,
+      "gates": {
+        "G1": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        },
+        "G2": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 1
+        },
+        "G3": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        },
+        "G4": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 1
+        },
+        "G5": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 1
+        },
+        "G6": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        },
+        "G7": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        },
+        "G8": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        }
+      },
+      "quality": {
+        "rubricVersion": "guide-rubric-1",
+        "rulesMet": 0,
+        "rulesChecked": 165,
+        "questionsMet": 0,
+        "questionsJudged": 0,
+        "share": 0
+      },
+      "returns": 0,
+      "tasks": 18,
+      "claudeAnswers": 18,
+      "runtimeSeconds": 12150.177,
+      "stageSeconds": {
+        "S0": 0.618,
+        "S1": 0.526,
+        "S2": 1.963,
+        "S3": 295.851,
+        "S4": 5.226,
+        "S5": 10540.745,
+        "S6": 934.41,
+        "S7": 295.52,
+        "S8": 1.0090000000000001,
+        "S9": 3.835,
+        "S10": 70.458,
+        "S11": 0.016
+      }
+    },
+    "ranger-lightningarrow@league-start-trade": {
+      "runId": "c2fd7064-36a5-48f5-94ed-013eda00ff36",
+      "createdAt": "2026-11-27T04:21:55.369Z",
+      "key": "ranger-lightningarrow@league-start-trade",
+      "dataReleaseId": "poe2-0.5.5.10+r15",
+      "phase": "done",
+      "mainSkillId": "Metadata/Items/Gems/SkillGemLightningArrow",
+      "classId": "Ranger",
+      "passed": true,
+      "reported": true,
+      "gates": {
+        "G1": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        },
+        "G2": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 1
+        },
+        "G3": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        },
+        "G4": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 1
+        },
+        "G5": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 1
+        },
+        "G6": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        },
+        "G7": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        },
+        "G8": {
+          "passed": true,
+          "errors": 0,
+          "warnings": 0
+        }
+      },
+      "quality": {
+        "rubricVersion": "guide-rubric-1",
+        "rulesMet": 0,
+        "rulesChecked": 165,
+        "questionsMet": 0,
+        "questionsJudged": 0,
+        "share": 0
+      },
+      "returns": 0,
+      "tasks": 18,
+      "claudeAnswers": 18,
+      "runtimeSeconds": 2393.45,
+      "stageSeconds": {
+        "S0": 0.507,
+        "S1": 0.485,
+        "S2": 1.5430000000000001,
+        "S3": 156.869,
+        "S4": 5.241,
+        "S5": 1241.8929999999998,
+        "S6": 746.333,
+        "S7": 153.299,
+        "S8": 0.986,
+        "S9": 4.085,
+        "S10": 82.189,
+        "S11": 0.02
+      }
+    }
+  },
+  "unlisted": [],
+  "missing": [
+    "warrior-boneshatter@hardcore-ssf",
+    "warrior-boneshatter@endgame-boss",
+    "warrior-boneshatter@budget-mapping",
+    "ranger-lightningarrow@hardcore-ssf",
+    "ranger-lightningarrow@endgame-boss",
+    "ranger-lightningarrow@budget-mapping",
+    "witch-skeletalstormmage@league-start-trade",
+    "witch-skeletalstormmage@hardcore-ssf",
+    "witch-skeletalstormmage@endgame-boss",
+    "witch-skeletalstormmage@budget-mapping",
+    "druid-corpsecloud@budget-mapping",
+    "huntress-trailofcaltrops@league-start-trade",
+    "mercenary-artilleryballista@hardcore-ssf",
+    "monk-comet@endgame-boss",
+    "sorceress-flameblast@budget-mapping",
+    "druid-infernalcry@league-start-trade",
+    "huntress-voltaicgrenade@hardcore-ssf",
+    "mercenary-rollingmagma@endgame-boss",
+    "monk-wolfpack@budget-mapping",
+    "ranger-bloodhunt@league-start-trade",
+    "sorceress-arc@hardcore-ssf",
+    "warrior-armourbreaker@endgame-boss",
+    "witch-balllightning@budget-mapping"
+  ],
+  "summary": {
+    "runs": 2,
+    "gatePassRate": 1,
+    "perGate": {
+      "G1": 1,
+      "G2": 1,
+      "G3": 1,
+      "G4": 1,
+      "G5": 1,
+      "G6": 1,
+      "G7": 1,
+      "G8": 1
+    },
+    "unknownEntityRuns": 0,
+    "rubricVersion": "guide-rubric-1",
+    "meanQualityShare": 0,
+    "medianRuntimeSeconds": 7271.8135,
+    "meanReturns": 0
+  }
+}
