@@ -87,8 +87,11 @@ export const SynergyCandidate = z
     /** The mechanic keys the relation runs through; may be empty only for research candidates. */
     keys: z.array(MechanicKey).default([]),
     members: z.array(SynergyMember).min(1),
-    /** Weakest support over the member lines: `none` means PoB cannot measure it (hint only). */
-    pobSupport: PobSupport,
+    /**
+     * Weakest support over the member lines: `none` means PoB cannot measure it (hint only). Set
+     * for every index candidate; absent for a research candidate until its members are known.
+     */
+    pobSupport: PobSupport.optional(),
     confidence: z.enum(["high", "low"]),
     origin: z.enum(["mechanics", "research"]),
     /** Research notes that propose or explain this candidate. */
@@ -102,6 +105,7 @@ export const SynergyCandidate = z
     const roles = new Set(c.members.map((m) => m.role));
     const refs = c.members.map((m) => `${m.ref.kind}\u0000${m.ref.id}`);
     if (new Set(refs).size !== refs.length) issue(["members"], "duplicate member");
+    if (new Set(c.keys).size !== c.keys.length) issue(["keys"], "duplicate key");
     if (c.relation === "mentions" && c.confidence !== "low") {
       issue(["confidence"], "mentions are low confidence");
     }
@@ -116,6 +120,8 @@ export const SynergyCandidate = z
       return;
     }
     // from the mechanics index: every claim rests on keys, roles and lines
+    if (c.pobSupport === undefined)
+      issue(["pobSupport"], "an index candidate states its PoB support");
     if (c.keys.length === 0) issue(["keys"], "needs the keys the relation runs through");
     if (roles.has("member")) issue(["members"], "role member is only for research candidates");
     c.members.forEach((m, i) => {
@@ -278,6 +284,10 @@ export const SynergyLookupInput = z
   })
   .refine((i) => i.runId !== undefined || i.refs !== undefined || i.keys !== undefined, {
     message: "give a runId, refs or keys",
+  })
+  .refine((i) => !i.measuredOnly || i.runId !== undefined, {
+    message: "measuredOnly needs a runId",
+    path: ["measuredOnly"],
   });
 export type SynergyLookupInput = z.infer<typeof SynergyLookupInput>;
 

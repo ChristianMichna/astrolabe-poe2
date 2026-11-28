@@ -194,7 +194,6 @@
               "id",
               "relation",
               "members",
-              "pobSupport",
               "confidence",
               "origin"
             ]
