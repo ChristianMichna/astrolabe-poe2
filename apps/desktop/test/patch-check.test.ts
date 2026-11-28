@@ -54,13 +54,13 @@ describe("game patch check", () => {
     h.controller.stop();
   });
 
-  it("is unknown without a running server or without a published notice", async () => {
+  it("is unknown without a running server and says so when no notice is published", async () => {
     const h = harness();
     h.setRunning(undefined);
     await expect(h.controller.check()).resolves.toEqual({ state: "unknown" });
     h.controller.stop();
     const none = harness({ fetchNotice: async () => ({ kind: "none" }) });
-    await expect(none.controller.check()).resolves.toEqual({ state: "unknown" });
+    await expect(none.controller.check()).resolves.toEqual({ state: "unpublished" });
     none.controller.stop();
   });
 
@@ -77,6 +77,15 @@ describe("game patch check", () => {
     await expect(h.controller.check()).resolves.toEqual({ state: "failed", message: "offline" });
     h.controller.refresh();
     expect(h.states.at(-1)).toEqual({ state: "failed", message: "offline" });
+    h.controller.stop();
+  });
+
+  it("fails visibly when the game data in use cannot be compared", async () => {
+    const errors: unknown[] = [];
+    const h = harness({ onError: (e) => errors.push(e) });
+    h.setRunning("not-a-release-id");
+    await expect(h.controller.check()).resolves.toMatchObject({ state: "failed" });
+    expect(errors).toHaveLength(1);
     h.controller.stop();
   });
 

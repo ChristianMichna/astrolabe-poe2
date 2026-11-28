@@ -17,7 +17,10 @@ export const watchConfigSchema = z
       .object({
         $comment: z.string().optional(),
         /** Tag of the pre-release that carries the notice; never a data release tag. */
-        releaseTag: z.string().regex(/^[a-z][a-z0-9-]*$/),
+        releaseTag: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]*$/)
+          .refine((t) => !t.startsWith("data-"), { message: "must not be a data release tag" }),
         assetName: z.string().regex(/^[a-z][a-z0-9-]*\.json$/),
         /** The notice is uploaded again at least this often even when nothing changed. */
         refreshHours: z.int().positive(),

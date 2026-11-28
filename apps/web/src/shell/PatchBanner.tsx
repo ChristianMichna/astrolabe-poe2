@@ -7,9 +7,9 @@ type Behind = Extract<PatchState, { state: "behind" }>;
 
 const BODY: Readonly<Record<Behind["reason"], (p: Behind) => string>> = {
   "awaiting-pob": (p) =>
-    `Every number in Astrolabe is still for game patch ${p.dataGameVersion}: Path of Building has no release for ${p.gamePatch} yet. Guides and plans keep the ${p.dataGameVersion} numbers until it does; Astrolabe fetches the new game data on its own once it is ready.`,
+    `There is no game data for ${p.gamePatch} yet, so every number in Astrolabe is still for game patch ${p.dataGameVersion}. Game data follows once Path of Building supports the new patch; Astrolabe fetches it on its own.`,
   "awaiting-data-release": (p) =>
-    `Every number in Astrolabe is still for game patch ${p.dataGameVersion}. Path of Building has a new release, and game data for ${p.gamePatch} is being prepared. Astrolabe fetches it on its own once it is published.`,
+    `There is no game data for ${p.gamePatch} yet, so every number in Astrolabe is still for game patch ${p.dataGameVersion}. A new Path of Building release is out and is being checked; Astrolabe fetches the new game data on its own once it is published.`,
   available: (p) =>
     `Every number in Astrolabe is still for game patch ${p.dataGameVersion}. Game data for ${p.gamePatch} is published and is downloaded at the next check.`,
   restart: (p) =>

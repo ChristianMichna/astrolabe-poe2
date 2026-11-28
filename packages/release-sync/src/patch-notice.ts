@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { GamePatchNotice, parseDataReleaseId } from "@astrolabe/contracts";
-import { isOwnReleaseUrl, type FetchLike } from "./list.js";
+import { REPO_PATTERN, isOwnReleaseUrl, type FetchLike } from "./list.js";
 
 export interface PatchNoticeOptions {
   fetch: FetchLike;
@@ -49,6 +49,7 @@ async function readLimited(response: Response, limit: number): Promise<string> {
  * repository. Every problem is an error with a plain message; only a missing release is `none`.
  */
 export async function fetchPatchNotice(options: PatchNoticeOptions): Promise<PatchNoticeResult> {
+  if (!REPO_PATTERN.test(options.repo)) throw new Error(`Invalid repository name: ${options.repo}`);
   if (!TAG_PATTERN.test(options.releaseTag) || options.releaseTag.startsWith("data-")) {
     throw new Error(`Not a tag for the game patch notice: ${options.releaseTag}`);
   }

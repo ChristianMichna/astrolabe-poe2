@@ -48,9 +48,8 @@ export function startPatchCheck(options: PatchCheckOptions): PatchCheckControlle
 
   const evaluate = (): PatchState => {
     const runningId = options.runningReleaseId();
-    if (last === undefined || last.kind === "none" || runningId === undefined) {
-      return { state: "unknown" };
-    }
+    if (last === undefined || runningId === undefined) return { state: "unknown" };
+    if (last.kind === "none") return { state: "unpublished" };
     try {
       return toState(
         patchVerdictOf({

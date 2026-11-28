@@ -110,6 +110,11 @@ function StatusBadges() {
           <Badge tone="warning">Patch check failed</Badge>
         </span>
       ) : null}
+      {patch.state === "unpublished" ? (
+        <span title="The project has not published a game patch notice; a new game patch would not be shown here.">
+          <Badge tone="neutral">No patch notice</Badge>
+        </span>
+      ) : null}
       {patch.state === "stale" ? (
         <span
           title={`The newest patch notice is from ${formatTime(patch.checkedAt)}; a newer game patch may be out.`}

@@ -133,7 +133,9 @@ describe("game patch banner", () => {
     render(<App />);
     expect(await screen.findByText("Game patch 9.9.0 is out")).toBeTruthy();
     expect(
-      screen.getByText(/still for game patch 9\.8\.8: Path of Building has no release/),
+      screen.getByText(
+        /no game data for 9\.9\.0 yet, so every number in Astrolabe is still for game patch 9\.8\.8/,
+      ),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /restart now|download now/i })).toBeNull();
   });
@@ -154,6 +156,21 @@ describe("game patch banner", () => {
     render(<App />);
     expect(await screen.findByText("Patch check failed")).toBeTruthy();
     expect(screen.queryByText(/is out$/)).toBeNull();
+  });
+
+  it("shows no banner while the game data is current", async () => {
+    installBridge({ state: "current", gamePatch: "9.8.8" });
+    window.location.hash = "#/";
+    render(<App />);
+    expect(await screen.findByText("PoB ready")).toBeTruthy();
+    expect(screen.queryByText(/is out$/)).toBeNull();
+  });
+
+  it("marks a missing patch notice", async () => {
+    installBridge({ state: "unpublished" });
+    window.location.hash = "#/";
+    render(<App />);
+    expect(await screen.findByText("No patch notice")).toBeTruthy();
   });
 
   it("marks an outdated notice", async () => {

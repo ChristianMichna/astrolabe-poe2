@@ -395,11 +395,13 @@ Merge des vorbereiteten PRs wirksam.
 `GamePatchNotice` (contracts 0.32.0): angekündigter Spielpatch, neuestes Daten-Release für ihn und insgesamt,
 neuestes PoB-Release und den Zustand `covered`, `awaiting-pob` (kein PoB-Release neuer als der Pin) oder
 `awaiting-data-release` (neues PoB da, Bump und Daten-Release in Arbeit), gegen den Vertrag geprüft. Der Job `notice`
-(Schreibrecht nur auf Releases, führt nur `jq` und die GitHub-CLI aus) legt ihn als einzige Datei auf das feste
+(`contents: write`, also auch Push-Recht; deshalb führt er nur `jq` und die GitHub-CLI aus, prüft Tag, Dateiname und
+`refreshHours` aus dem Lese-Job erneut und lädt nur auf ein Pre-Release hoch) legt ihn als einzige Datei auf das feste
 Pre-Release aus `config/data-pipeline/watch.json` (`notice.releaseTag`, `notice.assetName`; nie ein `data-`-Tag,
 nicht „latest“, damit weder Daten-Sync noch App-Update es für ein Release halten). Hochgeladen wird nur, wenn sich der
 Inhalt ändert oder der veröffentlichte Hinweis älter als `notice.refreshHours` ist; die App erkennt an `checkedAt`
-einen gestoppten Watcher. Die App zeigt damit ein Banner, wenn ihre Zahlen für einen älteren Patch gelten, ohne selbst
+einen gestoppten Watcher. `--clobber` löscht vor dem Hochladen; fragt die App genau in diesem Moment, zeigt sie bis
+zur nächsten Prüfung „Patch check failed“. Die App zeigt damit ein Banner, wenn ihre Zahlen für einen älteren Patch gelten, ohne selbst
 mit dem Spiel oder seinen Servern zu sprechen.
 
 ## Item-Grafiken (F-30, ADR-0007)

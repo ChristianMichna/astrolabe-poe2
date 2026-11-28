@@ -38,8 +38,10 @@ export type DataState =
  */
 export type PatchState =
   | { readonly state: "disabled"; readonly reason: string }
-  /** Not checked yet, the server is not running, or no notice is published yet. */
+  /** Not checked yet or the server is not running. */
   | { readonly state: "unknown" }
+  /** The patch watcher's notice is not published (yet), so a new patch would go unnoticed. */
+  | { readonly state: "unpublished" }
   | { readonly state: "current"; readonly gamePatch: string }
   | {
       readonly state: "behind";

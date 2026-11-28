@@ -20,7 +20,8 @@
 #
 # Game patch notice (F-01, Day 0): every run also writes the notice the app reads (contract
 # GamePatchNotice: announced patch, whether a data release covers it, waiting for PoB or for the
-# data release). Job "notice" (write access to releases, only jq and the GitHub CLI) keeps it as
+# data release). Job "notice" (contents: write, runs only jq and the GitHub CLI, re-checks every
+# value it gets from the watch job, uploads only to a pre-release) keeps it as
 # one JSON file on the fixed pre-release named in config/data-pipeline/watch.json. It uploads only
 # when the notice changed or the published one is older than notice.refreshHours, so the app can
 # tell a stopped watcher from a quiet one by checkedAt. The installed app shows a banner when its
@@ -177,6 +178,10 @@ jobs:
       - name: Publish the game patch notice
         run: |
           set -euo pipefail
+          # The values come from a job that runs third-party code: check them again before any use.
+          [[ "$TAG" =~ ^[a-z][a-z0-9-]*$ ]] && [[ "$TAG" != data-* ]] || { echo "bad notice tag" >&2; exit 1; }
+          [[ "$ASSET" =~ ^[a-z][a-z0-9-]*\.json$ ]] || { echo "bad notice asset" >&2; exit 1; }
+          [[ "$REFRESH_HOURS" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "bad refreshHours" >&2; exit 1; }
           # The watch job validated the notice against the contract; this job only checks its shape.
           jq -e '.schemaVersion == 1 and (.checkedAt | type == "string") and (.gamePatch | type == "string")' notice.json >/dev/null
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null 2>err.txt; then
@@ -185,6 +190,8 @@ jobs:
               --title "Game patch notice (for the app)" \
               --notes "Machine-readable notice of the patch watcher (.github/workflows/patch-watch.yml): which game patch is out and whether a data release covers it. Read by the Astrolabe app; not a data release, not an app release."
           fi
+          # only ever write to a pre-release: never to an app or data release that shares the name pattern
+          [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" = "true" ] || { echo "$TAG is not a pre-release; refusing to upload" >&2; exit 1; }
           mkdir -p current
           upload=yes
           if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir current 2>err.txt; then
