@@ -20,11 +20,11 @@ const crafted: ItemSpec = {
   socketables: [],
 };
 const text = [{ type: "text" as const, text: "Fits" }];
-const entry = (slot: string, target: ItemSpec) => ({
+const entry = (slot: string, target: ItemSpec, acquisition = "trade") => ({
   slot,
   priority: "core",
   target,
-  acquisition: "trade",
+  acquisition,
   rationale: [{ reason: text }],
 });
 const target = {
@@ -138,6 +138,13 @@ describe("S7 plan job", () => {
       slot: "SlotB",
       gainPerCost: { status: "uncalibrated" },
     });
+  });
+
+  it("points a self-crafted rare to its crafting plan and never claims a price", async () => {
+    const plan = await run({ choice: [entry("SlotB", crafted, "craft")] });
+    const cost = plan.tiers[0]?.slots[0]?.cost;
+    expect(cost?.status).toBe("uncalibrated");
+    expect(cost?.reason).toContain("crafting plan");
   });
 
   it("marks every price uncalibrated without an economy service, never zero", async () => {

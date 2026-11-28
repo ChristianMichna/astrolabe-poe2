@@ -30,8 +30,10 @@ function pricedRef(item: ItemSpec): PricedItemRef | undefined {
   return item.kind === "unique" ? { kind: "uniqueItem", id: item.uniqueId } : undefined;
 }
 
+type Acquisition = GearChoice["slots"][number]["acquisition"];
+
 /** Why a rare item has no price: the reason follows how the player gets the item. */
-function uncalibratedRareReason(acquisition: string): string {
+function uncalibratedRareReason(acquisition: Acquisition): string {
   return acquisition === "craft"
     ? "The cost of this item comes from its crafting plan; the price of the base and the currency is not calibrated yet."
     : "A rare item has no entry in the price book, so what it costs to buy or find is not calibrated yet.";
@@ -104,7 +106,7 @@ export function planJob(
           };
         }
       }
-      const priceOf = (item: ItemSpec, acquisition: string): MeasuredPrice => {
+      const priceOf = (item: ItemSpec, acquisition: Acquisition): MeasuredPrice => {
         const ref = pricedRef(item);
         if (ref === undefined) {
           return {
