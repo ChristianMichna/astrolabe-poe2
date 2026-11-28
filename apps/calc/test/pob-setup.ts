@@ -2,7 +2,13 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CalcPool, loadCalcProfiles, loadPoolConfig, pobInstallFromHome } from "../src/index.ts";
+import {
+  CalcPool,
+  type PoolEvent,
+  loadCalcProfiles,
+  loadPoolConfig,
+  pobInstallFromHome,
+} from "../src/index.ts";
 
 /*
  * Shared setup for integration tests against the real, pinned Path of
@@ -25,7 +31,11 @@ if (process.env.ASTROLABE_REQUIRE_POB === "1" && !havePob) {
 export const golden = (id: string): Promise<string> =>
   readFile(join(repoRoot, "evals", "golden", "builds", `${id}.xml`), "utf8");
 
-export async function startPobPool(size: number): Promise<CalcPool> {
+export async function startPobPool(
+  size: number,
+  onEvent?: (event: PoolEvent) => void,
+  configOverride: { fastTreeEval?: boolean } = {},
+): Promise<CalcPool> {
   const config = await loadPoolConfig(join(repoRoot, "config", "calc", "pool.json"));
   return CalcPool.start({
     install,
@@ -33,6 +43,7 @@ export async function startPobPool(size: number): Promise<CalcPool> {
       fileURLToPath(new URL("./fixtures/calc-profiles", import.meta.url)),
     ),
     size,
-    config,
+    config: { ...config, ...configOverride },
+    ...(onEvent === undefined ? {} : { onEvent }),
   });
 }
