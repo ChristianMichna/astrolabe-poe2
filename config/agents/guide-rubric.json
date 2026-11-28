@@ -309,7 +309,7 @@
       "examples": [
         {
           "met": true,
-          "text": "<MainSkill> chains between packs on its own, so clearing is fast; the build stands on <DefenceLayer> from the passive tree and gains a second layer once <KeyUnique> is affordable. In the campaign it plays as a simpler self-cast version and turns into the full setup after the second ascendancy.",
+          "text": "<MainSkill> spreads its effect to nearby enemies, so clearing is fast; the build stands on <DefenceLayer> from the passive tree and gains a second layer once <KeyUnique> is affordable. In the campaign it plays as a simpler self-cast version and turns into the full setup after <AscendancyNode>.",
           "why": "Says what the build does, how it defends, how it changes, and names the items that matter."
         },
         {
@@ -327,7 +327,7 @@
       "examples": [
         {
           "met": true,
-          "text": "<SupportGem> is linked to <MainSkill> because it turns every hit into a chance to apply <Ailment>, and <KeyPassive> makes enemies with that ailment take more damage, so the two together are why single targets fall quickly.",
+          "text": "<SupportGem> supports <MainSkill> because it turns every hit into a chance to apply <Ailment>, and <KeyPassive> makes enemies with that ailment take more damage, so the two together are why single targets fall quickly.",
           "why": "Names the interaction and the reason it matters."
         },
         {
@@ -381,7 +381,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Start from a <BaseType> that already has <ModA>, because rerolling it in later is the expensive part. Use <CurrencyA> until <ModB> appears; if <ModC> rolls instead, stop and sell the base rather than continue.",
+          "text": "Start from a <BaseType> that already has <ModA>, because the plan below depends on it staying in place. Use <CurrencyA> until <ModB> appears; if <ModC> rolls instead, stop and sell the base rather than continue.",
           "why": "Strategy, order and a clear stop rule for the pitfall."
         },
         {
@@ -399,7 +399,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Against a boss, place <Totem> first, then apply <Curse>, then channel <MainSkill> while standing in range of the totem; leave the circle when the boss raises its arm and recast the totem after the slam.",
+          "text": "Against a boss, place <Totem> first, then apply <Curse>, then use <MainSkill> while inside the area of <Totem>; step out when <BossTell> appears and place <Totem> again afterwards.",
           "why": "Ordered actions tied to what the fight shows."
         },
         {
@@ -417,7 +417,7 @@
       "examples": [
         {
           "met": true,
-          "text": "First unlock the atlas passives that add <Mechanic>, because the build clears its packs fastest; once the map tier allows it, move on to <Encounter>, which the build can only start after <KeyUnique>.",
+          "text": "First unlock the atlas passives that add <Mechanic>, because the build clears its packs fastest; once <Encounter> is unlocked, move on to <Encounter>, which the build can only start after <KeyUnique>.",
           "why": "Phases in order with a reason and a condition."
         },
         {
@@ -435,7 +435,7 @@
       "examples": [
         {
           "met": true,
-          "text": "The budget version drops <KeyUnique> for a rare with <StatA>, which costs some damage but keeps the defence the same, so it fits a fresh character in a new league.",
+          "text": "The budget version drops <KeyUnique> for a rare with <StatA>, which costs some damage but keeps the defence the same, so it fits a fresh character at the start of a new season.",
           "why": "Says what changes and why it fits its budget."
         },
         {
@@ -453,7 +453,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Q: My minions die on bosses. A: Check that <Aura> is active and that the minion gem is linked to <SupportGem>; if they still die, take <KeyPassive> before more damage nodes.",
+          "text": "Q: My minions die on bosses. A: Check that <Buff> is active and that the minion gem is supported by <SupportGem>; if they still die, take <KeyPassive> before more damage nodes.",
           "why": "A real problem of this build with steps in order."
         },
         {
@@ -471,7 +471,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Weakness: <MainSkill> needs a moment to build up, so packs that rush in before the first cast are dangerous until <DefenceLayer> is in place.",
+          "text": "Weakness: <MainSkill> has a delay before its effect is active, so packs that rush in before the first cast are dangerous until <DefenceLayer> is in place.",
           "why": "Tied to this build's skill and defence."
         },
         {
@@ -507,7 +507,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Take <PassiveA> before <PassiveB>: <MainSkill> runs out of mana in long fights until <PassiveA> is in, and <PassiveB> only matters once <SupportGem> is linked.",
+          "text": "Take <PassiveA> before <PassiveB>: <MainSkill> has a resource problem in long fights that <PassiveA> addresses, and <PassiveB> only matters once <SupportGem> supports <MainSkill>.",
           "why": "Decisions named and tied to this build."
         },
         {
@@ -525,7 +525,7 @@
       "examples": [
         {
           "met": true,
-          "text": "With the first real currency, buy the weapon before anything else, because <MainSkill> scales from weapon damage; next the body armour for <DefenceLayer>; rings and amulet can stay as they are until <KeyUnique>.",
+          "text": "With the first real currency, buy the weapon before anything else, because <MainSkill> gains the most from the weapon slot; next the body armour for <DefenceLayer>; rings and amulet can stay as they are until <KeyUnique>.",
           "why": "Upgrade order with reasons specific to the build."
         },
         {
@@ -579,7 +579,7 @@
       "examples": [
         {
           "met": true,
-          "text": "The top tier is built around <ChaseUnique>, which lets <MainSkill> hit twice; buy it first, then <KeyUnique> for the defence it frees on the tree, and only then perfect the rare jewellery.",
+          "text": "The top tier is built around <ChaseUnique>, which gives <MainSkill> <EffectB>; buy it first, then <KeyUnique> for the defence it frees on the tree, and only then perfect the remaining slots.",
           "why": "Named chase items, what they add and the order."
         },
         {

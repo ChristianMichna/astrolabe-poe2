@@ -40,7 +40,7 @@
       [
         {
           "type": "text",
-          "text": "Needs few buttons: <MainSkill>, <MovementSkill> and one curse."
+          "text": "Needs few buttons: <MainSkill>, <MovementSkill> and <Curse>."
         }
       ]
     ],
@@ -48,7 +48,7 @@
       [
         {
           "type": "text",
-          "text": "Before <KeyUnique> the build has only <DefenceLayerA>, so damage over time from <ModifierA> maps gets through."
+          "text": "Before <KeyUnique> the build has only <DefenceLayerA>, so damage from <ModifierA> maps gets through."
         }
       ],
       [

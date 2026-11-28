@@ -100,6 +100,11 @@ export const CriticVerdict = z.object({
 });
 export type CriticVerdict = z.infer<typeof CriticVerdict>;
 
+/** What the critic reads; the same in a run and in an offline review (tools/guide-critic.mjs). */
+export function criticContext(draft: GuideDraft, request: JsonValue): JsonValue {
+  return { request, draft: JSON.parse(JSON.stringify(draft)) as JsonValue };
+}
+
 /** G8 task (Claude as critic): consistency of text and data over the whole draft. */
 export function criticTask(
   ctx: PipelineContext,
@@ -117,10 +122,7 @@ export function criticTask(
     type: "S10.critic",
     promptVersion: config.promptVersion,
     instructions: S10_CRITIC,
-    context: {
-      request: requestContext(ctx),
-      draft: JSON.parse(JSON.stringify(draft)) as JsonValue,
-    },
+    context: criticContext(draft, requestContext(ctx)),
     schema: CriticVerdict,
     allowedTools: ["catalog_get"],
   });

@@ -7,7 +7,7 @@
     "strategy": [
       {
         "type": "text",
-        "text": "Complete the atlas in order: first the passives for <Mechanic>, then <Encounter>, then the pinnacle bosses. Spend points where the atlas tree offers the most currency."
+        "text": "Complete the atlas in order: first the passives for <Mechanic>, then <Encounter>, then the final endgame bosses. Spend points where the atlas tree offers the most currency."
       }
     ],
     "phases": [
@@ -34,7 +34,7 @@
         "detail": [
           {
             "type": "text",
-            "text": "Fight the pinnacle bosses."
+            "text": "Fight the final endgame bosses."
           }
         ]
       }

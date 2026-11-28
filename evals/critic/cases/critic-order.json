@@ -11,7 +11,7 @@
         "overview": [
           {
             "type": "text",
-            "text": "Step one: put the finished helmet into the slot and socket the rune. Step two: start from a <BaseType> and use <CurrencyA> until <ModA> appears."
+            "text": "Step one: put the finished helmet into the slot and add <Augment>. Step two: start from a <BaseType> and use <CurrencyA> until <ModA> appears."
           }
         ],
         "tips": [],

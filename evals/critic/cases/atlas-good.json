@@ -7,7 +7,7 @@
     "strategy": [
       {
         "type": "text",
-        "text": "First unlock the atlas passives that add <Mechanic>, because the build clears its packs fastest; once the map tier allows it, move on to <Encounter>, which the build can only start after <KeyUnique>. Skip maps with <ModifierA>: the build relies on <DefenceLayerA>, which that modifier turns off."
+        "text": "First unlock the atlas passives that add <Mechanic>, because the build clears its packs fastest; once <Encounter> is unlocked, move on to <Encounter>, which the build can only start after <KeyUnique>. Skip maps with <ModifierA>: the build relies on <DefenceLayerA>, which that modifier turns off."
       }
     ],
     "phases": [
@@ -34,7 +34,7 @@
         "detail": [
           {
             "type": "text",
-            "text": "Start the pinnacle encounters only with <ChaseUnique>, because before it single targets take too long."
+            "text": "Start the final endgame encounters only with <ChaseUnique>, because before it single targets take too long."
           }
         ]
       }

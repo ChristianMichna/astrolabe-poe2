@@ -15,14 +15,14 @@
         "intro": [
           {
             "type": "text",
-            "text": "Swap <LevelingSkill> for <MainSkill> as soon as it drops, because it hits several packs at once and the old skill runs out of mana in long fights. Move <SupportGem> over from the old skill; it is the support that makes <MainSkill> apply <Ailment>."
+            "text": "Swap <LevelingSkill> for <MainSkill> as soon as it drops, because it hits several packs at once and the old skill struggles in long fights. Move <SupportGem> over from the old skill; it is the support that makes <MainSkill> apply <Ailment>."
           }
         ],
         "treeNotes": [
           [
             {
               "type": "text",
-              "text": "Take <PassiveA> before <PassiveB>: <MainSkill> runs out of mana until <PassiveA> is in, and <PassiveB> only pays off once <SupportGem> is linked."
+              "text": "Take <PassiveA> before <PassiveB>: <MainSkill> runs out of mana until <PassiveA> is in, and <PassiveB> only pays off once <SupportGem> supports <MainSkill>."
             }
           ],
           [
@@ -36,7 +36,7 @@
           [
             {
               "type": "text",
-              "text": "<MainSkill> linked to <SupportGem>."
+              "text": "<MainSkill> supported by <SupportGem>."
             }
           ],
           [

@@ -87,11 +87,11 @@ konkreter Vorschlag. Hover und Fokus zeigt ein Screenshot nicht; dafür MCP
 ```bash
 node tools/guide-critic.mjs eval-tasks --out <dir>
 # jede Datei in einem frischen Kontext beantworten, Antworten sammeln:
-#   {"reviewer": "...", "rubricVersion": "...", "promptVersion": "...", "answers": {"<caseId>": <Antwort>}}
+#   {"reviewer": "...", "rubricVersion": "...", "promptVersion": "...", "answers": {"<caseId der Aufgabendatei>": <Antwort>}}
 node tools/guide-critic.mjs score evals/critic/runs/<datum>-<reviewer>.json
 ```
 
 Pflicht nach jeder Änderung an Rubrik, Beispielen oder S10-Prompts. Die
 Antwortdatei kommt nach `evals/critic/runs/`; ein Lauf unter den Bars
 (`config/agents/critic-eval.json`) blockiert die Änderung. Die Fälle selbst
-beantwortest du nie mit Blick auf `expected`.
+beantwortest du nie mit Blick auf `evals/critic/cases/`: Die Aufgabendateien tragen neutrale IDs (`case-<hash>`), damit der Name eines Falls die Antwort nicht verrät.

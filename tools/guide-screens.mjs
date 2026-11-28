@@ -51,7 +51,8 @@ const vite = spawn(
     String(PORT),
     "--strictPort",
   ],
-  { cwd: web, stdio: ["ignore", "pipe", "pipe"] },
+  // pnpm is a .cmd script on Windows, which spawn only starts through a shell.
+  { cwd: web, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" },
 );
 let log = "";
 vite.stdout.on("data", (d) => (log += d));

@@ -8,7 +8,7 @@
       [
         {
           "type": "text",
-          "text": "<MainSkill> is cast through <SupportGem>, and <KeyUnique> lets every cast leave a field of <Ailment> on the ground."
+          "text": "<MainSkill> is cast through <SupportGem>, and <KeyUnique> adds an extra effect to every cast."
         }
       ],
       [
@@ -20,7 +20,7 @@
       [
         {
           "type": "text",
-          "text": "Level with <LevelingSkill> and switch when <MainSkill> drops; the endgame setup adds <ChaseUnique> for its second projectile."
+          "text": "Level with <LevelingSkill> and switch when <MainSkill> drops; the endgame setup adds <ChaseUnique> for <EffectB>."
         }
       ]
     ],

@@ -12,7 +12,7 @@ Gelesen am 28.11.2026:
 
 | Quelle | Art | Rolle |
 |---|---|---|
-| maxroll.gg, Wretched Defiler Spectre Necromancer League Starter (von Christian vorgegeben) | PoE1-Guide, Liga-Starter bis Aspirational | Hauptreferenz für Aufbau und Tiefe; Spielinhalte sind PoE1 und werden **nicht** übernommen |
+| maxroll.gg, PoE1-Guide (Liga-Starter, von Christian vorgegeben) | PoE1-Guide, Liga-Starter bis Aspirational | Hauptreferenz für Aufbau und Tiefe; Spielinhalte sind PoE1 und werden **nicht** übernommen |
 | mobalytics.gg, „Hollowed One" League Start to Endgame | PoE2, Liga-Starter mit zwei Endgame-Varianten | gute Mechanik-Gliederung, Upgrade-Reihenfolge |
 | mobalytics.gg, „Plantmage" | PoE2, Liga-Starter | Gear je Akt, Währungs-Priorität |
 | vulkk.com, Warrior Leveling | PoE2, Leveling bis Endgame | „Warum" je Gem und Knoten |

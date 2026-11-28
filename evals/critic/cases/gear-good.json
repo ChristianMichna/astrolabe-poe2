@@ -9,7 +9,7 @@
       "description": [
         {
           "type": "text",
-          "text": "With the first real currency buy the weapon before anything else, because <MainSkill> scales from weapon damage; next the body armour for <DefenceLayerA>; rings and amulet can stay until the top tier."
+          "text": "With the first real currency buy the weapon before anything else, because <MainSkill> gains the most from the weapon slot; next the body armour for <DefenceLayerA>; rings and amulet can stay until the top tier."
         }
       ],
       "slots": [
@@ -28,7 +28,7 @@
             "whereToGet": [
               {
                 "type": "text",
-                "text": "Rares from vendors in the campaign, or cheap rares at trade."
+                "text": "<CheapSource> in the campaign, or <TradeSource> later."
               }
             ],
             "statPriorities": [
@@ -62,7 +62,7 @@
       "description": [
         {
           "type": "text",
-          "text": "The top tier is built around <ChaseUnique>, which lets <MainSkill> hit twice: buy it first. Then <KeyUnique>, because its defence frees the points the tree spent on <DefenceLayerA>; only then perfect the rare jewellery, which adds the least for its price."
+          "text": "The top tier is built around <ChaseUnique>, which gives <MainSkill> <EffectB>: buy it first. Then <KeyUnique>, because its defence frees the points the tree spent on <DefenceLayerA>; only then perfect the remaining slots, which adds the least for its price."
         }
       ],
       "slots": [
@@ -75,7 +75,7 @@
             "why": [
               {
                 "type": "text",
-                "text": "At the top tier the helmet adds <StatC>, which only pays off once <ChaseUnique> doubles the hits."
+                "text": "At the top tier the helmet adds <StatC>, which only pays off once <ChaseUnique> adds <EffectB>."
               }
             ],
             "whereToGet": [

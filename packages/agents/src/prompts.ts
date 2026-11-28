@@ -97,7 +97,7 @@ export const S9_DETAIL = [
 
 /**
  * Review tasks must not be judged by whoever wrote the guide: a self-review passes what the author
- * meant, not what the text says. Docs: docs/guide-critic.md.
+ * meant, not what the text says. Docs: docs/guide-critic/README.md.
  */
 export const INDEPENDENT_REVIEW =
   "This is a review task. Judge only the text in the context, as a reviewer who did not write it and has not seen how it was written. If your client can hand this task to a separate reviewer without the writing history (for example a reviewer subagent), do so and submit its answer unchanged.";

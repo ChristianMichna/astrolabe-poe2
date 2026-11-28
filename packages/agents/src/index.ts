@@ -44,7 +44,7 @@ export {
   rejectedFindings,
   userEntities,
 } from "./stages/s2-candidates.js";
-export { requestContext } from "./stages/context.js";
+export { requestContext, requestView } from "./stages/context.js";
 export {
   GemSetupSubmission,
   S5_GEMS_KEY,
@@ -79,6 +79,7 @@ export {
 export {
   CRITIC_ISSUE_KINDS,
   CRITIC_SECTIONS,
+  criticContext,
   CriticVerdict,
   GuideDraft as GuideDraftSchema,
 } from "./stages/s10-validate.js";

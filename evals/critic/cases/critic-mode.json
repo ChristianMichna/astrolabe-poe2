@@ -17,7 +17,13 @@
   ],
   "expectedKinds": ["mode-or-budget"],
   "request": {
-    "mode": "ssf",
-    "budget": "start"
+    "mode": {
+      "hardcore": false,
+      "ssf": true
+    },
+    "budget": {
+      "leveling": "start",
+      "endgame": "start"
+    }
   }
 }

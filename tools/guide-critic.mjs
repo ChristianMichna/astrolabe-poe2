@@ -11,6 +11,7 @@
 // <guide> is a guide file ("Save as guide file"), a GuideView (evals/reference-builds/*.view.json)
 // or a bare guide document. Needs `pnpm --filter @astrolabe/agents... build`. Docs: docs/guide-critic/README.md.
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -80,6 +81,12 @@ const loadCases = () =>
     .sort()
     .map((f) => agents.CriticEvalCase.parse(readJson(join(casesDir, f))));
 
+/**
+ * Neutral id of a case in the task files: case ids name the expected answer ("faq-bad"), so the
+ * reviewer only ever sees this token; `score` maps it back.
+ */
+const tokenOf = (id) => `case-${createHash("sha256").update(id).digest("hex").slice(0, 10)}`;
+
 const EXCERPT =
   "The context holds one excerpt of a guide, not the whole draft: report the issues of this excerpt only, as {issues: [{kind, message}]}, and an empty list when it has none.";
 
@@ -98,7 +105,10 @@ switch (command) {
       key: "S10.critic",
       instructions: agents.S10_CRITIC,
       promptVersion,
-      context: { request: draft.request, draft, ...namesOf(rest[0]) },
+      context: {
+        ...agents.criticContext(draft, agents.requestView(draft.request)),
+        ...namesOf(rest[0]),
+      },
       responseSchema: schemaOf(agents.CriticVerdict),
     });
     for (const section of agents.judgedSections(rubric)) {
@@ -107,7 +117,7 @@ switch (command) {
         instructions: `${agents.S10_QUALITY} Section to judge: ${section}.`,
         promptVersion,
         context: {
-          ...agents.qualityContext(rubric, section, draft, draft.request),
+          ...agents.qualityContext(rubric, section, draft, agents.requestView(draft.request)),
           ...namesOf(rest[0]),
         },
         responseSchema: schemaOf(agents.QualityVerdict),
@@ -119,6 +129,11 @@ switch (command) {
   case "check": {
     if (rest.length !== 3) usage();
     const draft = loadDraft(rest[0]);
+    if (!agents.judgedSections(rubric).includes(rest[1])) {
+      throw new Error(
+        `Unknown section ${rest[1]}; one of ${agents.judgedSections(rubric).join(", ")}.`,
+      );
+    }
     const verdict = agents.QualityVerdict.parse(readJson(rest[2]));
     const problems = agents.verdictProblems(rubric, rest[1], draft, verdict);
     console.log(JSON.stringify(problems, null, 2));
@@ -153,7 +168,7 @@ switch (command) {
               },
               responseSchema: schemaOf(agents.CriticAnswer),
             };
-      write(out, `${c.id}.json`, { caseId: c.id, promptVersion, ...task });
+      write(out, `${tokenOf(c.id)}.json`, { caseId: tokenOf(c.id), promptVersion, ...task });
     }
     console.log(
       `Wrote ${String(cases.length)} eval tasks to ${out}. Answers file format: CriticEvalAnswers.`,
@@ -166,7 +181,17 @@ switch (command) {
     const bars = agents.CriticEvalConfig.parse(
       readJson(join(root, "config/agents/critic-eval.json")),
     );
-    const score = agents.scoreCritic(loadCases(), answers, bars);
+    const cases = loadCases();
+    const byToken = new Map(cases.map((c) => [tokenOf(c.id), c.id]));
+    const unknown = Object.keys(answers.answers).filter((k) => !byToken.has(k));
+    if (unknown.length > 0) throw new Error(`Answers for unknown cases: ${unknown.join(", ")}`);
+    const byId = {
+      ...answers,
+      answers: Object.fromEntries(
+        Object.entries(answers.answers).map(([k, v]) => [byToken.get(k), v]),
+      ),
+    };
+    const score = agents.scoreCritic(cases, byId, bars);
     console.log(
       JSON.stringify(
         { reviewer: answers.reviewer, rubricVersion: answers.rubricVersion, ...score },

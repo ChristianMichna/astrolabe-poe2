@@ -25,7 +25,7 @@
         "detail": [
           {
             "type": "text",
-            "text": "Apply <Curse> before the first cast; it lowers the resistance <MainSkill> deals damage against."
+            "text": "Apply <Curse> before the first cast; it adds <EffectA>, which <MainSkill> needs."
           }
         ]
       },
@@ -34,7 +34,7 @@
         "detail": [
           {
             "type": "text",
-            "text": "Channel <MainSkill> while standing in range of <Totem>."
+            "text": "Use <MainSkill> while inside the area of <Totem>."
           }
         ]
       },
@@ -43,7 +43,7 @@
         "detail": [
           {
             "type": "text",
-            "text": "Leave the circle when the boss raises its arm, then recast <Totem>."
+            "text": "Step out when <BossTell> appears, then place <Totem> again."
           }
         ]
       }
@@ -57,7 +57,7 @@
     "bossing": [
       {
         "type": "text",
-        "text": "Stand inside the range of <Totem>; moving out of it loses the buff that makes <MainSkill> hit twice."
+        "text": "Stay inside the area of <Totem>; leaving it loses the buff <MainSkill> depends on."
       }
     ]
   },

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { BuildRequest } from "@astrolabe/contracts/build";
 import { GuideSpec, specRubricGaps } from "../src/guide-spec.js";
 import { S10_CRITIC, S10_QUALITY, INDEPENDENT_REVIEW } from "../src/prompts.js";
 import {
@@ -123,6 +124,15 @@ describe("critic eval set", () => {
     const kinds = new Set(critic.flatMap((c) => c.expectedKinds));
     for (const kind of CRITIC_ISSUE_KINDS.filter((k) => k !== "catalog-mismatch")) {
       expect(kinds).toContain(kind);
+    }
+  });
+
+  it("states requests in the shape the critic sees in a run", () => {
+    const shape = BuildRequest.pick({ mode: true, budget: true });
+    for (const c of cases) {
+      if (c.kind === "critic" && c.request !== undefined) {
+        expect(shape.safeParse(c.request).success, c.id).toBe(true);
+      }
     }
   });
 

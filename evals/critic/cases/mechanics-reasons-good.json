@@ -26,7 +26,7 @@
       [
         {
           "type": "text",
-          "text": "<Curse> lowers the resistance that <MainSkill> deals damage against, which matters most on bosses."
+          "text": "<Curse> adds <EffectA>, which <MainSkill> needs most on bosses."
         }
       ]
     ]

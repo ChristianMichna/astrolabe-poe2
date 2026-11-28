@@ -61,8 +61,11 @@ zurück, die den Text schrieb (`Finding.returnTo`).
 `evals/critic/cases/*.json`: erfundene Abschnittsausschnitte mit Platzhaltern
 (`<MainSkill>`), keine Spielfakten. `quality`-Fälle erwarten je Frage
 erfüllt/nicht erfüllt, `critic`-Fälle die Problemarten (leer = sauber).
-Katalogfragen sind nicht im Set, weil sie einen Katalog brauchen; sie werden
-an echten Guides mit Daten-Release geprüft. Läufe liegen in
+Katalogfragen (`mechanics-catalog`, `catalog-mismatch`) sind nicht im Set, weil
+sie einen Katalog brauchen; sie werden an echten Guides mit Daten-Release
+geprüft. Offline bekommt der Critic statt `catalog_get` nur `entityNames` aus
+der GuideView, das ist die einzige Abweichung vom Kontext im Lauf. Die Aufgabendateien
+(`eval-tasks`) tragen neutrale IDs, `score` ordnet sie zurück. Läufe liegen in
 `evals/critic/runs/`; Tests prüfen nur das Format, nie ein Modell.
 
 Nach jeder Änderung an Rubrik, Beispielen oder S10-Prompts: Eval-Lauf mit
