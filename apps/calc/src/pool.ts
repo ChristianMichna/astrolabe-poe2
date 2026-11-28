@@ -1,5 +1,6 @@
 import {
   CALC_PROTOCOL_VERSION,
+  CalcErrorKind,
   CalcMethods,
   parseCalcParams,
   parseCalcResult,
@@ -8,10 +9,12 @@ import {
   type BuildHandle,
   type CalcResultOf,
   type CharacterClassId,
+  type CalcId,
   type ConfigOverrides,
   type DataReleaseId,
   PassiveNodeId,
 } from "@astrolabe/contracts";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,9 +33,29 @@ export type PoolEvent =
   | { type: "worker-start-failed"; slot: number; attempt: number; error: CalcServiceError }
   | { type: "worker-recycled"; slot: number; requests: number }
   | { type: "slot-disabled"; slot: number; error: CalcServiceError }
-  | { type: "release-failed"; slot: number; handle: string; error: unknown };
+  | { type: "release-failed"; slot: number; handle: string; error: unknown }
+  /** A fast-path chunk did not restore the tree exactly; its candidates were calculated the slow way. */
+  | { type: "tree-drift"; candidates: number }
+  /** A fast-path chunk failed (worker error or unreadable answer); calculated the slow way. */
+  | { type: "tree-fallback"; candidates: number; reason: string };
 
 const TemplateResult = z.object({ payload: z.string().min(1) });
+
+/** Answer of the worker-internal `calc.evalTree` (not part of the contract). */
+const EvalTreeResult = z.object({
+  results: z.array(
+    z.discriminatedUnion("ok", [
+      z.object({ key: z.string(), ok: z.literal(true), stats: z.record(z.string(), z.number()) }),
+      z.object({
+        key: z.string(),
+        ok: z.literal(false),
+        error: z.object({ kind: CalcErrorKind, detail: z.string().optional() }),
+      }),
+    ]),
+  ),
+  /** The tree did not restore exactly after the chunk; the numbers must not be used. */
+  drifted: z.boolean(),
+});
 
 const ReachableNodes = z.object({
   nodes: z.array(z.object({ nodeId: PassiveNodeId, pathCost: z.int().positive() })),
@@ -238,6 +261,12 @@ export class CalcPool {
           worker.call("calc.stats", { ...p, handle: wh }, this.opts.config.requestTimeoutMs),
         );
       }
+      case "calc.validate": {
+        const p = params as CalcParams<"calc.validate">;
+        return this.withBuild(p.handle, (worker, wh) =>
+          worker.call("calc.validate", { handle: wh }, this.opts.config.requestTimeoutMs),
+        );
+      }
       case "calc.evalBatch":
         return this.evalBatch(params as CalcParams<"calc.evalBatch">);
       case "calc.nodePower":
@@ -342,26 +371,47 @@ export class CalcPool {
     const results = new Array<CalcResultOf<"calc.evalBatch">["results"][number]>(
       p.candidates.length,
     );
+    // Tree-only candidates take the fast path (live tree change and restore); everything else
+    // is patched into its own build state.
+    const fast: number[] = [];
+    const slow: number[] = [];
+    for (const [i, candidate] of p.candidates.entries()) {
+      const treeOnly = candidate.ops.every(
+        (op) => op.op === "allocateNodes" || op.op === "deallocateNodes",
+      );
+      (this.opts.config.fastTreeEval && treeOnly ? fast : slow).push(i);
+    }
+    const chunkSize = this.opts.config.fastTreeChunk;
+    const jobs: (() => Promise<void>)[] = [];
+    for (let at = 0; at < fast.length; at += chunkSize) {
+      const chunk = fast.slice(at, at + chunkSize);
+      jobs.push(async () => {
+        for (const [index, result] of await this.evalTreeChunk(p, base, chunk)) {
+          results[index] = result;
+        }
+      });
+    }
+    for (const i of slow) {
+      jobs.push(async () => {
+        const candidate = p.candidates[i];
+        if (candidate) results[i] = await this.evalCandidate(p, base, candidate);
+      });
+    }
     let next = 0;
     let aborted = false;
-    const lanes = Array.from(
-      { length: Math.min(this.slots.length, p.candidates.length) },
-      async () => {
-        for (let i = next++; i < p.candidates.length && !aborted; i = next++) {
-          // a closed pool fails the batch as a whole, like any request on it
-          if (this.closed) throw new CalcServiceError("worker_crashed", "Calc pool is closed");
-          const candidate = p.candidates[i];
-          if (!candidate) continue;
-          try {
-            results[i] = await this.evalCandidate(p, base, candidate);
-          } catch (error) {
-            // an unexpected error ends the batch; other lanes take no new candidates
-            aborted = true;
-            throw error;
-          }
+    const lanes = Array.from({ length: Math.min(this.slots.length, jobs.length) }, async () => {
+      for (let i = next++; i < jobs.length && !aborted; i = next++) {
+        // a closed pool fails the batch as a whole, like any request on it
+        if (this.closed) throw new CalcServiceError("worker_crashed", "Calc pool is closed");
+        try {
+          await (jobs[i] as () => Promise<void>)();
+        } catch (error) {
+          // an unexpected error ends the batch; other lanes take no new candidates
+          aborted = true;
+          throw error;
         }
-      },
-    );
+      }
+    });
     await Promise.all(lanes);
     return { base, results };
   }
@@ -468,6 +518,98 @@ export class CalcPool {
       });
     }
     return new Map(parsed.data.nodes.map((n) => [n.nodeId, n.pathCost]));
+  }
+
+  /**
+   * Values a chunk of tree-only candidates in one worker request (`calc.evalTree`). The deltas come
+   * from the same PoB output as `calc.stats`; the candidate's calcId is derived from the base's
+   * calcId and its ops (identification only, see the contract note on candidate calcIds).
+   */
+  private async evalTreeChunk(
+    p: CalcParams<"calc.evalBatch">,
+    base: CalcResultOf<"calc.stats">,
+    indexes: readonly number[],
+  ): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]][]> {
+    const chosen = indexes.map((i) => p.candidates[i] as (typeof p.candidates)[number]);
+    const slowWay = (): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]][]> =>
+      Promise.all(
+        indexes.map(
+          async (i): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]]> => [
+            i,
+            await this.evalCandidate(p, base, p.candidates[i] as (typeof p.candidates)[number]),
+          ],
+        ),
+      );
+    let parsed: ReturnType<typeof EvalTreeResult.safeParse>;
+    try {
+      const raw = await this.withBuild(p.handle, (worker, wh) =>
+        worker.call(
+          "calc.evalTree",
+          {
+            handle: wh,
+            profile: p.profile,
+            ...overridesOf(p),
+            metrics: p.metrics,
+            candidates: chosen,
+          },
+          // each candidate gets the time of a request of its own
+          this.opts.config.requestTimeoutMs * chosen.length,
+        ),
+      );
+      parsed = EvalTreeResult.safeParse(raw);
+    } catch (error) {
+      // One failing chunk must not fail the batch, like a failing candidate on the slow path.
+      if (this.closed || !(error instanceof CalcServiceError)) throw error;
+      this.emit({ type: "tree-fallback", candidates: chosen.length, reason: error.message });
+      return slowWay();
+    }
+    if (!parsed.success || parsed.data.results.length !== chosen.length) {
+      this.emit({
+        type: "tree-fallback",
+        candidates: chosen.length,
+        reason: parsed.success ? "wrong number of results" : parsed.error.message,
+      });
+      return slowWay();
+    }
+    if (parsed.data.drifted) {
+      // The worker reloaded the build. Nothing from this chunk is used: calculate it the slow way.
+      this.emit({ type: "tree-drift", candidates: chosen.length });
+      return slowWay();
+    }
+    return parsed.data.results.map(
+      (result, k): [number, CalcResultOf<"calc.evalBatch">["results"][number]] => {
+        const candidate = chosen[k] as (typeof chosen)[number];
+        const index = indexes[k] as number;
+        if (!result.ok) {
+          return [index, { key: candidate.key, ok: false, error: result.error }];
+        }
+        const deltas: Record<string, number> = {};
+        for (const metric of p.metrics) {
+          const value = result.stats[metric];
+          const before = base.stats[metric];
+          if (value === undefined || before === undefined) {
+            // no stand-in value: a metric PoB did not report is a failed candidate
+            return [
+              index,
+              {
+                key: candidate.key,
+                ok: false,
+                error: {
+                  kind: "calc_failed",
+                  detail: `Metric missing in the candidate: ${metric}`,
+                },
+              },
+            ];
+          }
+          deltas[metric] = value - before;
+        }
+        const id = createHash("sha256")
+          .update(`${base.calcId}\n${JSON.stringify(candidate.ops)}`)
+          .digest("hex")
+          .slice(0, 40);
+        return [index, { key: candidate.key, ok: true, calcId: `calc-${id}` as CalcId, deltas }];
+      },
+    );
   }
 
   private async evalCandidate(

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { BuildRequest } from "@astrolabe/contracts/build";
+import { BuildRequest, type BuildState, CandidateComparisonView } from "@astrolabe/contracts/build";
 import { CalcResult } from "@astrolabe/contracts/calc";
 import { CalcId } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
@@ -28,6 +28,7 @@ import { buildGuideView } from "../guides/guide-view.js";
 import { withCatalogIds } from "../tree-icons/catalog-ids.js";
 import type { BuiltIconAtlas } from "../tree-icons/atlas.js";
 import type { TreeIconSource } from "../tree-icons/source.js";
+import { buildCandidateView } from "../runs/candidate-view.js";
 import { buildPassiveTreeData } from "../guides/tree-data.js";
 import { buildFileResolvers } from "../export/build-file-resolvers.js";
 import type { GuideSweeper } from "../tools/guide-sweep.js";
@@ -74,6 +75,11 @@ export interface AppOptions extends ForgeMcpDeps {
   treeIcons?: TreeIconSource;
   /** The stored guide with this id (see `RunStore.findGuide`), unvalidated; enables the guide and `.build` routes. */
   findGuide?: (guideId: string) => unknown;
+  /**
+   * Path of Building build code of a stage's build state (`PobCalc.exportCode`);
+   * absent without PoB (calc-fake, catalog-only), then the PoB code route says so.
+   */
+  exportPobCode?: (state: BuildState) => Promise<string>;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
   findRunByGuide?: (guideId: string) => RunRecord | undefined;
   /** Ids of all stored guides, newest first (see `RunStore.listGuideIds`). */
@@ -102,6 +108,7 @@ const ItemImageParams = z.object({ file: z.string().regex(/^[\w-]+\.png$/) });
 const GuideViewQuery = z.object({ revision: z.coerce.number().int().min(0).optional() });
 
 const GuideParams = z.object({ guideId: z.string().min(1).max(200) });
+const StageParams = GuideParams.extend({ stageKey: z.string().min(1).max(200) });
 /** Name inside the exported `.build` file. */
 const BUILD_FILE_NAME_MAX_CHARS = 80;
 
@@ -365,10 +372,10 @@ export function createApp(options: AppOptions): FastifyInstance {
     return GuideView.parse(await buildGuideView(guide.data, options.catalog, options.calc));
   });
 
-  app.get("/api/guides/:guideId/build-file", async (request) => {
-    const { guideId } = GuideParams.parse(request.params);
+  /** A stored guide for an export: it must be valid and built with the loaded data release. */
+  const guideForExport = (guideId: string, what: string): PublishedGuide => {
     if (options.findGuide === undefined) {
-      throw new ForgeError("invalid_request", "The .build export needs the run store.");
+      throw new ForgeError("invalid_request", `The ${what} export needs the run store.`);
     }
     const stored = options.findGuide(guideId);
     if (stored === undefined) throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
@@ -385,14 +392,20 @@ export function createApp(options: AppOptions): FastifyInstance {
         `The guide was built with ${dataReleaseId}, the loaded release is ${options.catalog.dataReleaseId}; revalidate it first.`,
       );
     }
-    const { ascendancyId, mainSkillId } = guide.data.summary;
+    return guide.data;
+  };
+
+  app.get("/api/guides/:guideId/build-file", async (request) => {
+    const { guideId } = GuideParams.parse(request.params);
+    const guide = guideForExport(guideId, ".build");
+    const { ascendancyId, mainSkillId } = guide.summary;
     const parts = [
       options.catalog.get({ kind: "ascendancy", id: ascendancyId })?.name,
       options.catalog.get({ kind: "gem", id: mainSkillId })?.name,
     ].filter((part): part is string => part !== undefined);
     const name = (parts.length > 0 ? parts.join(" ") : guideId).slice(0, BUILD_FILE_NAME_MAX_CHARS);
     try {
-      return guideToBuildFile(guide.data, buildFileResolvers(options.catalog), name);
+      return guideToBuildFile(guide, buildFileResolvers(options.catalog), name);
     } catch (cause) {
       throw new ForgeError(
         "invalid_request",
@@ -400,6 +413,34 @@ export function createApp(options: AppOptions): FastifyInstance {
         { cause },
       );
     }
+  });
+
+  // The stage's build as Path of Building code: the exact build its numbers were calculated on.
+  app.get("/api/guides/:guideId/stages/:stageKey/pob-code", async (request) => {
+    const { guideId, stageKey } = StageParams.parse(request.params);
+    const guide = guideForExport(guideId, "Path of Building code");
+    const stage = guide.progression.stages.find((s) => s.key === stageKey);
+    if (stage === undefined) {
+      throw new ForgeError("unknown_run", `Guide ${guideId} has no stage ${stageKey}.`);
+    }
+    if (options.exportPobCode === undefined) {
+      throw new ForgeError(
+        "calc_unavailable",
+        options.catalogOnlyReason ?? "Path of Building codes need the Path of Building engine.",
+      );
+    }
+    let code: string;
+    try {
+      code = await options.exportPobCode(stage.state);
+    } catch (cause) {
+      logger.error("PoB code export failed", { guideId, stageKey, error: cause });
+      throw new ForgeError(
+        "calc_unavailable",
+        `Path of Building could not export stage ${stage.label}: ${cause instanceof Error ? cause.message : "unknown error"}`,
+        { cause },
+      );
+    }
+    return { guideId, stageKey, label: stage.label, pobVersion: guide.metadata.pobVersion, code };
   });
 
   // A guide file is large (the guide and its stored PoB results), so this route takes more than the default.
@@ -461,6 +502,13 @@ export function createApp(options: AppOptions): FastifyInstance {
   app.get("/api/runs/:runId", async (request) => {
     const { runId } = RunParams.parse(request.params);
     return engine.view(runId);
+  });
+
+  app.get("/api/runs/:runId/candidates", async (request) => {
+    const { runId } = RunParams.parse(request.params);
+    return CandidateComparisonView.parse(
+      await buildCandidateView(await engine.view(runId), options.catalog, options.calc),
+    );
   });
 
   app.post("/api/runs/:runId/session-code", async (request) => {

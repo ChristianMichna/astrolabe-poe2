@@ -6,6 +6,7 @@ import {
 } from "@astrolabe/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CalcPool } from "../src/index.ts";
+import type { PoolEvent } from "../src/index.ts";
 import { golden, havePob, startPobPool } from "./pob-setup.ts";
 
 /*
@@ -46,8 +47,103 @@ function readBuild(xml: string): {
   return { nodes, gemId, slots };
 }
 
+describe.skipIf(!havePob)("tree candidates on the fast path with a real build", () => {
+  /** Same batch on a pool with and a pool without the fast path; every stat must be equal. */
+  it("equals the full path for weapon sets, attribute nodes and a profile with config", async () => {
+    const xml = await golden("pobb-ljOBlCON5WGB");
+    const set1 = /<WeaponSet1 nodes="([^"]*)"/.exec(xml)?.[1]?.split(",") ?? [];
+    const set2 = /<WeaponSet2 nodes="([^"]*)"/.exec(xml)?.[1]?.split(",") ?? [];
+    const main = /<Spec [^>]*nodes="([^"]*)"/.exec(xml)?.[1]?.split(",") ?? [];
+    expect(set1.length).toBeGreaterThan(3);
+    expect(set2.length).toBeGreaterThan(3);
+    const events: PoolEvent[] = [];
+    const fast = await startPobPool(2, (e) => events.push(e));
+    const slow = await startPobPool(2, undefined, { fastTreeEval: false });
+    try {
+      const run = async (pool: CalcPool) => {
+        const handle = (await pool.request("build.load", { format: "xml", payload: xml })).handle;
+        const probe = await pool.request("calc.stats", { handle, profile: "test-override" });
+        const metrics = Object.keys(probe.stats);
+        const dealloc = (nodeIds: string[]) => ({
+          op: "deallocateNodes" as const,
+          nodeIds: nodeIds as never,
+        });
+        const alloc = (nodeIds: string[], weaponSet?: number) => ({
+          op: "allocateNodes" as const,
+          nodeIds: nodeIds as never,
+          ...(weaponSet === undefined ? {} : { weaponSet }),
+        });
+        const res = await pool.request("calc.evalBatch", {
+          handle,
+          profile: "test-override",
+          metrics,
+          candidates: [
+            { key: "main-off", ops: [dealloc(main.slice(-1))] },
+            { key: "ws1-off", ops: [dealloc(set1.slice(-1))] },
+            { key: "ws2-off", ops: [dealloc(set2.slice(-1))] },
+            { key: "ws1-off-on", ops: [dealloc(set1.slice(-2)), alloc(set1.slice(-2), 1)] },
+            { key: "ws2-off-on", ops: [dealloc(set2.slice(-2)), alloc(set2.slice(-2), 2)] },
+            { key: "main-off-on", ops: [dealloc(main.slice(0, 1)), alloc(main.slice(0, 1))] },
+          ] as never,
+        });
+        // a patch afterwards must give the state a fresh worker gives
+        const patched = await pool.request("build.applyPatch", {
+          handle,
+          ops: [dealloc(main.slice(-1))] as never,
+        });
+        const after = await pool.request("calc.stats", {
+          handle: patched.handle,
+          profile: "test-override",
+        });
+        return { res, after };
+      };
+      const a = await run(fast);
+      const b = await run(slow);
+      expect(a.res.results.map((r) => r.key)).toEqual(b.res.results.map((r) => r.key));
+      for (const [i, r] of a.res.results.entries()) {
+        const other = b.res.results[i];
+        expect(r.ok, r.key).toBe(other?.ok);
+        if (r.ok && other?.ok) expect(r.deltas, r.key).toEqual(other.deltas);
+      }
+      expect(a.res.base.stats).toEqual(b.res.base.stats);
+      expect(a.after.stats).toEqual(b.after.stats);
+      expect(events.filter((e) => e.type === "tree-drift" || e.type === "tree-fallback")).toEqual(
+        [],
+      );
+      // On one worker, a patch before and after a fast batch is the same state (same saved XML).
+      const single = await startPobPool(1);
+      try {
+        const handle = (await single.request("build.load", { format: "xml", payload: xml })).handle;
+        const ops = [{ op: "deallocateNodes" as const, nodeIds: main.slice(-1) as never }];
+        const patchHash = async (): Promise<string> => {
+          const patched = await single.request("build.applyPatch", { handle, ops });
+          return (
+            await single.request("calc.stats", { handle: patched.handle, profile: "as-saved" })
+          ).inputHash;
+        };
+        const before = await patchHash();
+        await single.request("calc.evalBatch", {
+          handle,
+          profile: "as-saved",
+          metrics: ["Life"],
+          candidates: [
+            { key: "x", ops: [{ op: "deallocateNodes", nodeIds: set1.slice(-1) as never }] },
+          ],
+        });
+        expect(await patchHash()).toBe(before);
+      } finally {
+        await single.close();
+      }
+    } finally {
+      await fast.close();
+      await slow.close();
+    }
+  }, 300_000);
+});
+
 describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () => {
   let pool: CalcPool;
+  const events: PoolEvent[] = [];
   let xml: string;
   let base: BuildHandle;
   let baseResult: CalcResult;
@@ -78,7 +174,7 @@ describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () 
   };
 
   beforeAll(async () => {
-    pool = await startPobPool(2);
+    pool = await startPobPool(2, (e) => events.push(e));
     xml = await golden(FIXTURE);
     Object.assign(facts, readBuild(xml));
     expect(facts.nodes.length).toBeGreaterThan(2);
@@ -291,6 +387,58 @@ describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () 
     expect(broken).toMatchObject({ ok: false, error: { kind: "invalid_params" } });
   });
 
+  it("values tree candidates in the live build exactly like separate states, in every stat", async () => {
+    // Every numeric stat of the base is asked for, so any difference between the fast path
+    // (apply, read, restore the tree) and the full path (patch, save, reload) shows up.
+    const metrics = Object.keys(baseResult.stats);
+    const mine = facts.nodes.slice(-6);
+    const candidates = [
+      ...mine.map((n) => ({
+        key: `off-${n}`,
+        ops: ops([{ op: "deallocateNodes", nodeIds: [n] }]),
+      })),
+      {
+        key: "off-two",
+        ops: ops([{ op: "deallocateNodes", nodeIds: mine.slice(-2) }]),
+      },
+      {
+        key: "off-on",
+        ops: ops([
+          { op: "deallocateNodes", nodeIds: [mine[0]] },
+          { op: "allocateNodes", nodeIds: [mine[0]] },
+        ]),
+      },
+      { key: "not-in-tree", ops: ops([{ op: "allocateNodes", nodeIds: ["999999999"] }]) },
+    ];
+    const before = events.length;
+    const res = await pool.request("calc.evalBatch", {
+      handle: base,
+      profile: "as-saved",
+      metrics,
+      candidates,
+    });
+    expect(res.results.map((r) => r.key)).toEqual(candidates.map((c) => c.key));
+    for (const [i, r] of res.results.entries()) {
+      const candidate = candidates[i];
+      if (candidate === undefined) continue;
+      if (candidate.key === "not-in-tree") {
+        expect(r.ok).toBe(false);
+        continue;
+      }
+      expect(r.ok, candidate.key).toBe(true);
+      if (!r.ok) continue;
+      const direct = await stats((await patch(candidate.ops)).handle);
+      for (const m of metrics) {
+        expect(r.deltas[m], `${candidate.key} ${m}`).toBe(
+          (direct.stats[m] ?? Number.NaN) - (baseResult.stats[m] ?? Number.NaN),
+        );
+      }
+    }
+    // the base is as it was, and the tree restored exactly every time
+    expect((await stats(base)).stats).toEqual(baseResult.stats);
+    expect(events.slice(before).filter((e) => e.type === "tree-drift")).toEqual([]);
+  });
+
   it("values a reachable passive like a separate allocation", async () => {
     const last = facts.nodes[facts.nodes.length - 1] ?? "";
     const without = (await patch(ops([{ op: "deallocateNodes", nodeIds: [last] }]))).handle;
@@ -309,7 +457,8 @@ describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () 
     expect(power.results).toHaveLength(1);
     expect(entry?.nodeId).toBe(last);
     expect(entry?.pathCost).toBe(1);
-    expect(entry?.calcId).toBe(direct.calcId);
+    // The candidate calcId only identifies the candidate (contract note); the numbers are what counts.
+    expect(entry?.calcId).toMatch(/^calc-/);
     for (const m of metrics) {
       expect(entry?.deltas[m]).toBe((direct.stats[m] ?? NaN) - (before.stats[m] ?? NaN));
     }

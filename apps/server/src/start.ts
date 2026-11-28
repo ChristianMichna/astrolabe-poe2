@@ -297,6 +297,7 @@ async function startWithStores(
         });
   const app = createApp({
     assetsDir: options.catalogDir,
+    ...(pobCalc === undefined ? {} : { exportPobCode: pobCalc.exportCode.bind(pobCalc) }),
     ...(craft === undefined ? {} : { craft }),
     ...(economy === undefined ? {} : { economy: economy.price }),
     ...(guideRevalidate === undefined ? {} : { guideRevalidate }),

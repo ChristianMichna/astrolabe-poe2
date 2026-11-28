@@ -121,6 +121,17 @@ export class PobCalc implements CalcPort {
     }
   }
 
+  /**
+   * The Path of Building build code of exactly `state`: the build the
+   * numbers of `state` were calculated on, encoded like PoB's own export.
+   */
+  async exportCode(state: BuildState): Promise<string> {
+    return this.withBuild(state, async (handle) => {
+      const exported = await this.options.pool.request("build.export", { handle, format: "code" });
+      return exported.payload;
+    });
+  }
+
   /** Frees the cached base handles; call when the server shuts down. */
   async close(): Promise<void> {
     this.closed = true;

@@ -6,6 +6,8 @@
   "startTimeoutMs": 120000,
   "requestTimeoutMs": 60000,
   "recycleAfterRequests": 2000,
+  "fastTreeEval": true,
+  "fastTreeChunk": 8,
   "maxStartFailures": 3,
   "restartBackoffMs": 1000,
   "stopGraceMs": 5000,
