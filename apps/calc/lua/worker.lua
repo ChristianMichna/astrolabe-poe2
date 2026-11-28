@@ -409,38 +409,68 @@ end
 
 local MOD_LINE_LISTS = { "buffModLines", "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
 
+-- Lines PoB does not (or only partly) calculate: the sorted lines, and the
+-- same lines each with every item slot or passive that carries them.
 local function collectUnsupported()
-	local out, seen = {}, {}
-	local function add(line)
-		if type(line) == "string" and line ~= "" and not seen[line] then
-			seen[line] = true
+	local out, byLine = {}, {}
+	local function add(line, source)
+		if type(line) ~= "string" or line == "" then
+			return
+		end
+		local entry = byLine[line]
+		if not entry then
+			entry = { line = line, sources = {}, seen = {} }
+			byLine[line] = entry
 			out[#out + 1] = line
 		end
+		local key = source.kind .. ":" .. (source.slot or source.nodeId)
+		if not entry.seen[key] then
+			entry.seen[key] = true
+			entry.sources[#entry.sources + 1] = source
+		end
 	end
-	for _, slot in pairs(build.itemsTab.slots or {}) do
+	for slotName, slot in pairs(build.itemsTab.slots or {}) do
 		local item = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId]
 		if item and not slot.nodeId then
 			for _, listName in ipairs(MOD_LINE_LISTS) do
 				for _, modLine in ipairs(item[listName] or {}) do
 					if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
-						add(modLine.line)
+						add(modLine.line, { kind = "item", slot = tostring(slotName) })
 					end
 				end
 			end
 		end
 	end
-	for _, node in pairs(build.spec and build.spec.allocNodes or {}) do
+	for id, node in pairs(build.spec and build.spec.allocNodes or {}) do
 		-- Same rule as PoB's tree tooltip: a line is unsupported when PoB
 		-- found no mods for it or only part of it.
 		for i, line in ipairs(node.sd or {}) do
 			local mod = node.mods and node.mods[i]
 			if mod and (mod.extra or not mod.list) then
-				add(line)
+				add(line, { kind = "passive", nodeId = tostring(node.id or id) })
 			end
 		end
 	end
 	table.sort(out)
-	return out
+	local sourced = {}
+	for i, line in ipairs(out) do
+		local entry = byLine[line]
+		table.sort(entry.sources, function(x, y)
+			if x.kind ~= y.kind then
+				return x.kind < y.kind
+			end
+			if x.kind == "passive" then
+				local a, b = tonumber(x.nodeId), tonumber(y.nodeId)
+				if a and b then
+					return a < b
+				end
+				return x.nodeId < y.nodeId
+			end
+			return x.slot < y.slot
+		end)
+		sourced[i] = { line = line, sources = setmetatable(entry.sources, { __jsontype = "array" }) }
+	end
+	return out, sourced
 end
 
 local function collectStats(warnings)
@@ -913,6 +943,7 @@ methods["calc.stats"] = function(params)
 	local state = ensureLoaded(params.handle, profile, params.mainSkill, params.overrides)
 	local warnings = buildWarnings()
 	local stats = collectStats(warnings)
+	local unsupported, sourced = collectUnsupported()
 	local profileHash = init.profiles[profile].hash
 	local pobVersion = tostring(launch.versionNumber)
 	local mainSkill = currentMainSkill()
@@ -935,7 +966,34 @@ methods["calc.stats"] = function(params)
 		overrides = overridesKey(params.overrides) ~= "" and setmetatable(params.overrides, { __jsontype = "object" }) or nil,
 		stats = setmetatable(stats, { __jsontype = "object" }),
 		warnings = setmetatable(warnings, { __jsontype = "array" }),
-		unsupportedMods = setmetatable(collectUnsupported(), { __jsontype = "array" }),
+		unsupportedMods = setmetatable(unsupported, { __jsontype = "array" }),
+		unsupportedModSources = setmetatable(sourced, { __jsontype = "array" }),
+	}
+end
+
+-- Gate G2 for one state: it loads and calculates (as saved, no profile, since
+-- parsing does not depend on enemy or buffs), PoB's notices and the lines PoB
+-- does not calculate with their sources.
+methods["calc.validate"] = function(params)
+	ensureLoaded(params.handle, nil, nil, nil)
+	local findings = {}
+	for _, notice in ipairs(buildWarnings()) do
+		if notice ~= "" then
+			findings[#findings + 1] = { code = "pob_warning", message = notice }
+		end
+	end
+	-- Fails with calc_failed when PoB produced no output for the state; the
+	-- worker's own notices (e.g. values that are not finite) are not PoB's.
+	local own = {}
+	collectStats(own)
+	for _, notice in ipairs(own) do
+		findings[#findings + 1] = { code = "calc_notice", message = notice }
+	end
+	local _, sourced = collectUnsupported()
+	return {
+		ok = #findings == 0 and #sourced == 0,
+		findings = setmetatable(findings, { __jsontype = "array" }),
+		unsupportedMods = setmetatable(sourced, { __jsontype = "array" }),
 	}
 end
 
