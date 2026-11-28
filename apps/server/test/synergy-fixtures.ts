@@ -100,9 +100,11 @@ export function fixtureIndex(): Record<string, unknown> {
         lines: [
           {
             line: 0,
+            text: "fixture drawback line",
             support: "full",
             facets: [
               {
+                modifier: 0,
                 relation: "effect",
                 key: "mod:FixtureResist",
                 polarity: "negative",
@@ -110,7 +112,13 @@ export function fixtureIndex(): Record<string, unknown> {
               },
             ],
           },
-          { line: 1, support: "none", facets: [], unparsed: "fixture odd line" },
+          {
+            line: 1,
+            text: "fixture odd line",
+            support: "none",
+            facets: [],
+            unparsed: "fixture odd line",
+          },
         ],
       },
       {
@@ -118,8 +126,9 @@ export function fixtureIndex(): Record<string, unknown> {
         lines: [
           {
             line: 0,
+            text: "fixture payoff line",
             support: "full",
-            facets: [{ relation: "scalesWith", key: "mod:FixtureResist" }],
+            facets: [{ modifier: 0, relation: "scalesWith", key: "mod:FixtureResist" }],
           },
         ],
       },
@@ -128,8 +137,9 @@ export function fixtureIndex(): Record<string, unknown> {
         lines: [
           {
             line: 0,
+            text: "fixture node line",
             support: "partial",
-            facets: [{ relation: "requires", key: "condition:FixtureState" }],
+            facets: [{ modifier: 0, relation: "requires", key: "condition:FixtureState" }],
             unparsed: "rest",
           },
         ],

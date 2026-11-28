@@ -365,7 +365,9 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
 
 - **Mechanik-Index**: Beim Start liest der Server den Index, den das Manifest unter
   `indexes` (`kind: "mechanics"`) nennt, prüft SHA-256, Vertrag (`MechanicsIndex`),
-  Daten-Release, PoB-Version, Anzahl und dass jede Entität und Zeile im Katalog existiert (G1).
+  Daten-Release, PoB-Version, Anzahl und dass jede Entität im Katalog existiert, auch die, die
+  `keystone`-/`skill`-Facetten nennen (G1). Zeilennummern sind PoBs eigene Zeilen und werden per
+  Text zugeordnet, deshalb hier nicht gegen den Katalog gezählt.
   Ergebnis ist ein Zustand: `loaded` oder `unavailable` mit Grund `missing` (Release ohne Index)
   bzw. `invalid` (mit Meldung). Ein unbrauchbarer Index stoppt den Server nicht, wird aber nie
   teilweise oder als leere Liste benutzt. `/api/health` zeigt ihn unter `synergy`
@@ -376,12 +378,13 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
   den Katalog und Schlüssel gegen den Index, holt Kandidaten über den Port
   `SynergyCandidateSource` (`src/ports/synergy.ts`, gefüllt von `packages/synergy`, Option
   `synergySource`), prüft deren Antwort gegen den Vertrag, filtert `relations`/
-  `includeUncalibrated`, schneidet auf `limit` und setzt `truncated`. Zusätzlich G1 an der
-  Grenze: Jedes Mitglied steht im Katalog und mit den genannten Zeilen im Index, jeder Schlüssel
+  `includeUncalibrated`/`measuredOnly`, blättert mit `offset`/`limit` und setzt `nextOffset`. Zusätzlich G1 an der
+  Grenze: Jedes Mitglied steht im Katalog und (bei Index-Kandidaten) mit den genannten Zeilen im Index, jeder Schlüssel
   im Index, jede `noteId` unter den Notizen des Release; sonst ist das ein Fehler, kein Filter. Mit `runId` bekommt die
   Quelle den Zielbuild aus `S5.target`, und die Antwort enthält die Messungen dieses Laufs.
-  Ohne Index oder ohne Kandidatenquelle antwortet das Tool mit `synergy_unavailable` und dem
-  Grund, nie mit einer leeren Liste.
+  Ohne Index nennt die Antwort `index: { status: "missing", reason }` und liefert die Notizen,
+  aber keine Kandidaten. Mit Index, aber ohne Kandidatenquelle antwortet das Tool mit
+  `synergy_unavailable`, weil eine leere Liste wie „nichts gefunden" aussähe.
 - **Notizen und Messungen** (`SynergyStore`, gleiche SQLite-Datei): `synergy_notes` je
   Daten-Release, `synergy_measurements` je Lauf, Kandidat und Calc-Profil.
   `SynergyService.addNote` speichert nur Notizen des geladenen Release, deren Entitäten im

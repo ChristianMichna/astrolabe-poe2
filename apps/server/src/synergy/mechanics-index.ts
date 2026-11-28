@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { CatalogManifest, MechanicsIndex, type Mod } from "@astrolabe/contracts/catalog";
-import type { DataReleaseId } from "@astrolabe/contracts/common";
+import { CatalogManifest, MechanicsIndex } from "@astrolabe/contracts/catalog";
+import type { DataReleaseId, EntityRef } from "@astrolabe/contracts/common";
 import type { CatalogPort } from "../ports/catalog.js";
 
 /*
@@ -34,8 +34,8 @@ export function indexStatus(
 
 /**
  * Reads the mechanics index a release directory lists in its manifest, checks its SHA-256, its
- * schema, that it belongs to the loaded release and that every entity and line it names exists in
- * the catalog (G1). Anything wrong makes the index unavailable with the reason; it is never
+ * schema, that it belongs to the loaded release and that every entity it names exists in the
+ * catalog (G1). Anything wrong makes the index unavailable with the reason; it is never
  * partially used.
  */
 export async function loadMechanicsIndex(
@@ -130,35 +130,22 @@ function indexProblems(
   if (index.entities.length !== count) {
     problems.push(`has ${index.entities.length} entities, the manifest says ${count}`);
   }
+  // Line numbers are positions in PoB's own line list (matched to catalog lines by text), so
+  // only the entities themselves are checked here, including those keystone/skill facets name.
+  const missing = new Set<string>();
+  const check = (ref: EntityRef, where: string) => {
+    const key = `${ref.kind} ${ref.id}`;
+    if (missing.has(key) || catalog.get(ref) !== undefined) return;
+    missing.add(key);
+    problems.push(`${key} (${where}) is not in the catalog`);
+  };
+  for (const k of index.keys) if (k.entity !== undefined) check(k.entity, `key ${k.key}`);
   for (const e of index.entities) {
-    const entry = catalog.get(e.ref);
-    if (entry === undefined) {
-      problems.push(`${e.ref.kind} ${e.ref.id} is not in the catalog`);
-      continue;
-    }
-    const lines = lineCount(e.ref.kind, entry.entity);
-    if (lines === undefined) continue;
-    for (const l of e.lines) {
-      if (l.line >= lines) {
-        problems.push(`${e.ref.kind} ${e.ref.id} has no line ${l.line}`);
-      }
-    }
+    check(e.ref, "indexed entity");
+    for (const l of e.lines)
+      for (const f of l.facets) if (f.entity !== undefined) check(f.entity, `key ${f.key}`);
   }
   return problems;
-}
-
-/**
- * Number of lines of a catalog entity as the index counts them; undefined when the catalog does
- * not say (an affix mod without rendered text), then only the entity's existence is checked.
- */
-function lineCount(kind: string, entity: unknown): number | undefined {
-  if (kind === "uniqueItem") return (entity as { mods: unknown[] }).mods.length;
-  if (kind === "passiveNode") return (entity as { stats: unknown[] }).stats.length;
-  if (kind === "mod") {
-    const text = (entity as Mod).text;
-    return text === undefined ? undefined : text.split(/\r?\n/).length;
-  }
-  return undefined;
 }
 
 function messageOf(error: unknown): string {

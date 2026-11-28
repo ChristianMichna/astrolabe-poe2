@@ -87,22 +87,30 @@ describe("loadMechanicsIndex", () => {
     if (state.status === "unavailable") expect(state.message).toMatch(message);
   });
 
-  it("refuses entities and lines the catalog does not have (G1)", async () => {
-    const index = fixtureIndex() as {
-      entities: { ref: { id: string }; lines: { line: number }[] }[];
+  it("refuses entities the catalog does not have, also those a facet names (G1)", async () => {
+    const changed = structuredClone(fixtureIndex()) as {
+      keys: { key: string }[];
+      entities: { ref: { id: string }; lines: { facets: Record<string, unknown>[] }[] }[];
     };
-    const changed = structuredClone(index);
     const [first, second] = changed.entities;
     if (first === undefined || second === undefined) throw new Error("fixture");
     first.ref.id = "FixUniqueGone";
-    const firstLine = second.lines[0];
-    if (firstLine === undefined) throw new Error("fixture");
-    firstLine.line = 4;
+    changed.keys.push({ key: "keystone:Fixture Keystone" });
+    second.lines[0]?.facets.push({
+      modifier: 1,
+      relation: "grants",
+      key: "keystone:Fixture Keystone",
+      entity: { kind: "passiveNode", id: "FixKeystoneGone" },
+    });
     const state = await loadMechanicsIndex(writeSynergyRelease({ index: changed }), catalog);
     expect(state.status).toBe("unavailable");
     if (state.status === "unavailable") {
-      expect(state.message).toContain("uniqueItem FixUniqueGone is not in the catalog");
-      expect(state.message).toContain("uniqueItem FixUniqueB has no line 4");
+      expect(state.message).toContain(
+        "uniqueItem FixUniqueGone (indexed entity) is not in the catalog",
+      );
+      expect(state.message).toContain(
+        "passiveNode FixKeystoneGone (key keystone:Fixture Keystone)",
+      );
     }
   });
 
@@ -332,12 +340,67 @@ describe("SynergyService.lookup", () => {
     candidates: vi.fn(() => list as never),
   });
 
-  it("says why when the release has no mechanics index", async () => {
-    const { service: s } = service({ index: missing, source: source([]) });
-    await expect(s.lookup({ keys: ["mod:FixtureResist"] })).rejects.toMatchObject({
-      code: "synergy_unavailable",
-      message: expect.stringContaining("no mechanics index") as unknown,
+  it("says in the answer that the release has no mechanics index, and still gives notes", async () => {
+    const store = new SynergyStore(":memory:");
+    store.saveNote(SynergyNote.parse(note("note_kept", SYN_RELEASE, ["FixUniqueA", "FixUniqueB"])));
+    const src = source([candidate("syn_0000000000000001")]);
+    const { service: s } = service({ index: missing, source: src, store });
+    const out = await s.lookup({ refs: [{ kind: "uniqueItem", id: "FixUniqueA" }] });
+    expect(out.index).toEqual({
+      status: "missing",
+      reason: missing.status === "unavailable" ? missing.message : "",
     });
+    expect(out.candidates).toEqual([]);
+    expect(out.notes.map((n) => n.id)).toEqual(["note_kept"]);
+    expect(src.candidates).not.toHaveBeenCalled();
+  });
+
+  it("pages with offset and keeps only measured synergies when asked", async () => {
+    const store = new SynergyStore(":memory:");
+    const ids = [1, 2, 3].map((n) => `syn_000000000000000${n}`);
+    store.saveMeasurement(
+      RUN_ID,
+      SynergyMeasurement.parse({
+        candidateId: ids[1],
+        dataReleaseId: SYN_RELEASE,
+        pobVersion: "v9.9.9",
+        calcProfile: "mapping",
+        objective: "CombinedDPS",
+        verdict: "synergy",
+        placements: [
+          { ref: { kind: "uniqueItem", id: "FixUniqueA" } },
+          { ref: { kind: "uniqueItem", id: "FixUniqueB" } },
+        ],
+        baseline: { calcId: "calc_base", stat: "CombinedDPS" },
+        variants: [
+          {
+            members: [{ kind: "uniqueItem", id: "FixUniqueA" }],
+            calc: { calcId: "calc_a", stat: "CombinedDPS" },
+          },
+          {
+            members: [
+              { kind: "uniqueItem", id: "FixUniqueA" },
+              { kind: "uniqueItem", id: "FixUniqueB" },
+            ],
+            calc: { calcId: "calc_ab", stat: "CombinedDPS" },
+          },
+        ],
+        decidedBy: { config: "config/synergy/fixture.json", revision: "fixture-1" },
+      }),
+    );
+    const { service: s } = service({
+      store,
+      source: source(ids.map((id) => candidate(id))),
+      loadRun: () => Promise.resolve(runWithTarget()),
+    });
+    const page = await s.lookup({ runId: RUN_ID, limit: 1, offset: 1 });
+    expect(page.candidates.map((c) => c.candidate.id)).toEqual([ids[1]]);
+    expect(page.nextOffset).toBe(2);
+    const last = await s.lookup({ runId: RUN_ID, limit: 1, offset: 2 });
+    expect(last.nextOffset).toBeUndefined();
+    const measured = await s.lookup({ runId: RUN_ID, measuredOnly: true });
+    expect(measured.candidates.map((c) => c.candidate.id)).toEqual([ids[1]]);
+    expect(measured.index).toEqual({ status: "available", pobVersion: "v9.9.9" });
   });
 
   it("says why when candidate generation is not wired in", async () => {
@@ -421,7 +484,7 @@ describe("SynergyService.lookup", () => {
       limit: 1,
     });
     expect(out.candidates.map((c) => c.candidate.id)).toEqual(["syn_0000000000000001"]);
-    expect(out.truncated).toBe(true);
+    expect(out.nextOffset).toBe(1);
     expect(out.dataReleaseId).toBe(SYN_RELEASE);
     const input = src.candidates.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(input).toMatchObject({
@@ -458,6 +521,7 @@ describe("SynergyService.lookup", () => {
     const measurement = SynergyMeasurement.parse({
       candidateId: "syn_0000000000000001",
       dataReleaseId: SYN_RELEASE,
+      pobVersion: "v9.9.9",
       calcProfile: "mapping",
       objective: "CombinedDPS",
       verdict: "uncalibrated",
@@ -476,7 +540,7 @@ describe("SynergyService.lookup", () => {
     const out = await s.lookup({ runId: RUN_ID });
     expect(out.candidates[0]?.measurements).toEqual([measurement]);
     expect(out.candidates[1]?.measurements).toEqual([]);
-    expect(out.truncated).toBe(false);
+    expect(out.nextOffset).toBeUndefined();
     // the build allocates FixNodeA; note_named is named by a shown candidate
     expect(out.notes.map((n) => n.id).sort()).toEqual(["note_named", "note_other"]);
     const input = src.candidates.mock.calls[0]?.[0] as { build?: unknown; notes: unknown[] };
@@ -567,9 +631,22 @@ describe("synergy_lookup MCP tool", () => {
     return client;
   }
 
-  it("answers a release without index with an error, never an empty list", async () => {
+  it("answers a release without index with that state, never a bare empty list", async () => {
     const client = await connect(service({ index: missing }).service);
     expect((await client.listTools()).tools.map((t) => t.name)).toContain("synergy_lookup");
+    const result = await client.callTool({
+      name: "synergy_lookup",
+      arguments: { keys: ["mod:FixtureResist"] },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({
+      index: { status: "missing" },
+      candidates: [],
+    });
+  });
+
+  it("answers an error when the index exists but candidates cannot be generated", async () => {
+    const client = await connect(service().service);
     const result = await client.callTool({
       name: "synergy_lookup",
       arguments: { keys: ["mod:FixtureResist"] },
@@ -590,7 +667,7 @@ describe("synergy_lookup MCP tool", () => {
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toMatchObject({
       dataReleaseId: SYN_RELEASE,
-      truncated: false,
+      index: { status: "available" },
       candidates: [{ candidate: { id: "syn_0000000000000001" }, measurements: [] }],
     });
   });

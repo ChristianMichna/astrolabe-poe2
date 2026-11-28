@@ -77,16 +77,6 @@ export class SynergyService {
     const input = parsed.data;
     const { catalog, store } = this.deps;
     const index = this.deps.index;
-    if (index.status !== "loaded") {
-      throw new ForgeError("synergy_unavailable", `No synergies: ${index.message}`);
-    }
-    const source = this.deps.source;
-    if (source === undefined) {
-      throw new ForgeError(
-        "synergy_unavailable",
-        "No synergies: candidate generation is not part of this app version yet.",
-      );
-    }
     const unknownRefs = (input.refs ?? []).filter((ref) => catalog.get(ref) === undefined);
     if (unknownRefs.length > 0) {
       throw new ForgeError(
@@ -94,19 +84,75 @@ export class SynergyService {
         `Not in the catalog of ${catalog.dataReleaseId}: ${unknownRefs.map((r) => `${r.kind} ${r.id}`).join(", ")}. Use ids from catalog_search.`,
       );
     }
-    const knownKeys = new Set(index.index.keys.map((k) => k.key));
-    const unknownKeys = (input.keys ?? []).filter((k) => !knownKeys.has(k));
-    if (unknownKeys.length > 0) {
+    if (index.status === "loaded") {
+      const knownKeys = new Set(index.index.keys.map((k) => k.key));
+      const unknownKeys = (input.keys ?? []).filter((k) => !knownKeys.has(k));
+      if (unknownKeys.length > 0) {
+        throw new ForgeError(
+          "invalid_request",
+          `Not in the mechanics index of ${catalog.dataReleaseId}: ${unknownKeys.join(", ")}. Use keys from earlier synergy_lookup results.`,
+        );
+      }
+    }
+    const source = this.deps.source;
+    if (index.status === "loaded" && source === undefined) {
+      // With an index but no generator an empty list would read as "nothing found".
       throw new ForgeError(
-        "invalid_request",
-        `Not in the mechanics index of ${catalog.dataReleaseId}: ${unknownKeys.join(", ")}. Use keys from earlier synergy_lookup results.`,
+        "synergy_unavailable",
+        "No synergies: candidate generation is not part of this app version yet.",
       );
     }
     const build = input.runId === undefined ? undefined : await this.targetOf(input.runId);
     const notes = store.listNotes(catalog.dataReleaseId);
+    // Without an index there are no candidates; the answer says so in `index`, notes still come.
+    const all =
+      index.status === "loaded" && source !== undefined
+        ? this.generate(source, index.index, input, build, notes)
+        : [];
+    const measured = input.runId === undefined ? undefined : store.measurementsOf(input.runId);
+    const relations = input.relations === undefined ? undefined : new Set(input.relations);
+    const matching = all.filter(
+      (c) =>
+        (relations === undefined || relations.has(c.relation)) &&
+        (input.includeUncalibrated || c.pobSupport !== "none") &&
+        (!input.measuredOnly || (measured?.get(c.id) ?? []).some((m) => m.verdict === "synergy")),
+    );
+    const end = input.offset + input.limit;
+    const shown = matching.slice(input.offset, end);
+    return SynergyLookupOutput.parse({
+      dataReleaseId: catalog.dataReleaseId,
+      index:
+        index.status === "loaded"
+          ? { status: "available", pobVersion: index.index.pobVersion }
+          : { status: "missing", reason: truncate(index.message, MAX_REASON) },
+      candidates: shown.map((candidate) => ({
+        candidate,
+        measurements: measured?.get(candidate.id) ?? [],
+      })),
+      notes: notesFor(notes, {
+        refs: [
+          ...(input.refs ?? []),
+          ...(build === undefined ? [] : stateEntities(build).map((e) => e.ref)),
+        ],
+        keys: input.keys ?? [],
+        noteIds: shown.flatMap((c) => c.noteIds),
+      }),
+      ...(matching.length > end ? { nextOffset: end } : {}),
+    });
+  }
+
+  /** Candidates from the source, checked against the contract and G1 like any outside input. */
+  private generate(
+    source: SynergyCandidateSource,
+    index: MechanicsIndex,
+    input: SynergyLookupInput,
+    build: BuildState | undefined,
+    notes: readonly SynergyNote[],
+  ): SynergyCandidate[] {
+    const { catalog } = this.deps;
     const release = catalog.release;
     const generated = source.candidates({
-      index: index.index,
+      index,
       catalog,
       filter: {
         includeUncalibrated: input.includeUncalibrated,
@@ -123,43 +169,19 @@ export class SynergyService {
         ? {}
         : { slotIds: release.itemSlots.slots.map((s) => s.id) }),
     });
-    // The source is another package: its answer is checked like any input.
     const checked = z.array(SynergyCandidate).safeParse(generated);
     if (!checked.success) {
       throw new Error(
         `Synergy candidates do not match the contract: ${z.prettifyError(checked.error)}`,
       );
     }
-    const wrong = candidateProblems(checked.data, index.index, catalog, notes);
+    const wrong = candidateProblems(checked.data, index, catalog, notes);
     if (wrong.length > 0) {
       throw new Error(
         `Synergy candidates refer to things the release does not have: ${wrong.slice(0, MAX_PROBLEMS).join("; ")}${wrong.length > MAX_PROBLEMS ? ` (and ${wrong.length - MAX_PROBLEMS} more)` : ""}`,
       );
     }
-    const relations = input.relations === undefined ? undefined : new Set(input.relations);
-    const matching = checked.data.filter(
-      (c) =>
-        (relations === undefined || relations.has(c.relation)) &&
-        (input.includeUncalibrated || c.pobSupport !== "none"),
-    );
-    const shown = matching.slice(0, input.limit);
-    const measured = input.runId === undefined ? undefined : store.measurementsOf(input.runId);
-    return SynergyLookupOutput.parse({
-      dataReleaseId: catalog.dataReleaseId,
-      candidates: shown.map((candidate) => ({
-        candidate,
-        measurements: measured?.get(candidate.id) ?? [],
-      })),
-      notes: notesFor(notes, {
-        refs: [
-          ...(input.refs ?? []),
-          ...(build === undefined ? [] : stateEntities(build).map((e) => e.ref)),
-        ],
-        keys: input.keys ?? [],
-        noteIds: shown.flatMap((c) => c.noteIds),
-      }),
-      truncated: matching.length > shown.length,
-    });
+    return checked.data;
   }
 
   /**
@@ -248,6 +270,12 @@ export class SynergyService {
 
 /** How many problems an error names; the rest are counted. */
 const MAX_PROBLEMS = 5;
+/** Longest reason the lookup answer may carry (contract). */
+const MAX_REASON = 500;
+
+function truncate(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
 
 /**
  * G1 at the port: every member exists in the catalog and in the index with the named lines, every
@@ -270,8 +298,10 @@ function candidateProblems(
       const name = `${c.id}: ${m.ref.kind} ${m.ref.id}`;
       if (catalog.get(m.ref) === undefined) problems.push(`${name} is not in the catalog`);
       const known = lines.get(refKey(m.ref));
+      // research candidates may name entities outside the index (no lines then)
       if (known === undefined) {
-        problems.push(`${name} is not in the mechanics index`);
+        if (c.origin === "mechanics" || m.lines.length > 0)
+          problems.push(`${name} is not in the mechanics index`);
       } else {
         for (const l of m.lines)
           if (!known.has(l)) problems.push(`${name} has no indexed line ${l}`);
