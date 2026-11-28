@@ -5,10 +5,11 @@ them, and a new PoB release shows up as a deliberate re-record.
     python tools/golden_builds.py fetch    # download missing builds (sources in manifest)
     python tools/golden_builds.py record   # run PoB, write expected/<id>.json
     python tools/golden_builds.py check    # run PoB, compare with expected/<id>.json
+    python tools/golden_builds.py compare  # after a PoB bump: old expected vs. new PoB, as a table
     python tools/golden_builds.py import --only ID --code CODE   # store a build code
 
 Options: --only ID (repeatable), --missing (record only unrecorded builds),
---pob-home DIR.
+--pob-update (record: a PoB bump, see below), --out FILE (compare), --pob-home DIR.
 Needs the PoB bridge (pob_bridge/, tools/setup_pob.sh) for fetch/record/check.
 
 Expected values are never written by hand: `record` stores exactly what PoB
@@ -19,8 +20,17 @@ from older patches or PoB versions), unless the manifest entry sets
 "acceptGuiDiff" with a reason. Broad GUI comparisons stay with
 tools/check_real_builds.py (PR #2).
 
+After a PoB bump the stored GUI values come from the old PoB, so a changed
+number is expected there. `compare` lists every value that moved against the
+values recorded with the old pin (the table a person reviews), and
+`record --pob-update` re-records all builds with the new PoB without the GUI
+check; the expected file then names the old commit it replaced
+(`replacedPobRef`), so the bump stays traceable.
+
 Exit codes: 0 all good (unrecorded builds are listed, not failed),
 1 regression, PoB error or changed PoB version, 2 usage error.
+`compare` exits 0 when every recorded build calculated (moved values are the
+point of the table, not a failure) and 1 when a build failed to calculate.
 """
 
 from __future__ import annotations
@@ -120,6 +130,66 @@ def report(outcomes: list[Outcome], pob_version: str, pob_ref: str | None) -> st
     for o in outcomes:
         detail = o.detail or ", ".join(f"{d.stat} {fmt(d.actual)} statt {fmt(d.expected)}" for d in o.diffs)
         lines.append(f"| {o.id} | {icons.get(o.status, o.status)} | {detail} |")
+    return "\n".join(lines)
+
+
+@dataclass
+class Change:
+    """One compared value of one build after a PoB bump."""
+    stat: str
+    before: float | None
+    after: float | None
+
+
+@dataclass
+class BumpRow:
+    id: str
+    status: str  # "same" | "changed" | "error" | "missing"
+    detail: str = ""
+    changes: list[Change] = field(default_factory=list)
+
+
+def bump_changes(actual: dict, expected: dict, keys: list[str], tol: Tolerance) -> list[Change]:
+    return [Change(d.stat, d.expected, d.actual) for d in compare_stats(actual, expected, keys, tol)]
+
+
+def pct(before: float | None, after: float | None) -> str:
+    """Relative change for the table; no percentage where it is undefined (never a made-up 0)."""
+    if before is None or after is None:
+        return "–"
+    if before == 0:
+        return "neu" if after != 0 else "0 %"
+    return f"{(after - before) / abs(before) * 100:+.2f} %"
+
+
+def code_span(text: str) -> str:
+    """Tool output (e.g. a PoB error) as inert Markdown: no mentions, links or table breaks."""
+    clean = " ".join(text.replace("`", "'").replace("|", "/").split())
+    return f"`{clean}`" if clean else ""
+
+
+def bump_report(rows: list[BumpRow], old_refs: list[str], new_ref: str | None, pob_version: str) -> str:
+    """Markdown table of what a PoB bump changes in the golden corpus."""
+    changed = [r for r in rows if r.status == "changed"]
+    failed = [r for r in rows if r.status in ("error", "missing")]
+    same = sum(r.status == "same" for r in rows)
+    lines = [
+        f"## PoB-Update: Golden Builds mit Path of Building {pob_version or '?'}",
+        "",
+        f"Vorher aufgezeichnet mit {', '.join(f'`{r}`' for r in old_refs) or '?'}, jetzt gerechnet mit `{new_ref or '?'}`.",
+        f"{len(rows)} Builds: {same} unverändert, {len(changed)} mit geänderten Werten, {len(failed)} nicht gerechnet.",
+        "",
+    ]
+    if changed or failed:
+        lines += ["| Build | Wert | vorher | nachher | Änderung |", "|---|---|---|---|---|"]
+        for r in failed:
+            lines.append(f"| {r.id} | ❌ {'Fehler' if r.status == 'error' else 'nicht aufgezeichnet'} | | | {code_span(r.detail)} |")
+        for r in changed:
+            for c in r.changes:
+                lines.append(f"| {r.id} | {c.stat} | {fmt(c.before)} | {fmt(c.after)} | {pct(c.before, c.after)} |")
+        lines.append("")
+    lines.append("Geänderte Werte sind beim PoB-Update erwartbar. Jede Änderung mit den Release Notes von PoB "
+                 "begründen; Unerklärliches ist ein PoB-Fehler (upstream melden) oder ein Fehler bei uns.")
     return "\n".join(lines)
 
 
@@ -230,7 +300,8 @@ def cmd_record(args) -> int:
     ref = pinned_pob_ref()
     failed = 0
     for b in entries(args.only):
-        if args.missing and expected_path(b["id"]).exists():
+        previous = load_json(expected_path(b["id"])) if expected_path(b["id"]).exists() else None
+        if args.missing and previous is not None:
             continue
         if not build_path(b["id"]).exists():
             failed += 1
@@ -244,7 +315,7 @@ def cmd_record(args) -> int:
             continue
         gui = {k: v for k, v in gui_stats(xml).items() if k in cfg["compareStats"]}
         gui_diffs = compare_stats(result["stats"], gui, sorted(gui), gui_tol)
-        if gui_diffs and not b.get("acceptGuiDiff"):
+        if gui_diffs and not b.get("acceptGuiDiff") and not args.pob_update:
             # A golden build must calculate headless exactly as in the PoB GUI that
             # saved it; otherwise its numbers are not trustworthy expected values
             # (e.g. saved with another PoB version or game patch).
@@ -253,11 +324,20 @@ def cmd_record(args) -> int:
                   + ", ".join(f"{d.stat} {fmt(d.actual)} vs GUI {fmt(d.expected)}" for d in gui_diffs)
                   + ". Remove it from the manifest or set acceptGuiDiff with a reason.", file=sys.stderr)
             continue
+        bumped = {}
+        if args.pob_update and previous is not None:
+            # The GUI values in the file come from the old PoB; the bump table
+            # (`compare`) is where the moved numbers get reviewed. A second run on
+            # the same pin keeps the commit the bump replaced.
+            replaced = previous.get("pobRef") if previous.get("pobRef") != ref else previous.get("replacedPobRef")
+            if replaced:
+                bumped = {"replacedPobRef": replaced}
         write_json(expected_path(b["id"]), {
             "id": b["id"],
             "recordedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "pobVersion": result.get("pobVersion"),
             "pobRef": ref,
+            **bumped,
             "build": result.get("build", {}),
             "stats": result["stats"],
             "gui": {
@@ -307,17 +387,55 @@ def cmd_check(args) -> int:
     return 0 if all(o.status in ("ok", "missing") for o in outcomes) else 1
 
 
+def cmd_compare(args) -> int:
+    pob = bridge()
+    engine = pob.PathOfBuilding(**({"home": Path(args.pob_home)} if args.pob_home else {}))
+    cfg = load_json(GOLDEN / "config.json")
+    # Exact: the table must show every value that `record --pob-update` will change.
+    exact = Tolerance(relative=0.0, absolute=0.0)
+    ref = pinned_pob_ref()
+    rows: list[BumpRow] = []
+    old_refs: list[str] = []
+    pob_version = ""
+    for b in entries(args.only):
+        bid = b["id"]
+        if not build_path(bid).exists() or not expected_path(bid).exists():
+            rows.append(BumpRow(bid, "missing", "kein Vergleichswert vorhanden"))
+            continue
+        expected = load_json(expected_path(bid))
+        old = str(expected.get("pobRef") or "unbekannt")
+        if old not in old_refs:
+            old_refs.append(old)
+        try:
+            _, result = evaluate(pob, engine, bid)
+        except pob.PoBError as exc:
+            rows.append(BumpRow(bid, "error", str(exc).splitlines()[0][:200]))
+            continue
+        pob_version = result.get("pobVersion") or pob_version
+        changes = bump_changes(result["stats"], expected["stats"], cfg["compareStats"], exact)
+        rows.append(BumpRow(bid, "changed" if changes else "same", changes=changes))
+    text = bump_report(rows, old_refs, ref, pob_version)
+    print(text)
+    if args.out:
+        Path(args.out).write_text(text + "\n", encoding="utf-8")
+    return 1 if any(r.status == "error" for r in rows) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):  # Windows consoles default to cp1252
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["fetch", "import", "record", "check"])
+    p.add_argument("command", choices=["fetch", "import", "record", "check", "compare"])
     p.add_argument("--code", help="import: build code to store as builds/<ID>.xml")
     p.add_argument("--only", action="append", metavar="ID", help="limit to this build id (repeatable)")
     p.add_argument("--missing", action="store_true", help="record: only builds without expected values")
+    p.add_argument("--pob-update", action="store_true",
+                   help="record: re-record after a PoB bump without the GUI check (review the `compare` table)")
+    p.add_argument("--out", help="compare: also write the table to this file")
     p.add_argument("--pob-home", help="PoB install dir (default: .pob, or ASTROLABE_POB_HOME)")
     args = p.parse_args(argv)
-    commands = {"fetch": cmd_fetch, "import": cmd_import, "record": cmd_record, "check": cmd_check}
+    commands = {"fetch": cmd_fetch, "import": cmd_import, "record": cmd_record, "check": cmd_check,
+                "compare": cmd_compare}
     return commands[args.command](args)
 
 
