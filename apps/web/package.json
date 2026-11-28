@@ -6,6 +6,7 @@
   "description": "Astrolabe frontend (React + Vite): app shell, build overview and design-system gallery on sample data.",
   "scripts": {
     "dev": "vite",
+    "dev:reference": "REFERENCE=1 vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "typecheck": "tsc -p tsconfig.json",

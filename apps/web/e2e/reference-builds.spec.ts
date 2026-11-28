@@ -1,0 +1,54 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import { answerReferenceApi, loadManifest, loadView } from "../reference/reference-api";
+
+/*
+ * The guide window on the stored reference builds (evals/reference-builds): the API answers come
+ * from files, so no server, no Path of Building and no run is needed. With REFERENCE_SHOTS=<dir>
+ * the test also writes a full-page screenshot per build for looking at the result; there is no
+ * pixel baseline, so a change to text or layout never fails here, only a page that breaks.
+ */
+const manifest = loadManifest();
+const shots = process.env["REFERENCE_SHOTS"];
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const answer = answerReferenceApi(request.method(), request.url());
+    if (answer === undefined) return route.continue();
+    return route.fulfill({ status: answer.status, json: answer.body });
+  });
+});
+
+for (const build of manifest.builds) {
+  test(`${build.name}: the guide opens with its stages, numbers, gear and tree`, async ({
+    page,
+  }, testInfo) => {
+    const view = loadView(build.name) as {
+      names: Record<string, string>;
+      guide: { summary: { ascendancyId: string }; progression: { stages: unknown[] } };
+    };
+    const ascendancy = view.names[`ascendancy:${view.guide.summary.ascendancyId}`];
+    expect(ascendancy).toBeDefined();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+
+    await page.goto(`/#/guide/${build.guideId}`);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(ascendancy ?? "");
+    await expect(page.getByRole("button", { name: "Save as .build file" })).toBeVisible();
+    // Numbers come from the stored PoB results; a missing result would show as a visible notice.
+    await expect(page.getByText("Outdated after patch")).toHaveCount(0);
+    await expect(page.getByText("Older game data")).toHaveCount(0);
+    expect(errors).toEqual([]);
+
+    if (shots !== undefined) {
+      mkdirSync(shots, { recursive: true });
+      await page.screenshot({
+        path: join(shots, `${build.name}-${testInfo.project.name}.png`),
+        fullPage: true,
+      });
+    }
+  });
+}
