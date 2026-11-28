@@ -1,0 +1,25 @@
+{
+  "id": "faq-bad",
+  "kind": "quality",
+  "description": "Answers that solve nothing.",
+  "section": "faq",
+  "content": [
+    {
+      "question": [
+        {
+          "type": "text",
+          "text": "Is the build good?"
+        }
+      ],
+      "answer": [
+        {
+          "type": "text",
+          "text": "Yes, it is very good and you will enjoy it."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "faq-actionable": false
+  }
+}

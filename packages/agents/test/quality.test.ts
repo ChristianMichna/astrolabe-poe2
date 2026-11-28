@@ -108,6 +108,9 @@ describe("measured rules", () => {
 });
 
 describe("judged questions", () => {
+  const progressionIds = rubric.questions
+    .filter((q) => q.section === "progression")
+    .map((q) => q.id);
   const verdictFor = (met: boolean, part?: string) => ({
     verdicts: rubric.questions
       .filter((q) => q.section === "progression")
@@ -132,9 +135,9 @@ describe("judged questions", () => {
   it("passes met answers and returns an unmet one to the detail task of its part", () => {
     expect(run(verdictFor(true))).toEqual([]);
     const found = run(verdictFor(false, "act-1"), "S9.stage-act-1");
-    expect(found.map((f) => [f.code, f.returnTo])).toEqual([
-      ["quality-stage-concrete", "S9.stage-act-1"],
-    ]);
+    expect(found.map((f) => [f.code, f.returnTo])).toEqual(
+      progressionIds.map((id) => [`quality-${id}`, "S9.stage-act-1"]),
+    );
   });
 
   it("makes the judge name the part of a section made of parts, and every question once", async () => {
@@ -147,11 +150,15 @@ describe("judged questions", () => {
       progression: { stages: [] },
     } as never as GuideDraft) as never as { check: (p: unknown) => Promise<{ code: string }[]> };
     expect((await spec.check(verdictFor(true))).map((f) => f.code)).toEqual([]);
-    expect((await spec.check(verdictFor(false))).map((f) => f.code)).toEqual(["part_missing"]);
-    expect((await spec.check({ verdicts: [] })).map((f) => f.code)).toEqual(["missing_answer"]);
-    expect((await spec.check(verdictFor(false, "no-such-stage"))).map((f) => f.code)).toEqual([
-      "part_unknown",
-    ]);
+    expect((await spec.check(verdictFor(false))).map((f) => f.code)).toEqual(
+      progressionIds.map(() => "part_missing"),
+    );
+    expect((await spec.check({ verdicts: [] })).map((f) => f.code)).toEqual(
+      progressionIds.map(() => "missing_answer"),
+    );
+    expect((await spec.check(verdictFor(false, "no-such-stage"))).map((f) => f.code)).toEqual(
+      progressionIds.map(() => "part_unknown"),
+    );
   });
 
   it("refuses a rule that sends a finding to a task that cannot fix it", () => {

@@ -565,6 +565,24 @@ code {
   gap: var(--ef-space-5);
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 }
+.stage-unsupported__note {
+  color: var(--ef-color-text-muted);
+}
+.stage-unsupported {
+  display: grid;
+  gap: var(--ef-space-2);
+  padding-left: var(--ef-space-5);
+}
+.stage-unsupported li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-2);
+  align-items: baseline;
+}
+.stage-unsupported__source {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+}
 .guide-unresolved {
   border-bottom: 1px dashed var(--ef-color-warning);
 }
