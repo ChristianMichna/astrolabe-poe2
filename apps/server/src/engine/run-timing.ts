@@ -63,8 +63,8 @@ function overlap(a: Interval, list: readonly Interval[]): number {
   return total;
 }
 
-/** Phases in which the run waits for the player (question, pause, failure until resume or redo). */
-const WAITING: ReadonlySet<string> = new Set(["waiting_user", "paused", "failed"]);
+/** Phases in which the run waits for the player: question, pause, failure until resume or redo, a finished guide until it is commented on. */
+const WAITING: ReadonlySet<string> = new Set(["waiting_user", "paused", "failed", "done"]);
 
 /**
  * Where the time of a run went, from its events alone (no extra bookkeeping). `events` are the
@@ -135,10 +135,9 @@ export function summarizeRunTiming(runId: string, events: readonly RunEvent[]): 
       case "run.phase":
         if (WAITING.has(event.phase)) {
           waitingSince ??= now;
-          if (event.phase === "failed") abandon(now);
+          if (event.phase === "failed" || event.phase === "done") abandon(now);
         } else {
           closeWaiting(now);
-          if (event.phase === "done") abandon(now);
         }
         break;
       default:

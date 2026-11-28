@@ -118,6 +118,22 @@ describe("summarizeRunTiming", () => {
     expect(t.unaccountedMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("books the idle time of a finished run, reopened by a comment, as player time", () => {
+    seq = 0;
+    const events = [
+      ev({ type: "run.phase", phase: "planning" }, 0),
+      started("S9.faq#1", "S9.faq", 1, 1),
+      ev({ type: "task.submitted", taskId: "S9.faq#1" }, 5),
+      ev({ type: "task.accepted", taskId: "S9.faq#1" }, 6),
+      ev({ type: "run.phase", phase: "done" }, 7),
+      ev({ type: "run.phase", phase: "planning" }, 86_407),
+      started("S9.faq#1", "S9.faq", 1, 86_408),
+    ];
+    const t = summarizeRunTiming(RUN, events);
+    expect(t.userMs).toBe(86_400_000);
+    expect(t.tasks[1]?.gapBeforeMs).toBe(2_000);
+  });
+
   it("does not invent numbers for a run without tasks or too few events", () => {
     seq = 0;
     const t = summarizeRunTiming(RUN, [ev({ type: "run.phase", phase: "planning" }, 0)]);
