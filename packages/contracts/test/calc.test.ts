@@ -139,6 +139,22 @@ describe("result validation", () => {
     ).toThrow();
   });
 
+  it("rejects sources that do not match the unsupported lines", () => {
+    const source = { kind: "item", slot: "Fixture Slot" };
+    for (const unsupportedModSources of [
+      [],
+      [{ line: "Other line", sources: [source] }],
+      [
+        { line: "Fixture unsupported line", sources: [source] },
+        { line: "Fixture unsupported line", sources: [source] },
+      ],
+    ]) {
+      expect(() =>
+        parseCalcResult("calc.stats", { ...calcResult, unsupportedModSources }),
+      ).toThrow();
+    }
+  });
+
   it("calc.validate lists unsupported lines with their sources", () => {
     const v = parseCalcResult("calc.validate", {
       ok: false,
