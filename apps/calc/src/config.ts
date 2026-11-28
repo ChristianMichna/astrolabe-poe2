@@ -20,6 +20,13 @@ export const PoolConfig = z
     restartBackoffMs: z.int().nonnegative(),
     /** Grace period for a worker to exit after stdin closes, then it is killed. */
     stopGraceMs: z.int().nonnegative(),
+    /**
+     * Value tree-only candidates of `calc.evalBatch` in the live build and restore the tree
+     * (worker method `calc.evalTree`) instead of saving and reloading the build per candidate.
+     */
+    fastTreeEval: z.boolean(),
+    /** Candidates per worker request on the fast path (one request = one build restore check batch). */
+    fastTreeChunk: z.int().positive(),
     /** LuaJIT collector settings (collectgarbage setpause/setstepmul): memory vs. speed. */
     luaGc: z.object({ pause: z.int().positive(), stepmul: z.int().positive() }).strict(),
   })

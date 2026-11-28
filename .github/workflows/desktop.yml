@@ -20,6 +20,8 @@ on:
       - "apps/mcp-bridge/**"
       - "config/desktop/**"
       - "config/forge/**"
+      # the PoB pin: a bump must ship a new installer with the new PoB (docs/day0-runbook.md)
+      - "tools/setup_pob.sh"
       - ".github/workflows/desktop.yml"
   push:
     branches: [main]
@@ -34,6 +36,8 @@ on:
       - "apps/mcp-bridge/**"
       - "config/desktop/**"
       - "config/forge/**"
+      # the PoB pin: a bump must ship a new installer with the new PoB (docs/day0-runbook.md)
+      - "tools/setup_pob.sh"
       - ".github/workflows/desktop.yml"
   schedule:
     # Nightly: the whole recorded run S0 to S11 with the real tree search (takes hours).

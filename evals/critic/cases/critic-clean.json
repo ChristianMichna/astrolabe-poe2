@@ -1,0 +1,26 @@
+{
+  "id": "critic-clean",
+  "kind": "critic",
+  "description": "A clean, specific passage with a calc reference for its quantity.",
+  "section": "mechanics",
+  "content": {
+    "explanation": [
+      {
+        "type": "text",
+        "text": "<SupportGem> raises the damage of <MainSkill> to "
+      },
+      {
+        "type": "calc",
+        "ref": {
+          "calcId": "calc-target-dps",
+          "stat": "CombinedDPS"
+        }
+      },
+      {
+        "type": "text",
+        "text": " against a single target, because every hit applies <Ailment>, the condition <KeyPassive> needs."
+      }
+    ]
+  },
+  "expectedKinds": []
+}

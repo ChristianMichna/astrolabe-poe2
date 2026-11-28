@@ -1,12 +1,18 @@
 {
   "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026); counts live in guide-rubric.json, never here.",
-  "version": "guide-spec-1",
+  "version": "guide-spec-2",
   "items": [
     {
       "id": "depth",
       "title": "Depth of a good community guide",
       "appliesTo": ["S9.*", "S10.quality-*"],
       "text": "The guide is held to the level of detail of the best community build guides: it explains, in order, what to do, when and why, so a player can follow it without outside research. A statement that would fit any build (for example 'get resistances', 'use good gear') is not enough; say which, where it comes from and what it replaces."
+    },
+    {
+      "id": "endgame-first",
+      "title": "Endgame and high budget come first",
+      "appliesTo": ["S9.summary", "S9.atlas", "S9.tier-*", "S9.slot-*", "S10.quality-*"],
+      "text": "The product owner weighs the endgame and the high-budget versions of a build far above the levelling: they carry the most depth. Levelling stages must be solid and followable, but the endgame gear path, the atlas advice and the most expensive gear tier are where the guide must be most specific, with the upgrade order and the reason for each item."
     },
     {
       "id": "numbers-by-reference",
@@ -37,7 +43,8 @@
         "summary-strengths",
         "summary-weaknesses",
         "summary-closing",
-        "summary-concrete"
+        "summary-concrete",
+        "summary-specific"
       ]
     },
     {
@@ -50,7 +57,8 @@
         "mechanics-interactions",
         "mechanics-defences",
         "mechanics-gem-setups",
-        "mechanics-reasons"
+        "mechanics-reasons",
+        "mechanics-catalog"
       ]
     },
     {
@@ -65,7 +73,8 @@
         "playstyle-bossing",
         "playstyle-tips",
         "playstyle-mistakes",
-        "playstyle-followable"
+        "playstyle-followable",
+        "playstyle-specific"
       ]
     },
     {
@@ -73,7 +82,13 @@
       "title": "Endgame",
       "appliesTo": ["S9.atlas"],
       "text": "Describe the endgame as phases in the order the player goes through them, with waystone advice and the modifiers to avoid.",
-      "rubric": ["atlas-strategy", "atlas-phases", "atlas-waystones", "atlas-concrete"]
+      "rubric": [
+        "atlas-strategy",
+        "atlas-phases",
+        "atlas-waystones",
+        "atlas-concrete",
+        "atlas-build-specific"
+      ]
     },
     {
       "id": "variants",
@@ -99,15 +114,16 @@
         "stage-tree-notes",
         "stage-checklist",
         "stage-gear-notes",
-        "stage-concrete"
+        "stage-concrete",
+        "stage-specific"
       ]
     },
     {
       "id": "tier",
       "title": "A gear budget tier",
       "appliesTo": ["S9.tier-*"],
-      "text": "Describe what the character wears at this budget and which slot to improve first when currency arrives.",
-      "rubric": ["tier-description"]
+      "text": "Describe what the character wears at this budget and which slot to improve first when currency arrives. The most expensive tier names the chase items it is built around, what each adds for this build and the order to acquire them.",
+      "rubric": ["tier-description", "gear-upgrade-path", "gear-aspirational"]
     },
     {
       "id": "slot",

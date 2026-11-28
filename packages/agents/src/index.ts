@@ -34,6 +34,7 @@ export type {
   TargetTree,
 } from "./ports.js";
 export { evaluationsJob, S3_KEY } from "./stages/s3-evaluate.js";
+export { S4_KEY, selectionStep } from "./stages/s4-select.js";
 export { createForgePipeline, FORGE_PIPELINE_ID } from "./pipeline-forge.js";
 export { skillTask, SkillChoice } from "./stages/s0-skill.js";
 export { profileBase, profileTask, ProfileExtension } from "./stages/s1-profile.js";
@@ -44,7 +45,7 @@ export {
   rejectedFindings,
   userEntities,
 } from "./stages/s2-candidates.js";
-export { requestContext } from "./stages/context.js";
+export { requestContext, requestView } from "./stages/context.js";
 export {
   GemSetupSubmission,
   S5_GEMS_KEY,
@@ -60,10 +61,43 @@ export {
   S6_STAGES_KEY,
 } from "./stages/s6-progression.js";
 export { GuideSpec, itemsFor, specRubricGaps, withGuideSpec } from "./guide-spec.js";
-export { QualityRubric } from "./quality/rubric.js";
-export { rubricFindings } from "./stages/s10-quality.js";
-export type { GuideDraft } from "./stages/s10-validate.js";
+export {
+  QualityRubric,
+  RUBRIC_SECTIONS,
+  rubricChecks,
+  type RubricCheck,
+  type RubricSection,
+} from "./quality/rubric.js";
+export { qualityKey, rubricFindings } from "./stages/s10-quality.js";
+export { draftEntities, GuideDraft, runGates } from "./stages/s10-validate.js";
 export { gearKey } from "./stages/s7-gear.js";
 export { commentEffect, type CommentEffect } from "./section-dependents.js";
 export { craftDetailKey, slotDetailKey, stageDetailKey } from "./stages/s9-detail.js";
 export { slotSlug } from "./stages/s8-craft.js";
+export {
+  DETAIL_KEYS,
+  judgedSections,
+  judgeQuestions,
+  qualityContext,
+  QualityVerdict,
+  sectionView,
+  verdictProblems,
+} from "./stages/s10-quality.js";
+export {
+  CRITIC_ISSUE_KINDS,
+  CRITIC_SECTIONS,
+  criticContext,
+  CriticVerdict,
+  GuideDraft as GuideDraftSchema,
+} from "./stages/s10-validate.js";
+export { INDEPENDENT_REVIEW, S10_CRITIC, S10_QUALITY } from "./prompts.js";
+export { measureRubric, RUBRIC_SECTIONS, type RubricSection } from "./quality/rubric.js";
+export {
+  caseProblems,
+  CriticAnswer,
+  CriticEvalAnswers,
+  CriticEvalCase,
+  CriticEvalConfig,
+  scoreCritic,
+  type CriticEvalScore,
+} from "./quality/critic-eval.js";

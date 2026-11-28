@@ -1,0 +1,25 @@
+{
+  "id": "faq-good",
+  "kind": "quality",
+  "description": "Symptom-based answers with steps.",
+  "section": "faq",
+  "content": [
+    {
+      "question": [
+        {
+          "type": "text",
+          "text": "My minions die on bosses."
+        }
+      ],
+      "answer": [
+        {
+          "type": "text",
+          "text": "Check that <Buff> is active and that the minion gem is supported by <SupportGem>; if they still die, take <KeyPassive> before more damage nodes and bring <MinionSkill> back before <BossTell>."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "faq-actionable": true
+  }
+}

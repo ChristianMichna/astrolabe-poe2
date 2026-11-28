@@ -132,6 +132,15 @@ einem vollen `calc.stats`. `meta.version` liefert zusätzlich `dataHash` der
 geladenen PoB-Daten für Cache-Schlüssel. Feste Protokollgrenzen:
 `MAX_BUILD_PAYLOAD_CHARS` (Build-Payload) und 20 000 Zeichen je Item-Text.
 
+Zeilen, die PoB nicht oder nur teilweise rechnet, stehen in
+`CalcResult.unsupportedMods`; seit 0.31.0 zusätzlich in
+`unsupportedModSources` (`UnsupportedMod`: Zeile plus jede Quelle, Item-Slot
+oder Passive), damit Gate G2 und der Guide sagen können, welches Item oder
+welcher Knoten nicht mitgerechnet ist. Ältere gespeicherte Ergebnisse haben das
+Feld nicht. `calc.validate` (Gate G2) prüft einen Build-Zustand ohne Profil:
+lädt und rechnet er, PoB-Hinweise als `pob_warning`, nicht gerechnete Zeilen
+mit Quelle; `ok` heißt weder Befund noch nicht gerechnete Zeile.
+
 ## Befehle
 
 ```bash

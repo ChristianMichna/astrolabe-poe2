@@ -22,7 +22,8 @@ den Vertrag.
 | `build.applyPatch` | fertig (alle Ops aus `PatchOp`, siehe unten) |
 | `calc.evalBatch` | fertig: Kandidaten (Patch-Ops) gegen einen Basis-Zustand, nur Deltas der gewünschten Metriken |
 | `calc.nodePower` | fertig: Wert jedes erreichbaren Passives (Deltas, Pfadkosten); der Worker kennt dafür intern `tree.reachable` |
-| `calc.itemPower`, `calc.validate` | folgen in eigenen PRs; bis dahin Fehler `unknown_method` |
+| `calc.validate` | fertig: Gate G2 für einen Zustand ohne Profil (lädt und rechnet er, PoB-Hinweise als `pob_warning`, eigene Hinweise des Workers wie nicht endliche Werte als `calc_notice`, nicht gerechnete Zeilen mit Quelle) |
+| `calc.itemPower` | folgt in eigenem PR; bis dahin Fehler `unknown_method` |
 
 ## Benutzung
 
@@ -106,6 +107,9 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
 - `unsupportedMods`: Item-Zeilen, die PoB nicht oder nur teilweise versteht
   (`modLine.extra`, rot in PoB), und Zeilen verteilter Passives, für die PoB
   keine oder nur teilweise Mods hat (dieselbe Regel wie PoBs Tree-Tooltip).
+- `unsupportedModSources`: dieselben Zeilen, je mit jeder Quelle (`item` mit
+  PoB-Slot-Name oder `passive` mit Knoten-Id), sortiert; so kann der Guide sagen,
+  welches Item oder welcher Knoten nicht mitgerechnet ist.
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.
@@ -197,8 +201,33 @@ Temp-Zustand wird danach freigegeben. Zurück kommen `base` (volles Ergebnis)
 und je Kandidat die Deltas (`Kandidat − Basis`) der angefragten Metriken oder
 ein Fehler `{kind, detail}`; ein fehlgeschlagener Kandidat lässt den Rest
 unberührt. Eine Metrik, die in der Basis fehlt, ist `invalid_params`; fehlt sie
-nur beim Kandidaten, scheitert dieser (kein Ersatzwert). Kosten: je Kandidat
+nur beim Kandidaten, scheitert dieser (kein Ersatzwert). Kosten auf dem vollen Pfad: je Kandidat
 Patch (~0,3 s) plus Neuladen (~0,5 s), verteilt auf die Worker.
+
+**Schneller Pfad für Baum-Kandidaten** (`fastTreeEval`, Standard an): Kandidaten,
+deren Ops nur `allocateNodes`/`deallocateNodes` sind, werden nicht in einen
+eigenen Zustand gespeichert und neu geladen. Der Worker (internes `calc.evalTree`,
+nicht Teil des Vertrags) wendet sie auf den geladenen Build an, liest die Stats
+und setzt den Passive-Tree zurück. Das Zurücksetzen nutzt PoBs eigenes
+`PassiveSpec:ImportFromNodeList` mit dem Zustand, wie ihn `PassiveSpec:Save`
+schreibt (ohne freie Granted-Knoten, mit Waffensets und Sekundär-Ascendancy;
+PoBs `CreateUndoState` tut das nicht und liefert nach dem Zurücksetzen andere
+Zahlen, z. B. `sharedManaEffectiveLife`). Nach einem Chunk (`fastTreeChunk`
+Kandidaten je Worker-Anfrage) wird der Baum wieder zurückgesetzt und **alle**
+Stats werden mit der Basis verglichen. Zusätzlich vergleicht der Worker nach jedem Zurücksetzen billig die Struktur des
+Baums (Knoten, Waffensets, Klasse, Mastery). Weicht etwas ab (`tree-drift`-Event),
+wird nichts aus dem Chunk verwendet: der Worker lädt den Build neu und die
+Kandidaten laufen über den vollen Pfad. Scheitert ein Chunk als Ganzes (Worker-Fehler,
+unlesbare Antwort, `tree-fallback`-Event), läuft er ebenfalls über den vollen Pfad;
+der Batch scheitert dadurch nicht. Nach einem schnellen Chunk lädt der Worker den
+Build vor `build.applyPatch` und `tree.reachable` neu (gleiche Zahlen, aber PoBs
+Objekt hat nicht die gespeicherte Form), damit gespeicherte Zustände und `inputHash`
+nicht von der Vorgeschichte des Workers abhängen. Die `calcId` eines schnellen Kandidaten
+wird aus der Basis-`calcId` und seinen Ops abgeleitet; sie identifiziert nur den
+Kandidaten (siehe Vertragshinweis), die Zahlen sind gleich denen des vollen
+Pfades (Test `patch.pob.test.ts`, alle Stats des Builds, exakt gleich).
+Gemessen (Golden `pr2-synthetic-fixture`, 96 Kandidaten, warm): 1 Worker
+752 → 140 ms je Kandidat, 4 Worker 222 → 45 ms.
 
 `build.export` liefert genau das XML, aus dem `inputHash` berechnet wurde.
 
@@ -206,7 +235,8 @@ Patch (~0,3 s) plus Neuladen (~0,5 s), verteilt auf die Worker.
 
 - `config/calc/pool.json`: Größe (`"auto"` = min(`maxWorkers`, CPU-Kerne − 1,
   freier Speicher / 2 / `workerMemoryMb`), mindestens 1), Timeouts, Recycling,
-  Neustart-Regeln, LuaJIT-Speicherbereinigung (`luaGc`).
+  Neustart-Regeln, LuaJIT-Speicherbereinigung (`luaGc`), schneller Baum-Pfad
+  (`fastTreeEval`, `fastTreeChunk`).
 - `config/calc-profiles/<id>.json`: Calc-Profile. Ein Profil setzt Optionen aus
   PoBs Config-Tab, mit PoBs eigenen Optionsnamen (`Modules/ConfigOptions.lua`).
   Der Worker lehnt unbekannte Optionen und Werte ab, die nicht zum Typ der

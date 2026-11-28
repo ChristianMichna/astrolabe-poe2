@@ -336,7 +336,7 @@ das echte PoB läuft nur, wenn `.pob/` existiert (lokal nach
 
 ## Daten-Release veröffentlichen
 
-`.github/workflows/data-release.yml` (nur per Hand von `main`, `workflow_dispatch`) baut
+`.github/workflows/data-release.yml` (veröffentlicht nur per Hand von `main`, `workflow_dispatch`) baut
 Snapshot, Game-Data und Katalog wie `data-snapshot.yml` (inklusive der Pipeline-Tests
 gegen echtes PoB) und veröffentlicht den Katalog als GitHub-Release mit Tag
 `data-poe2-<Version>-r<n>` (die Release-ID im Manifest ist `poe2-<Version>+r<n>`; im
@@ -352,6 +352,15 @@ im Manifest ein. Der Befehl dafür ist `catalog-diff <von> <nach>` (Katalog-Ordn
 Shard-Hashes werden geprüft; gleiche Arten auf beiden Seiten sind Pflicht). Der Befehl
 `diff` vergleicht dagegen zwei Roh-Snapshots.
 
+### Generalprobe (Day 0)
+
+Derselbe Workflow läuft jede Nacht (`schedule`) und von Hand mit `dry-run` als Generalprobe: kompletter Build
+(PoB-Tests, Snapshot, Game-Data, Item-Bilder, Katalog) gegen den Patch, den der Update-Server gerade meldet
+(oder die eingegebene `game-version`), Diff gegen das neueste veröffentlichte Daten-Release (oder `previous-tag`),
+ohne Veröffentlichen. Ein Fehler beim Abfragen der Releases lässt die Probe scheitern; nur wenn es noch kein
+Daten-Release gibt, läuft sie ohne Diff. Wie ein echter Lauf nur von `main`. Ablauf am Release-Tag:
+`docs/day0-runbook.md`.
+
 ## Patch-Watcher (F-01, Day-0)
 
 `.github/workflows/patch-watch.yml` läuft stündlich und ruft `astrolabe-data patch-watch` auf. Der Befehl vergleicht
@@ -360,20 +369,36 @@ PoB-PoE2-Release mit dem Pin (`config/data-pipeline/watch.json`: Repo, Pin-Datei
 (Exit-Code 3), legt der Workflow ein Issue mit dem Label `patch-watch` an oder aktualisiert es und schließt es, sobald
 alles erledigt ist.
 
-- Neues PoB-Release: Pin anheben, Golden Builds in CI vergleichen, danach „Data release“ starten.
+- Neues PoB-Release: Der Watcher **bereitet den Bump vor** (Projektplan, „Upgrade-Ablauf für neue PoB-Releases“),
+  einmal je Release auf dem Branch `pob-bump/<tag>`:
+  1. Job `bump-prepare` (nur Leserechte, führt PoB aus): `astrolabe-data pob-pin --sha <commit> --tag <tag>` hebt
+     `POB_REF` in der Pin-Datei an (Zeilenkommentar nennt das Release), `tools/setup_pob.sh` baut das neue PoB,
+     `golden_builds.py compare` rechnet alle Golden Builds damit und listet jeden geänderten Wert gegen die mit dem
+     alten Pin aufgezeichneten Sollwerte (vorher, nachher, Änderung in Prozent), `record --pob-update` zeichnet die
+     Sollwerte neu auf. Ergebnis ist ein Patch plus Vergleichstabelle als Artefakt.
+  2. Job `bump-publish` (Schreibrechte, führt nur git, die GitHub-CLI und `tools/check_bump_patch.py` aus): nimmt
+     nur einen Patch an, der genau die geplante Pin-Zeile und bestehende `evals/golden/expected/*.json` ändert (keine
+     neuen, gelöschten, umbenannten oder Binärdateien), pusht den Branch, öffnet einen PR mit der Tabelle (verbietet
+     das Repo Actions das Öffnen von PRs, steht im Lauf eine Warnung mit dem Vergleichslink), startet CI, Golden
+     Builds und den Installer-Build per `workflow_dispatch` (Pushes mit dem Workflow-Token lösen selbst keine Workflows
+     aus; der Installer-Build veröffentlicht von einem Branch nie) und kommentiert das Watch-Issue.
+
+  Hat `record` keinen einzigen Build neu aufgezeichnet, bricht der Lauf ab statt einen Pin ohne Sollwerte
+  vorzuschlagen; einzelne gescheiterte Builds stehen mit Fehlertext in der Tabelle.
+
+  Existiert der Branch schon, passiert nichts mehr; für einen neuen Versuch den Branch löschen. Mergen und danach
+  „Data release“ starten bleiben Entscheidungen von Menschen.
 - Neuer Spielpatch ohne neues PoB-Release: Der Watcher kann nicht wissen, ob das gepinnte PoB den Patch schon
   abdeckt (Pin früher angehoben, Fix-Release für den alten Patch). Er fragt deshalb nach den Release-Notes: Deckt es
   den Patch ab, „Data release“ starten; sonst **Katalog-only**: ein Daten-Release würde PoB-Daten eines älteren
   Patches tragen und darf nicht als vollständig veröffentlicht werden (Projektplan, „Grenzen und Umgang damit“).
 - Als Daten-Release zählt, was auch die App lädt: veröffentlicht, mit Katalog- und Prüfsummen-Asset; Pre-Releases
   zählen mit (wie `includePrereleases` der App). Es werden die ersten 100 Releases gelesen.
-- Der Plan sah einen automatisch geöffneten PR für den Pin vor. Der Watcher öffnet bewusst nur ein Issue: ein PR
-  aus dem Workflow löst keine CI aus, und der Pin gehört erst nach dem Golden-Build-Vergleich angehoben.
 - Ein dauerhaft fehlschlagender Lauf zeigt sich nur als roter Lauf; GitHub schaltet geplante Workflows nach 60 Tagen
   ohne Repository-Aktivität ab.
 
-Der Watcher meldet nur. Pin-Anhebung und Veröffentlichung bleiben Entscheidungen von Menschen: Daten-Releases sind
-unveränderlich, und ein PoB-Wechsel braucht den Vergleich der Golden Builds.
+Der Watcher veröffentlicht nichts: Daten-Releases sind unveränderlich, und ein PoB-Wechsel wird erst mit dem
+Merge des vorbereiteten PRs wirksam.
 
 ## Item-Grafiken (F-30, ADR-0007)
 

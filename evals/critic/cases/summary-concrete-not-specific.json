@@ -1,0 +1,72 @@
+{
+  "id": "summary-concrete-not-specific",
+  "kind": "quality",
+  "description": "Intro is concrete about items and progression, but strengths and weaknesses are boilerplate.",
+  "section": "summary",
+  "content": {
+    "introduction": [
+      [
+        {
+          "type": "text",
+          "text": "<MainSkill> is cast through <SupportGem>, and <KeyUnique> adds an extra effect to every cast."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Defence comes from <DefenceLayerA> on the passive tree, which the build reaches early because it runs along the path to <KeyPassive>."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Level with <LevelingSkill> and switch when <MainSkill> drops; the endgame setup adds <ChaseUnique> for <EffectB>."
+        }
+      ]
+    ],
+    "strengths": [
+      [
+        {
+          "type": "text",
+          "text": "Fast clear."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Strong bossing."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Fun to play."
+        }
+      ]
+    ],
+    "weaknesses": [
+      [
+        {
+          "type": "text",
+          "text": "Can die if you are not careful."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Gear dependent."
+        }
+      ]
+    ],
+    "closing": [
+      {
+        "type": "text",
+        "text": "A strong build for all content."
+      }
+    ]
+  },
+  "expected": {
+    "summary-concrete": true,
+    "summary-specific": false
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "critic-contradiction",
+  "kind": "critic",
+  "description": "Introduction calls a layer the main defence, the next sentence tells the player to skip it.",
+  "section": "summary",
+  "content": {
+    "introduction": [
+      [
+        {
+          "type": "text",
+          "text": "The build stands on <DefenceLayerA>, its main defence from the first map on."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "You can skip <DefenceLayerA> entirely and put those points into damage."
+        }
+      ]
+    ]
+  },
+  "expectedKinds": ["contradiction"]
+}
