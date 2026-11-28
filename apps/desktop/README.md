@@ -165,6 +165,9 @@ fehlschlägt. Kein Rückfall auf ein älteres Release, wenn das neueste nachträ
   Logs liegen im Artefakt `e2e-windows`. Lokal (Windows):
   `pnpm --filter @astrolabe/desktop e2e:windows <Astrolabe-Setup.exe> <Ausgabeordner>` mit
   `EXPECT_DATA_RELEASE_ID=poe2-<Version>+r<n>`.
+- **Release-Gate:** Der Job „Publish release“ läuft nur, wenn „Windows end-to-end“ und der lokale Update-Check grün sind.
+  Der Selbsttest endet mit zwei weiteren Beenden-und-Starten-Zyklen (kein `Astrolabe.exe` darf zurückbleiben, jeder
+  Start muss allein antworten, Schutz gegen Fehler wie den Startabsturz in v0.1.256) und einer stillen Deinstallation.
 - **Update-Test (`e2e/update.ts`):** installiert das vorige App-Release, lässt die App die neue Version
   finden, laden, prüfen (SHA-512 aus `latest.yml`) und per „Restart to update“ installieren, und startet
   sie als neue Version. Job „Windows update check (local feed)“ läuft in jedem PR gegen einen lokalen

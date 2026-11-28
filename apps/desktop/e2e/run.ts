@@ -610,7 +610,71 @@ async function main(): Promise<void> {
     },
   );
 
+  // Repeated quit/start cycles: a process left behind keeps the single-instance lock, so every
+  // later start would only talk to it (the v0.1.256 startup crash). After each quit no
+  // Astrolabe.exe may be left, and each start must answer on its own.
+  await step("Two more quit and start cycles leave no process behind", async () => {
+    for (const cycle of [1, 2]) {
+      const running = app;
+      if (running?.pid === undefined) throw new Error("the app is not running");
+      const gone = new Promise<void>((done) => running.once("exit", () => done()));
+      spawnSync("taskkill", ["/PID", String(running.pid)], { stdio: "ignore" });
+      await Promise.race([gone, sleep(QUIT_LIMIT_MS)]);
+      if (running.exitCode === null) {
+        throw new Error(`cycle ${cycle}: the app did not quit within ${QUIT_LIMIT_MS / 1000}s`);
+      }
+      await until(`cycle ${cycle}: no Astrolabe.exe left`, 30_000, async () =>
+        astrolabeProcesses().length === 0 ? true : undefined,
+      ).catch((error: unknown) => {
+        throw new Error(
+          `${error instanceof Error ? error.message : String(error)}; still running: ${astrolabeProcesses().join(", ")}`,
+        );
+      });
+      app = spawn(join(installDir, "Astrolabe.exe"), [`--remote-debugging-port=${DEBUG_PORT}`], {
+        stdio: "ignore",
+      });
+      await until(`cycle ${cycle}: health check after the start`, 180_000, async () => {
+        if (app?.exitCode !== null) throw new Error(`app exited with ${app?.exitCode}`);
+        return (await api(token, "/api/health").catch(() => undefined)) as unknown;
+      });
+    }
+  });
+
   await shot("03-end");
+
+  await step("Uninstall silently removes the app", async () => {
+    const running = app;
+    if (running?.pid !== undefined) {
+      spawnSync("taskkill", ["/PID", String(running.pid), "/T", "/F"], { stdio: "ignore" });
+    }
+    app = undefined;
+    await until("no Astrolabe.exe before the uninstall", 30_000, async () =>
+      astrolabeProcesses().length === 0 ? true : undefined,
+    );
+    const uninstaller = readdirSync(installDir).find((name) => /^Uninstall .*\.exe$/i.test(name));
+    if (uninstaller === undefined) throw new Error(`no uninstaller in ${installDir}`);
+    // NSIS copies the uninstaller to a temp folder and returns at once: wait for the folder to go.
+    const run = spawnSync(join(installDir, uninstaller), ["/S"], {
+      stdio: "inherit",
+      timeout: 120_000,
+    });
+    if (run.status !== 0) throw new Error(`uninstaller exited with ${run.status ?? run.error}`);
+    await until("Astrolabe.exe removed", 120_000, async () =>
+      existsSync(join(installDir, "Astrolabe.exe")) ? undefined : true,
+    );
+    if (astrolabeProcesses().length > 0) throw new Error("a process is left after the uninstall");
+  });
+}
+
+/** Image names of running Astrolabe processes (app and its helpers). */
+function astrolabeProcesses(): string[] {
+  const out = spawnSync("tasklist", ["/FI", "IMAGENAME eq Astrolabe.exe", "/FO", "CSV", "/NH"], {
+    encoding: "utf8",
+  }).stdout;
+  return out
+    .split(/\r?\n/)
+    .filter((line) => /^"Astrolabe\.exe"/i.test(line))
+    .map((line) => line.split('","')[1] ?? "?");
 }
 
 let failed = false;

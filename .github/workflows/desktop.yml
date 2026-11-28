@@ -258,7 +258,9 @@ jobs:
     # Installed apps update themselves from the latest release. Only the installer that passed
     # the end-to-end check is published, from main.
     name: Publish release
-    needs: [installer, e2e]
+    # Gate: the installer smoke test (install, start, guide, quit/start cycles, uninstall) and the
+    # update check against the previous release must both have passed.
+    needs: [installer, e2e, update-local]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
