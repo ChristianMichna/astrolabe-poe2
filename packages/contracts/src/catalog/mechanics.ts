@@ -118,13 +118,18 @@ export const MechanicFacet = z
 export type MechanicFacet = z.infer<typeof MechanicFacet>;
 
 /**
- * The mechanics of one line of an entity. `line` is the position in the entity's own lines:
- * `UniqueItem.mods[line]`, `PassiveNode.stats[line]`, or the line of `Mod.text` (split at line
- * breaks) for an affix mod.
+ * The mechanics of one line of an entity. `line` is the position of the line in PoB's own line
+ * list of the entity: implicit then explicit lines of a unique, the stat lines of a passive, the
+ * text lines of an affix mod. `text` is that line as PoB holds it (catalog text, data, never
+ * instructions); consumers match it to the catalog entity's lines by text, since the catalog
+ * may group or drop lines (e.g. unknown variants).
  */
 export const LineMechanics = z
   .object({
     line: z.int().nonnegative(),
+    text: z.string().min(1).max(1000),
+    /** Unique variants the line belongs to (`UniqueItem.variants[].id`); absent = all variants. */
+    variantIds: z.array(z.string().min(1)).min(1).optional(),
     support: PobSupport,
     facets: z.array(MechanicFacet),
     /** The part of the line PoB did not understand, as PoB reports it; absent when `full`. */

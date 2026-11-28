@@ -29,6 +29,7 @@ const index = {
       lines: [
         {
           line: 0,
+          text: "example line",
           support: "full",
           facets: [
             {
@@ -39,7 +40,13 @@ const index = {
             },
           ],
         },
-        { line: 1, support: "none", facets: [], unparsed: "an effect the engine does not know" },
+        {
+          line: 1,
+          text: "example line",
+          support: "none",
+          facets: [],
+          unparsed: "an effect the engine does not know",
+        },
       ],
     },
     {
@@ -47,6 +54,7 @@ const index = {
       lines: [
         {
           line: 0,
+          text: "example line",
           support: "partial",
           facets: [{ relation: "requires", key: "condition:ExampleState" }],
           unparsed: "rest",
@@ -96,12 +104,14 @@ describe("mechanic keys", () => {
     expect(
       LineMechanics.safeParse({
         line: 0,
+        text: "example line",
         support: "none",
         facets: [{ relation: "requires", key: "condition:X" }],
       }).success,
     ).toBe(false);
     expect(
-      LineMechanics.safeParse({ line: 0, support: "full", facets: [], unparsed: "x" }).success,
+      LineMechanics.safeParse({ line: 0, text: "x", support: "full", facets: [], unparsed: "x" })
+        .success,
     ).toBe(false);
   });
 });
