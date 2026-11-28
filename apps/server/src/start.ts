@@ -250,8 +250,10 @@ async function startServerOwningPool(
           now: () => new Date(),
           logger: options.logger,
         });
+  const exporter = pobCalc;
   const app = createApp({
     assetsDir: options.catalogDir,
+    ...(exporter === undefined ? {} : { exportPobCode: exporter.exportCode.bind(exporter) }),
     ...(craft === undefined ? {} : { craft }),
     ...(economy === undefined ? {} : { economy: economy.price }),
     ...(guideRevalidate === undefined ? {} : { guideRevalidate }),

@@ -25,6 +25,7 @@ import { gemChanges } from "../guide/gem-changes";
 import { loadGuideList, loadGuideView } from "../api/guides";
 import { RichTextView, nameOf } from "../guide/RichTextView";
 import { BuildFileExportButton } from "./BuildFileExport";
+import { StagePobCodeExport } from "./StagePobCode";
 import { GuideFileExportButton, GuideImportButton } from "./GuideFile";
 import { CommentsBanner, GuideCommentsProvider, SectionComments } from "./SectionComments";
 import { RevisionDiffPanel } from "./RevisionDiffPanel";
@@ -279,7 +280,14 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
               id: stage.key,
               label: stage.label,
               hint: `Level ${stage.levelRange[0]}–${stage.levelRange[1]}`,
-              content: <StageView stage={stage} previous={sortedStages[i - 1]} view={view} />,
+              content: (
+                <StageView
+                  stage={stage}
+                  previous={sortedStages[i - 1]}
+                  view={view}
+                  guideId={guideId}
+                />
+              ),
             }))}
           />
           <SectionComments sectionKey="S6.notes" label="Stage notes" />
@@ -417,10 +425,12 @@ function StageView({
   stage,
   previous,
   view,
+  guideId,
 }: {
   stage: ProgressionStage;
   previous: ProgressionStage | undefined;
   view: GuideView;
+  guideId: string;
 }) {
   const { state } = stage;
   return (
@@ -456,6 +466,7 @@ function StageView({
             </ul>
           </>
         ) : null}
+        <StagePobCodeExport key={stage.key} guideId={guideId} stageKey={stage.key} />
       </Panel>
       <StageNumbers stage={stage} view={view} />
       <Panel title="Skills" kicker="Gems of this stage">

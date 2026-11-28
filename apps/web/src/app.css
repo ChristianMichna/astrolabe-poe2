@@ -1239,3 +1239,58 @@ code {
   padding-left: var(--ef-space-5);
   color: var(--ef-color-text-muted);
 }
+
+/* A guide stage as a Path of Building code */
+.pob-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-3);
+  max-width: 72ch;
+}
+
+.pob-code__hint {
+  margin: 0;
+  color: var(--ef-color-text-muted);
+}
+
+.pob-code__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-2);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-muted);
+}
+
+.pob-code__field textarea {
+  padding: var(--ef-space-2) var(--ef-space-3);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-sm);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ef-color-verdigris-bright);
+  background: var(--ef-color-inset);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  border-radius: 0;
+  resize: none;
+  word-break: break-all;
+}
+
+.pob-code__field textarea:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+  outline-offset: 1px;
+}
+
+.pob-code__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-space-3);
+}
+
+.pob-code__status {
+  margin: 0;
+  color: var(--ef-color-text-muted);
+}
