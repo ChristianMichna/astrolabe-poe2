@@ -1,4 +1,4 @@
-import { MechanicKey, splitMechanicKey } from "@astrolabe/contracts";
+import { ClassificationId, MechanicKey, splitMechanicKey } from "@astrolabe/contracts";
 import type {
   EntityRef,
   LineMechanics,
@@ -31,6 +31,23 @@ export interface IndexedEntity {
 interface Occurrence {
   entity: EntityKey;
   line: number;
+  /** `MechanicFacet.modifier`: facets with the same line and value come from one PoB modifier. */
+  modifier: number;
+}
+
+/** A PoB modifier of an entity: `<line>:<modifier>`. */
+export type ModifierRef = `${number}:${number}`;
+
+export function modifierRef(line: number, modifier: number): ModifierRef {
+  return `${line}:${modifier}`;
+}
+
+export function lineOf(ref: ModifierRef): number {
+  return Number(ref.slice(0, ref.indexOf(":")));
+}
+
+export function modifierOf(ref: ModifierRef): number {
+  return Number(ref.slice(ref.indexOf(":") + 1));
 }
 
 interface KeyTable {
@@ -48,16 +65,29 @@ interface KeyTable {
 export interface Tables {
   entities: ReadonlyMap<EntityKey, IndexedEntity>;
   byKey: ReadonlyMap<MechanicKey, KeyTable>;
-  /** Entities with any facet on the key (for key rarity). */
-  keyEntityCount: ReadonlyMap<MechanicKey, number>;
   /** Entities of the index that exist in the catalog. */
   entityCount: number;
   unknownEntities: EntityRef[];
+  /** Unique-only mods of the index, left to their unique. */
+  representedByUnique: EntityRef[];
+  /** Mod → the uniques that have it as a line. */
+  owners: ReadonlyMap<EntityKey, ReadonlySet<EntityKey>>;
+}
+
+/** Two entities of one item: a unique and its own mod, or two mods of one unique. */
+function sameItem(tables: Tables, a: EntityKey, b: EntityKey): boolean {
+  const oa = tables.owners.get(a);
+  const ob = tables.owners.get(b);
+  if (oa?.has(b) === true || ob?.has(a) === true) return true;
+  if (oa === undefined || ob === undefined) return false;
+  for (const o of oa) if (ob.has(o)) return true;
+  return false;
 }
 
 export interface LinkSide {
   entity: EntityKey;
-  lines: Set<number>;
+  /** The PoB modifiers the link rests on; the candidate's lines are their lines. */
+  modifiers: Set<ModifierRef>;
 }
 
 export interface Link {
@@ -67,15 +97,29 @@ export interface Link {
   keys: Set<MechanicKey>;
   confidence: "high" | "low";
   requirement?: SlotRequirement;
+  /**
+   * How many entities of the whole index play each role of this link on its key (fewest over
+   * merged keys): rare roles are the niches. Absent for a role the link does not have.
+   */
+  pool: { providers?: number; consumers: number };
 }
 
 export type SkipReason =
-  "tooManyProviders" | "tooManyConsumers" | "itemConditionWithoutSlot" | "unknownSlot";
+  | "tooManyProviders"
+  | "tooManyConsumers"
+  | "itemConditionWithoutSlot"
+  | "unknownSlot"
+  | "unknownItemCondition";
 
-/** A key whose links were not made, with the reason; reported, never silently cut. */
+/** Links that were not made, with the reason; reported, never silently cut. */
 export interface SkippedKey {
   relation: SynergyRelation;
+  /** The consumer's key. */
   key: MechanicKey;
+  /** The provider's key (differs from `key` for a namesake in an equivalent namespace). */
+  providerKey?: MechanicKey;
+  /** The consumer facet relations of the rule (e.g. `scalesWith` or `mentions`). */
+  via: string;
   reason: SkipReason;
   providers: number;
   consumers: number;
@@ -85,8 +129,21 @@ export function buildTables(index: MechanicsIndex, catalog: SynergyCatalog): Tab
   const usual = new Map(index.keys.map((k) => [k.key, k.usualPolarity]));
   const entities = new Map<EntityKey, IndexedEntity>();
   const byKey = new Map<MechanicKey, KeyTable>();
-  const keyEntities = new Map<MechanicKey, Set<EntityKey>>();
   const unknownEntities: EntityRef[] = [];
+  const representedByUnique: EntityRef[] = [];
+
+  // a mod that is a line of a unique belongs to that unique; a unique-only mod (no positive
+  // spawn weight) is represented by the unique and never a member of its own
+  const owners = new Map<EntityKey, Set<EntityKey>>();
+  for (const e of index.entities) {
+    if (e.ref.kind !== "uniqueItem" || !catalog.has(e.ref)) continue;
+    for (const modId of catalog.uniqueModIds(e.ref.id)) {
+      const mk = entityKey({ kind: "mod", id: modId });
+      let set = owners.get(mk);
+      if (set === undefined) owners.set(mk, (set = new Set()));
+      set.add(entityKey(e.ref));
+    }
+  }
 
   for (const e of index.entities) {
     if (!catalog.has(e.ref)) {
@@ -94,14 +151,15 @@ export function buildTables(index: MechanicsIndex, catalog: SynergyCatalog): Tab
       continue;
     }
     const ek = entityKey(e.ref);
+    if (e.ref.kind === "mod" && owners.has(ek) && !catalog.modRollable(e.ref.id)) {
+      representedByUnique.push({ kind: e.ref.kind, id: e.ref.id });
+      continue;
+    }
     entities.set(ek, { ref: e.ref, lines: new Map(e.lines.map((l) => [l.line, l])) });
     for (const l of e.lines) {
       for (const f of l.facets) {
         const table = tableOf(byKey, f.key);
-        const occ = { entity: ek, line: l.line };
-        let seen = keyEntities.get(f.key);
-        if (seen === undefined) keyEntities.set(f.key, (seen = new Set()));
-        seen.add(ek);
+        const occ = { entity: ek, line: l.line, modifier: f.modifier };
         switch (f.relation) {
           case "effect": {
             const u = usual.get(f.key);
@@ -124,9 +182,10 @@ export function buildTables(index: MechanicsIndex, catalog: SynergyCatalog): Tab
   return {
     entities,
     byKey,
-    keyEntityCount: new Map([...keyEntities].map(([k, s]) => [k, s.size])),
     entityCount: entities.size,
     unknownEntities,
+    representedByUnique,
+    owners,
   };
 }
 
@@ -148,7 +207,9 @@ function tableOf(map: Map<MechanicKey, KeyTable>, key: MechanicKey): KeyTable {
 }
 
 interface PairRule {
-  relation: Exclude<SynergyRelation, "itemCondition">;
+  relation: Exclude<SynergyRelation, "itemCondition" | "noted">;
+  /** Consumer facet relations, for reports. */
+  via: string;
   providers: (t: KeyTable) => readonly Occurrence[];
   consumers: (t: KeyTable) => readonly Occurrence[];
   confidence: "high" | "low";
@@ -162,24 +223,28 @@ function pairRules(config: SynergyConfig): PairRule[] {
   return [
     {
       relation: "neutralizesDrawback",
+      via: "overrides",
       providers: (t) => t.drawbacks,
       consumers: (t) => t.overrides,
       confidence: "high",
     },
     {
       relation: "exploitsDrawback",
+      via: "scalesWith",
       providers: (t) => t.drawbacks,
       consumers: (t) => t.scalesWith,
       confidence: "high",
     },
     {
       relation: "exploitsDrawback",
+      via: "mentions",
       providers: (t) => t.drawbacks,
       consumers: (t) => t.mentions,
       confidence: "low",
     },
     {
       relation: "enables",
+      via: "requires+scalesWith",
       providers: (t) => t.grants,
       consumers: (t) => [...t.requires, ...t.scalesWith],
       confidence: "high",
@@ -187,6 +252,7 @@ function pairRules(config: SynergyConfig): PairRule[] {
     },
     {
       relation: "scales",
+      via: "scalesWith",
       providers: (t) => t.usualEffects,
       consumers: (t) => t.scalesWith,
       confidence: "high",
@@ -194,22 +260,13 @@ function pairRules(config: SynergyConfig): PairRule[] {
     },
     {
       relation: "mentions",
+      via: "mentions",
       providers: (t) => [...t.usualEffects, ...t.grants],
       consumers: (t) => t.mentions,
       confidence: "low",
     },
   ];
 }
-
-/** Order in which one pair of entities keeps a relation when several link it through the same keys. */
-const RELATION_PRIORITY: readonly SynergyRelation[] = [
-  "neutralizesDrawback",
-  "exploitsDrawback",
-  "enables",
-  "scales",
-  "mentions",
-  "itemCondition",
-];
 
 export interface LinkOptions {
   /** Only links among these entities (research notes); limits per key do not apply then. */
@@ -245,11 +302,12 @@ export function buildLinks(
       for (const { key: providerKey, cross } of sourceKeys(consumerKey, tables, config)) {
         const providerTable = tables.byKey.get(providerKey);
         if (providerTable === undefined) continue;
-        const providers = group(rule.providers(providerTable), among, (ek) =>
-          rule.providerKinds === undefined
-            ? true
-            : rule.providerKinds.has(tables.entities.get(ek)?.ref.kind ?? ""),
-        );
+        const kinds = rule.providerKinds;
+        const accept =
+          kinds === undefined
+            ? undefined
+            : (ek: EntityKey) => kinds.has(entityOf(tables, ek).ref.kind);
+        const providers = group(rule.providers(providerTable), among, accept);
         if (providers.size === 0) continue;
         if (among === undefined) {
           const reason =
@@ -259,36 +317,58 @@ export function buildLinks(
                 ? "tooManyConsumers"
                 : undefined;
           if (reason !== undefined) {
-            skipped.set(`${rule.relation}\u0000${consumerKey}`, {
-              relation: rule.relation,
-              key: consumerKey,
-              reason,
-              providers: providers.size,
-              consumers: consumers.size,
-            });
+            skipped.set(
+              `${rule.relation}\u0000${rule.via}\u0000${consumerKey}\u0000${providerKey}`,
+              {
+                relation: rule.relation,
+                key: consumerKey,
+                ...(providerKey === consumerKey ? {} : { providerKey }),
+                via: rule.via,
+                reason,
+                providers: providers.size,
+                consumers: consumers.size,
+              },
+            );
             continue;
           }
         }
         const confidence = cross ? "low" : rule.confidence;
+        // sizes over the whole index, also when linking only among a note's entities
+        const poolSizes = () => ({
+          providers:
+            among === undefined
+              ? providers.size
+              : group(rule.providers(providerTable), undefined, accept).size,
+          consumers:
+            among === undefined
+              ? consumers.size
+              : group(rule.consumers(consumerTable), undefined).size,
+        });
         for (const [pk, plines] of providers) {
           for (const [ck, clines] of consumers) {
-            if (pk === ck) continue;
+            if (pk === ck || sameItem(tables, pk, ck)) continue;
+            const pool = poolSizes();
             const id = `${rule.relation}\u0000${pk}\u0000${ck}`;
             let link = merged.get(id);
             if (link === undefined) {
               link = {
                 relation: rule.relation,
-                provider: { entity: pk, lines: new Set() },
-                consumer: { entity: ck, lines: new Set() },
+                provider: { entity: pk, modifiers: new Set() },
+                consumer: { entity: ck, modifiers: new Set() },
                 keys: new Set(),
                 confidence,
+                pool,
               };
               merged.set(id, link);
-            } else if (confidence === "high") {
-              link.confidence = "high";
+            } else {
+              if (confidence === "high") link.confidence = "high";
+              link.pool = {
+                providers: Math.min(link.pool.providers ?? pool.providers, pool.providers),
+                consumers: Math.min(link.pool.consumers, pool.consumers),
+              };
             }
-            plines.forEach((l) => link.provider?.lines.add(l));
-            clines.forEach((l) => link.consumer.lines.add(l));
+            plines.forEach((m) => link.provider?.modifiers.add(m));
+            clines.forEach((m) => link.consumer.modifiers.add(m));
             link.keys.add(consumerKey);
             link.keys.add(providerKey);
           }
@@ -303,12 +383,15 @@ export function buildLinks(
     const existing = merged.get(id);
     if (existing === undefined) merged.set(id, link);
     else {
-      link.consumer.lines.forEach((l) => existing.consumer.lines.add(l));
+      link.consumer.modifiers.forEach((m) => existing.consumer.modifiers.add(m));
       link.keys.forEach((k) => existing.keys.add(k));
     }
   }
 
-  return { links: dropDominated([...merged.values()]), skipped: [...skipped.values()] };
+  return {
+    links: dropDominated([...merged.values()], config.relationPriority),
+    skipped: [...skipped.values()],
+  };
 }
 
 function keysOf(tables: Tables, among: ReadonlySet<EntityKey>): MechanicKey[] {
@@ -339,26 +422,33 @@ function sourceKeys(
   return out;
 }
 
+export function entityOf(tables: Tables, ek: EntityKey): IndexedEntity {
+  const entity = tables.entities.get(ek);
+  if (entity === undefined) throw new Error(`entity outside the prepared index: ${ek}`);
+  return entity;
+}
+
 function group(
   occurrences: readonly Occurrence[],
   among: ReadonlySet<EntityKey> | undefined,
-  accept: (ek: EntityKey) => boolean = () => true,
-): Map<EntityKey, Set<number>> {
-  const out = new Map<EntityKey, Set<number>>();
+  accept?: (ek: EntityKey) => boolean,
+): Map<EntityKey, Set<ModifierRef>> {
+  const out = new Map<EntityKey, Set<ModifierRef>>();
   for (const o of occurrences) {
     if (among !== undefined && !among.has(o.entity)) continue;
-    if (!accept(o.entity)) continue;
+    if (accept !== undefined && !accept(o.entity)) continue;
     let lines = out.get(o.entity);
     if (lines === undefined) out.set(o.entity, (lines = new Set()));
-    lines.add(o.line);
+    lines.add(modifierRef(o.line, o.modifier));
   }
   return out;
 }
 
 /**
- * A line that `requires` an item condition, together with the `slot` it `requires` on the same
- * line, becomes an `itemCondition` candidate. The rarity is the condition's name when the release
- * lists a rarity of that id; otherwise the requirement names the slot only.
+ * A modifier that `requires` an item condition, together with the `slot` the same modifier
+ * `requires` (same line, same `MechanicFacet.modifier`), becomes an `itemCondition` candidate.
+ * The condition's name must be a rarity id of the release and the slot a slot id of the release;
+ * otherwise nothing is guessed and the condition is reported in `skipped`.
  */
 function itemConditionLinks(
   tables: Tables,
@@ -367,51 +457,75 @@ function itemConditionLinks(
   skipped: Map<string, SkippedKey>,
 ): Link[] {
   const links: Link[] = [];
+  const consumersOf = (key: MechanicKey): number =>
+    new Set((tables.byKey.get(key)?.requires ?? []).map((o) => o.entity)).size;
+  const skippedConsumers = new Map<string, { entry: SkippedKey; entities: Set<EntityKey> }>();
+  const skip = (key: MechanicKey, reason: SkipReason, ek: EntityKey) => {
+    const id = `itemCondition\u0000${key}\u0000${reason}`;
+    let s = skippedConsumers.get(id);
+    if (s === undefined) {
+      s = {
+        entry: {
+          relation: "itemCondition",
+          key,
+          via: "requires",
+          reason,
+          providers: 0,
+          consumers: 0,
+        },
+        entities: new Set(),
+      };
+      skippedConsumers.set(id, s);
+    }
+    s.entities.add(ek);
+  };
   for (const [ek, entity] of tables.entities) {
     if (among !== undefined && !among.has(ek)) continue;
     for (const line of entity.lines.values()) {
       const requires = line.facets.filter((f) => f.relation === "requires");
-      const conditions = requires.filter(
-        (f) => splitMechanicKey(f.key).namespace === "itemCondition",
-      );
-      if (conditions.length === 0) continue;
-      const slots = requires.filter((f) => splitMechanicKey(f.key).namespace === "slot");
-      for (const condition of conditions) {
-        const skip = (reason: SkipReason) =>
-          skipped.set(`itemCondition\u0000${condition.key}\u0000${reason}`, {
-            relation: "itemCondition",
-            key: condition.key,
-            reason,
-            providers: 0,
-            consumers: 1,
-          });
+      for (const condition of requires) {
+        if (splitMechanicKey(condition.key).namespace !== "itemCondition") continue;
+        const slots = requires.filter(
+          (f) => f.modifier === condition.modifier && splitMechanicKey(f.key).namespace === "slot",
+        );
         if (slots.length === 0) {
-          skip("itemConditionWithoutSlot");
+          skip(condition.key, "itemConditionWithoutSlot", ek);
           continue;
         }
-        const rarity = splitMechanicKey(condition.key).name;
+        const rarity = ClassificationId.safeParse(splitMechanicKey(condition.key).name);
+        if (!rarity.success || !catalog.rarityIds.has(rarity.data)) {
+          skip(condition.key, "unknownItemCondition", ek);
+          continue;
+        }
         for (const slotFacet of slots) {
           const slot = splitMechanicKey(slotFacet.key).name;
-          if (catalog.slotIds.size > 0 && !catalog.slotIds.has(slot)) {
-            skip("unknownSlot");
+          if (!catalog.slotIds.has(slot)) {
+            skip(slotFacet.key, "unknownSlot", ek);
             continue;
           }
           links.push({
             relation: "itemCondition",
-            consumer: { entity: ek, lines: new Set([line.line]) },
+            consumer: {
+              entity: ek,
+              modifiers: new Set([modifierRef(line.line, condition.modifier)]),
+            },
             keys: new Set([condition.key, slotFacet.key]),
             confidence: "high",
-            requirement: catalog.rarityIds.has(rarity) ? { slot, rarity } : { slot },
+            requirement: { slot, rarity: rarity.data },
+            pool: { consumers: consumersOf(condition.key) },
           });
         }
       }
     }
   }
+  for (const [id, { entry, entities }] of skippedConsumers) {
+    skipped.set(id, { ...entry, consumers: entities.size });
+  }
   return links;
 }
 
 /** For one pair, a weaker relation through keys a stronger one already covers is dropped. */
-function dropDominated(links: Link[]): Link[] {
+function dropDominated(links: Link[], priority: readonly SynergyRelation[]): Link[] {
   const byPair = new Map<string, Link[]>();
   for (const link of links) {
     if (link.provider === undefined) continue;
@@ -423,9 +537,7 @@ function dropDominated(links: Link[]): Link[] {
   const dropped = new Set<Link>();
   for (const list of byPair.values()) {
     if (list.length < 2) continue;
-    list.sort(
-      (a, b) => RELATION_PRIORITY.indexOf(a.relation) - RELATION_PRIORITY.indexOf(b.relation),
-    );
+    list.sort((a, b) => priority.indexOf(a.relation) - priority.indexOf(b.relation));
     const covered = new Set<MechanicKey>();
     for (const link of list) {
       if ([...link.keys].every((k) => covered.has(k))) dropped.add(link);
@@ -441,8 +553,11 @@ const SUPPORT_ORDER: readonly PobSupport[] = ["none", "partial", "full"];
 export function weakestSupport(entity: IndexedEntity, lines: Iterable<number>): PobSupport {
   let worst = SUPPORT_ORDER.length - 1;
   for (const l of lines) {
-    const s = entity.lines.get(l)?.support ?? "none";
-    worst = Math.min(worst, SUPPORT_ORDER.indexOf(s));
+    const line = entity.lines.get(l);
+    if (line === undefined) throw new Error(`line ${l} is not in the index entry ${entity.ref.id}`);
+    worst = Math.min(worst, SUPPORT_ORDER.indexOf(line.support));
   }
-  return SUPPORT_ORDER[worst] ?? "none";
+  const support = SUPPORT_ORDER[worst];
+  if (support === undefined) throw new Error("support order out of range");
+  return support;
 }

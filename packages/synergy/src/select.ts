@@ -1,4 +1,4 @@
-import { SYNERGY_LOOKUP_MAX_RESULTS } from "@astrolabe/contracts";
+import { SynergyLookupInput } from "@astrolabe/contracts";
 import type {
   EntityRef,
   MechanicKey,
@@ -21,28 +21,29 @@ export function filterCandidates(
   candidates: readonly SynergyCandidate[],
   filter: SynergyFilter,
 ): SynergyCandidate[] {
+  return candidates.filter(candidateMatcher(filter));
+}
+
+/** The filter as a predicate. Unknown support (research) counts as measurable. */
+export function candidateMatcher(filter: SynergyFilter): (c: SynergyCandidate) => boolean {
   const refs = filter.refs === undefined ? undefined : new Set(filter.refs.map(entityKey));
   const keys = filter.keys === undefined ? undefined : new Set<string>(filter.keys);
   const relations = filter.relations === undefined ? undefined : new Set(filter.relations);
   const uncalibrated = filter.includeUncalibrated ?? true;
-  return candidates.filter(
-    (c) =>
-      (refs === undefined || c.members.some((m) => refs.has(entityKey(m.ref)))) &&
-      (keys === undefined || c.keys.some((k) => keys.has(k))) &&
-      (relations === undefined || relations.has(c.relation)) &&
-      (uncalibrated || c.pobSupport !== "none"),
-  );
+  return (c) =>
+    (refs === undefined || c.members.some((m) => refs.has(entityKey(m.ref)))) &&
+    (keys === undefined || c.keys.some((k) => keys.has(k))) &&
+    (relations === undefined || relations.has(c.relation)) &&
+    (uncalibrated || c.pobSupport !== "none");
 }
-
-/** Default of `SynergyLookupInput.limit`. */
-const DEFAULT_LIMIT = 20;
 
 /** Filter plus limit, as `synergy.lookup` answers. */
 export function selectCandidates(
   candidates: readonly SynergyCandidate[],
   filter: SynergyFilter & { limit?: number | undefined },
 ): { candidates: SynergyCandidate[]; truncated: boolean } {
-  const limit = Math.min(filter.limit ?? DEFAULT_LIMIT, SYNERGY_LOOKUP_MAX_RESULTS);
+  // the contract's own rule: positive, at most SYNERGY_LOOKUP_MAX_RESULTS, default as there
+  const limit = SynergyLookupInput.shape.limit.parse(filter.limit);
   const matched = filterCandidates(candidates, filter);
   return { candidates: matched.slice(0, limit), truncated: matched.length > limit };
 }

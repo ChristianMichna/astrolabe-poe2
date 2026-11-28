@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { BuildState, SynergyCandidate, SynergyNote } from "@astrolabe/contracts";
+import {
+  BuildState,
+  GemId,
+  ModId,
+  PassiveNodeId,
+  SynergyCandidate,
+  SynergyNote,
+} from "@astrolabe/contracts";
 import type { MechanicKey, MechanicsIndex } from "@astrolabe/contracts";
 import {
   SynergyConfig,
   SynergyInputError,
   buildContext,
+  SynergyLimitError,
   candidateId,
   createSynergyCandidateSource,
+  createSynergyCatalog,
   deriveCandidates,
   prepareSynergyIndex,
   selectCandidates,
@@ -167,12 +176,22 @@ describe("relations (ADR-0008)", () => {
     ).toEqual([]);
   });
 
-  it("makes item-condition candidates with slot and the release's rarity", () => {
+  it("makes item-condition candidates with the release's slot and rarity, never guessing", () => {
     const index = makeIndex([
       {
         kind: "passiveNode",
         id: "p-ring",
-        lines: [{ facets: [fx.requires("itemCondition:FABLED"), fx.requires("slot:Ring Left")] }],
+        lines: [
+          {
+            facets: [
+              fx.effect("mod:Glimmer", "positive", 0),
+              fx.requires("itemCondition:FABLED", 0),
+              fx.requires("slot:Slot Gamma", 0),
+              // another modifier of the same line, restricted elsewhere
+              fx.requires("slot:Slot Omega", 1),
+            ],
+          },
+        ],
       },
       {
         kind: "uniqueItem",
@@ -180,25 +199,38 @@ describe("relations (ADR-0008)", () => {
         lines: [{ facets: [fx.requires("itemCondition:FABLED")] }],
       },
     ]);
-    const withRarity = derive(index, {}, makeCatalog(index, { rarities: ["FABLED"] }));
-    expect(withRarity.candidates).toHaveLength(1);
-    const [c] = withRarity.candidates;
+    const catalog = makeCatalog(index, { rarities: ["FABLED"], slots: ["Slot Gamma"] });
+    const result = derive(index, {}, catalog);
+    expect(result.candidates).toHaveLength(1);
+    const [c] = result.candidates;
     expect(c?.relation).toBe("itemCondition");
     expect(c?.members).toEqual([
       { ref: ref("passiveNode", "p-ring"), role: "consumer", lines: [0] },
     ]);
-    expect(c?.requirement).toEqual({ slot: "Ring Left", rarity: "FABLED" });
-    expect(c?.keys).toEqual(["itemCondition:FABLED", "slot:Ring Left"]);
-    // a condition without a slot is reported, not guessed
-    expect(withRarity.skipped).toContainEqual(
-      expect.objectContaining({ key: "itemCondition:FABLED", reason: "itemConditionWithoutSlot" }),
+    // the slot of the same PoB modifier, not the one of modifier 1
+    expect(c?.requirement).toEqual({ slot: "Slot Gamma", rarity: "FABLED" });
+    expect(c?.keys).toEqual(["itemCondition:FABLED", "slot:Slot Gamma"]);
+    expect(result.skipped).toContainEqual(
+      expect.objectContaining({
+        key: "itemCondition:FABLED",
+        reason: "itemConditionWithoutSlot",
+        consumers: 1,
+      }),
     );
-    // without release rarities the requirement names the slot only
-    expect(derive(index).candidates[0]?.requirement).toEqual({ slot: "Ring Left" });
-    // a slot the release does not have is reported
-    const unknownSlot = derive(index, {}, makeCatalog(index, { slots: ["Belt"] }));
-    expect(unknownSlot.candidates).toEqual([]);
-    expect(unknownSlot.skipped).toContainEqual(expect.objectContaining({ reason: "unknownSlot" }));
+    // a condition that is not a release rarity, or a release without rarities: reported
+    const noRarity = derive(index, {}, makeCatalog(index, { slots: ["Slot Gamma"] }));
+    expect(noRarity.candidates).toEqual([]);
+    expect(noRarity.skipped).toContainEqual(
+      expect.objectContaining({ reason: "unknownItemCondition" }),
+    );
+    // a slot the release does not have (or a release without slots): reported
+    for (const slots of [["Slot Delta"], undefined]) {
+      const unknownSlot = derive(index, {}, makeCatalog(index, { rarities: ["FABLED"], slots }));
+      expect(unknownSlot.candidates).toEqual([]);
+      expect(unknownSlot.skipped).toContainEqual(
+        expect.objectContaining({ key: "slot:Slot Gamma", reason: "unknownSlot" }),
+      );
+    }
   });
 });
 
@@ -219,11 +251,50 @@ describe("limits and catalog", () => {
       {
         relation: "enables",
         key: "condition:Common",
+        via: "requires+scalesWith",
         reason: "tooManyProviders",
         providers: 3,
         consumers: 1,
       },
     ]);
+    const consumers = derive(index, {}, makeCatalog(index), config({ maxConsumersPerKey: 0 }));
+    expect(consumers.skipped).toContainEqual(
+      expect.objectContaining({ reason: "tooManyConsumers", consumers: 1 }),
+    );
+  });
+
+  it("reports a too common namesake under its own provider key, per rule", () => {
+    const index = makeIndex(
+      [
+        ...["a", "b"].map((id): EntityInput => ({
+          kind: "mod",
+          id: `cursed-${id}`,
+          lines: [{ facets: [fx.effect("mod:Hum", "negative")] }],
+        })),
+        { kind: "mod", id: "plain", lines: [{ facets: [fx.effect("mod:Hum")] }] },
+        { kind: "mod", id: "plain-2", lines: [{ facets: [fx.effect("mod:Hum")] }] },
+        { kind: "mod", id: "plain-3", lines: [{ facets: [fx.effect("mod:Hum")] }] },
+        {
+          kind: "passiveNode",
+          id: "p-hum",
+          lines: [{ facets: [fx.scalesWith("stat:Hum"), fx.mentions("stat:Hum")] }],
+        },
+      ],
+      { "mod:Hum": "positive" },
+    );
+    const result = derive(index, {}, makeCatalog(index), config({ maxProvidersPerKey: 1 }));
+    expect(result.skipped).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          relation: "exploitsDrawback",
+          key: "stat:Hum",
+          providerKey: "mod:Hum",
+          via: "scalesWith",
+          providers: 2,
+        }),
+        expect.objectContaining({ relation: "exploitsDrawback", via: "mentions", providers: 2 }),
+      ]),
+    );
   });
 
   it("never puts an entity missing from the catalog into a candidate, and reports it", () => {
@@ -233,6 +304,22 @@ describe("limits and catalog", () => {
     expect(result.candidates.some((c) => c.members.some((m) => m.ref.id === "Still Lantern"))).toBe(
       false,
     );
+  });
+
+  it("never pairs a unique with its own lines, and leaves unique-only mods to their unique", () => {
+    const index = makeIndex([
+      { kind: "uniqueItem", id: "Self Crown", lines: [{ facets: [fx.grants("condition:Own")] }] },
+      { kind: "mod", id: "self-crown-line", lines: [{ facets: [fx.requires("condition:Own")] }] },
+      { kind: "mod", id: "self-crown-roll", lines: [{ facets: [fx.requires("condition:Own")] }] },
+      { kind: "passiveNode", id: "p-own", lines: [{ facets: [fx.requires("condition:Own")] }] },
+    ]);
+    const catalog = makeCatalog(index, {
+      uniqueMods: { "Self Crown": ["self-crown-line", "self-crown-roll"] },
+      unrollable: ["self-crown-line"],
+    });
+    const result = derive(index, {}, catalog);
+    expect(pairs(result.candidates)).toEqual(["enables provider:Self Crown consumer:p-own"]);
+    expect(result.representedByUnique).toEqual([ref("mod", "self-crown-line")]);
   });
 
   it("refuses an index and a catalog of different releases", () => {
@@ -255,12 +342,20 @@ describe("ids and ranking", () => {
       { ref: ref("mod", "x"), role: "provider" as const },
       { ref: ref("passiveNode", "y"), role: "consumer" as const },
     ];
-    const id = candidateId("enables", [key("condition:B"), key("condition:A")], members);
+    const keys = [key("condition:B"), key("condition:A")];
+    const id = candidateId({ relation: "enables", keys, members });
     expect(id).toMatch(/^syn_[0-9a-f]{16}$/);
     expect(
-      candidateId("enables", [key("condition:A"), key("condition:B")], [...members].reverse()),
+      candidateId({
+        relation: "enables",
+        keys: [...keys].reverse(),
+        members: [...members].reverse(),
+      }),
     ).toBe(id);
-    expect(candidateId("scales", [key("condition:A"), key("condition:B")], members)).not.toBe(id);
+    expect(candidateId({ relation: "scales", keys, members })).not.toBe(id);
+    expect(
+      candidateId({ relation: "enables", keys, members, requirement: { slot: "Slot Gamma" } }),
+    ).not.toBe(id);
   });
 
   it("is deterministic: the same index in another order gives the same ranked list", () => {
@@ -304,7 +399,16 @@ describe("filter for the build", () => {
     {
       kind: "uniqueItem",
       id: "Dawn Ring",
-      lines: [{ facets: [fx.requires("condition:Dawn"), fx.requires("skillType:Whirl")] }],
+      lines: [
+        {
+          facets: [
+            fx.requires("condition:Dawn", 0),
+            fx.requires("skillType:Whirl", 0),
+            // a restriction on another modifier of the line does not touch the candidate
+            fx.requires("skillType:Spin", 1),
+          ],
+        },
+      ],
     },
     { kind: "passiveNode", id: "p-noon", lines: [{ facets: [fx.grants("condition:Noon")] }] },
     { kind: "mod", id: "noon-mod", lines: [{ facets: [fx.requires("condition:Noon")] }] },
@@ -361,10 +465,16 @@ describe("filter for the build", () => {
 });
 
 describe("research notes", () => {
-  const note = (id: string, entities: [string, string][], release = RELEASE) =>
+  const note = (
+    id: string,
+    entities: [string, string][],
+    release = RELEASE,
+    status: "valid" | "stale" = "valid",
+  ) =>
     SynergyNote.parse({
       id,
       dataReleaseId: release,
+      ...(status === "stale" ? { staleReason: "an invented entity changed" } : {}),
       entities: entities.map(([kind, eid]) => ({ kind, id: eid })),
       claim: [{ type: "text", text: "An invented paraphrase without numbers." }],
       source: {
@@ -372,7 +482,7 @@ describe("research notes", () => {
         title: "Invented source",
         retrievedAt: "2026-11-28T00:00:00Z",
       },
-      status: "valid",
+      status,
       createdAt: "2026-11-28T00:00:00Z",
     });
 
@@ -413,6 +523,88 @@ describe("research notes", () => {
       noteIds: ["note_common"],
     });
     expect(result.unlinkedNotes).toEqual(["note_lonely"]);
+    // a note the index cannot link is still a question for the engine, without roles or keys
+    const noted = result.candidates.find((c) => c.relation === "noted");
+    expect(noted).toMatchObject({
+      origin: "research",
+      keys: [],
+      confidence: "low",
+      noteIds: ["note_lonely"],
+    });
+    expect(noted?.pobSupport).toBeUndefined();
+    expect(noted?.members.map((m) => m.role)).toEqual(["member", "member"]);
+    expect(SynergyCandidate.parse(noted)).toEqual(noted);
+  });
+
+  it("puts a note on the index candidate of its pair, even when it links through more keys", () => {
+    const index = makeIndex([
+      { kind: "passiveNode", id: "p-a", lines: [{ facets: [fx.grants("condition:Common")] }] },
+      { kind: "passiveNode", id: "p-b", lines: [{ facets: [fx.grants("condition:Common")] }] },
+      {
+        kind: "passiveNode",
+        id: "p-two",
+        lines: [{ facets: [fx.grants("condition:Common"), fx.grants("condition:Rare")] }],
+      },
+      {
+        kind: "uniqueItem",
+        id: "Twin Ring",
+        lines: [
+          { facets: [fx.requires("condition:Common")] },
+          { facets: [fx.requires("condition:Rare")] },
+        ],
+      },
+    ]);
+    const notes = [
+      note("note_twin", [
+        ["passiveNode", "p-two"],
+        ["uniqueItem", "Twin Ring"],
+      ]),
+      note(
+        "note_twin-stale",
+        [
+          ["passiveNode", "p-two"],
+          ["uniqueItem", "Twin Ring"],
+        ],
+        RELEASE,
+        "stale",
+      ),
+    ];
+    const result = derive(index, { notes }, makeCatalog(index), config({ maxProvidersPerKey: 2 }));
+    const twins = result.candidates.filter((c) => c.members.some((m) => m.ref.id === "p-two"));
+    expect(twins).toHaveLength(1);
+    expect(twins[0]).toMatchObject({
+      origin: "mechanics",
+      keys: ["condition:Rare"],
+      noteIds: ["note_twin", "note_twin-stale"],
+    });
+  });
+
+  it("reports notes naming an entity outside the catalog (G1) and accepts gems outside the index", () => {
+    const index = makeIndex(drawbackWorld);
+    const catalog = createSynergyCatalog({
+      dataReleaseId: index.dataReleaseId,
+      uniqueItems: [],
+      passiveNodes: [{ id: PassiveNodeId.parse("p-fizz-scaler") }],
+      mods: [{ id: ModId.parse("fizz-cursed"), spawnWeights: [] }],
+      gems: [{ id: GemId.parse("gem-invented") }],
+    });
+    const notes = [
+      note("note_ghost", [
+        ["mod", "fizz-cursed"],
+        ["uniqueItem", "Not In Catalog"],
+      ]),
+      note("note_gem", [
+        ["gem", "gem-invented"],
+        ["passiveNode", "p-fizz-scaler"],
+      ]),
+    ];
+    const result = derive(index, { notes }, catalog);
+    expect(result.invalidNotes).toEqual(["note_ghost"]);
+    expect(result.candidates.every((c) => !c.noteIds.includes("note_ghost" as never))).toBe(true);
+    expect(result.candidates.find((c) => c.noteIds.length > 0)).toMatchObject({
+      relation: "noted",
+      noteIds: ["note_gem"],
+    });
   });
 
   it("refuses notes of another release", () => {
@@ -439,6 +631,7 @@ describe("selection and the server port", () => {
     const sel = selectCandidates(candidates, { refs: [ref("mod", "fizz-cursed")], limit: 2 });
     expect(sel.candidates).toEqual(candidates.slice(0, 2));
     expect(sel.truncated).toBe(true);
+    expect(() => selectCandidates(candidates, { limit: -1 })).toThrow();
     expect(
       selectCandidates(candidates, { relations: ["neutralizesDrawback"] }).candidates,
     ).toHaveLength(1);
@@ -447,7 +640,10 @@ describe("selection and the server port", () => {
 
   it("answers through the port with a catalog lookup and a build state, cached per index", () => {
     const entities = new Map(
-      index.entities.map((e) => [`${e.ref.kind}:${e.ref.id}`, { entity: { id: e.ref.id } }]),
+      index.entities.map((e) => [
+        `${e.ref.kind}:${e.ref.id}`,
+        { entity: { id: e.ref.id, mods: [], spawnWeights: [{ weight: 1 }] } },
+      ]),
     );
     const lookup = { get: (r: { kind: string; id: string }) => entities.get(`${r.kind}:${r.id}`) };
     const source = createSynergyCandidateSource(shippedConfig());
@@ -465,8 +661,77 @@ describe("selection and the server port", () => {
     expect(buildContext(build).present).toEqual([ref("passiveNode", "p-fizz-scaler")]);
   });
 
+  it("filters before the candidate cap and refuses to cut silently", () => {
+    const entities = new Map(
+      index.entities.map((e) => [
+        `${e.ref.kind}:${e.ref.id}`,
+        { entity: { id: e.ref.id, mods: [], spawnWeights: [{ weight: 1 }] } },
+      ]),
+    );
+    const lookup = { get: (r: { kind: string; id: string }) => entities.get(`${r.kind}:${r.id}`) };
+    const source = createSynergyCandidateSource(config({ maxCandidates: 1 }));
+    const all = derive(index).candidates;
+    // the only neutralizing candidate is not the best overall, so a cap before the filter loses it
+    expect(all[0]?.relation).not.toBe("neutralizesDrawback");
+    const narrow = source.candidates({
+      index,
+      catalog: lookup,
+      filter: { relations: ["neutralizesDrawback"] },
+      notes: [],
+    });
+    expect(narrow).toEqual(all.filter((c) => c.relation === "neutralizesDrawback"));
+    expect(narrow).toHaveLength(1);
+    expect(() => source.candidates({ index, catalog: lookup, filter: {}, notes: [] })).toThrow(
+      SynergyLimitError,
+    );
+    expect(source.lookup({ index, catalog: lookup, filter: {}, notes: [] }).truncated).toBe(true);
+  });
+
+  it("prepares again when rarities or slots change", () => {
+    const ringIndex = makeIndex([
+      {
+        kind: "passiveNode",
+        id: "p-ring",
+        lines: [{ facets: [fx.requires("itemCondition:FABLED"), fx.requires("slot:Slot Gamma")] }],
+      },
+    ]);
+    const lookup = { get: () => ({ entity: {} }) };
+    const source = createSynergyCandidateSource(shippedConfig());
+    const base = { index: ringIndex, catalog: lookup, filter: {}, notes: [] };
+    expect(
+      source.candidates({ ...base, rarityIds: ["FABLED"], slotIds: ["Slot Gamma"] }),
+    ).toHaveLength(1);
+    expect(source.candidates({ ...base, rarityIds: ["FABLED"], slotIds: ["Slot Delta"] })).toEqual(
+      [],
+    );
+    expect(
+      source.candidates({ ...base, rarityIds: ["FABLED"], slotIds: ["Slot Gamma"] }),
+    ).toHaveLength(1);
+  });
+
+  it("keeps the item condition of a passive the build already has", () => {
+    const ringIndex = makeIndex([
+      {
+        kind: "passiveNode",
+        id: "p-ring",
+        lines: [{ facets: [fx.requires("itemCondition:FABLED"), fx.requires("slot:Slot Gamma")] }],
+      },
+    ]);
+    const catalog = makeCatalog(ringIndex, { rarities: ["FABLED"], slots: ["Slot Gamma"] });
+    const result = derive(
+      ringIndex,
+      { build: { present: [ref("passiveNode", "p-ring")] } },
+      catalog,
+    );
+    expect(result.candidates.map((c) => c.relation)).toEqual(["itemCondition"]);
+  });
+
   it("throws when a catalog passive has an unreadable ascendancy", () => {
-    const lookup = { get: () => ({ entity: { ascendancyId: 7 } }) };
+    const lookup = {
+      get: (r: { kind: string }) => ({
+        entity: r.kind === "passiveNode" ? { ascendancyId: 7 } : { mods: [], spawnWeights: [] },
+      }),
+    };
     const source = createSynergyCandidateSource(shippedConfig());
     const build = BuildState.parse({
       classId: "c",

@@ -29,16 +29,20 @@ export interface EntityInput {
 }
 
 export const fx = {
-  effect: (key: string, polarity: "positive" | "negative" | "flag" = "positive"): FacetInput => ({
-    relation: "effect",
+  effect: (
+    key: string,
+    polarity: "positive" | "negative" | "mixed" | "flag" = "positive",
+    modifier = 0,
+  ): FacetInput => ({ relation: "effect", key, polarity, modifier }),
+  grants: (key: string, modifier = 0): FacetInput => ({ relation: "grants", key, modifier }),
+  requires: (key: string, modifier = 0): FacetInput => ({ relation: "requires", key, modifier }),
+  scalesWith: (key: string, modifier = 0): FacetInput => ({
+    relation: "scalesWith",
     key,
-    polarity,
+    modifier,
   }),
-  grants: (key: string): FacetInput => ({ relation: "grants", key }),
-  requires: (key: string): FacetInput => ({ relation: "requires", key }),
-  scalesWith: (key: string): FacetInput => ({ relation: "scalesWith", key }),
-  overrides: (key: string): FacetInput => ({ relation: "overrides", key }),
-  mentions: (key: string): FacetInput => ({ relation: "mentions", key }),
+  overrides: (key: string, modifier = 0): FacetInput => ({ relation: "overrides", key, modifier }),
+  mentions: (key: string, modifier = 0): FacetInput => ({ relation: "mentions", key, modifier }),
 };
 
 export function makeIndex(
@@ -58,6 +62,7 @@ export function makeIndex(
       ref: { kind: e.kind, id: e.id },
       lines: e.lines.map((l, i) => ({
         line: i,
+        text: `invented line ${i}`,
         support: l.support ?? "full",
         facets: l.facets,
         ...(l.support === "partial" ? { unparsed: "an invented rest" } : {}),
@@ -72,8 +77,12 @@ export function makeCatalog(
   opts: {
     missing?: string[];
     ascendancy?: Record<string, string>;
-    rarities?: string[];
-    slots?: string[];
+    rarities?: string[] | undefined;
+    /** Mod ids on a unique's lines. */
+    uniqueMods?: Record<string, string[]>;
+    /** Mods without a positive spawn weight (all others roll). */
+    unrollable?: string[];
+    slots?: string[] | undefined;
   } = {},
 ): SynergyCatalog {
   const of = (kind: Kind) =>
@@ -82,8 +91,18 @@ export function makeCatalog(
       .map((e) => e.ref.id);
   return createSynergyCatalog({
     dataReleaseId: index.dataReleaseId,
-    uniqueItems: of("uniqueItem").map((id) => ({ id: UniqueItemId.parse(id) })),
-    mods: of("mod").map((id) => ({ id: ModId.parse(id) })),
+    uniqueItems: of("uniqueItem").map((id) => ({
+      id: UniqueItemId.parse(id),
+      mods: (opts.uniqueMods?.[id] ?? []).map((modId) => ({
+        modId: ModId.parse(modId),
+        stats: [],
+        unresolved: [],
+      })),
+    })),
+    mods: of("mod").map((id) => ({
+      id: ModId.parse(id),
+      spawnWeights: [{ tag: "tag-invented", weight: (opts.unrollable ?? []).includes(id) ? 0 : 1 }],
+    })),
     passiveNodes: of("passiveNode").map((id) => {
       const asc = opts.ascendancy?.[id];
       return asc === undefined

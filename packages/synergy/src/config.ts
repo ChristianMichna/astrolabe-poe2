@@ -5,13 +5,16 @@ const weight = z.number().finite().nonnegative();
 
 /** config/synergy/candidates.json: ranking weights, limits and namespace grouping, no game values. */
 export const SynergyConfig = z
-  .object({
+  .strictObject({
     $comment: z.string().optional(),
     version: z.string().min(1),
     /** Weight per relation; every relation must be listed (a missing one is an error, not 0). */
     relationWeights: z.record(SynergyRelation, weight),
     confidenceWeights: z.object({ high: weight, low: weight }),
-    supportWeights: z.object({ full: weight, partial: weight, none: weight }),
+    /** `unknown`: a research candidate whose support is not known before measuring. */
+    supportWeights: z.object({ full: weight, partial: weight, none: weight, unknown: weight }),
+    /** Key rarity used for a candidate without keys (`noted`). */
+    keylessRarity: weight,
     /** Factor for a candidate with a member the build already has. */
     inBuildBonus: z.number().finite().positive(),
     /** Candidates scoring below are dropped. */
@@ -33,10 +36,28 @@ export const SynergyConfig = z
      * modifier name and an output stat of the same name.
      */
     equivalentNamespaces: z.array(z.tuple([MechanicNamespace, MechanicNamespace])),
+    /**
+     * Order in which one pair of entities keeps a relation when several link it through the same
+     * keys (strongest first); every pair relation must be listed.
+     */
+    relationPriority: z.array(SynergyRelation).min(1),
     /** Entity kinds that may provide a `scales` candidate (affix mods are too common to). */
     scalesProviderKinds: z.array(MechanicsEntityKind).min(1),
   })
   .superRefine((c, ctx) => {
+    for (const relation of SynergyRelation.options) {
+      if (relation === "noted") continue;
+      if (!c.relationPriority.includes(relation)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["relationPriority"],
+          message: `missing ${relation}`,
+        });
+      }
+    }
+    if (new Set(c.relationPriority).size !== c.relationPriority.length) {
+      ctx.addIssue({ code: "custom", path: ["relationPriority"], message: "duplicate relation" });
+    }
     c.equivalentNamespaces.forEach(([a, b], i) => {
       if (a === b) {
         ctx.addIssue({

@@ -10,9 +10,9 @@ export type {
   SynergyDerivation,
 } from "./derive.js";
 export type { SkipReason, SkippedKey } from "./links.js";
-export { filterCandidates, selectCandidates } from "./select.js";
+export { candidateMatcher, filterCandidates, selectCandidates } from "./select.js";
 export type { SynergyFilter } from "./select.js";
 export { buildContext, createSynergyCandidateSource } from "./source.js";
 export type { CandidateSourceInput, CatalogLookup, SynergyCandidateSource } from "./source.js";
 export { candidateId } from "./id.js";
-export { SynergyInputError } from "./errors.js";
+export { SynergyInputError, SynergyLimitError } from "./errors.js";

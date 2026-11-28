@@ -2,3 +2,8 @@
 export class SynergyInputError extends Error {
   override readonly name = "SynergyInputError";
 }
+
+/** More candidates match than `maxCandidates` (config); reported instead of cutting silently. */
+export class SynergyLimitError extends Error {
+  override readonly name = "SynergyLimitError";
+}

@@ -1,5 +1,6 @@
 import type {
   DataReleaseId,
+  Gem,
   EntityRef,
   ItemSlots,
   Mod,
@@ -18,6 +19,10 @@ export interface SynergyCatalog {
   has(ref: EntityRef): boolean;
   /** Ascendancy of a passive node; undefined for a node of the normal tree or an unknown node. */
   passiveAscendancy(id: string): string | undefined;
+  /** Mod ids of a unique's lines (`UniqueItem.mods[].modId`); empty for an unknown unique. */
+  uniqueModIds(id: string): readonly string[];
+  /** Whether a mod can roll on items (a positive spawn weight); false for an unknown mod. */
+  modRollable(id: string): boolean;
   /** Rarity ids of the release; empty when the release does not list them. */
   readonly rarityIds: ReadonlySet<string>;
   /** Slot ids of the release; empty when the release does not list them. */
@@ -26,17 +31,27 @@ export interface SynergyCatalog {
 
 export interface SynergyCatalogInput {
   dataReleaseId: DataReleaseId;
-  uniqueItems: readonly Pick<UniqueItem, "id">[];
+  uniqueItems: readonly Pick<UniqueItem, "id" | "mods">[];
   passiveNodes: readonly Pick<PassiveNode, "id" | "ascendancyId">[];
-  mods: readonly Pick<Mod, "id">[];
+  mods: readonly Pick<Mod, "id" | "spawnWeights">[];
+  /** Gems, for research notes that name one (they are not in the mechanics index). */
+  gems?: readonly Pick<Gem, "id">[] | undefined;
   rarities?: ReleaseRarities | undefined;
   itemSlots?: ItemSlots | undefined;
 }
 
 /** Builds the catalog view from the shards of a data release. */
 export function createSynergyCatalog(input: SynergyCatalogInput): SynergyCatalog {
-  const uniques = new Set<string>(input.uniqueItems.map((u) => u.id));
-  const mods = new Set<string>(input.mods.map((m) => m.id));
+  const uniques = new Map<string, readonly string[]>(
+    input.uniqueItems.map((u) => [
+      u.id,
+      u.mods.flatMap((l) => (l.modId === undefined ? [] : [l.modId])),
+    ]),
+  );
+  const mods = new Map<string, boolean>(
+    input.mods.map((m) => [m.id, m.spawnWeights.some((w) => w.weight > 0)]),
+  );
+  const gems = new Set<string>((input.gems ?? []).map((g) => g.id));
   const passives = new Map<string, string | undefined>(
     input.passiveNodes.map((p) => [p.id, p.ascendancyId]),
   );
@@ -50,11 +65,15 @@ export function createSynergyCatalog(input: SynergyCatalogInput): SynergyCatalog
           return passives.has(ref.id);
         case "mod":
           return mods.has(ref.id);
+        case "gem":
+          return gems.has(ref.id);
         default:
           return false;
       }
     },
     passiveAscendancy: (id) => passives.get(id),
+    uniqueModIds: (id) => uniques.get(id) ?? [],
+    modRollable: (id) => mods.get(id) === true,
     rarityIds: new Set(input.rarities?.rarities.map((r) => r.id) ?? []),
     slotIds: new Set(input.itemSlots?.slots.map((s) => s.id) ?? []),
   };
