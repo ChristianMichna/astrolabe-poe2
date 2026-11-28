@@ -4,14 +4,13 @@ import { Panel, ProvenanceBadge } from "@astrolabe/ui";
 import { GUIDE_STATS } from "../guide/guide-stats";
 
 /*
- * How the build grows: one small chart per emphasised engine number, a point per progression stage,
- * the stages evenly along the axis and named there, each point with its value. Values are read from the stored Path of Building results, the same as the stage
+ * How the build grows: one small chart per emphasised engine number, a point per progression stage
+ * at its level. Values are read from the stored Path of Building results, the same as the stage
  * numbers. A stage without a result for the stat has no point (a gap), never a zero.
  */
 
 interface Point {
-  readonly key: string;
-  readonly levels: readonly [number, number];
+  readonly level: number;
   readonly label: string;
   readonly value: number | undefined;
 }
@@ -35,51 +34,40 @@ function seriesOf(
       const result = outcome?.status === "ok" ? view.results[outcome.calcId] : undefined;
       const value = result?.stats[stat];
       if (value !== undefined && pobVersion === undefined) pobVersion = result?.pobVersion;
-      return { key: stage.key, levels: stage.levelRange, label: stage.label, value };
+      return { level: stage.levelRange[1], label: stage.label, value };
     });
     if (pobVersion !== undefined) return { profile, pobVersion, points };
   }
   return undefined;
 }
 
-const W = 360;
-const H = 156;
-/** Room under the axis for two lines of stage label (name, level band). */
-const PAD = { l: 22, r: 22, t: 22, b: 36 };
+const W = 320;
+const H = 120;
+const PAD = { l: 8, r: 8, t: 10, b: 18 };
 
-const fmtFull = new Intl.NumberFormat("en-US");
-const fmtCompact = new Intl.NumberFormat("en-US", { notation: "compact" });
-
-function Chart({
-  title,
-  series,
-  selected,
-}: {
-  title: string;
-  series: Series;
-  selected: string | undefined;
-}) {
+function Chart({ title, series }: { title: string; series: Series }) {
   const { points } = series;
   const known = points.filter((p): p is Point & { value: number } => p.value !== undefined);
   if (known.length === 0) return null;
   const maxV = Math.max(...known.map((p) => p.value));
-  // Stages sit evenly on the axis, in their order: the reader looks for "Act 3", not for a level.
-  const x = (index: number): number =>
-    PAD.l + (points.length < 2 ? 0.5 : index / (points.length - 1)) * (W - PAD.l - PAD.r);
+  const lo = Math.min(...points.map((p) => p.level));
+  const hi = Math.max(...points.map((p) => p.level));
+  const x = (level: number): number =>
+    PAD.l + (hi === lo ? 0.5 : (level - lo) / (hi - lo)) * (W - PAD.l - PAD.r);
   const y = (v: number): number => H - PAD.b - (maxV <= 0 ? 0 : v / maxV) * (H - PAD.t - PAD.b);
   // A gap in the data breaks the line instead of bridging it.
-  const runs: { index: number; value: number }[][] = [];
-  points.forEach((p, index) => {
+  const runs: (Point & { value: number })[][] = [];
+  for (const p of points) {
     if (p.value === undefined) runs.push([]);
-    else (runs[runs.length - 1] ?? runs[runs.push([]) - 1])?.push({ index, value: p.value });
-  });
+    else (runs[runs.length - 1] ?? runs[runs.push([]) - 1])?.push({ ...p, value: p.value });
+  }
   // The headline is the value of the last stage; without one there is no headline, never an older value.
   const lastPoint = points[points.length - 1];
   const last = lastPoint?.value === undefined ? undefined : lastPoint;
+  const fmt = new Intl.NumberFormat("en-US");
   const summary = points
     .map(
-      (p) =>
-        `${p.label}: ${p.value === undefined ? "no result" : fmtFull.format(Math.round(p.value))}`,
+      (p) => `${p.label}: ${p.value === undefined ? "no result" : fmt.format(Math.round(p.value))}`,
     )
     .join("; ");
   return (
@@ -87,7 +75,9 @@ function Chart({
       <figcaption>
         <span>{title}</span>
         {last?.value === undefined ? null : (
-          <strong title={last.label}>{fmtCompact.format(last.value)}</strong>
+          <strong title={last.label}>
+            {new Intl.NumberFormat("en-US", { notation: "compact" }).format(last.value)}
+          </strong>
         )}
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} by stage. ${summary}`}>
@@ -104,66 +94,22 @@ function Chart({
             <polyline
               key={i}
               className="power-curve__line"
-              points={r.map((p) => `${x(p.index)},${y(p.value)}`).join(" ")}
+              points={r.map((p) => `${x(p.level)},${y(p.value)}`).join(" ")}
             />
           ))}
-        {points.map((p, index) => {
-          const current = p.key === selected;
-          return (
-            <g
-              key={p.key}
-              className={
-                current ? "power-curve__stage power-curve__stage--current" : "power-curve__stage"
-              }
-            >
-              {current ? (
-                <line
-                  className="power-curve__marker"
-                  x1={x(index)}
-                  x2={x(index)}
-                  y1={PAD.t - 4}
-                  y2={H - PAD.b}
-                />
-              ) : null}
-              {p.value === undefined ? null : (
-                <>
-                  <circle
-                    className="power-curve__dot"
-                    cx={x(index)}
-                    cy={y(p.value)}
-                    r={current ? 4 : 3}
-                  >
-                    <title>{`${p.label}: ${fmtFull.format(Math.round(p.value))}`}</title>
-                  </circle>
-                  <text
-                    className="power-curve__value"
-                    x={x(index)}
-                    y={y(p.value) - 8}
-                    textAnchor="middle"
-                  >
-                    {fmtCompact.format(p.value)}
-                  </text>
-                </>
-              )}
-              <text
-                className="power-curve__tick"
-                x={x(index)}
-                y={H - PAD.b + 13}
-                textAnchor="middle"
-              >
-                {p.label}
-              </text>
-              <text
-                className="power-curve__tick power-curve__tick--level"
-                x={x(index)}
-                y={H - PAD.b + 25}
-                textAnchor="middle"
-              >
-                {`Lv ${String(p.levels[0])}–${String(p.levels[1])}`}
-              </text>
-            </g>
-          );
-        })}
+        {known.map((p) => (
+          <g key={`${p.level}-${p.label}`}>
+            <circle className="power-curve__dot" cx={x(p.level)} cy={y(p.value)} r={3}>
+              <title>{`${p.label}: ${new Intl.NumberFormat("en-US").format(Math.round(p.value))}`}</title>
+            </circle>
+          </g>
+        ))}
+        <text className="power-curve__tick" x={PAD.l} y={H - 4}>
+          {`Lv ${String(lo)}`}
+        </text>
+        <text className="power-curve__tick" x={W - PAD.r} y={H - 4} textAnchor="end">
+          {`Lv ${String(hi)}`}
+        </text>
       </svg>
       <ProvenanceBadge
         provenance={{ kind: "pob", pobVersion: series.pobVersion, calcProfile: series.profile }}
@@ -172,8 +118,7 @@ function Chart({
   );
 }
 
-/** `selected`: the stage the reader is at (the guide's stage picker); its point is marked. */
-export function PowerCurve({ view, selected }: { view: GuideView; selected?: string | undefined }) {
+export function PowerCurve({ view }: { view: GuideView }) {
   const stages = [...view.guide.progression.stages].sort((a, b) => a.order - b.order);
   const charts = GUIDE_STATS.stats
     .filter((s) => s.emphasis === true)
@@ -186,7 +131,7 @@ export function PowerCurve({ view, selected }: { view: GuideView; selected?: str
     <Panel title="Power curve" kicker="How the build grows">
       <div className="power-curve">
         {charts.map(({ s, series }) => (
-          <Chart key={s.stat} title={s.label} series={series} selected={selected} />
+          <Chart key={s.stat} title={s.label} series={series} />
         ))}
       </div>
     </Panel>

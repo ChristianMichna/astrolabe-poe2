@@ -117,93 +117,82 @@ function Plan({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
       title={plan.slot}
       kicker={plan.tier === undefined ? "Crafting plan" : `Crafting plan · ${plan.tier}`}
     >
-      {/* Wide windows: the explanation beside the flow of steps it explains. */}
-      <div className="craft-plan">
-        <div className="craft-plan__text guide-prose">
-          {missingReasons(plan).length === 0 ? null : (
-            <Callout tone="info" title="Some numbers are not available">
-              <p>These are left out rather than estimated:</p>
-              <ul>
-                {missingReasons(plan).map((r) => (
-                  <li key={r}>{r}</li>
-                ))}
-              </ul>
-            </Callout>
-          )}
-          {plan.guide === undefined ? null : (
-            <>
-              <p>
-                <RichTextView text={plan.guide.overview} view={view} />
-              </p>
-              <Bullets title="Tips" items={plan.guide.tips} view={view} />
-              <Bullets title="Pitfalls" items={plan.guide.pitfalls} view={view} />
-            </>
-          )}
-        </div>
-        <div className="craft-plan__flow">
-          {tinyChance(plan) ? (
-            <p>
-              Chance of the whole plan: below 0.1% per attempt (measured, shown as a bound so that
-              it is not read as zero).
-            </p>
-          ) : null}
-          <StatGrid>
-            {tinyChance(plan) ? null : (
+      {missingReasons(plan).length === 0 ? null : (
+        <Callout tone="info" title="Some numbers are not available">
+          <p>These are left out rather than estimated:</p>
+          <ul>
+            {missingReasons(plan).map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </Callout>
+      )}
+      {plan.guide === undefined ? null : (
+        <>
+          <p>
+            <RichTextView text={plan.guide.overview} view={view} />
+          </p>
+          <Bullets title="Tips" items={plan.guide.tips} view={view} />
+          <Bullets title="Pitfalls" items={plan.guide.pitfalls} view={view} />
+        </>
+      )}
+      {tinyChance(plan) ? (
+        <p>
+          Chance of the whole plan: below 0.1% per attempt (measured, shown as a bound so that it is
+          not read as zero).
+        </p>
+      ) : null}
+      <StatGrid>
+        {tinyChance(plan) ? null : (
+          <Cell
+            label="Chance of the whole plan (%)"
+            format="decimal1"
+            state={planState(plan.successChance, 100)}
+            emphasis
+          />
+        )}
+        <Cell
+          label="Expected attempts"
+          format="decimal1"
+          state={planState(plan.expectedAttempts)}
+          emphasis
+        />
+      </StatGrid>
+      <ol className="craft-flow">
+        <li className="craft-step craft-step--start">
+          <div className="craft-step__card">
+            <p className="craft-step__order">Start</p>
+            <h3>{base ?? plan.start.baseItemId}</h3>
+            <p>Item level {plan.start.itemLevel}</p>
+            <StatGrid>
               <Cell
-                label="Chance of the whole plan (%)"
+                label={priceLabel(plan.start.cost, view)}
                 format="decimal1"
-                state={planState(plan.successChance, 100)}
-                emphasis
+                state={priceState(plan.start.cost)}
               />
-            )}
-            <Cell
-              label="Expected attempts"
-              format="decimal1"
-              state={planState(plan.expectedAttempts)}
-              emphasis
-            />
-          </StatGrid>
-          <ol className="craft-flow">
-            <li className="craft-step craft-step--start">
-              <div className="craft-step__card">
-                <p className="craft-step__order">Start</p>
-                <h3>{base ?? plan.start.baseItemId}</h3>
-                <p>Item level {plan.start.itemLevel}</p>
-                <StatGrid>
-                  <Cell
-                    label={priceLabel(plan.start.cost, view)}
-                    format="decimal1"
-                    state={priceState(plan.start.cost)}
-                  />
-                </StatGrid>
-              </div>
-            </li>
-            {[...plan.steps]
-              .sort((a, b) => a.order - b.order)
-              .map((step) => (
-                <StepNode
-                  key={`${step.order}-${step.actionIds.join("+")}`}
-                  step={step}
-                  view={view}
-                />
-              ))}
-          </ol>
-          <StatGrid>
-            <Cell
-              label={`Expected total · ${priceLabel(plan.expectedTotal, view)}`}
-              emphasis
-              format="decimal1"
-              state={priceState(plan.expectedTotal)}
-            />
-          </StatGrid>
-          {plan.fallback === undefined ? null : (
-            <p className="guide-next">
-              <strong>If it does not work out: </strong>
-              <RichTextView text={plan.fallback} view={view} />
-            </p>
-          )}
-        </div>
-      </div>
+            </StatGrid>
+          </div>
+        </li>
+        {[...plan.steps]
+          .sort((a, b) => a.order - b.order)
+          .map((step) => (
+            <StepNode key={`${step.order}-${step.actionIds.join("+")}`} step={step} view={view} />
+          ))}
+      </ol>
+      <StatGrid>
+        <Cell
+          label={`Expected total · ${priceLabel(plan.expectedTotal, view)}`}
+          emphasis
+          format="decimal1"
+          state={priceState(plan.expectedTotal)}
+        />
+      </StatGrid>
+      {plan.fallback === undefined ? null : (
+        <p>
+          <strong>If it does not work out: </strong>
+          <RichTextView text={plan.fallback} view={view} />
+        </p>
+      )}
       <SectionComments sectionKey={craftTextSectionKey(plan.key)} label={`${plan.slot} text`} />
       <SectionComments sectionKey={plan.key} label={`${plan.slot} strategy`} />
     </Panel>

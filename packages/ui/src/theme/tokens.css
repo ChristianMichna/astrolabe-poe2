@@ -131,10 +131,10 @@
   --ef-tracking-caps: 0.18em;
   --ef-tracking-display: 0.08em;
 
-  /* Root type size: 16px up to a 1920 px wide window, then growing with the window so text,
+  /* Root type size: the browser default (16px) up to a 1920 px wide window, then growing with the window so text,
      spacing and cards keep their physical size on 27"/32" monitors (24px at 3840 px). Every
      length below is in rem, so it scales with this one value. */
-  --ef-root-size: clamp(16px, 8px + 0.4167vw, 24px);
+  --ef-root-size: clamp(1rem, 0.5rem + 0.4167vw, 1.5rem);
 
   /* Reading measure: the longest comfortable line of running text. */
   --ef-measure: 78ch;
