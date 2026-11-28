@@ -30,6 +30,13 @@ function pricedRef(item: ItemSpec): PricedItemRef | undefined {
   return item.kind === "unique" ? { kind: "uniqueItem", id: item.uniqueId } : undefined;
 }
 
+/** Why a rare item has no price: the reason follows how the player gets the item. */
+function uncalibratedRareReason(acquisition: string): string {
+  return acquisition === "craft"
+    ? "The cost of this item comes from its crafting plan; the price of the base and the currency is not calibrated yet."
+    : "A rare item has no entry in the price book, so what it costs to buy or find is not calibrated yet.";
+}
+
 const refKey = (r: PricedItemRef): string => `${r.kind}:${r.id}`;
 
 /** Stable text of the weights, so the formula version changes when they do. */
@@ -97,12 +104,12 @@ export function planJob(
           };
         }
       }
-      const priceOf = (item: ItemSpec): MeasuredPrice => {
+      const priceOf = (item: ItemSpec, acquisition: string): MeasuredPrice => {
         const ref = pricedRef(item);
         if (ref === undefined) {
           return {
             status: "uncalibrated",
-            reason: "A crafted rare has no market price; its cost comes from the crafting plan.",
+            reason: uncalibratedRareReason(acquisition),
           };
         }
         if (priceError !== undefined) return { status: "failed", error: priceError };
@@ -157,7 +164,7 @@ export function planJob(
         const slots: Tier["slots"] = [];
         const upgrades: { slot: string; ratio: Ratio; sort: number }[] = [];
         for (const entry of choice.slots) {
-          const cost = priceOf(entry.target);
+          const cost = priceOf(entry.target, entry.acquisition);
           slots.push({
             slot: entry.slot,
             priority: entry.priority,
