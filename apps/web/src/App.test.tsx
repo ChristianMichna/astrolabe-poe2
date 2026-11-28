@@ -78,6 +78,7 @@ describe("catalog-only mode", () => {
       },
       update: { state: "idle" },
       data: { state: "idle" },
+      patch: { state: "unknown" },
     };
     window.astrolabe = {
       getStatus: () => Promise.resolve(status),
@@ -102,6 +103,64 @@ describe("catalog-only mode", () => {
     window.location.hash = "#/plan";
     render(<App />);
     expect(await screen.findByText(/no matching Path of Building/)).toBeTruthy();
+  });
+});
+
+describe("game patch banner", () => {
+  function installBridge(patch: AppStatus["patch"], actions: Record<string, unknown> = {}) {
+    const status: AppStatus = {
+      appVersion: "0.0.0",
+      server: { state: "ready", port: 1, calcEngine: "pob", dataReleaseId: "poe2-9.8.8+r1" },
+      update: { state: "idle" },
+      data: { state: "idle" },
+      patch,
+    };
+    window.astrolabe = {
+      getStatus: () => Promise.resolve(status),
+      onStatus: () => () => undefined,
+      ...actions,
+    } as never;
+  }
+  afterEach(() => {
+    delete window.astrolabe;
+  });
+  const behind = (reason: "awaiting-pob" | "awaiting-data-release" | "available" | "restart") =>
+    ({ state: "behind", gamePatch: "9.9.0", dataGameVersion: "9.8.8", reason }) as const;
+
+  it("says which patch the numbers are for while PoB has no release", async () => {
+    installBridge(behind("awaiting-pob"));
+    window.location.hash = "#/";
+    render(<App />);
+    expect(await screen.findByText("Game patch 9.9.0 is out")).toBeTruthy();
+    expect(
+      screen.getByText(/still for game patch 9\.8\.8: Path of Building has no release/),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /restart now|download now/i })).toBeNull();
+  });
+
+  it("offers the restart once game data for the patch is downloaded", async () => {
+    const restartForData = vi.fn(() => Promise.resolve({ ok: false, message: "Nothing waits." }));
+    installBridge(behind("restart"), { restartForData });
+    window.location.hash = "#/";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Restart now" }));
+    expect(restartForData).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Nothing waits.")).toBeTruthy();
+  });
+
+  it("shows no banner but a badge when the check failed", async () => {
+    installBridge({ state: "failed", message: "offline" });
+    window.location.hash = "#/";
+    render(<App />);
+    expect(await screen.findByText("Patch check failed")).toBeTruthy();
+    expect(screen.queryByText(/is out$/)).toBeNull();
+  });
+
+  it("marks an outdated notice", async () => {
+    installBridge({ state: "stale", checkedAt: "2026-11-20T10:00:00Z" });
+    window.location.hash = "#/";
+    render(<App />);
+    expect(await screen.findByText("Patch check outdated")).toBeTruthy();
   });
 });
 
@@ -145,6 +204,7 @@ describe("saved guide check", () => {
       server: { state: "ready", port: 1, calcEngine: "pob", dataReleaseId: "poe2-1.0.0+r1" },
       update: { state: "idle" },
       data: { state: "idle" },
+      patch: { state: "unknown" },
     };
     window.astrolabe = {
       getStatus: () => Promise.resolve(appStatus),

@@ -388,8 +388,19 @@ alles erledigt ist.
 - Ein dauerhaft fehlschlagender Lauf zeigt sich nur als roter Lauf; GitHub schaltet geplante Workflows nach 60 Tagen
   ohne Repository-Aktivität ab.
 
-Der Watcher veröffentlicht nichts: Daten-Releases sind unveränderlich, und ein PoB-Wechsel wird erst mit dem
+Der Watcher veröffentlicht keine Daten-Releases: sie sind unveränderlich, und ein PoB-Wechsel wird erst mit dem
 Merge des vorbereiteten PRs wirksam.
+
+**Patch-Hinweis für die App** (Day 0): `patch-watch --notice <datei>` schreibt bei jedem Lauf den Hinweis
+`GamePatchNotice` (contracts 0.32.0): angekündigter Spielpatch, neuestes Daten-Release für ihn und insgesamt,
+neuestes PoB-Release und den Zustand `covered`, `awaiting-pob` (kein PoB-Release neuer als der Pin) oder
+`awaiting-data-release` (neues PoB da, Bump und Daten-Release in Arbeit), gegen den Vertrag geprüft. Der Job `notice`
+(Schreibrecht nur auf Releases, führt nur `jq` und die GitHub-CLI aus) legt ihn als einzige Datei auf das feste
+Pre-Release aus `config/data-pipeline/watch.json` (`notice.releaseTag`, `notice.assetName`; nie ein `data-`-Tag,
+nicht „latest“, damit weder Daten-Sync noch App-Update es für ein Release halten). Hochgeladen wird nur, wenn sich der
+Inhalt ändert oder der veröffentlichte Hinweis älter als `notice.refreshHours` ist; die App erkennt an `checkedAt`
+einen gestoppten Watcher. Die App zeigt damit ein Banner, wenn ihre Zahlen für einen älteren Patch gelten, ohne selbst
+mit dem Spiel oder seinen Servern zu sprechen.
 
 ## Item-Grafiken (F-30, ADR-0007)
 

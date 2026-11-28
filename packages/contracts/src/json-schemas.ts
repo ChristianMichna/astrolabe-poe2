@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CatalogDiff, CatalogManifest, CatalogShard } from "./catalog/release.js";
+import { GamePatchNotice } from "./catalog/patch-notice.js";
 import { CalcResult } from "./calc/result.js";
 import { CalcMethods } from "./calc/rpc.js";
 import { BuildRequest } from "./build/request.js";
@@ -25,6 +26,7 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
   "catalog/manifest": CatalogManifest,
   "catalog/shard": CatalogShard,
   "catalog/diff": CatalogDiff,
+  "catalog/game-patch-notice": GamePatchNotice,
   "calc/result": CalcResult,
   ...Object.fromEntries(
     Object.entries(CalcMethods).flatMap(([name, m]) => [

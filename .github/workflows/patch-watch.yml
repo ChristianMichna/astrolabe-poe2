@@ -17,6 +17,14 @@
 # only; "issue" and "bump-publish" have write access and run nothing but git and the GitHub CLI.
 # bump-publish only accepts a patch that changes exactly the pin line and existing golden expected
 # values (tools/check_bump_patch.py).
+#
+# Game patch notice (F-01, Day 0): every run also writes the notice the app reads (contract
+# GamePatchNotice: announced patch, whether a data release covers it, waiting for PoB or for the
+# data release). Job "notice" (write access to releases, only jq and the GitHub CLI) keeps it as
+# one JSON file on the fixed pre-release named in config/data-pipeline/watch.json. It uploads only
+# when the notice changed or the published one is older than notice.refreshHours, so the app can
+# tell a stopped watcher from a quiet one by checkedAt. The installed app shows a banner when its
+# game data is for an older patch; it never asks the game's servers itself.
 name: Patch watch
 
 on:
@@ -42,6 +50,9 @@ jobs:
       bump-tag: ${{ steps.bump.outputs.tag }}
       bump-sha: ${{ steps.bump.outputs.sha }}
       bump-branch: ${{ steps.bump.outputs.branch }}
+      notice-tag: ${{ steps.notice.outputs.tag }}
+      notice-asset: ${{ steps.notice.outputs.asset }}
+      notice-refresh-hours: ${{ steps.notice.outputs.refresh }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -61,7 +72,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set +e
-          node apps/data-pipeline/dist/cli.js patch-watch --repo "$GITHUB_REPOSITORY" --out report.md --plan plan.json
+          node apps/data-pipeline/dist/cli.js patch-watch --repo "$GITHUB_REPOSITORY" --out report.md --plan plan.json --notice notice.json
           code=$?
           set -e
           # 0: nothing to do, 3: something to do; anything else is a failure of the watcher itself
@@ -97,10 +108,26 @@ jobs:
           grep -q "HTTP 404" err.txt || { cat err.txt >&2; exit 1; }
           { echo "tag=$tag"; echo "sha=$sha"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
 
+      - name: Where the game patch notice goes
+        id: notice
+        run: |
+          set -euo pipefail
+          tag=$(jq -r .notice.releaseTag config/data-pipeline/watch.json)
+          asset=$(jq -r .notice.assetName config/data-pipeline/watch.json)
+          refresh=$(jq -r .notice.refreshHours config/data-pipeline/watch.json)
+          # the shapes the config schema allows; a data release tag never carries the notice
+          [[ "$tag" =~ ^[a-z][a-z0-9-]*$ ]] && [[ "$tag" != data-* ]] || { echo "bad notice tag $tag" >&2; exit 1; }
+          [[ "$asset" =~ ^[a-z][a-z0-9-]*\.json$ ]] || { echo "bad notice asset $asset" >&2; exit 1; }
+          [[ "$refresh" =~ ^[1-9][0-9]*$ ]] || { echo "bad refreshHours $refresh" >&2; exit 1; }
+          { echo "tag=$tag"; echo "asset=$asset"; echo "refresh=$refresh"; } >> "$GITHUB_OUTPUT"
+          { echo; echo "Game patch notice:"; echo; echo '```json'; cat notice.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v5
         with:
           name: patch-watch-report
-          path: report.md
+          path: |
+            report.md
+            notice.json
           retention-days: 1
 
   issue:
@@ -130,6 +157,50 @@ jobs:
             fi
           elif [ -n "$number" ]; then
             gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "Resolved: $(head -n1 report.md)"
+          fi
+
+  notice:
+    needs: watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.watch.outputs.notice-tag }}
+      ASSET: ${{ needs.watch.outputs.notice-asset }}
+      REFRESH_HOURS: ${{ needs.watch.outputs.notice-refresh-hours }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: patch-watch-report
+      - name: Publish the game patch notice
+        run: |
+          set -euo pipefail
+          # The watch job validated the notice against the contract; this job only checks its shape.
+          jq -e '.schemaVersion == 1 and (.checkedAt | type == "string") and (.gamePatch | type == "string")' notice.json >/dev/null
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null 2>err.txt; then
+            grep -q "release not found" err.txt || { cat err.txt >&2; exit 1; }
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+              --title "Game patch notice (for the app)" \
+              --notes "Machine-readable notice of the patch watcher (.github/workflows/patch-watch.yml): which game patch is out and whether a data release covers it. Read by the Astrolabe app; not a data release, not an app release."
+          fi
+          mkdir -p current
+          upload=yes
+          if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir current 2>err.txt; then
+            same=$(jq -n --slurpfile a notice.json --slurpfile b "current/$ASSET" '($a[0] | del(.checkedAt)) == ($b[0] | del(.checkedAt))' 2>/dev/null || echo false)
+            published=$(jq -r '.checkedAt | sub("\\.[0-9]+"; "") | fromdateiso8601' "current/$ASSET" 2>/dev/null || echo 0)
+            age=$(( $(date +%s) - published ))
+            if [ "$same" = "true" ] && [ "$age" -lt $(( REFRESH_HOURS * 3600 )) ]; then upload=no; fi
+          else
+            grep -qi "no assets" err.txt || { cat err.txt >&2; exit 1; }
+          fi
+          if [ "$upload" = "yes" ]; then
+            cp notice.json "$ASSET"
+            gh release upload "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+            echo "Published the game patch notice."
+          else
+            echo "Game patch notice unchanged and fresh; not uploaded."
           fi
 
   bump-prepare:
