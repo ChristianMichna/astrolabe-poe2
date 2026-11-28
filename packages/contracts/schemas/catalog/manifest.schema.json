@@ -461,6 +461,43 @@
           "count"
         ]
       }
+    },
+    "indexes": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "mechanics"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!\\/)(?!.*\\.\\.)[\\w./-]+$",
+            "description": "Path relative to the data release root"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 as lowercase hex"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "kind",
+          "path",
+          "sha256",
+          "count"
+        ]
+      }
     }
   },
   "required": [

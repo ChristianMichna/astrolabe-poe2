@@ -76,6 +76,7 @@ const draft = (over: object = {}) =>
     playstyle: { bossMechanics: [] },
     atlas: { avoidMods: [{ modId: "M", reason: text }] },
     variants: [],
+    research: [],
     ...over,
   }) as never as GuideDraft;
 /** A tiny tree: class start S1 - N1, ascendancy start S2 - N2. */
@@ -139,6 +140,83 @@ describe("S10 gates", () => {
   it("collects the references of items, plans and prose", () => {
     const ids = draftEntities(draft()).map((e) => e.ref.id);
     expect(ids).toEqual(expect.arrayContaining(["B", "M", "G"]));
+  });
+
+  it("points into the item it found in a gear slot: target, minimum or alternative", () => {
+    const slots = draft({
+      gear: {
+        tiers: [
+          {
+            budgetTier: "end",
+            calcs: {},
+            slots: [
+              {
+                slot: "Ring 1",
+                acquisition: "craft",
+                target: {
+                  kind: "crafted",
+                  baseItemId: "B",
+                  mods: [{ modId: "M1" }],
+                  socketables: [],
+                },
+                minimum: { kind: "unique", uniqueId: "U2" },
+                alternatives: [{ kind: "unique", uniqueId: "U3" }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const at = draftEntities(slots)
+      .filter((e) => e.path.startsWith("/gear/tiers/0/slots/0/"))
+      .map((e) => [e.path, e.ref.id]);
+    expect(at).toEqual([
+      ["/gear/tiers/0/slots/0/target/baseItemId", "B"],
+      ["/gear/tiers/0/slots/0/target/mods/0/modId", "M1"],
+      ["/gear/tiers/0/slots/0/minimum/uniqueId", "U2"],
+      ["/gear/tiers/0/slots/0/alternatives/0/uniqueId", "U3"],
+    ]);
+  });
+
+  it("covers research findings and the catalog sources of measured values", () => {
+    const withResearch = draft({
+      research: [
+        {
+          id: "r1",
+          section: "summary",
+          topic: "t",
+          claim: [{ type: "entity", ref: { kind: "gem", id: "ClaimGem" } }],
+          source: { url: "https://example.org/", title: "x", retrievedAt: "2026-11-28T00:00:00Z" },
+          entities: [{ kind: "uniqueItem", id: "ResearchUnique" }],
+        },
+      ],
+      crafting: [
+        {
+          key: "S8.craft-end-ring-1",
+          target: { kind: "unique", uniqueId: "T0" },
+          start: { baseItemId: "S0", cost: { status: "uncalibrated", reason: "x" } },
+          steps: [
+            {
+              actionIds: [],
+              goal: text,
+              successChance: {
+                status: "ok",
+                value: 1,
+                source: { inputs: [{ entity: { kind: "craftingAction", id: "SourceAction" } }] },
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const found = draftEntities(withResearch).map((e) => [e.path, e.ref.id]);
+    expect(found).toEqual(
+      expect.arrayContaining([
+        ["/research/0/claim/0/ref", "ClaimGem"],
+        ["/research/0/entities/0", "ResearchUnique"],
+        ["/crafting/0/steps/0/successChance/source/inputs/0/entity", "SourceAction"],
+      ]),
+    );
   });
 
   it("covers the plain ids of builds, plans, prices and the request", () => {
@@ -923,6 +1001,20 @@ describe("S10 critic (G8)", () => {
     const codes = gate?.findings.map((f) => f.code) ?? [];
     expect(codes).toContain("inconsistency");
     expect(codes).toContain("section_not_reviewed");
+  });
+
+  it("heads an issue's message with its kind, and leaves it out when there is none", async () => {
+    const gate = await g8(
+      verdict({
+        issues: [
+          { section: "faq", kind: "contradiction", message: "Contradicts the gear plan" },
+          { section: "atlas", message: "Fits any build" },
+        ],
+      }),
+    );
+    const messages = gate?.findings.map((f) => f.message) ?? [];
+    expect(messages).toContain("faq (contradiction): Contradicts the gear plan");
+    expect(messages).toContain("atlas: Fits any build");
   });
 
   it("names the problem as text when the draft cannot be assembled", () => {

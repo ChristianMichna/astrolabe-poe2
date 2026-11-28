@@ -261,6 +261,12 @@ export class CalcPool {
           worker.call("calc.stats", { ...p, handle: wh }, this.opts.config.requestTimeoutMs),
         );
       }
+      case "calc.validate": {
+        const p = params as CalcParams<"calc.validate">;
+        return this.withBuild(p.handle, (worker, wh) =>
+          worker.call("calc.validate", { handle: wh }, this.opts.config.requestTimeoutMs),
+        );
+      }
       case "calc.evalBatch":
         return this.evalBatch(params as CalcParams<"calc.evalBatch">);
       case "calc.nodePower":

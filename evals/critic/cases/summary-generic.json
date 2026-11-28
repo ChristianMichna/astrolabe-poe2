@@ -1,0 +1,72 @@
+{
+  "id": "summary-generic",
+  "kind": "quality",
+  "description": "Introduction and strengths could be pasted into any guide.",
+  "section": "summary",
+  "content": {
+    "introduction": [
+      [
+        {
+          "type": "text",
+          "text": "This is a very strong build that is fun to play and can do all content in the game."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "It is tanky and does great damage, and it scales very well with gear."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "It is good for beginners and veterans alike and works on any budget."
+        }
+      ]
+    ],
+    "strengths": [
+      [
+        {
+          "type": "text",
+          "text": "Great clear speed."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Good boss damage."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Tanky."
+        }
+      ]
+    ],
+    "weaknesses": [
+      [
+        {
+          "type": "text",
+          "text": "Can be squishy if you are careless."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Needs good gear for the hardest content."
+        }
+      ]
+    ],
+    "closing": [
+      {
+        "type": "text",
+        "text": "Overall a great build that we recommend to everyone."
+      }
+    ]
+  },
+  "expected": {
+    "summary-concrete": false,
+    "summary-specific": false
+  }
+}

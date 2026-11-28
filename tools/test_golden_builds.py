@@ -75,5 +75,41 @@ class ReportTest(unittest.TestCase):
         self.assertIn("Life 9 statt 10", text)
 
 
+class BumpReportTest(unittest.TestCase):
+    def test_changes_only_for_moved_values(self):
+        changes = gb.bump_changes({"Life": 110.0, "Mana": 50.0}, {"Life": 100.0, "Mana": 50.0}, ["Life", "Mana"], TOL)
+        self.assertEqual([(c.stat, c.before, c.after) for c in changes], [("Life", 100.0, 110.0)])
+
+    def test_missing_value_after_bump_is_a_change(self):
+        changes = gb.bump_changes({}, {"Life": 100.0}, ["Life"], TOL)
+        self.assertEqual([(c.stat, c.before, c.after) for c in changes], [("Life", 100.0, None)])
+
+    def test_percent_never_invents_zero(self):
+        self.assertEqual(gb.pct(100.0, 110.0), "+10.00 %")
+        self.assertEqual(gb.pct(None, 5.0), "–")
+        self.assertEqual(gb.pct(0.0, 5.0), "neu")
+        self.assertEqual(gb.pct(0.0, 0.0), "0 %")
+
+    def test_report_lists_changes_and_failures(self):
+        rows = [
+            gb.BumpRow("a", "same"),
+            gb.BumpRow("b", "changed", changes=[gb.Change("Life", 100.0, 110.0)]),
+            gb.BumpRow("c", "error", "boom"),
+        ]
+        text = gb.bump_report(rows, ["old"], "new", "0.24.0")
+        self.assertIn("3 Builds: 1 unverändert, 1 mit geänderten Werten, 1 nicht gerechnet.", text)
+        self.assertIn("| b | Life | 100 | 110 | +10.00 % |", text)
+        self.assertIn("| c | ❌ Fehler | | | `boom` |", text)
+        self.assertIn("`old`", text)
+
+    def test_tool_output_is_inert_in_the_table(self):
+        self.assertEqual(gb.code_span("x | @someone `y`\n z"), "`x / @someone 'y' z`")
+        self.assertEqual(gb.code_span(""), "")
+
+    def test_report_without_changes_has_no_table(self):
+        text = gb.bump_report([gb.BumpRow("a", "same")], ["old"], "new", "0.24.0")
+        self.assertNotIn("| Build |", text)
+
+
 if __name__ == "__main__":
     unittest.main()

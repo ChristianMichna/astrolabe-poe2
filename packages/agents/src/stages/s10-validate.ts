@@ -53,6 +53,22 @@ export const CRITIC_SECTIONS = [
 ] as const;
 export type CriticSection = (typeof CRITIC_SECTIONS)[number];
 
+/**
+ * Kinds of critic issues: a contradiction inside the draft, a claim about an entity its catalog
+ * entry does not support, a quantity stated in words without a calculation behind it, advice that
+ * would fit any build, steps that cannot be followed in their order, and advice that does not fit
+ * the player's mode or budget.
+ */
+export const CRITIC_ISSUE_KINDS = [
+  "contradiction",
+  "catalog-mismatch",
+  "unbacked-quantity",
+  "generic",
+  "order",
+  "mode-or-budget",
+] as const;
+export type CriticIssueKind = (typeof CRITIC_ISSUE_KINDS)[number];
+
 export const CriticVerdict = z.object({
   reviewed: z
     .array(z.enum(CRITIC_SECTIONS))
@@ -71,6 +87,8 @@ export const CriticVerdict = z.object({
          * problem go back to the one detail task that wrote the text.
          */
         part: z.string().min(1).max(200).optional(),
+        /** What kind of problem it is (CRITIC_ISSUE_KINDS); it heads the finding's message. */
+        kind: z.enum(CRITIC_ISSUE_KINDS).optional(),
         message: z
           .string()
           .min(1)
@@ -81,6 +99,11 @@ export const CriticVerdict = z.object({
     .max(200),
 });
 export type CriticVerdict = z.infer<typeof CriticVerdict>;
+
+/** What the critic reads; the same in a run and in an offline review (tools/guide-critic.mjs). */
+export function criticContext(draft: GuideDraft, request: JsonValue): JsonValue {
+  return { request, draft: JSON.parse(JSON.stringify(draft)) as JsonValue };
+}
 
 /** G8 task (Claude as critic): consistency of text and data over the whole draft. */
 export function criticTask(
@@ -99,10 +122,7 @@ export function criticTask(
     type: "S10.critic",
     promptVersion: config.promptVersion,
     instructions: S10_CRITIC,
-    context: {
-      request: requestContext(ctx),
-      draft: JSON.parse(JSON.stringify(draft)) as JsonValue,
-    },
+    context: criticContext(draft, requestContext(ctx)),
     schema: CriticVerdict,
     allowedTools: ["catalog_get"],
   });
@@ -210,7 +230,7 @@ function criticGate(verdict: CriticVerdict | undefined, ctx: PipelineContext): F
       finding(
         "G8",
         "inconsistency",
-        `${i.section}: ${i.message}`,
+        `${i.section}${i.kind === undefined ? "" : ` (${i.kind})`}: ${i.message}`,
         undefined,
         detailCause(ctx, i) ?? causeOf(i.section),
       ),
@@ -338,6 +358,27 @@ function currencyEntities(value: unknown, path: string): Found[] {
   );
 }
 
+const isEntityRef = (v: unknown): v is EntityRef =>
+  typeof v === "object" &&
+  v !== null &&
+  typeof (v as { kind?: unknown }).kind === "string" &&
+  typeof (v as { id?: unknown }).id === "string";
+
+/**
+ * Catalog entities a measured value was derived from (`source.entity`, `source.inputs[].entity`).
+ * The engine writes them, but a stored guide checked against a later release must fail when one
+ * is gone, like every other reference.
+ */
+function sourceEntities(value: unknown, path: string): Found[] {
+  if (Array.isArray(value)) return value.flatMap((x, i) => sourceEntities(x, `${path}/${i}`));
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([k, x]) =>
+    k === "entity" && isEntityRef(x)
+      ? [{ path: `${path}/${k}`, ref: x }]
+      : sourceEntities(x, `${path}/${k}`),
+  );
+}
+
 const prefixed = (found: Found[], base: string): Found[] =>
   found.map((e) => ({ path: `${base}${e.path}`, ref: e.ref }));
 
@@ -377,10 +418,15 @@ export function draftEntities(draft: GuideDraft): Found[] {
       out.push(
         ...prefixed(walkSection({ guide: sl.guide }).entities, `/gear/tiers/${i}/slots/${j}`),
       );
-      for (const item of [sl.target, sl.minimum, ...sl.alternatives]) {
+      const items = [
+        { at: "/target", item: sl.target },
+        { at: "/minimum", item: sl.minimum },
+        ...sl.alternatives.map((item, k) => ({ at: `/alternatives/${k}`, item })),
+      ];
+      for (const { at, item } of items) {
         if (item === undefined) continue;
         for (const e of itemEntities(item)) {
-          out.push({ path: `/gear/tiers/${i}/slots/${j}${e.path}`, ref: e.ref });
+          out.push({ path: `/gear/tiers/${i}/slots/${j}${at}${e.path}`, ref: e.ref });
         }
       }
     }),
@@ -399,7 +445,16 @@ export function draftEntities(draft: GuideDraft): Found[] {
       ),
     );
   });
+  draft.research.forEach((r, i) => {
+    out.push(
+      ...prefixed(walkSection({ claim: r.claim }).entities, `/research/${i}`),
+      ...r.entities.map((e, j) => ({ path: `/research/${i}/entities/${j}`, ref: e })),
+    );
+  });
   out.push(
+    ...sourceEntities(draft.progression, "/progression"),
+    ...sourceEntities(draft.gear, "/gear"),
+    ...sourceEntities(draft.crafting, "/crafting"),
     ...currencyEntities(draft.progression, "/progression"),
     ...currencyEntities(draft.gear, "/gear"),
     ...currencyEntities(draft.crafting, "/crafting"),

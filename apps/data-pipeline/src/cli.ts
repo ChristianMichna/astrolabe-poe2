@@ -2,6 +2,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { PobVersion } from "@astrolabe/contracts";
 import { loadPobSources } from "./config.ts";
 import { loadGameDataConfig } from "./gamedata/config.ts";
 import {
@@ -21,8 +22,11 @@ import { resolveModStats } from "./normalize/mod-stats.ts";
 import { buildCatalog } from "./normalize/release.ts";
 import { StatMatcher } from "./normalize/stat-matcher.ts";
 import {
+  bumpPin,
+  bumpPlanOf,
   decide,
   exitCodeFor,
+  pinNote,
   readPinnedCommit,
   renderReport,
   watchConfigSchema,
@@ -59,6 +63,12 @@ const USAGE = `astrolabe-data <command>
       Compare the game patch the update server announces with the published data
       releases and the latest PoB-PoE2 release with the pinned one. Prints a report;
       exits 3 (EXIT_SOMETHING_TO_DO) when there is something to do (new patch or new PoB release). Needs network.
+
+      --plan <file> writes the PoB bump plan as JSON ({"tag","sha","branch"} or null).
+
+  pob-pin --sha <commit> --tag <release tag> [--config config/data-pipeline/watch.json]
+      Rewrite the pin file of the watch config to that PoB commit; the line comment names the
+      release. Used by the watcher's bump job; fails unless the file has exactly one pin.
 
   catalog-diff <fromCatalogDir> <toCatalogDir>
       Compare two built catalogs; writes diff.json into <toCatalogDir> and records it
@@ -272,6 +282,7 @@ async function main(argv: string[]): Promise<void> {
         config: { type: "string", default: "config/data-pipeline/watch.json" },
         "game-config": { type: "string", default: "config/data-pipeline/game-data.json" },
         out: { type: "string" },
+        plan: { type: "string" },
       },
       strict: true,
     });
@@ -287,7 +298,7 @@ async function main(argv: string[]): Promise<void> {
       latestPobRelease(fetch, watch.pobRepo, watch.requestTimeoutSeconds, token),
       readFile(resolve(watch.pinFile), "utf8"),
     ]);
-    const report = decide({
+    const input = {
       gamePatch: patch.version,
       dataGameVersions: versions,
       pob: {
@@ -295,11 +306,36 @@ async function main(argv: string[]): Promise<void> {
         latestTag: pob.tag,
         latestSha: pob.sha,
       },
-    });
+    };
+    const report = decide(input);
     const text = renderReport(report);
     process.stdout.write(`${text}\n`);
     if (values.out !== undefined) await writeFile(values.out, text);
+    if (values.plan !== undefined) {
+      await writeFile(values.plan, `${JSON.stringify(bumpPlanOf(input) ?? null)}\n`);
+    }
     process.exitCode = exitCodeFor(report);
+    return;
+  }
+  if (command === "pob-pin") {
+    const { values } = parseArgs({
+      args: rest,
+      options: {
+        sha: { type: "string" },
+        tag: { type: "string" },
+        config: { type: "string", default: "config/data-pipeline/watch.json" },
+      },
+      strict: true,
+    });
+    const sha = values.sha ?? fail("--sha is required");
+    const tag = PobVersion.parse(values.tag ?? fail("--tag is required"));
+    const watch = watchConfigSchema.parse(
+      JSON.parse(await readFile(resolve(values.config), "utf8")),
+    );
+    const pinPath = resolve(watch.pinFile);
+    const before = await readFile(pinPath, "utf8");
+    await writeFile(pinPath, bumpPin(before, watch.pinPattern, sha, pinNote(tag)));
+    console.warn(`${watch.pinFile}: PoB pinned to ${sha} (${tag})`);
     return;
   }
   if (command === "catalog-diff") {

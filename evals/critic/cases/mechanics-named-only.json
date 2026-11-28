@@ -1,0 +1,37 @@
+{
+  "id": "mechanics-named-only",
+  "kind": "quality",
+  "description": "Interactions are named but not explained.",
+  "section": "mechanics",
+  "content": {
+    "explanation": [
+      {
+        "type": "text",
+        "text": "The build uses <MainSkill> with <SupportGem> and <KeyUnique>. <KeyPassive> is also important."
+      }
+    ],
+    "interactions": [
+      [
+        {
+          "type": "text",
+          "text": "<SupportGem> works well with <MainSkill>."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "<KeyUnique> is very good here."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "<Curse> helps a lot."
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "mechanics-reasons": false
+  }
+}

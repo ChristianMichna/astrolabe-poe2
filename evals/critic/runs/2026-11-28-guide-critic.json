@@ -1,0 +1,309 @@
+{
+  "reviewer": "claude guide-critic agent",
+  "rubricVersion": "guide-rubric-2",
+  "promptVersion": "forge-prompts-4",
+  "answers": {
+    "case-06384c279d": {
+      "issues": [
+        {
+          "kind": "unbacked-quantity",
+          "message": "The explanation says the support doubles your damage and is by far the strongest support, with no calc segment backing either claim."
+        }
+      ]
+    },
+    "case-1622f28003": {
+      "verdicts": [
+        {
+          "id": "mechanics-reasons",
+          "met": false,
+          "evidence": "The interactions only name pairings: the support works well with the main skill, the unique is very good here, the curse helps a lot. None says why."
+        }
+      ]
+    },
+    "case-2a987dc1b4": {
+      "issues": [
+        {
+          "kind": "generic",
+          "message": "The rotation only says to stay mobile, avoid big hits and kill enemies quickly, which fits any build and names none of its skills."
+        }
+      ]
+    },
+    "case-2ca7dd9576": {
+      "verdicts": [
+        {
+          "id": "slot-actionable",
+          "met": false,
+          "evidence": "The helmet advice says a good helmet, trade, good stats then life, and any helmet as alternative; at the top tier best stats and whatever you find. The player has to guess every step.",
+          "part": "mid/Helmet"
+        },
+        {
+          "id": "gear-upgrade-path",
+          "met": false,
+          "evidence": "The mid tier only says to upgrade your gear as you get more currency, with no slot order and no reason.",
+          "part": "mid"
+        },
+        {
+          "id": "gear-aspirational",
+          "met": false,
+          "evidence": "The endgame tier says better items let you push harder content; no chase item, effect or order is named.",
+          "part": "endgame"
+        }
+      ]
+    },
+    "case-2fe9a80747": {
+      "verdicts": [
+        {
+          "id": "summary-concrete",
+          "met": false,
+          "evidence": "The introduction calls the build strong, fun, tanky, good damage, any budget; it never says what the build does, how it defends, how it changes from leveling, or which items matter."
+        },
+        {
+          "id": "summary-specific",
+          "met": false,
+          "evidence": "Great clear speed, good boss damage, tanky, can be squishy if careless and needs good gear would read the same in any guide."
+        }
+      ]
+    },
+    "case-350067b0e4": {
+      "verdicts": [
+        {
+          "id": "variants-reasoned",
+          "met": true,
+          "evidence": "The alternative swaps the unique for a rare base with a named stat, keeping defence at the cost of damage for a fresh character; the self-found variant swaps the support for another that gives the same ailment less reliably until it drops."
+        }
+      ]
+    },
+    "case-37d2509491": {
+      "verdicts": [
+        {
+          "id": "playstyle-followable",
+          "met": false,
+          "evidence": "The steps are move, attack, dodge big hits, repeat, and the boss advice is learn the mechanics and dodge; no order of actions tied to the fight."
+        },
+        {
+          "id": "playstyle-specific",
+          "met": false,
+          "evidence": "Rotation, mapping and bossing name no skill of the build; stay mobile and avoid bad effects fits every build."
+        }
+      ]
+    },
+    "case-3b8774a690": {
+      "verdicts": [
+        {
+          "id": "playstyle-followable",
+          "met": true,
+          "evidence": "Boss steps go place the totem at the arena edge, curse before the first cast, cast inside the totem area, step out at the boss tell and replace the totem."
+        },
+        {
+          "id": "playstyle-specific",
+          "met": true,
+          "evidence": "The rotation names the movement skill, main skill and secondary skill in order of use, and the boss steps name the totem and curse with why the main skill needs them."
+        }
+      ]
+    },
+    "case-40f63bcd5d": {
+      "issues": [
+        {
+          "kind": "mode-or-budget",
+          "message": "The start tier tells a self-found player to buy the key unique from the trade site when reaching maps, which the solo self-found mode rules out."
+        }
+      ]
+    },
+    "case-426d038d41": {
+      "verdicts": [
+        {
+          "id": "craft-followable",
+          "met": true,
+          "evidence": "The overview gives the base with the first mod, which currency to use until the second mod, how to protect it before rolling the third; tips say when to stop, and the pitfall gives a stop-and-sell rule."
+        }
+      ]
+    },
+    "case-48f568d165": {
+      "verdicts": [
+        {
+          "id": "faq-actionable",
+          "met": false,
+          "evidence": "The only entry asks whether the build is good and answers yes, with no real problem and no steps."
+        }
+      ]
+    },
+    "case-5072e2a394": {
+      "verdicts": [
+        {
+          "id": "faq-actionable",
+          "met": true,
+          "evidence": "The entry on minions dying on bosses gives ordered checks: the buff, the support on the minion gem, then the key passive before damage nodes and recasting the minion skill before the boss tell."
+        }
+      ]
+    },
+    "case-6729649a6a": {
+      "verdicts": [
+        {
+          "id": "craft-followable",
+          "met": false,
+          "evidence": "The overview says craft with currency until it has good modifiers; tips be patient and use good currency, pitfall crafting can be expensive. No strategy, order or stop rule.",
+          "part": "craft-mid-helmet"
+        }
+      ]
+    },
+    "case-681a9ee3b4": {
+      "issues": []
+    },
+    "case-6eae59485a": {
+      "verdicts": [
+        {
+          "id": "mechanics-reasons",
+          "met": true,
+          "evidence": "Each interaction carries its reason: the support applies the ailment the key passive needs, the unique adds projectiles that spread the ailment over a pack, the curse adds the effect the main skill needs on bosses."
+        }
+      ]
+    },
+    "case-7261ab895f": {
+      "verdicts": [
+        {
+          "id": "summary-concrete",
+          "met": true,
+          "evidence": "The introduction says the main skill pierces packs, defence comes from the first layer on the tree plus the second from the key unique, leveling uses the leveling skill until the switch, and the endgame is built around the chase unique."
+        },
+        {
+          "id": "summary-specific",
+          "met": true,
+          "evidence": "Strengths and weaknesses name the build's skills, both defence layers, the map modifier that gets through, and why single targets wait on the chase unique."
+        }
+      ]
+    },
+    "case-84351d4592": {
+      "issues": []
+    },
+    "case-87236802a0": {
+      "verdicts": [
+        {
+          "id": "atlas-concrete",
+          "met": true,
+          "evidence": "The strategy orders the mechanic passives first, then the encounter after the key unique, and bosses only with the chase unique, each with a reason or condition."
+        },
+        {
+          "id": "atlas-build-specific",
+          "met": true,
+          "evidence": "It avoids the modifier that turns off the build's defence layer, seeks the encounter whose dense packs suit the main skill, and marks the other modifier safe with a reason from the build."
+        }
+      ]
+    },
+    "case-9548605b53": {
+      "verdicts": [
+        {
+          "id": "atlas-concrete",
+          "met": false,
+          "evidence": "Run maps and progress the atlas as you like, with phases do maps, kill bosses, farm currency; general statements without priorities."
+        },
+        {
+          "id": "atlas-build-specific",
+          "met": false,
+          "evidence": "Avoid dangerous modifiers and run what feels good; nothing follows from this build."
+        }
+      ]
+    },
+    "case-9921d456ed": {
+      "verdicts": [
+        {
+          "id": "atlas-concrete",
+          "met": true,
+          "evidence": "The strategy gives an order of phases: the passives for the named mechanic, then the named encounter, then the final bosses."
+        },
+        {
+          "id": "atlas-build-specific",
+          "met": false,
+          "evidence": "No phase gives a reason from the build, and the waystone tips avoid modifiers that make maps harder and prefer rewards, which fits any build."
+        }
+      ]
+    },
+    "case-9a7e6b12d6": {
+      "verdicts": [
+        {
+          "id": "summary-concrete",
+          "met": true,
+          "evidence": "The introduction says the main skill is cast through the support with the key unique adding an effect, defence comes from the first layer on the tree on the way to the key passive, and leveling switches to the endgame setup with the chase unique."
+        },
+        {
+          "id": "summary-specific",
+          "met": false,
+          "evidence": "The strengths fast clear, strong bossing, fun to play and the weaknesses can die if not careful and gear dependent would fit any guide."
+        }
+      ]
+    },
+    "case-c64cf7761c": {
+      "verdicts": [
+        {
+          "id": "variants-reasoned",
+          "met": false,
+          "evidence": "The explanations are only you can also use this instead and another option for self-found; neither says what changes or why it fits."
+        }
+      ]
+    },
+    "case-ca4c8f8059": {
+      "issues": [
+        {
+          "kind": "order",
+          "message": "Step one puts the finished helmet in the slot and adds the augment before step two starts crafting it from a base, so the steps cannot be followed in that order."
+        }
+      ]
+    },
+    "case-cf38f1511e": {
+      "verdicts": [
+        {
+          "id": "stage-concrete",
+          "met": true,
+          "evidence": "Act two swaps the leveling skill for the main skill with a reason, moves the support over with why, orders two passives with reasons and says which gear matters now."
+        },
+        {
+          "id": "stage-specific",
+          "met": true,
+          "evidence": "Each decision names the build's own skills, support, passives and cluster and ties them to the main skill."
+        }
+      ]
+    },
+    "case-cfa9642918": {
+      "issues": [
+        {
+          "kind": "contradiction",
+          "message": "The introduction calls the first defence layer the build's main defence and then says you can skip it entirely for damage."
+        }
+      ]
+    },
+    "case-e653e00d0c": {
+      "verdicts": [
+        {
+          "id": "stage-concrete",
+          "met": false,
+          "evidence": "Act three says keep levelling, be careful, pick up life and damage, keep resistances up and upgrade gear when you find better; nothing to act on.",
+          "part": "act-3"
+        },
+        {
+          "id": "stage-specific",
+          "met": false,
+          "evidence": "No gem, passive or item of the build is named; the advice fits any build at that level.",
+          "part": "act-3"
+        }
+      ]
+    },
+    "case-fdcd82b5e2": {
+      "verdicts": [
+        {
+          "id": "slot-actionable",
+          "met": true,
+          "evidence": "Both helmet entries give stat priorities in order, a source in campaign or trade and by craft, and an alternative to use meanwhile."
+        },
+        {
+          "id": "gear-upgrade-path",
+          "met": true,
+          "evidence": "The mid tier buys the weapon first for the main skill, then body armour for the defence layer, rings and amulet last; the endgame orders the chase unique, key unique, then the rest."
+        },
+        {
+          "id": "gear-aspirational",
+          "met": true,
+          "evidence": "The top tier is built around the chase unique for its effect on the main skill, then the key unique for the tree points its defence frees, then the remaining slots."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "id": "playstyle-generic",
+  "kind": "quality",
+  "description": "Rotation and boss advice that fit any build.",
+  "section": "playstyle",
+  "content": {
+    "rotation": [
+      {
+        "type": "text",
+        "text": "Use your skills to kill enemies quickly and keep moving."
+      }
+    ],
+    "rotationSteps": [
+      {
+        "title": "Move",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Stay mobile."
+          }
+        ]
+      },
+      {
+        "title": "Attack",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Attack enemies."
+          }
+        ]
+      },
+      {
+        "title": "Dodge",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Dodge big hits."
+          }
+        ]
+      },
+      {
+        "title": "Repeat",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Repeat until the boss is dead."
+          }
+        ]
+      }
+    ],
+    "mapping": [
+      {
+        "type": "text",
+        "text": "Kill things quickly and avoid standing in bad effects."
+      }
+    ],
+    "bossing": [
+      {
+        "type": "text",
+        "text": "Learn the boss mechanics and dodge the attacks."
+      }
+    ]
+  },
+  "expected": {
+    "playstyle-followable": false,
+    "playstyle-specific": false
+  }
+}

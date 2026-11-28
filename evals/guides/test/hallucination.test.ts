@@ -1,0 +1,166 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { EntityKind, EntityRef } from "@astrolabe/contracts/common";
+import { collectGuideRefs, revalidateGuide } from "@astrolabe/revalidate";
+import { loadEvalCatalog } from "../src/catalog.js";
+import {
+  g1Errors,
+  gateG1,
+  inventedId,
+  refSites,
+  releaseWithout,
+  withIdAt,
+  withIdsAt,
+  type RefSite,
+} from "../src/hallucination.js";
+
+/*
+ * Hallucination tests (projektplan, Benchmark-Suite für Guides; risk "LLM halluziniert
+ * Entitäten"): real guides of the reference builds on their real release (catalog cut-out of
+ * poe2-0.5.5.10+r15). Every way an entity can be wrong must fail gate G1 at the place it stands.
+ */
+
+const { file, catalog } = loadEvalCatalog(new URL("../fixtures/catalog.json", import.meta.url));
+const GUIDES = ["boneshatter", "lightning-arrow", "skeletal-storm"] as const;
+const guideOf = (name: (typeof GUIDES)[number]): unknown =>
+  (
+    JSON.parse(
+      readFileSync(new URL(`../../reference-builds/${name}.view.json`, import.meta.url), "utf8"),
+    ) as { guide: unknown }
+  ).guide;
+
+/** One site per shape of place (indices folded), so each kind of reference is tried on its own. */
+function oneSitePerShape(sites: readonly RefSite[]): RefSite[] {
+  const seen = new Map<string, RefSite>();
+  for (const s of sites) {
+    const shape = `${s.path.replace(/\/\d+/g, "/*")} ${s.ref.kind}`;
+    if (!seen.has(shape)) seen.set(shape, s);
+  }
+  return [...seen.values()];
+}
+
+const KINDS: readonly EntityKind[] = [
+  "baseItem",
+  "mod",
+  "uniqueItem",
+  "gem",
+  "passiveNode",
+  "characterClass",
+  "ascendancy",
+  "craftingAction",
+];
+
+describe.each(GUIDES)("hallucinations in the %s guide", (name) => {
+  const guide = guideOf(name);
+  const sites = refSites(guide);
+
+  it("passes G1 as published, so every failure below comes from the mutation", async () => {
+    expect(sites.length).toBeGreaterThan(100);
+    expect(await g1Errors(guide, catalog)).toEqual([]);
+  });
+
+  it("checks every reference the patch revalidation knows, and no other", () => {
+    const g1 = new Set(sites.map((s) => `${s.path} ${s.ref.kind} ${s.ref.id}`));
+    const revalidation = new Set(
+      collectGuideRefs(guide as Parameters<typeof collectGuideRefs>[0]).map(
+        (r) => `${r.location} ${r.kind} ${r.id}`,
+      ),
+    );
+    expect([...revalidation].filter((x) => !g1.has(x))).toEqual([]);
+    expect([...g1].filter((x) => !revalidation.has(x))).toEqual([]);
+  });
+
+  it("fails at every place when every id is invented, and names each place once", async () => {
+    const mutated = withIdsAt(
+      guide,
+      sites.map((s, n) => ({ pointer: s.path, id: inventedId(catalog, s.ref.kind, n) })),
+    );
+    const errors = await g1Errors(mutated, catalog);
+    expect(errors.every((f) => f.code === "unknown_entity")).toBe(true);
+    expect(errors.map((f) => f.path).sort()).toEqual(sites.map((s) => s.path).sort());
+  });
+
+  it.each(oneSitePerShape(sites).map((s) => [`${s.ref.kind} at ${s.path}`, s] as const))(
+    "fails for an invented %s, and only there",
+    async (_label, site) => {
+      const id = inventedId(catalog, site.ref.kind, 0);
+      const errors = await g1Errors(withIdAt(guide, site.path, id), catalog);
+      expect(errors.map((f) => [f.code, f.path])).toEqual([["unknown_entity", site.path]]);
+      expect(errors[0]?.message).toContain(id);
+      expect(errors[0]?.message).toContain(file.release.id);
+    },
+  );
+
+  it("fails for a real id of the wrong kind (a base item named as a unique, a mod as a gem …)", async () => {
+    const byKind = new Map<EntityKind, string>();
+    for (const s of sites) if (!byKind.has(s.ref.kind)) byKind.set(s.ref.kind, s.ref.id);
+    const swaps = oneSitePerShape(sites).flatMap((site) => {
+      const other = KINDS.find(
+        (k) =>
+          k !== site.ref.kind &&
+          byKind.has(k) &&
+          catalog.get({ kind: site.ref.kind, id: byKind.get(k) ?? "" } as EntityRef) === undefined,
+      );
+      return other === undefined ? [] : [{ site, id: byKind.get(other) ?? "" }];
+    });
+    expect(swaps.length).toBeGreaterThan(3);
+    for (const { site, id } of swaps) {
+      const errors = await g1Errors(withIdAt(guide, site.path, id), catalog);
+      expect(errors.map((f) => f.path)).toEqual([site.path]);
+    }
+  });
+});
+
+describe("entities removed by a later data release", () => {
+  const guide = guideOf("lightning-arrow");
+  const sites = refSites(guide);
+  // One entity of each kind the guide uses, except the build's own class (always in a release).
+  const removed: EntityRef[] = [];
+  for (const s of sites) {
+    if (s.ref.kind === "characterClass") continue;
+    if (!removed.some((r) => r.kind === s.ref.kind)) removed.push(s.ref);
+  }
+  const next = releaseWithout(file, removed);
+  const hit = (s: RefSite): boolean =>
+    removed.some((r) => r.kind === s.ref.kind && r.id === s.ref.id);
+
+  it("fails G1 against the new release at every place that used a removed entity", async () => {
+    expect(removed.length).toBeGreaterThanOrEqual(5);
+    const g1 = await gateG1(guide, next.catalog);
+    expect(g1.passed).toBe(false);
+    expect(g1.findings.map((f) => f.path).sort()).toEqual(
+      sites
+        .filter(hit)
+        .map((s) => s.path)
+        .sort(),
+    );
+    expect(g1.findings.every((f) => f.message.includes(next.release.id))).toBe(true);
+  });
+
+  it("is reported as outdated by the patch revalidation, entity by entity", () => {
+    const status = revalidateGuide({
+      guide: guide as Parameters<typeof revalidateGuide>[0]["guide"],
+      diffs: [next.diff],
+      facts: { from: file.release, to: next.release },
+      checkedAt: "2026-11-28T23:00:00Z",
+    });
+    expect(status.verdict).not.toBe("unaffected");
+    const gone = status.findings.filter((f) => f.impact === "removed");
+    expect(gone.map((f) => `${f.ref.kind} ${f.ref.id}`).sort()).toEqual(
+      removed.map((r) => `${r.kind} ${r.id}`).sort(),
+    );
+    // Revalidation and G1 point at the same places.
+    expect(gone.flatMap((f) => f.locations).sort()).toEqual(
+      sites
+        .filter(hit)
+        .map((s) => s.path)
+        .sort(),
+    );
+  });
+
+  it("refuses to remove what the release does not have, so a case cannot test nothing", () => {
+    expect(() =>
+      releaseWithout(file, [{ kind: "gem", id: inventedId(catalog, "gem", 1) }]),
+    ).toThrow(/not in/);
+  });
+});

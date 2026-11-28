@@ -352,6 +352,82 @@ describe("guide page", () => {
     expect(screen.getByText(/did not report SpiritUnreserved/)).toBeTruthy();
   });
 
+  it("lists the lines Path of Building does not calculate with the item or passive behind them", async () => {
+    const stage = publishedGuide.progression.stages[0];
+    const guide = {
+      ...publishedGuide,
+      progression: {
+        stages: [
+          {
+            ...stage,
+            calcs: {
+              mapping: { status: "ok", calcId: "calc-1" },
+              pinnacle: { status: "ok", calcId: "calc-old" },
+            },
+          },
+        ],
+      },
+    };
+    const sourced = {
+      ...view.results["calc-1"],
+      unsupportedMods: ["Fixture item line", "Fixture passive line"],
+      unsupportedModSources: [
+        { line: "Fixture item line", sources: [{ kind: "item", slot: "FixtureSlot" }] },
+        {
+          line: "Fixture passive line",
+          sources: [
+            { kind: "passive", nodeId: "101" },
+            { kind: "passive", nodeId: "102" },
+          ],
+        },
+      ],
+    };
+    // A result stored before sources were recorded.
+    const old = {
+      ...view.results["calc-1"],
+      calcId: "calc-old",
+      unsupportedMods: ["Fixture item line", "Fixture old line"],
+    };
+    vi.stubGlobal("fetch", () =>
+      json({
+        ...view,
+        guide,
+        names: { ...view.names, "passiveNode:101": "Fixture Passive Name" },
+        results: { "calc-1": sourced, "calc-old": old },
+      }),
+    );
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    expect(await screen.findByText("Not calculated")).toBeTruthy();
+    expect(screen.getByText(/numbers of this stage leave\s+them out/)).toBeTruthy();
+    expect(screen.getByText("Fixture item line").parentElement?.textContent).toContain(
+      "from item in FixtureSlot",
+    );
+    const passive = screen.getByText("Fixture passive line").parentElement?.textContent;
+    expect(passive).toContain("from passive Fixture Passive Name");
+    // A passive the catalog does not name is shown by its id, not dropped.
+    expect(passive).toContain(", passive 102");
+    expect(screen.getByText("Fixture old line").parentElement?.textContent).toContain(
+      "source not recorded",
+    );
+  });
+
+  it("shows no list when Path of Building calculates every line of the stage", async () => {
+    const stage = publishedGuide.progression.stages[0];
+    const guide = {
+      ...publishedGuide,
+      progression: {
+        stages: [{ ...stage, calcs: { mapping: { status: "ok", calcId: "calc-1" } } }],
+      },
+    };
+    const result = { ...view.results["calc-1"], stats: { CombinedDPS: 4321 } };
+    vi.stubGlobal("fetch", () => json({ ...view, guide, results: { "calc-1": result } }));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    expect(await screen.findByText("4,321")).toBeTruthy();
+    expect(screen.queryByText("Not calculated")).toBeNull();
+  });
+
   it("shows the minion damage instead of the player's own 0 for a minion build", async () => {
     const stage = publishedGuide.progression.stages[0];
     const guide = {

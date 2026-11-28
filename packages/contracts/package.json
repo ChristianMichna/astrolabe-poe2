@@ -44,6 +44,10 @@
     "./events": {
       "types": "./dist/events/index.d.ts",
       "import": "./dist/events/index.js"
+    },
+    "./synergy": {
+      "types": "./dist/synergy/index.d.ts",
+      "import": "./dist/synergy/index.js"
     }
   },
   "files": [
