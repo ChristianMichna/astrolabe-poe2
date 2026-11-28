@@ -2,7 +2,7 @@
 /**
  * Guide benchmark on the command line (`node evals/guides/dist/cli.js …` or `pnpm --filter @astrolabe/evals-guides bench …`).
  *
- *   bench requests --suite <suite.json> --catalog <eval catalog.json> --out <dir>
+ *   bench requests --suite <suite.json> --catalog <eval catalog.json> --stages <config/agents/stages.json> --out <dir>
  *       writes one BuildRequest per run of the suite (<case>@<profile>.json) to start in the app
  *   bench measure --suite <suite.json> --rubric <guide-rubric.json> --out <report.json> <run.json>...
  *       measures stored runs (GET /api/runs/:id of the local server) into a report
@@ -44,6 +44,7 @@ function main(argv: readonly string[]): number {
       suite: { type: "string" },
       catalog: { type: "string" },
       rubric: { type: "string" },
+      stages: { type: "string" },
       out: { type: "string" },
     },
   });
@@ -52,11 +53,14 @@ function main(argv: readonly string[]): number {
     case "requests": {
       const { catalog } = loadEvalCatalog(required(values.catalog, "catalog"));
       const dir = required(values.out, "out");
-      const tiers = [
-        ...new Set(
-          Object.values(suite.profiles).flatMap((p) => [p.budget.leveling, p.budget.endgame]),
-        ),
-      ];
+      // Budget tiers come from the app's stage config, so a profile cannot name one the app lacks.
+      const stages = readJson(required(values.stages, "stages")) as {
+        s7?: { tiers?: { id?: unknown }[] };
+      };
+      const tiers = (stages.s7?.tiers ?? []).flatMap((t) =>
+        typeof t.id === "string" ? [t.id] : [],
+      );
+      if (tiers.length === 0) throw new Error("the stage config lists no budget tiers (s7.tiers)");
       const problems = suiteProblems(suite, catalog, tiers);
       if (problems.length > 0) throw new Error(`the suite is not sound:\n${problems.join("\n")}`);
       mkdirSync(dir, { recursive: true });

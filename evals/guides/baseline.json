@@ -2,7 +2,7 @@
   "format": "astrolabe-bench-report",
   "version": 1,
   "suiteVersion": "guide-suite-1",
-  "measuredAt": "2026-11-28T22:50:17.726Z",
+  "measuredAt": "2026-11-28T22:59:15.990Z",
   "runs": {
     "warrior-boneshatter@league-start-trade": {
       "runId": "0361eb74-efe2-4457-9e7d-c4693d78997a",
@@ -56,6 +56,7 @@
           "warnings": 0
         }
       },
+      "unknownEntities": 0,
       "quality": {
         "rubricVersion": "guide-rubric-1",
         "rulesMet": 0,
@@ -135,6 +136,7 @@
           "warnings": 0
         }
       },
+      "unknownEntities": 0,
       "quality": {
         "rubricVersion": "guide-rubric-1",
         "rulesMet": 0,

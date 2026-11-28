@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { RunMetrics } from "./metrics.js";
+import { StoredRunMetrics, type RunMetrics } from "./metrics.js";
 import { suiteKeys, type BenchmarkSuite, type Tolerances } from "./suite.js";
 
 export const REPORT_FORMAT = "astrolabe-bench-report";
@@ -30,8 +30,11 @@ function median(xs: readonly number[]): number | undefined {
   return s.length % 2 === 1 ? s[mid] : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
 }
 
+/** What summary and comparison read of a measured run (also from a stored report). */
+export type ComparableRun = z.infer<typeof StoredRunMetrics>;
+
 /** Summary over runs; quality is averaged only when every run was measured with the same rubric. */
-export function summarize(runs: readonly RunMetrics[]): Summary {
+export function summarize(runs: readonly ComparableRun[]): Summary {
   const reported = runs.filter((r) => r.reported);
   const versions = new Set(
     runs.flatMap((r) => (r.quality === undefined ? [] : [r.quality.rubricVersion])),
@@ -48,7 +51,7 @@ export function summarize(runs: readonly RunMetrics[]): Summary {
           : [[g, had.filter((r) => r.gates[g]?.passed === true).length / had.length]];
       }),
     ),
-    unknownEntityRuns: reported.filter((r) => (r.gates["G1"]?.errors ?? 0) > 0).length,
+    unknownEntityRuns: reported.filter((r) => r.unknownEntities > 0).length,
     rubricVersion: versions.size === 1 ? [...versions][0] : undefined,
     meanQualityShare: versions.size === 1 ? mean(shares) : undefined,
     medianRuntimeSeconds: median(runs.map((r) => r.runtimeSeconds)),
@@ -100,10 +103,7 @@ export const StoredReport = z.looseObject({
   format: z.literal(REPORT_FORMAT),
   version: z.literal(1),
   suiteVersion: z.string(),
-  runs: z.record(
-    z.string(),
-    z.custom<RunMetrics>((v) => typeof v === "object" && v !== null),
-  ),
+  runs: z.record(z.string(), StoredRunMetrics),
 });
 
 export interface Comparison {
@@ -111,7 +111,10 @@ export interface Comparison {
   readonly common: readonly string[];
   readonly regressions: readonly string[];
   readonly improvements: readonly string[];
-  /** What could not be compared (other rubric version, no common runs); never counts as fine silently. */
+  /**
+   * What could not be compared, printed with the result: only the quality share across rubric
+   * versions. Missing runs and reports without common runs are regressions.
+   */
   readonly notComparable: readonly string[];
 }
 
@@ -119,8 +122,8 @@ const pct = (x: number): string => `${(x * 100).toFixed(1)} %`;
 
 /** Current against baseline on the runs both have; worse beyond the suite's tolerances is a regression. */
 export function compareReports(
-  baseline: Pick<BenchReport, "runs">,
-  current: Pick<BenchReport, "runs">,
+  baseline: { readonly runs: Readonly<Record<string, ComparableRun>> },
+  current: { readonly runs: Readonly<Record<string, ComparableRun>> },
   tolerances: Tolerances,
 ): Comparison {
   const common = Object.keys(current.runs)
@@ -129,11 +132,16 @@ export function compareReports(
   const regressions: string[] = [];
   const improvements: string[] = [];
   const notComparable: string[] = [];
-  if (common.length === 0) {
-    return { common, regressions, improvements, notComparable: ["no run key is in both reports"] };
+  // A run the baseline has and the report lacks was not measured: never a silent pass.
+  for (const k of Object.keys(baseline.runs).sort()) {
+    if (current.runs[k] === undefined) regressions.push(`${k}: in the baseline, not measured now`);
   }
-  const pick = (r: Pick<BenchReport, "runs">) =>
-    common.map((k) => r.runs[k]).filter((m): m is RunMetrics => m !== undefined);
+  if (common.length === 0) {
+    regressions.push("no run key is in both reports");
+    return { common, regressions, improvements, notComparable };
+  }
+  const pick = (r: { readonly runs: Readonly<Record<string, ComparableRun>> }): ComparableRun[] =>
+    common.map((k) => r.runs[k]).filter((m): m is ComparableRun => m !== undefined);
   const before = summarize(pick(baseline));
   const after = summarize(pick(current));
 

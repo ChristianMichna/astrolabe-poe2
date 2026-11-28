@@ -188,6 +188,13 @@ describe("metrics of a stored run", () => {
     );
     const m = measureRun({ ...run, phase: "S7", results: rest }, suite, rubric);
     expect(m).toMatchObject({ passed: false, reported: false, quality: undefined });
+    // It still belongs to its case (skill and profile name exactly one), so it is counted.
+    expect(m.key).toBe(FIRST_KEY);
+  });
+
+  it("refuses a report whose draft is not a guide draft, so quality cannot drop out silently", () => {
+    const run = storedRun({ draft: { summary: {} } });
+    expect(() => measureRun(run, suite, rubric)).toThrow(/not a validation report/);
   });
 
   it("refuses a report that does not match the contract instead of guessing", () => {
@@ -274,8 +281,55 @@ describe("report and comparison", () => {
     expect(c.regressions.join("\n")).not.toMatch(/quality share/);
   });
 
-  it("says when nothing can be compared instead of passing silently", () => {
-    const c = compareReports({ runs: {} }, reportOf({}), suite.tolerances);
-    expect(c.notComparable).toEqual(["no run key is in both reports"]);
+  it("fails when nothing can be compared instead of passing silently", () => {
+    const empty = buildReport(suite, [], "2026-11-28T13:00:00.000Z");
+    expect(compareReports(reportOf({}), empty, suite.tolerances).regressions).toEqual([
+      `${FIRST_KEY}: in the baseline, not measured now`,
+      "no run key is in both reports",
+    ]);
+    expect(compareReports({ runs: {} }, reportOf({}), suite.tolerances).regressions).toEqual([
+      "no run key is in both reports",
+    ]);
+  });
+
+  it("fails when a run of the baseline is missing now, even if the rest is fine", () => {
+    const other = suite.cases[1];
+    if (other === undefined) throw new Error("the suite needs two cases");
+    const both = buildReport(
+      suite,
+      [measure({}), { ...measure({ runId: "o" }), key: `${other.id}@${FIRST_PROFILE}` }],
+      "2026-11-28T13:00:00.000Z",
+    );
+    const c = compareReports(both, reportOf({}), suite.tolerances);
+    expect(c.regressions).toEqual([
+      `${other.id}@${FIRST_PROFILE}: in the baseline, not measured now`,
+    ]);
+  });
+
+  it("counts a run that broke off before its report as a lost pass", () => {
+    const run = storedRun({ createdAt: "2026-11-28T14:00:00.000Z" });
+    const broken = measureRun(
+      {
+        ...run,
+        phase: "failed",
+        results: Object.fromEntries(
+          Object.entries(run.results).filter(([key]) => key !== "S10.report"),
+        ),
+      },
+      suite,
+      rubric,
+    );
+    const now = buildReport(suite, [broken], "2026-11-28T15:00:00.000Z");
+    expect(now.unlisted).toEqual([]);
+    expect(compareReports(reportOf({}), now, suite.tolerances).regressions.join("\n")).toMatch(
+      /passed every gate before, fails now/,
+    );
+  });
+
+  it("reads back only well-formed stored reports", () => {
+    const report = JSON.parse(JSON.stringify(reportOf({}))) as { runs: Record<string, object> };
+    expect(StoredReport.safeParse(report).success).toBe(true);
+    const broken = { ...report, runs: { [FIRST_KEY]: { runId: "x" } } };
+    expect(StoredReport.safeParse(broken).success).toBe(false);
   });
 });

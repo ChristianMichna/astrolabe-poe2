@@ -39,10 +39,11 @@ export const RunExport = z.object({
 });
 export type RunExport = z.infer<typeof RunExport>;
 
+/** `S10.report` as the pipeline stores it: the gate results and the assembled draft. */
 const Report = z.looseObject({
   passed: z.boolean(),
   gates: z.array(GateResult),
-  draft: z.unknown(),
+  draft: GuideDraft,
 });
 
 const Verdicts = z.looseObject({
@@ -83,6 +84,8 @@ export interface RunMetrics {
   readonly passed: boolean;
   readonly reported: boolean;
   readonly gates: Readonly<Record<string, GateMetric>>;
+  /** G1 findings `unknown_entity`: entities the release does not have, left in the guide. */
+  readonly unknownEntities: number;
   readonly quality: QualityMetric | undefined;
   /** Stage returns of the run (sum over stages, as the engine counts them). */
   readonly returns: number;
@@ -98,21 +101,8 @@ const stageOf = (key: string): string => key.split(".")[0] ?? key;
 const seconds = (from: string, to: string): number =>
   Math.max(0, (Date.parse(to) - Date.parse(from)) / 1000);
 
-function classOf(draft: unknown): string | undefined {
-  const parsed = GuideDraft.shape.summary.shape.classId.safeParse(
-    (draft as { summary?: { classId?: unknown } } | null)?.summary?.classId,
-  );
-  return parsed.success ? parsed.data : undefined;
-}
-
-function qualityOf(
-  run: RunExport,
-  draft: unknown,
-  rubric: QualityRubric,
-): QualityMetric | undefined {
-  const parsed = GuideDraft.safeParse(draft);
-  if (!parsed.success) return undefined;
-  const checks = rubricChecks(parsed.data, rubric);
+function qualityOf(run: RunExport, draft: GuideDraft, rubric: QualityRubric): QualityMetric {
+  const checks = rubricChecks(draft, rubric);
   const questionIds = new Set(rubric.questions.map((q) => q.id));
   const verdicts = Object.entries(run.results)
     .filter(([key]) => key.startsWith("S10.quality-"))
@@ -134,7 +124,11 @@ function qualityOf(
   };
 }
 
-/** The suite key of a run: same main skill and class as a case, same mode, budget and preferences as one of its profiles. */
+/**
+ * The suite key of a run: same main skill and class as a case, same mode, budget and preferences
+ * as one of its profiles. A run that stopped before its report has no class yet; it still gets
+ * its key when skill and profile name exactly one case, so a failed run is counted, not dropped.
+ */
 export function keyOf(
   suite: BenchmarkSuite,
   run: RunExport,
@@ -142,8 +136,10 @@ export function keyOf(
   classId: string | undefined,
 ): string | undefined {
   const r = run.request;
+  const keys: string[] = [];
   for (const c of suite.cases) {
-    if (c.mainSkillId !== mainSkillId || c.classId !== classId) continue;
+    if (c.mainSkillId !== mainSkillId) continue;
+    if (classId !== undefined && c.classId !== classId) continue;
     for (const profileId of c.profiles) {
       const p = suite.profiles[profileId];
       if (
@@ -156,11 +152,11 @@ export function keyOf(
         p.preferences.pace === r.preferences.pace &&
         p.preferences.complexityTolerance === r.preferences.complexityTolerance
       ) {
-        return runKey(c.id, profileId);
+        keys.push(runKey(c.id, profileId));
       }
     }
   }
-  return undefined;
+  return keys.length === 1 ? keys[0] : undefined;
 }
 
 /** Metrics of one stored run; a report that does not match the contract is an error, not a pass. */
@@ -174,13 +170,15 @@ export function measureRun(
     throw new Error("not a stored run (GET /api/runs/:id)", { cause: parsedRun.error });
   }
   const run = parsedRun.data;
-  const ordered = Object.entries(run.results).sort(([, a], [, b]) => a.at.localeCompare(b.at));
+  const ordered = Object.entries(run.results).sort(
+    ([, a], [, b]) => Date.parse(a.at) - Date.parse(b.at),
+  );
   const stageSeconds: Record<string, number> = {};
   let before = run.createdAt;
   for (const [key, r] of ordered) {
     const stage = stageOf(key);
     stageSeconds[stage] = (stageSeconds[stage] ?? 0) + seconds(before, r.at);
-    if (r.at > before) before = r.at;
+    if (Date.parse(r.at) > Date.parse(before)) before = r.at;
   }
   const reportRaw = run.results["S10.report"]?.value;
   const report = reportRaw === undefined ? undefined : Report.safeParse(reportRaw);
@@ -202,7 +200,8 @@ export function measureRun(
   const skill = SkillChoice.safeParse(run.results["S0.skill"]?.value);
   const mainSkillId =
     run.request.mainSkillId ?? (skill.success ? skill.data.mainSkillId : undefined);
-  const classId = classOf(report?.data.draft);
+  const classId = report?.data.draft.summary.classId;
+  const g1 = report?.data.gates.find((g) => g.gate === "G1");
   return {
     runId: run.runId,
     createdAt: run.createdAt,
@@ -214,6 +213,7 @@ export function measureRun(
     passed: report?.data.passed ?? false,
     reported: report !== undefined,
     gates,
+    unknownEntities: g1?.findings.filter((f) => f.code === "unknown_entity").length ?? 0,
     quality: report === undefined ? undefined : qualityOf(run, report.data.draft, rubric),
     returns: Object.values(run.returns).reduce((a, b) => a + b, 0),
     tasks: run.taskCounter,
@@ -222,3 +222,28 @@ export function measureRun(
     stageSeconds,
   };
 }
+
+const GateMetricSchema = z.object({
+  passed: z.boolean(),
+  errors: z.number().int().min(0),
+  warnings: z.number().int().min(0),
+});
+
+/** A measured run as a stored report holds it; `compare` reads reports back through this (other fields are dropped). */
+export const StoredRunMetrics = z.object({
+  runId: z.string().min(1),
+  createdAt: z.string().min(1),
+  key: z.string().optional(),
+  passed: z.boolean(),
+  reported: z.boolean(),
+  gates: z.record(z.string(), GateMetricSchema),
+  unknownEntities: z.number().int().min(0),
+  quality: z
+    .object({
+      rubricVersion: z.string().min(1),
+      share: z.number().min(0).max(1).optional(),
+    })
+    .optional(),
+  returns: z.number().int().min(0),
+  runtimeSeconds: z.number().min(0),
+});

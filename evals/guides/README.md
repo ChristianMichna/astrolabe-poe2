@@ -29,7 +29,8 @@ Je Guide wird geprüft:
 - Jede ID durch eine erfundene ersetzt: G1 meldet jede Stelle genau einmal.
 - Je Form von Stelle (Summary, Stufen-Tree, Gems, Items, Mods, Crafting, Rich Text, Recherche …) eine
   erfundene ID: G1 meldet genau diese Stelle, mit ID und Release in der Meldung.
-- Echte ID der falschen Art (z. B. Basis-Item als Unique): G1 meldet die Stelle.
+- Echte ID der falschen Art (z. B. Basis-Item als Unique): G1 meldet die Stelle. (Ob die ID unter der anderen Art fehlt,
+  prüft der Test im Ausschnitt; G1 selbst schlägt nur die Art nach, die die Stelle verlangt.)
 - **Im Diff entfernte Entitäten:** Aus dem Release wird ein Folge-Release gebaut, das je Art eine vom
   Guide benutzte Entität entfernt, mit dem Diff, den die Daten-Pipeline veröffentlichen würde. G1
   scheitert gegen das neue Release an genau den Stellen, und die Patch-Neuprüfung meldet dieselben
@@ -68,7 +69,10 @@ Entitäts-Segment im Guide steht, fällt nicht unter G1; das deckt der Critic (G
 | Rücksprünge, Aufgaben, Antworten von Claude | `returns`, `taskCounter`, Ergebnisse `by: claude` |
 
 Ein Lauf wird einem Fall zugeordnet, wenn Haupt-Skill, Klasse und Profil (Modus, Budget, Vorlieben)
-passen; sonst steht er unter `unlisted`. Mehrere Läufe je Fall: der zuletzt angelegte zählt.
+passen; sonst steht er unter `unlisted`. Ein Lauf, der vor dem Bericht abbrach (noch ohne Klasse), wird über
+Skill und Profil zugeordnet und zählt als nicht bestanden. `compare` wertet jeden Baseline-Lauf, der im
+neuen Bericht fehlt, als Verschlechterung; nur der Qualitätsanteil über verschiedene Rubrik-Versionen
+hinweg ist „nicht vergleichbar" (wird angezeigt, lässt den Vergleich nicht scheitern). Mehrere Läufe je Fall: der zuletzt angelegte zählt.
 
 ### Ablauf
 
@@ -76,15 +80,16 @@ passen; sonst steht er unter `unlisted`. Mehrere Läufe je Fall: der zuletzt ang
 pnpm --filter @astrolabe/evals-guides build
 B="node evals/guides/dist/cli.js"
 # 1. Anfragen der Suite erzeugen (eine BuildRequest je <fall>@<profil>)
-$B requests --suite evals/guides/suite.json --catalog evals/guides/fixtures/catalog.json --out /tmp/requests
+$B requests --suite evals/guides/suite.json --catalog evals/guides/fixtures/catalog.json \
+  --stages config/agents/stages.json --out /tmp/requests
 # 2. Läufe in der App mit Claude fahren, fertige Läufe exportieren: GET /api/runs/<id> > <id>.run.json
 # 3. Messen
 $B measure --suite evals/guides/suite.json --rubric config/agents/guide-rubric.json --out /tmp/report.json runs/*.run.json
-# 4. Gegen die Baseline vergleichen (Exit-Code 1 bei Verschlechterung)
+# 4. Gegen die Baseline vergleichen (Exit-Code 1 bei Verschlechterung oder fehlendem Baseline-Lauf)
 $B compare --suite evals/guides/suite.json evals/guides/baseline.json /tmp/report.json
 ```
 
-`baseline.json` misst die vier aufgezeichneten echten Läufe vom 26./27.11. (Boneshatter und Lightning
+`baseline.json` misst die vier aufgezeichneten echten Läufe (je Fall zählt der zuletzt angelegte) vom 26./27.11. (Boneshatter und Lightning
 Arrow auf r15, Projektordner `recordings/`): 2 von 25 Fällen, beide bestehen alle Gates, keine
 Rücksprünge, Median-Laufzeit rund zwei Stunden, Qualitätsanteil `guide-rubric-1` **0 %** (die Läufe sind
 älter als die Detailtexte; die Referenz-Guides von heute erreichen 100 %, der Minion-Guide 0 %). Neue
