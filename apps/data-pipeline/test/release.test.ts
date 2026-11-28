@@ -2,7 +2,9 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CatalogShard } from "@astrolabe/contracts/catalog";
+import { CatalogShard, MechanicsIndex } from "@astrolabe/contracts/catalog";
+import { resolve } from "node:path";
+import { loadMechanicsConfig } from "../src/normalize/mechanics.ts";
 import { describe, expect, it } from "vitest";
 import { normalizeConfigSchema } from "../src/normalize/catalog.ts";
 import { buildCatalog, pipelineRevisionOf } from "../src/normalize/release.ts";
@@ -12,6 +14,7 @@ import { write, tables } from "./fixtures/game-data.ts";
 import { writeSnapshot } from "./fixtures/write-snapshot.ts";
 import { cfg, rawSnapshot } from "./fixtures/raw-catalog.ts";
 
+const MECHANICS = resolve(import.meta.dirname, "../../../config/data-pipeline/mechanics.json");
 const NOW = new Date("2026-01-01T00:00:00.000Z");
 const config = { config: cfg, sha256: "c".repeat(64) };
 
@@ -397,5 +400,69 @@ describe("releaseFacts.ascendancy config", () => {
     expect(
       normalizeConfigSchema.safeParse(withAsc({ points: 8, secondaryPoints: 8, extra: 1 })).success,
     ).toBe(false);
+  });
+});
+
+describe("mechanics index", () => {
+  const withModifiers = () => ({
+    ...rawSnapshot(),
+    // a snapshot shard is never empty; these entities are not in the catalog and are reported
+    uniqueModifiers: { "Not, In Catalog": { lines: [] } },
+    passiveModifiers: { "999999": { lines: [] } },
+    modModifiers: {
+      AlphaLow: {
+        lines: [
+          {
+            line: 0,
+            text: "+(1-2) to Alpha",
+            mods: [
+              {
+                name: "Alpha",
+                type: "BASE",
+                sign: "positive",
+                flags: {},
+                keywordFlags: {},
+                tags: [],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  });
+
+  it("writes the index next to the shards, hashed in the manifest", async () => {
+    const { config: base } = await loadMechanicsConfig(MECHANICS);
+    const mechanics = {
+      // the fixture has no unique or passive lines; coverage is checked in the next test
+      config: { ...base, gate: { ...base.gate, minCoverage: 0 } },
+      sha256: "d".repeat(64),
+    };
+    const snap = await writeSnapshot(withModifiers());
+    const out = join(await mkdtemp(join(tmpdir(), "ef-cat-")), "catalog");
+    const { manifest, summary } = await buildCatalog(snap, out, config, NOW, { mechanics });
+    const [entry] = manifest.indexes;
+    expect(entry).toMatchObject({ kind: "mechanics", path: "mechanics.json", count: 1 });
+    const text = await readFile(join(out, "mechanics.json"), "utf8");
+    expect(sha256(text)).toBe(entry?.sha256);
+    expect(MechanicsIndex.parse(JSON.parse(text)).entities[0]?.ref).toEqual({
+      kind: "mod",
+      id: "AlphaLow",
+    });
+    expect(manifest.release.sourceHashes["mechanics.json"]).toBe("d".repeat(64));
+    expect(summary.mechanics?.lines.full).toBe(1);
+  });
+
+  it("fails the release when the index is hollow, and leaves it out without the option", async () => {
+    const { config: real } = await loadMechanicsConfig(MECHANICS);
+    const snap = await writeSnapshot(withModifiers());
+    const out = join(await mkdtemp(join(tmpdir(), "ef-cat-")), "catalog");
+    await expect(
+      buildCatalog(snap, out, config, NOW, { mechanics: { config: real, sha256: "d".repeat(64) } }),
+    ).rejects.toThrow(/gate\.minCoverage/);
+    const { manifest, summary } = await buildCatalog(snap, out, config, NOW);
+    expect(manifest.indexes).toEqual([]);
+    expect(summary.mechanics).toBeUndefined();
+    expect(existsSync(join(out, "mechanics.json"))).toBe(false);
   });
 });

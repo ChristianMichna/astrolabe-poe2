@@ -5,12 +5,16 @@ import type { PobSources } from "../config.ts";
 
 /** One resolved module the Lua extractor loads (see lua/extract.lua). */
 export type JobSource =
-  | { loader: "return" | "list" | "fill" | "skills"; file: string; tag?: Record<string, string> }
-  | { loader: "uniqueDB" }
+  | {
+      loader: "return" | "list" | "fill" | "skills" | "modModifiers";
+      file: string;
+      tag?: Record<string, string>;
+    }
+  | { loader: "uniqueDB" | "uniqueModifiers" }
   | { loader: "gemLevels" }
   | { loader: "itemSlots" }
   | { loader: "statDescriptions"; file: string }
-  | { loader: "tree"; treeVersion: string };
+  | { loader: "tree" | "treeModifiers"; treeVersion: string };
 
 export interface ExtractJob {
   outDir: string;
@@ -66,7 +70,7 @@ export async function buildExtractJob(
             s.tag ? { loader: s.loader, file, tag: s.tag } : { loader: s.loader, file },
           );
         }
-      } else if (s.loader === "return" || s.loader === "list") {
+      } else if (s.loader === "return" || s.loader === "list" || s.loader === "modModifiers") {
         resolved.push(
           s.tag
             ? { loader: s.loader, file: s.file, tag: s.tag }
@@ -76,9 +80,9 @@ export async function buildExtractJob(
         resolved.push({ loader: s.loader, file: s.file });
       } else if (s.loader === "gemLevels" || s.loader === "itemSlots") {
         resolved.push({ loader: s.loader });
-      } else if (s.loader === "uniqueDB") {
+      } else if (s.loader === "uniqueDB" || s.loader === "uniqueModifiers") {
         resolved.push({ loader: s.loader });
-      } else if (s.loader === "tree") {
+      } else if (s.loader === "tree" || s.loader === "treeModifiers") {
         resolved.push({ loader: s.loader, treeVersion: s.treeVersion });
       }
     }
