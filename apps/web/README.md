@@ -30,6 +30,10 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
   `guideId`), speichert „Save as .build file“ ihn über `GET /api/guides/:id/build-file` als Datei des
   Build Planners. Was das Release nicht kennt (`omitted`), steht als Hinweis unter dem Knopf; Fehler
   des Servers erscheinen mit seinem Text, dann wird nichts gespeichert.
+- **PoB-Code je Stufe** (`src/views/StagePobCode.tsx`, `src/api/pob-code.ts`, F-12): Jede Stufe hat
+  „Get Path of Building code“ (`GET /api/guides/:id/stages/:key/pob-code`, erst auf Klick, weil PoB
+  dafür rechnet). Der Code steht in einem Lesefeld, „Copy code“ kopiert ihn; verweigert das Fenster
+  die Zwischenablage, wird das Feld markiert (Ctrl+C). Fehler des Servers stehen mit seinem Text da.
 - Im Nur-Katalog-Modus (`calcEngine: "none"`) ersetzt ein Hinweis das Planungsformular.
 
 - **Referenz-Builds** (`reference/`, `evals/reference-builds/`): `pnpm dev:reference` startet das Fenster mit Hot Reload auf gespeicherten Guides samt PoB-Ergebnissen, ohne Server und PoB (`reference/reference-api.ts` beantwortet die Guide-API aus Dateien). Der Playwright-Test `reference-builds` öffnet jeden Guide; `REFERENCE_SHOTS=<Ordner>` schreibt Screenshots. Keine Pixel-Baseline.
