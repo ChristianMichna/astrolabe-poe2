@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuildState } from "@astrolabe/contracts/build";
-import type { CalcResult } from "@astrolabe/contracts/calc";
+import { CalcResult } from "@astrolabe/contracts/calc";
 import type { PobExportSettings } from "../src/calc/pob-calc.js";
 import { PublishedGuide } from "@astrolabe/contracts/guide";
 import { CalcFake } from "../src/calc/calc-fake.js";
@@ -26,7 +26,7 @@ if (STAGE === undefined) throw new Error("the guide fixture has no stage");
 const url = (stageKey: string, query = "") =>
   `/api/guides/${GUIDE_ID}/stages/${stageKey}/pob-code${query}`;
 /** The stored result behind the fixture stage's `fixture-profile` outcome (calc-1). */
-const STORED: CalcResult = {
+const STORED = CalcResult.parse({
   calcId: "calc-1",
   pobVersion: "v0.0.1-test",
   dataReleaseId: RELEASE,
@@ -38,7 +38,7 @@ const STORED: CalcResult = {
   stats: { FixtureStatA: 1 },
   warnings: [],
   unsupportedMods: [],
-} as CalcResult;
+});
 
 function app(options: {
   findGuide?: (id: string) => unknown;
