@@ -7,4 +7,5 @@ export * from "./forge/index.js";
 export * from "./economy/index.js";
 export * from "./craft/index.js";
 export * from "./events/index.js";
+export * from "./synergy/index.js";
 export { jsonSchemas, renderJsonSchemas } from "./json-schemas.js";

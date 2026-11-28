@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "dataReleaseId": {
+      "type": "string",
+      "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+      "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
+    },
+    "pobVersion": {
+      "type": "string",
+      "pattern": "^v?\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$",
+      "description": "Path of Building PoE2 release tag"
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 256,
+            "pattern": "^(mod|condition|enemyCondition|multiplier|enemyMultiplier|modFlag|stat|skillType|skill|keystone|itemCondition|slot):\\S(?:[^\\n\\r\\t]*\\S)?$"
+          },
+          "entity": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "baseItem",
+                  "mod",
+                  "uniqueItem",
+                  "gem",
+                  "passiveNode",
+                  "passiveGroup",
+                  "characterClass",
+                  "ascendancy",
+                  "craftingAction",
+                  "statTranslation"
+                ],
+                "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ]
+          },
+          "usualPolarity": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "negative"
+            ]
+          }
+        },
+        "required": [
+          "key"
+        ]
+      }
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "uniqueItem",
+                  "passiveNode",
+                  "mod"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ]
+          },
+          "lines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "variantIds": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "support": {
+                  "type": "string",
+                  "enum": [
+                    "full",
+                    "partial",
+                    "none"
+                  ]
+                },
+                "facets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "relation": {
+                        "type": "string",
+                        "enum": [
+                          "effect",
+                          "grants",
+                          "requires",
+                          "scalesWith",
+                          "overrides",
+                          "mentions"
+                        ]
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 256,
+                        "pattern": "^(mod|condition|enemyCondition|multiplier|enemyMultiplier|modFlag|stat|skillType|skill|keystone|itemCondition|slot):\\S(?:[^\\n\\r\\t]*\\S)?$"
+                      },
+                      "modifier": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "entity": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "baseItem",
+                              "mod",
+                              "uniqueItem",
+                              "gem",
+                              "passiveNode",
+                              "passiveGroup",
+                              "characterClass",
+                              "ascendancy",
+                              "craftingAction",
+                              "statTranslation"
+                            ],
+                            "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id"
+                        ]
+                      },
+                      "polarity": {
+                        "type": "string",
+                        "enum": [
+                          "positive",
+                          "negative",
+                          "mixed",
+                          "flag",
+                          "list"
+                        ]
+                      },
+                      "pobModType": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32,
+                        "pattern": "^[A-Za-z]+$"
+                      }
+                    },
+                    "required": [
+                      "relation",
+                      "key",
+                      "modifier"
+                    ]
+                  }
+                },
+                "unparsed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "line",
+                "text",
+                "support",
+                "facets"
+              ]
+            }
+          }
+        },
+        "required": [
+          "ref",
+          "lines"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "dataReleaseId",
+    "pobVersion",
+    "keys",
+    "entities"
+  ]
+}

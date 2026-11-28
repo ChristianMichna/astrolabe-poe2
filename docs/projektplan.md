@@ -114,6 +114,7 @@ Das MVP (R1) ist erst erreicht, wenn ein Nutzer zu einem beliebigen unterstützt
 | F-23 | Guide-Editor | Manuelle Bearbeitung durch Creator mit erneuter Validierung | R3 |
 | F-24 | OAuth-Charakterimport | Eigene PoE2-Charaktere über GGG-OAuth laden, sobald eine Registrierung möglich ist | R3 |
 | F-25 | Trade-Deep-Links | Vorbefüllte Suchen auf der offiziellen Trade-Seite für Ziel-Items, vom Nutzer manuell geöffnet | R3 |
+| F-26 | Synergie-Bibliothek | Mechanik-Index aus PoBs ModParser je Daten-Release, Kandidaten für nischige Kombinationen, PoB-Messung mit/ohne, Recherche-Notizen (ADR-0008) | R2 |
 
 **Bewusst ausgeschlossen:** Overlays oder Tools, die mit dem Spielclient, Logs oder dem Bildschirm interagieren; automatisierte Trade-Abfragen gegen nicht dokumentierte Endpunkte; Scraping von poe.ninja-Builds oder poe2db.
 
