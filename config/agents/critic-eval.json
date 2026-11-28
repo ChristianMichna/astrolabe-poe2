@@ -1,0 +1,7 @@
+{
+  "$comment": "Bars of the guide critic's eval set (evals/critic, scored by tools/guide-critic.mjs score). Quality bars chosen by the developers on 28.11.2026, not game facts; the product owner can change them. falsePass (a weak passage judged met) is the costliest mistake, so its bar is the strictest.",
+  "minAgreement": 0.85,
+  "maxFalsePass": 0.1,
+  "minIssueRecall": 0.8,
+  "maxFalseAlarm": 0.2
+}

@@ -1,0 +1,64 @@
+{
+  "id": "stage-generic",
+  "kind": "quality",
+  "description": "A stage with advice that fits any build.",
+  "section": "progression",
+  "content": [
+    {
+      "key": "act-3",
+      "label": "Act three",
+      "skills": [],
+      "tasks": [],
+      "dangers": [],
+      "rationale": [],
+      "guide": {
+        "intro": [
+          {
+            "type": "text",
+            "text": "Keep levelling and use your skills. This act is harder, so be careful and upgrade when you can."
+          }
+        ],
+        "treeNotes": [
+          [
+            {
+              "type": "text",
+              "text": "Pick up life and damage on the tree."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Keep your resistances up."
+            }
+          ]
+        ],
+        "checklist": [
+          [
+            {
+              "type": "text",
+              "text": "Resistances are fine."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Your gear is good."
+            }
+          ]
+        ],
+        "gearNotes": [
+          [
+            {
+              "type": "text",
+              "text": "Upgrade gear when you find something better."
+            }
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "stage-concrete": false,
+    "stage-specific": false
+  }
+}

@@ -66,3 +66,15 @@ nennt den Slot in `omitted`; die Gear-Stufen ersetzen sie in den Messungen von S
 veröffentlichten Stufen. Gewählt wird nach der Zielfunktion von S3
 (roh gewichtete Summe); die Wahl wird je Server und Skill gecacht. Attribut-Anforderungen der Basis fließen nicht
 in die Wahl ein (nur die Anforderungsstufe).
+
+## Guide-Critic (S10)
+
+`S10.critic` (G8) und `S10.quality-<Abschnitt>` (G7) sind Prüfaufgaben. Ihre Prompts verlangen einen
+unabhängigen Prüfer ohne Schreibkontext (`INDEPENDENT_REVIEW`); in Claude Code übernimmt das der Agent
+`guide-critic`. Critic-Befunde tragen eine Art (`CRITIC_ISSUE_KINDS`: `contradiction`,
+`catalog-mismatch`, `unbacked-quantity`, `generic`, `order`, `mode-or-budget`), die vor der Meldung
+steht. Rubrik-Fragen können kalibrierte Beispiele (`examples`, mindestens ein erfülltes und ein nicht
+erfülltes, ohne Ziffern) tragen; sie gehen mit der Aufgabe an das Modell. `qualityContext` und
+`verdictProblems` sind dieselben im Lauf und offline (`tools/guide-critic.mjs`). Das Eval-Set des
+Critics (`evals/critic/`) wird mit `scoreCritic` gegen `config/agents/critic-eval.json` bewertet.
+Überblick: `docs/guide-critic/README.md`.

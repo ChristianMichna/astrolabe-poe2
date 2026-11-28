@@ -336,7 +336,7 @@ das echte PoB läuft nur, wenn `.pob/` existiert (lokal nach
 
 ## Daten-Release veröffentlichen
 
-`.github/workflows/data-release.yml` (nur per Hand von `main`, `workflow_dispatch`) baut
+`.github/workflows/data-release.yml` (veröffentlicht nur per Hand von `main`, `workflow_dispatch`) baut
 Snapshot, Game-Data und Katalog wie `data-snapshot.yml` (inklusive der Pipeline-Tests
 gegen echtes PoB) und veröffentlicht den Katalog als GitHub-Release mit Tag
 `data-poe2-<Version>-r<n>` (die Release-ID im Manifest ist `poe2-<Version>+r<n>`; im
@@ -351,6 +351,15 @@ Game-Data gehören nicht ins Release (ADR-0005). Mit der Eingabe `previous-tag` 
 im Manifest ein. Der Befehl dafür ist `catalog-diff <von> <nach>` (Katalog-Ordner,
 Shard-Hashes werden geprüft; gleiche Arten auf beiden Seiten sind Pflicht). Der Befehl
 `diff` vergleicht dagegen zwei Roh-Snapshots.
+
+### Generalprobe (Day 0)
+
+Derselbe Workflow läuft jede Nacht (`schedule`) und von Hand mit `dry-run` als Generalprobe: kompletter Build
+(PoB-Tests, Snapshot, Game-Data, Item-Bilder, Katalog) gegen den Patch, den der Update-Server gerade meldet
+(oder die eingegebene `game-version`), Diff gegen das neueste veröffentlichte Daten-Release (oder `previous-tag`),
+ohne Veröffentlichen. Ein Fehler beim Abfragen der Releases lässt die Probe scheitern; nur wenn es noch kein
+Daten-Release gibt, läuft sie ohne Diff. Wie ein echter Lauf nur von `main`. Ablauf am Release-Tag:
+`docs/day0-runbook.md`.
 
 ## Patch-Watcher (F-01, Day-0)
 

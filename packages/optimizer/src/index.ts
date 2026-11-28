@@ -13,6 +13,8 @@ export {
   type ProgressionResult,
   type ProgressionStageInput,
   type ProgressionStageResult,
+  type RespecRule,
+  type RespecSkip,
 } from "./progression.ts";
 export { optimizeTree, type TreeOptimizeInput } from "./tree.ts";
 export type {

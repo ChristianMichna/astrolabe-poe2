@@ -1,0 +1,49 @@
+{
+  "id": "variants-good",
+  "kind": "quality",
+  "description": "Each variant says what changes and why it fits its mode or budget.",
+  "section": "variants",
+  "content": [
+    {
+      "kind": "alternative",
+      "replaces": {
+        "kind": "unique",
+        "id": "<KeyUnique>"
+      },
+      "with": [
+        {
+          "kind": "base",
+          "id": "<BaseType>"
+        }
+      ],
+      "explanation": [
+        {
+          "type": "text",
+          "text": "Without <KeyUnique>, a rare <BaseType> with <StatA> keeps the defence the same and costs some damage, which is the right trade for a fresh character before the first expensive purchase."
+        }
+      ]
+    },
+    {
+      "kind": "ssf",
+      "replaces": {
+        "kind": "gem",
+        "id": "<SupportGem>"
+      },
+      "with": [
+        {
+          "kind": "gem",
+          "id": "<OtherSupport>"
+        }
+      ],
+      "explanation": [
+        {
+          "type": "text",
+          "text": "Self-found players rarely see <SupportGem> early, so <OtherSupport> takes its place until it drops; it gives <MainSkill> the same <Ailment>, only less reliably."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "variants-reasoned": true
+  }
+}

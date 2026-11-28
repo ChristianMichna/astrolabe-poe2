@@ -53,6 +53,22 @@ export const CRITIC_SECTIONS = [
 ] as const;
 export type CriticSection = (typeof CRITIC_SECTIONS)[number];
 
+/**
+ * Kinds of critic issues: a contradiction inside the draft, a claim about an entity its catalog
+ * entry does not support, a quantity stated in words without a calculation behind it, advice that
+ * would fit any build, steps that cannot be followed in their order, and advice that does not fit
+ * the player's mode or budget.
+ */
+export const CRITIC_ISSUE_KINDS = [
+  "contradiction",
+  "catalog-mismatch",
+  "unbacked-quantity",
+  "generic",
+  "order",
+  "mode-or-budget",
+] as const;
+export type CriticIssueKind = (typeof CRITIC_ISSUE_KINDS)[number];
+
 export const CriticVerdict = z.object({
   reviewed: z
     .array(z.enum(CRITIC_SECTIONS))
@@ -71,6 +87,8 @@ export const CriticVerdict = z.object({
          * problem go back to the one detail task that wrote the text.
          */
         part: z.string().min(1).max(200).optional(),
+        /** What kind of problem it is (CRITIC_ISSUE_KINDS); it heads the finding's message. */
+        kind: z.enum(CRITIC_ISSUE_KINDS).optional(),
         message: z
           .string()
           .min(1)
@@ -81,6 +99,11 @@ export const CriticVerdict = z.object({
     .max(200),
 });
 export type CriticVerdict = z.infer<typeof CriticVerdict>;
+
+/** What the critic reads; the same in a run and in an offline review (tools/guide-critic.mjs). */
+export function criticContext(draft: GuideDraft, request: JsonValue): JsonValue {
+  return { request, draft: JSON.parse(JSON.stringify(draft)) as JsonValue };
+}
 
 /** G8 task (Claude as critic): consistency of text and data over the whole draft. */
 export function criticTask(
@@ -99,10 +122,7 @@ export function criticTask(
     type: "S10.critic",
     promptVersion: config.promptVersion,
     instructions: S10_CRITIC,
-    context: {
-      request: requestContext(ctx),
-      draft: JSON.parse(JSON.stringify(draft)) as JsonValue,
-    },
+    context: criticContext(draft, requestContext(ctx)),
     schema: CriticVerdict,
     allowedTools: ["catalog_get"],
   });
@@ -210,7 +230,7 @@ function criticGate(verdict: CriticVerdict | undefined, ctx: PipelineContext): F
       finding(
         "G8",
         "inconsistency",
-        `${i.section}: ${i.message}`,
+        `${i.section}${i.kind === undefined ? "" : ` (${i.kind})`}: ${i.message}`,
         undefined,
         detailCause(ctx, i) ?? causeOf(i.section),
       ),
