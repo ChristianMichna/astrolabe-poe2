@@ -23,6 +23,7 @@ import { RunId } from "../forge/tools.js";
  * - `scales`: the consumer scales with a key the provider changes unusually
  * - `itemCondition`: the consumer works only with an item of some kind in a slot
  * - `mentions`: linked only through parts of PoB modifier names (low confidence)
+ * - `noted`: only a research note links the members; the index knows no relation (research only)
  */
 export const SynergyRelation = z.enum([
   "enables",
@@ -31,6 +32,7 @@ export const SynergyRelation = z.enum([
   "scales",
   "itemCondition",
   "mentions",
+  "noted",
 ]);
 export type SynergyRelation = z.infer<typeof SynergyRelation>;
 
@@ -113,6 +115,9 @@ export const SynergyCandidate = z
       if (c.requirement === undefined) issue(["requirement"], "itemCondition needs a requirement");
     } else if (c.requirement !== undefined) {
       issue(["requirement"], "only itemCondition has a requirement");
+    }
+    if (c.relation === "noted" && c.origin !== "research") {
+      issue(["relation"], "noted is only for research candidates");
     }
     if (c.origin === "research") {
       if (c.noteIds.length === 0) issue(["noteIds"], "a research candidate names its notes");
