@@ -38,7 +38,7 @@ for (const build of manifest.builds) {
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(ascendancy ?? "");
     await expect(page.getByRole("button", { name: "Save as .build file" })).toBeVisible();
-    // Numbers come from the stored PoB results; a missing result would show as a visible notice.
+    // Patch and release notices must be absent; missing stored results are covered by the unit test.
     await expect(page.getByText("Outdated after patch")).toHaveCount(0);
     await expect(page.getByText("Older game data")).toHaveCount(0);
     expect(errors).toEqual([]);

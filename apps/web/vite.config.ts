@@ -22,12 +22,12 @@ function referenceApi(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), ...(process.env["REFERENCE"] === "1" ? [referenceApi()] : [])],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), ...(mode === "reference" ? [referenceApi()] : [])],
   // Electron loads the build from disk (file://), so asset paths stay relative.
   base: "./",
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}", "reference/**/*.test.ts"],
   },
-});
+}));

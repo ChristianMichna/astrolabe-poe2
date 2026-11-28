@@ -105,6 +105,9 @@ export function answerReferenceApi(method: string, rawUrl: string): ReferenceAns
       body: { enabled: false, releaseId: loadManifest().dataReleaseId, running: false, guides: [] },
     };
   }
+  if (url.searchParams.has("revision")) {
+    return error(404, "Reference builds have no earlier revisions.");
+  }
   const guide = /^\/api\/guides\/([^/]+)(?:\/(view|comments))?$/.exec(path);
   if (method === "GET" && guide?.[1] !== undefined) {
     const id = decodeURIComponent(guide[1]);

@@ -17,6 +17,8 @@ von damals, mit PoB-Version und Calc-Profil im Ergebnis.
 - `tree.json`: der Passive Tree des Release (`GET /api/tree`).
 - `manifest.json`: Name, Guide-ID, Release und PoB-Version je Build.
 
+Quellen: `boneshatter` aus `examples/guides/boneshatter.json`; `lightning-arrow` und `skeletal-storm` aus den im Projektordner gesicherten Views (`guides/56d6ec42-lightning-arrow-research.view.json`, `recordings/minion-r15-4218bd6e.view.json`), die der lokale Server beantwortet hat. Zum Neuerzeugen eigener Guides: Guide-Datei über „Save as guide file“ exportieren.
+
 ## Nutzen
 
 ```bash

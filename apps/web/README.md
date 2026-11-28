@@ -31,3 +31,5 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
   Build Planners. Was das Release nicht kennt (`omitted`), steht als Hinweis unter dem Knopf; Fehler
   des Servers erscheinen mit seinem Text, dann wird nichts gespeichert.
 - Im Nur-Katalog-Modus (`calcEngine: "none"`) ersetzt ein Hinweis das Planungsformular.
+
+- **Referenz-Builds** (`reference/`, `evals/reference-builds/`): `pnpm dev:reference` startet das Fenster mit Hot Reload auf gespeicherten Guides samt PoB-Ergebnissen, ohne Server und PoB (`reference/reference-api.ts` beantwortet die Guide-API aus Dateien). Der Playwright-Test `reference-builds` öffnet jeden Guide; `REFERENCE_SHOTS=<Ordner>` schreibt Screenshots. Keine Pixel-Baseline.

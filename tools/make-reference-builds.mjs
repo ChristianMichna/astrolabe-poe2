@@ -46,13 +46,21 @@ for (const { name, path } of inputs) {
   const raw = JSON.parse(readFileSync(path, "utf8"));
   // A guide file carries guide + results; a view carries them under the same names.
   const guide = guideContracts.PublishedGuide.parse(raw.guide);
-  const results = raw.results ?? {};
+  if (raw.results === undefined || Object.keys(raw.results).length === 0) {
+    console.error(`${name}: the input has no stored PoB results.`);
+    process.exit(1);
+  }
+  const results = raw.results;
   const calc = { getResult: async (calcId) => results[calcId] };
   const view = guideContracts.GuideView.parse(await buildGuideView(guide, catalog, calc));
   if (!view.current) {
     console.error(
       `${name}: guide is of ${guide.metadata.dataReleaseId}, catalog of ${catalog.dataReleaseId}.`,
     );
+    process.exit(1);
+  }
+  if (view.unresolved.length > 0) {
+    console.error(`${name}: unresolved references: ${view.unresolved.slice(0, 10).join(", ")}`);
     process.exit(1);
   }
   writeFileSync(join(outDir, `${name}.view.json`), `${JSON.stringify(view)}\n`);
