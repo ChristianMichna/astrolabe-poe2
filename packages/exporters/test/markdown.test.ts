@@ -111,4 +111,22 @@ describe("guideToMarkdown", () => {
     } as never as PublishedGuide;
     expect(() => guideToMarkdown(dangling, resolvers)).toThrow(/source:boss-order/);
   });
+
+  it("states per stage whether the tree is respecced", () => {
+    const stage = (key: string, respecs: string[]): unknown => ({
+      key,
+      label: `Stage ${key}`,
+      levelRange: [1, 10],
+      respecs,
+      tasks: [t("Go")],
+      dangers: [],
+    });
+    const withStages = {
+      ...guide,
+      progression: { stages: [stage("a", []), stage("b", []), stage("c", ["n1", "n2"])] },
+    } as never as PublishedGuide;
+    const md = guideToMarkdown(withStages, { entityName: (r) => r.id, statValue: () => 1 });
+    expect(md).toContain("**Respec:** none, this stage only adds points to the previous tree.");
+    expect(md).toContain("**Respec:** refund 2 points, cost not measured.");
+  });
 });

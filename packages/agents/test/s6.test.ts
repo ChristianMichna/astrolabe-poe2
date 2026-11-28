@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BuildState, type RichText } from "@astrolabe/contracts/build";
 import { StageConfig } from "../src/config.js";
 import type { PipelineContext } from "../src/pipeline.js";
@@ -66,6 +66,44 @@ describe("S6 stages", () => {
   it("blocks visibly without the PoB progression service", () => {
     const step = stagesJob(noProgressionCtx, s6, {} as never, {} as never, {} as never);
     expect(step).toMatchObject({ kind: "blocked", error: { code: "progression_unavailable" } });
+  });
+
+  it("gives each stage the respec threshold of its kind (campaign or endgame)", async () => {
+    const optimizeProgression = vi.fn<(input: unknown) => Promise<never>>(() =>
+      Promise.resolve([] as never),
+    );
+    const run = async (config: S6Config) => {
+      optimizeProgression.mockClear();
+      const step = stagesJob(
+        { ...(noProgressionCtx as object), progression: { optimizeProgression } } as never,
+        config,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      if (step.kind !== "job") throw new Error(`expected a job, got ${step.kind}`);
+      await step.run({ run: { request: {} } } as never);
+      const call = optimizeProgression.mock.calls[0]?.[0] as {
+        stages: { key: string; respecMinGainRatio?: number }[];
+      };
+      return call.stages.map((s) => [s.key, s.respecMinGainRatio]);
+    };
+    const respec = { maxRespecs: 1, maxRefund: 8, metric: "FakeMetric" };
+    expect(
+      await run({ ...s6, respec: { ...respec, minGainRatio: { campaign: 3, endgame: 1 } } }),
+    ).toEqual([
+      ["early", 3],
+      ["late", 1],
+    ]);
+    // A kind without a threshold never respecs; without the rule no stage does.
+    expect(await run({ ...s6, respec: { ...respec, minGainRatio: { endgame: 1 } } })).toEqual([
+      ["early", undefined],
+      ["late", 1],
+    ]);
+    expect(await run(s6)).toEqual([
+      ["early", undefined],
+      ["late", undefined],
+    ]);
   });
 
   it("asks for every stage key exactly once", async () => {

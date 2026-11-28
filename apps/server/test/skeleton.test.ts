@@ -59,6 +59,7 @@ function setup(
     minion?: { skillKinds: string[]; statMap: Record<string, string> };
     placeholderWeapon?: { slot: string; rarity: string };
     calc?: { calculate: unknown; getResult: unknown };
+    respec?: { maxRespecs: number; maxRefund: number; metric: string };
   } = {},
 ) {
   const optimize = vi.fn<(input: TreeOptimizeInput) => Promise<never>>(() =>
@@ -70,6 +71,7 @@ function setup(
   const calculate = vi.fn(() =>
     Promise.resolve({ "as-saved": { status: "ok" as const, calcId: CalcId.parse("calc-1") } }),
   );
+  const logger = createMemoryLogger();
   const skeleton = new PobSkeleton({
     pob: { withBuild } as never,
     pool: { request: () => Promise.reject(new Error("not used")) } as never,
@@ -92,13 +94,17 @@ function setup(
       objective: { weights: { FullDPS: 1 }, floors: {} },
       ...targetExtra,
     },
-    progression: { calcProfiles: ["as-saved"], objective: { weights: { FullDPS: 1 }, floors: {} } },
+    progression: {
+      calcProfiles: ["as-saved"],
+      objective: { weights: { FullDPS: 1 }, floors: {} },
+      ...(extra.respec === undefined ? {} : { respec: extra.respec }),
+    },
     ...(extra.minion === undefined ? {} : { minion: extra.minion }),
-    logger: createMemoryLogger(),
+    logger,
     optimize,
     optimizeStages: optimizeStages as never,
   });
-  return { skeleton, optimize, optimizeStages, withBuild, calculate, getResult };
+  return { skeleton, optimize, optimizeStages, withBuild, calculate, getResult, logger };
 }
 
 describe("PobSkeleton", () => {
@@ -358,6 +364,7 @@ describe("PobSkeleton", () => {
         evaluations: 1,
         failedEvaluations: [],
         failedEvaluationCount: 0,
+        respecSkipped: [],
       };
       const { skeleton, optimizeStages } = setup(
         optimized,
@@ -386,6 +393,60 @@ describe("PobSkeleton", () => {
         optimizeStages.mock.calls as unknown as [{ objective: { weights: object } }][]
       )[0];
       expect(call?.[0].objective.weights).toEqual({ MinionCombinedDPS: 1 });
+    });
+
+    it("measures the respec gain of a minion build on the minion stat (S6)", async () => {
+      const wrapped = {
+        stages: [
+          {
+            key: "late",
+            budget: 2,
+            allocated: ["FixN1", "FixN2"],
+            allocationOrder: ["FixN1", "FixN2"],
+            respecs: [],
+            unspent: 0,
+            metrics: {},
+            calcId: "calc-1",
+            violations: [],
+            feasible: true,
+            stoppedBy: "budget_spent",
+          },
+        ],
+        evaluations: 1,
+        failedEvaluations: [],
+        failedEvaluationCount: 0,
+        respecSkipped: [],
+      };
+      const run = async (kind: string) => {
+        const { skeleton, optimizeStages } = setup(
+          optimized,
+          wrapped,
+          withKind(kind),
+          {},
+          {
+            minion,
+            respec: { maxRespecs: 1, maxRefund: 4, metric: "FullDPS" },
+          },
+        );
+        const state = BuildState.parse({
+          classId: "FixClassA",
+          level: 20,
+          tree: { allocated: [{ nodeId: "FixN1" }, { nodeId: "FixN2" }] },
+          skills: [],
+          items: [],
+        });
+        await skeleton.optimizeProgression({
+          request: REQUEST,
+          profile,
+          candidate: cand,
+          target: { candidateKey: "a", state, calcs: {}, rationale: [] } as never,
+          stages: [{ key: "late", budget: 2, level: 20 }],
+        });
+        return (optimizeStages.mock.calls as unknown as [{ respec?: { metric: string } }][])[0]?.[0]
+          .respec?.metric;
+      };
+      expect(await run("Minion")).toBe("MinionCombinedDPS");
+      expect(await run("Spell")).toBe("FullDPS");
     });
 
     it("keeps the configured objective for other skills and without the setting", async () => {
@@ -441,6 +502,7 @@ describe("PobSkeleton", () => {
       evaluations: 3,
       failedEvaluations: [],
       failedEvaluationCount: 0,
+      respecSkipped: [],
     });
 
     it("returns nested stage builds with a measurement each", async () => {
@@ -455,6 +517,45 @@ describe("PobSkeleton", () => {
       ]);
       expect(calculate).toHaveBeenCalledTimes(2);
       expect(out.map((s) => s.state.level)).toEqual([10, 20]);
+    });
+
+    it("hands the respec rule and the stages that may respec to the optimiser", async () => {
+      const respec = { maxRespecs: 1, maxRefund: 4, metric: "CombinedDPS" };
+      const { skeleton, optimizeStages } = setup(
+        {},
+        wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+        undefined,
+        {},
+        { respec },
+      );
+      await skeleton.optimizeProgression({
+        ...input,
+        stages: [
+          input.stages[0] as never,
+          { ...(input.stages[1] as object), respecMinGainRatio: 3 },
+        ],
+      } as never);
+      const call = (
+        optimizeStages.mock.calls as unknown as [
+          { respec?: unknown; stages: { key: string; respecMinGainRatio?: number }[] },
+        ][]
+      )[0]?.[0];
+      expect(call?.respec).toEqual(respec);
+      expect(call?.stages.map((s) => s.respecMinGainRatio)).toEqual([undefined, 3]);
+    });
+
+    it("logs the stages whose respec check could not be calculated", async () => {
+      const { skeleton, logger } = setup(
+        {},
+        {
+          ...wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+          respecSkipped: [{ stageKey: "late", reason: "evaluation_budget" }],
+        },
+      );
+      await skeleton.optimizeProgression(input);
+      expect(logger.entries.map((e) => e.message)).toContain(
+        "progression skipped respec checks it could not calculate",
+      );
     });
 
     it("fails when the last stage does not reach the target tree", async () => {
