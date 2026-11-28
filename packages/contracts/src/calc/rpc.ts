@@ -8,7 +8,7 @@ import {
   PobVersion,
   Sha256,
 } from "../common/version.js";
-import { CalcResult, StatMap } from "./result.js";
+import { CalcResult, StatMap, UnsupportedMod } from "./result.js";
 
 /*
  * Calc RPC between calc-client (Node supervisor) and the LuaJIT PoB worker:
@@ -211,19 +211,24 @@ export const CalcMethods = {
       ),
     }),
   ),
+  /**
+   * Gate G2 for one build state: whether PoB loads and calculates it, PoB's own notices and every
+   * line PoB does not calculate, with its item slot or passive. No profile: parsing does not depend
+   * on the enemy or buffs. `ok` = no finding and no unsupported line.
+   */
   "calc.validate": method(
     z.object({ handle: BuildHandle }),
     z.object({
       ok: z.boolean(),
       findings: z.array(
         z.object({
-          /** Finding code, e.g. requirement, spirit, points, connectivity. */
+          /** Finding code; `pob_warning` = a notice of PoB's warning list (e.g. unmet requirements). */
           code: z.string().min(1),
           message: z.string().min(1),
           subject: z.string().optional(),
         }),
       ),
-      unsupportedMods: z.array(z.string()),
+      unsupportedMods: z.array(UnsupportedMod),
     }),
   ),
 } as const;
