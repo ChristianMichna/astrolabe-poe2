@@ -169,7 +169,8 @@ describe("PobCalc", () => {
   it("exports the PoB code of exactly the wanted state and releases the patched handle", async () => {
     const { pool, calls } = fakePool();
     const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
-    const code = await calc.exportCode(wanted);
+    const { code, calcId } = await calc.exportCode(wanted);
+    expect(calcId).toBeUndefined();
     const exported = calls.find((c) => c.method === "build.export");
     expect(exported?.params).toEqual({ handle: "h2", format: "code" });
     expect(code).toBe("code-of-h2");
@@ -191,8 +192,19 @@ describe("PobCalc", () => {
   it("passes the result's profile, overrides and main skill to the export", async () => {
     const { pool, calls } = fakePool();
     const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
-    await calc.exportCode(wanted, { profile: "mapping", overrides: {}, mainSkill: "Group" });
+    const { calcId } = await calc.exportCode(wanted, {
+      profile: "mapping",
+      overrides: {},
+      mainSkill: "Group",
+    });
     const exported = calls.find((c) => c.method === "build.export");
+    // PoB calculates the exported build with the same settings to compare with the stored result.
+    expect(calls.find((c) => c.method === "calc.stats")?.params).toEqual({
+      handle: "h2",
+      profile: "mapping",
+      mainSkill: "Group",
+    });
+    expect(calcId).toBe("calc-h2");
     // Empty overrides are the profile alone and are not sent.
     expect(exported?.params).toEqual({
       handle: "h2",

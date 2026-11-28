@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { BuildState } from "@astrolabe/contracts/build";
 import { CalcResult } from "@astrolabe/contracts/calc";
+import { CalcId } from "@astrolabe/contracts/common";
 import type { PobExportSettings } from "../src/calc/pob-calc.js";
 import { PublishedGuide } from "@astrolabe/contracts/guide";
 import { CalcFake } from "../src/calc/calc-fake.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
-import { createApp } from "../src/http/app.js";
+import { createApp, type AppOptions } from "../src/http/app.js";
 import { createMemoryLogger } from "../src/logger.js";
 import { createPocPipeline } from "../src/pipelines/poc-pipeline.js";
 import { RunStore } from "../src/store/run-store.js";
@@ -42,7 +43,7 @@ const STORED = CalcResult.parse({
 
 function app(options: {
   findGuide?: (id: string) => unknown;
-  exportPobCode?: (state: BuildState, settings?: PobExportSettings) => Promise<string>;
+  exportPobCode?: NonNullable<AppOptions["exportPobCode"]>;
   catalogOnlyReason?: string;
   results?: Record<string, CalcResult>;
 }) {
@@ -93,7 +94,7 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
       findGuide: () => stored,
       exportPobCode: (state) => {
         exported.push(state);
-        return Promise.resolve("fixture-pob-code");
+        return Promise.resolve({ code: "fixture-pob-code" });
       },
     }).inject({ method: "GET", url: url(STAGE.key), headers });
     expect(res.statusCode).toBe(200);
@@ -111,7 +112,7 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
   it("answers 404 for a stage the guide does not have", async () => {
     const res = await app({
       findGuide: () => stored,
-      exportPobCode: () => Promise.resolve("unused"),
+      exportPobCode: () => Promise.resolve({ code: "unused" }),
     }).inject({ method: "GET", url: url("no-such-stage"), headers });
     expect(res.statusCode).toBe(404);
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(/no stage/);
@@ -120,7 +121,7 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
   it("answers 404 for an unknown guide", async () => {
     const res = await app({
       findGuide: () => undefined,
-      exportPobCode: () => Promise.resolve("unused"),
+      exportPobCode: () => Promise.resolve({ code: "unused" }),
     }).inject({ method: "GET", url: url(STAGE.key), headers });
     expect(res.statusCode).toBe(404);
   });
@@ -153,7 +154,7 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
         ...stored,
         metadata: { ...stored.metadata, dataReleaseId: "poe2-0.0+r1" },
       }),
-      exportPobCode: () => Promise.resolve("unused"),
+      exportPobCode: () => Promise.resolve({ code: "unused" }),
     }).inject({ method: "GET", url: url(STAGE.key), headers });
     expect(res.statusCode).toBe(400);
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(/revalidate it first/);
@@ -166,21 +167,41 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
       results: { "calc-1": STORED },
       exportPobCode: (_state, settings) => {
         calls.push(settings);
-        return Promise.resolve("fixture-pob-code");
+        return Promise.resolve({ code: "fixture-pob-code", calcId: CalcId.parse("calc-1") });
       },
     }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
     expect(res.statusCode).toBe(200);
     expect(res.json<{ calcProfile: string }>().calcProfile).toBe("fixture-profile");
-    expect(calls).toEqual([
-      { profile: "fixture-profile", overrides: { fixtureOption: 3 }, mainSkill: "Fixture Group" },
-    ]);
+    // The main skill stays the build's own selection; the calcId check covers it.
+    expect(calls).toEqual([{ profile: "fixture-profile", overrides: { fixtureOption: 3 } }]);
+  });
+
+  it("refuses a code PoB would open with other numbers than the guide", async () => {
+    const res = await app({
+      findGuide: () => stored,
+      results: { "calc-1": STORED },
+      exportPobCode: () =>
+        Promise.resolve({ code: "fixture-pob-code", calcId: CalcId.parse("calc-other") }),
+    }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
+    expect(res.statusCode).toBe(409);
+    expect(res.json<{ error: { message: string } }>().error.message).toMatch(
+      /calculates stage .* differently from the guide/,
+    );
+  });
+
+  it("rejects an invalid profile id", async () => {
+    const res = await app({
+      findGuide: () => stored,
+      exportPobCode: () => Promise.resolve({ code: "unused" }),
+    }).inject({ method: "GET", url: url(STAGE.key, "?profile=NOT%20VALID"), headers });
+    expect(res.statusCode).toBe(400);
   });
 
   it("refuses a profile the stage has no result for instead of exporting other settings", async () => {
     const res = await app({
       findGuide: () => stored,
       results: { "calc-1": STORED },
-      exportPobCode: () => Promise.resolve("unused"),
+      exportPobCode: () => Promise.resolve({ code: "unused" }),
     }).inject({ method: "GET", url: url(STAGE.key, "?profile=other-profile"), headers });
     expect(res.statusCode).toBe(404);
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(/no result/);
@@ -190,7 +211,7 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
     const res = await app({
       findGuide: () => stored,
       results: {},
-      exportPobCode: () => Promise.resolve("unused"),
+      exportPobCode: () => Promise.resolve({ code: "unused" }),
     }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
     expect(res.statusCode).toBe(409);
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(/not stored/);
@@ -213,7 +234,7 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
     };
     const res = await app({
       findGuide: () => failed,
-      exportPobCode: () => Promise.resolve("unused"),
+      exportPobCode: () => Promise.resolve({ code: "unused" }),
     }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
     expect(res.statusCode).toBe(409);
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(/failed: boom/);

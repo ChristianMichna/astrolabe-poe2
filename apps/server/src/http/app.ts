@@ -86,7 +86,10 @@ export interface AppOptions extends ForgeMcpDeps {
    * profile, overrides and main skill of the result the guide shows written into it;
    * absent without PoB (calc-fake, catalog-only), then the PoB code route says so.
    */
-  exportPobCode?: (state: BuildState, settings?: PobExportSettings) => Promise<string>;
+  exportPobCode?: (
+    state: BuildState,
+    settings?: PobExportSettings,
+  ) => Promise<{ code: string; calcId?: CalcId }>;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
   findRunByGuide?: (guideId: string) => RunRecord | undefined;
   /** Ids of all stored guides, newest first (see `RunStore.listGuideIds`). */
@@ -389,7 +392,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     stage: ProgressionStage,
     profile: CalcProfileId,
     guideId: string,
-  ): Promise<PobExportSettings> => {
+  ): Promise<{ settings: PobExportSettings; calcId: CalcId }> => {
     const outcome = stage.calcs[profile];
     if (outcome === undefined) {
       throw new ForgeError(
@@ -410,10 +413,20 @@ export function createApp(options: AppOptions): FastifyInstance {
         `The result ${outcome.calcId} of stage ${stage.label} is not stored on this computer.`,
       );
     }
+    if (result.calcProfile !== profile) {
+      throw new ForgeError(
+        "calc_unavailable",
+        `The stored result of stage ${stage.label} was calculated with ${result.calcProfile}, not ${profile}.`,
+      );
+    }
+    // No main skill: stages are calculated with the build's own selection, which the export keeps;
+    // a label shared by two skill groups would make an explicit one ambiguous. The calcId check covers it.
     return {
-      profile: result.calcProfile,
-      ...(result.overrides === undefined ? {} : { overrides: result.overrides }),
-      ...(result.mainSkill === undefined ? {} : { mainSkill: result.mainSkill }),
+      settings: {
+        profile: result.calcProfile,
+        ...(result.overrides === undefined ? {} : { overrides: result.overrides }),
+      },
+      calcId: outcome.calcId,
     };
   };
 
@@ -475,11 +488,12 @@ export function createApp(options: AppOptions): FastifyInstance {
       );
     }
     const { profile } = PobCodeQuery.parse(request.query);
-    const settings =
+    const shown =
       profile === undefined ? undefined : await stageCalcSettings(stage, profile, guideId);
-    let code: string;
+    const settings = shown?.settings;
+    let exported: { code: string; calcId?: CalcId };
     try {
-      code = await options.exportPobCode(stage.state, settings);
+      exported = await options.exportPobCode(stage.state, settings);
     } catch (cause) {
       logger.error("PoB code export failed", { guideId, stageKey, error: cause });
       throw new ForgeError(
@@ -488,6 +502,21 @@ export function createApp(options: AppOptions): FastifyInstance {
         { cause },
       );
     }
+    // The code must open with the guide's numbers: PoB must calculate the same result now.
+    if (shown !== undefined && exported.calcId !== shown.calcId) {
+      logger.error("PoB code would not show the guide's numbers", {
+        guideId,
+        stageKey,
+        stored: shown.calcId,
+        now: exported.calcId,
+        pobVersion: guide.metadata.pobVersion,
+      });
+      throw new ForgeError(
+        "calc_unavailable",
+        `Path of Building now calculates stage ${stage.label} differently from the guide (the calc profile, the game data or Path of Building changed). Revalidate the guide to get a matching code.`,
+      );
+    }
+    const code = exported.code;
     return {
       guideId,
       stageKey,

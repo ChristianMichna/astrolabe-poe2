@@ -329,9 +329,12 @@ automatisch nach einem Patch.
   Guide-Stufe als Path-of-Building-Code (F-12): `{ guideId, stageKey, label, pobVersion,
   calcProfile?, code }`. PoB lädt dafür genau den `BuildState` der Stufe (`PobCalc.exportCode`:
   Basis-Build plus Patch wie beim Rechnen, dann `build.export` mit `format: "code"`). Mit
-  `profile` schreibt PoB Profil, Overrides und Hauptskill des gespeicherten Ergebnisses der
-  Stufe für dieses Profil in den Config-Tab, sodass PoB beim Öffnen die Zahlen des Guides zeigt;
-  fehlt das Ergebnis 404, ist es fehlgeschlagen oder nicht mehr gespeichert 409. Ohne `profile`
+  `profile` schreibt PoB Profil und Overrides des gespeicherten Ergebnisses der Stufe für dieses
+  Profil in den Config-Tab (der Hauptskill bleibt die Auswahl des Builds), sodass PoB beim Öffnen
+  die Zahlen des Guides zeigt. Danach rechnet PoB denselben Build mit denselben Einstellungen;
+  weicht die `calcId` vom gespeicherten Ergebnis ab (Profil, Spieldaten oder PoB geändert), 409
+  mit Hinweis auf Neuprüfung statt eines Codes mit anderen Zahlen. Fehlt das Ergebnis 404, ist es
+  fehlgeschlagen oder nicht mehr gespeichert 409. Ohne `profile`
   der Build wie gespeichert. Der Code enthält ggf. die Mess-Platzhalterwaffe. Ohne PoB
   (calc-fake, Nur-Katalog) oder wenn PoB den Patch nicht wie geplant anwendet: 409
   `calc_unavailable` mit Grund, nie ein leerer Code. Anderes Release 400, unbekannter Guide oder
