@@ -653,6 +653,42 @@ describe("S10 measured gates", () => {
     expect(missing.map((f) => f.code)).toEqual(["profile_missing"]);
   });
 
+  it("names the item or passive behind an unsupported mod in the G2 finding", async () => {
+    const sources = [
+      { kind: "item", slot: "Fixture Slot" },
+      { kind: "passive", nodeId: "fixture_unknown_node" },
+    ];
+    const run = async (unsupportedModSources?: object[]) =>
+      (
+        await runGates(
+          {
+            ...(withStats(good) as object),
+            run: { request: { calcOverrides: {} } },
+            calc: {
+              calculate: () => Promise.resolve({ mapping: { status: "ok", calcId: "c" } }),
+              getResult: () =>
+                Promise.resolve({
+                  calcProfile: "mapping",
+                  stats: good,
+                  unsupportedMods: ["Odd mod"],
+                  ...(unsupportedModSources === undefined ? {} : { unsupportedModSources }),
+                }),
+            },
+          } as never as PipelineContext,
+          draft({ progression: { stages: [stage()] } }),
+          cfg as never,
+        )
+      )
+        .find((g) => g.gate === "G2")
+        ?.findings.find((f) => f.code === "unsupported_mod");
+    const named = await run([{ line: "Odd mod", sources }]);
+    expect(named?.message).toContain(
+      '"Odd mod" (from the item in Fixture Slot and the passive fixture_unknown_node)',
+    );
+    // Results stored before sources were recorded keep the plain message.
+    expect((await run())?.message).toContain('"Odd mod", so the numbers ignore it');
+  });
+
   it("checks that skills carry on between stages (G6)", async () => {
     const skill = (over: object = {}) => ({ ...STATE.skills[0], ...over });
     const two = async (second: object[]) =>
