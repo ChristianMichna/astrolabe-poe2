@@ -89,6 +89,25 @@ describe("relations (ADR-0008)", () => {
     }
   });
 
+  it("never calls a range across zero a drawback, and keeps negated keys apart", () => {
+    const index = makeIndex(
+      [
+        { kind: "mod", id: "fizz-mixed", lines: [{ facets: [fx.effect("mod:Fizz", "mixed")] }] },
+        { kind: "passiveNode", id: "p-fizz", lines: [{ facets: [fx.scalesWith("mod:Fizz")] }] },
+        { kind: "passiveNode", id: "p-gloom", lines: [{ facets: [fx.grants("condition:Gloom")] }] },
+        {
+          kind: "uniqueItem",
+          id: "Bright Band",
+          lines: [{ facets: [fx.requires("condition:Not/Gloom")] }],
+        },
+      ],
+      { "mod:Fizz": "positive" },
+    );
+    const relations = derive(index).candidates.map((c) => c.relation);
+    expect(relations).not.toContain("exploitsDrawback");
+    expect(relations).not.toContain("enables");
+  });
+
   it("calls nothing a drawback when the key has no usual sign", () => {
     const index = makeIndex(drawbackWorld);
     const { candidates } = derive(index);
