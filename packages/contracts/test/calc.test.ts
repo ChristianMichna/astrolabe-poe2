@@ -105,6 +105,54 @@ describe("result validation", () => {
     expect(parseCalcResult("calc.stats", calcResult).unsupportedMods).toHaveLength(1);
   });
 
+  it("keeps the sources of unsupported lines and stays valid without them", () => {
+    const sourced = parseCalcResult("calc.stats", {
+      ...calcResult,
+      unsupportedModSources: [
+        {
+          line: "Fixture unsupported line",
+          sources: [
+            { kind: "item", slot: "Fixture Slot" },
+            { kind: "passive", nodeId: "101" },
+          ],
+        },
+      ],
+    });
+    expect(sourced.unsupportedModSources?.[0]?.sources).toHaveLength(2);
+    expect(parseCalcResult("calc.stats", calcResult).unsupportedModSources).toBeUndefined();
+  });
+
+  it("rejects an unsupported line without a source", () => {
+    expect(() =>
+      parseCalcResult("calc.stats", {
+        ...calcResult,
+        unsupportedModSources: [{ line: "Fixture unsupported line", sources: [] }],
+      }),
+    ).toThrow();
+    expect(() =>
+      parseCalcResult("calc.stats", {
+        ...calcResult,
+        unsupportedModSources: [
+          { line: "Fixture unsupported line", sources: [{ kind: "rune", slot: "x" }] },
+        ],
+      }),
+    ).toThrow();
+  });
+
+  it("calc.validate lists unsupported lines with their sources", () => {
+    const v = parseCalcResult("calc.validate", {
+      ok: false,
+      findings: [{ code: "pob_warning", message: "Fixture notice" }],
+      unsupportedMods: [
+        { line: "Fixture unsupported line", sources: [{ kind: "passive", nodeId: "7" }] },
+      ],
+    });
+    expect(v.unsupportedMods[0]?.sources[0]).toEqual({ kind: "passive", nodeId: "7" });
+    expect(() =>
+      parseCalcResult("calc.validate", { ok: true, findings: [], unsupportedMods: ["bare line"] }),
+    ).toThrow();
+  });
+
   it("rejects a result without provenance", () => {
     expect(() => parseCalcResult("calc.stats", without(calcResult, "pobVersion"))).toThrow(
       /Invalid result for calc.stats/,

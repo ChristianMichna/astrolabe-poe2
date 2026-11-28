@@ -7,6 +7,7 @@ import {
   PobVersion,
   Sha256,
 } from "../common/version.js";
+import { PassiveNodeId } from "../common/ids.js";
 
 /**
  * Stat values keyed by Path of Building output name. Deliberately an open
@@ -15,6 +16,22 @@ import {
  */
 export const StatMap = z.record(z.string().min(1), z.number());
 export type StatMap = z.infer<typeof StatMap>;
+
+/** Where a line Path of Building does not calculate comes from in the calculated build. */
+export const UnsupportedModSource = z.discriminatedUnion("kind", [
+  /** An equipped item; `slot` is the PoB slot name, as in `EquippedItem.slot`. */
+  z.object({ kind: z.literal("item"), slot: z.string().min(1) }),
+  /** An allocated passive (normal tree or ascendancy). */
+  z.object({ kind: z.literal("passive"), nodeId: PassiveNodeId }),
+]);
+export type UnsupportedModSource = z.infer<typeof UnsupportedModSource>;
+
+/** One line PoB does not (or only partly) calculate, with every place of the build that carries it. */
+export const UnsupportedMod = z.object({
+  line: z.string().min(1),
+  sources: z.array(UnsupportedModSource).min(1),
+});
+export type UnsupportedMod = z.infer<typeof UnsupportedMod>;
 
 /** Result of one PoB calculation. Every engine number in Astrolabe points here via calcId. */
 export const CalcResult = z.object({
@@ -34,5 +51,10 @@ export const CalcResult = z.object({
   warnings: z.array(z.string()),
   /** Item/passive lines PoB could not parse; the guide must list them and may not claim numbers for them. */
   unsupportedMods: z.array(z.string()),
+  /**
+   * The same lines as `unsupportedMods`, each with where it comes from, so the guide can say which
+   * item or passive the numbers ignore. Absent in results calculated before contracts 0.31.0.
+   */
+  unsupportedModSources: z.array(UnsupportedMod).optional(),
 });
 export type CalcResult = z.infer<typeof CalcResult>;
