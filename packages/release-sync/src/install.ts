@@ -118,7 +118,7 @@ async function totalSize(dir: string): Promise<number> {
   return sum;
 }
 
-/** Reads manifest, shards and indexes of an unpacked release and checks ids and file hashes. */
+/** Reads manifest and shards of an unpacked release and checks ids and shard hashes. */
 export async function verifyReleaseDir(dir: string, expectedId: string): Promise<void> {
   let raw: unknown;
   try {
@@ -135,23 +135,19 @@ export async function verifyReleaseDir(dir: string, expectedId: string): Promise
       `The release names itself ${manifest.data.release.id}, expected ${expectedId}`,
     );
   }
-  const files = [
-    ...manifest.data.shards.map((f) => ({ what: `Shard ${f.kind}`, ...f })),
-    ...manifest.data.indexes.map((f) => ({ what: `Index ${f.kind}`, ...f })),
-  ];
-  for (const file of files) {
-    const path = resolve(dir, file.path);
+  for (const shard of manifest.data.shards) {
+    const path = resolve(dir, shard.path);
     if (relative(resolve(dir), path).startsWith("..")) {
-      throw new ReleaseInstallError(`${file.what} points outside the release`);
+      throw new ReleaseInstallError(`Shard ${shard.kind} points outside the release`);
     }
     let bytes: Buffer;
     try {
       bytes = await readFile(path);
     } catch (cause) {
-      throw new ReleaseInstallError(`${file.what} is missing`, { cause });
+      throw new ReleaseInstallError(`Shard ${shard.kind} is missing`, { cause });
     }
-    if (sha256Of(bytes) !== file.sha256) {
-      throw new ReleaseInstallError(`${file.what} does not match its hash`);
+    if (sha256Of(bytes) !== shard.sha256) {
+      throw new ReleaseInstallError(`Shard ${shard.kind} does not match its hash`);
     }
   }
 }

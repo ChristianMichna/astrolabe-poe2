@@ -491,7 +491,9 @@ local function skillTypeName(v)
 	return name
 end
 
--- Plain copy of a tag; fields that are not plain values are listed in `dropped`.
+-- Copy of a tag's naming fields: strings, booleans and lists of strings. Numbers
+-- (thresholds, divisors, limits) are values and stay in PoB; fields that are
+-- neither are listed in `dropped`.
 local function plainTag(tag, dropped)
 	local out = {}
 	for k, v in pairs(tag) do
@@ -505,14 +507,16 @@ local function plainTag(tag, dropped)
 			v = names
 		end
 		local tv = type(v)
-		if tv == "string" or tv == "number" or tv == "boolean" then
+		if tv == "string" or tv == "boolean" then
 			out[k] = v
+		elseif tv == "number" then
+			-- a value, deliberately not carried
 		elseif tv == "table" and isSequence(v) then
 			local items = {}
 			for _, x in ipairs(v) do
-				if type(x) == "string" or type(x) == "number" then
+				if type(x) == "string" then
 					items[#items + 1] = x
-				else
+				elseif type(x) ~= "number" then
 					dropped[#dropped + 1] = "tag." .. tostring(tag.type) .. "." .. tostring(k) .. "[]"
 				end
 			end
@@ -562,16 +566,21 @@ local function listValue(v, dropped)
 	return nil
 end
 
-function plainMods(list)
+local function signOf(value)
+	if type(value) ~= "number" then
+		return nil
+	end
+	return value > 0 and "positive" or (value < 0 and "negative" or "zero")
+end
+
+-- `signs[i]` overrides the sign of modifier i (from parsing both ends of a roll range)
+function plainMods(list, signs)
 	if list == nil then
 		return nil
 	end
 	local out = {}
-	for _, m in ipairs(list) do
-		local sign
-		if type(m.value) == "number" then
-			sign = m.value > 0 and "positive" or (m.value < 0 and "negative" or "zero")
-		end
+	for i, m in ipairs(list) do
+		local sign = (signs and signs[i]) or signOf(m.value)
 		local dropped = {}
 		local tags = {}
 		for _, tag in ipairs(m) do
@@ -607,13 +616,59 @@ local function trimmed(extra)
 	return rest ~= "" and rest or nil
 end
 
+local function parseAt(text, position)
+	local ok, list = pcall(function()
+		return modLib.parseMod(itemLib.applyRange(text, position))
+	end)
+	return ok and type(list) == "table" and list or nil
+end
+
+-- A roll range can cross zero ("(-10-10)"): parse both ends and give each modifier
+-- the signs it can take. Returns signs per modifier, or a reason when the ends do
+-- not parse to the same modifiers (then the line keeps its own signs, reported).
+local function rangeSigns(text, list)
+	if list == nil or not text:find("%(%-?[%d%.]+%-") then
+		return nil
+	end
+	local low, high = parseAt(text, 0), parseAt(text, 1)
+	if low == nil or high == nil then
+		return nil, "range ends failed to parse"
+	end
+	if #low ~= #list or #high ~= #list then
+		return nil, "range ends parse to different modifiers"
+	end
+	local signs = {}
+	for i, m in ipairs(list) do
+		if low[i].name ~= m.name or high[i].name ~= m.name then
+			return nil, "range ends parse to different modifiers"
+		end
+		local seen = {}
+		for _, v in ipairs({ low[i].value, m.value, high[i].value }) do
+			local sg = signOf(v)
+			if sg == "positive" or sg == "negative" then
+				seen[sg] = true
+			end
+		end
+		if seen.positive and seen.negative then
+			signs[i] = "mixed"
+		elseif seen.positive then
+			signs[i] = "positive"
+		elseif seen.negative then
+			signs[i] = "negative"
+		end
+	end
+	return signs
+end
+
 local function parsedLine(index, text, list, extra, variants)
+	local signs, rangeIssue = rangeSigns(text, list)
 	return {
 		line = index,
 		text = text,
-		mods = plainMods(list),
+		mods = plainMods(list, signs),
 		extra = trimmed(extra),
 		variants = variants,
+		rangeIssue = rangeIssue,
 	}
 end
 
@@ -656,7 +711,7 @@ loaders["treeModifiers"] = function(src)
 	return t, version
 end
 
--- affix mods: each text line parsed at the top of its roll range
+-- affix mods: each text line parsed at the top of its roll range (signs from both ends)
 loaders["modModifiers"] = function(src)
 	local mods = LoadModule(src.file)
 	local t = {}

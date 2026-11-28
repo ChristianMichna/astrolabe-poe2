@@ -49,6 +49,10 @@ export const mechanicsConfigSchema = z
     /** Modifier names that switch a mechanic on (PoB's `Condition:<var>` flags …). */
     grants: z.array(z.object({ pattern: z.string().min(1), namespace: MechanicNamespaceSchema })),
     /** LIST modifiers whose value names a granted mechanic. */
+    /** Boolean switches of a tag that change its meaning, as a name prefix (neg → "Not"). */
+    tagFlags: z.record(z.string().min(1), z.string().regex(/^[A-Za-z]+$/)),
+    /** Switches that do not change what a tag names (e.g. how PoB rounds). */
+    ignoredTagFlags: z.array(z.string().min(1)),
     listGrants: z.record(
       z.string().min(1),
       z.object({ namespace: MechanicNamespaceSchema, field: z.string().min(1) }),
@@ -163,6 +167,8 @@ export interface MechanicsSummary {
   lines: Record<"full" | "partial" | "none", number>;
   /** Lines where part of PoB's parse could not be mapped to facets (see warnings). */
   linesWithUnmappedParts: number;
+  /** Lines PoB parses completely that still carry no facet. */
+  fullLinesWithoutFacets: number;
   keys: number;
   keysWithUsualPolarity: number;
   unresolvedEntityNames: number;
@@ -203,7 +209,7 @@ interface RawMod {
   dropped: string[];
   name: string;
   type: string;
-  sign?: "positive" | "negative" | "zero";
+  sign?: "positive" | "negative" | "zero" | "mixed";
   list: Obj;
   flags: string[];
   keywordFlags: string[];
@@ -231,7 +237,9 @@ function rawMod(m: Json | undefined): RawMod {
     dropped: list(o.dropped).map(String),
     name: str(o.name) ?? "",
     type: str(o.type) ?? "",
-    ...(sign === "positive" || sign === "negative" || sign === "zero" ? { sign } : {}),
+    ...(sign === "positive" || sign === "negative" || sign === "zero" || sign === "mixed"
+      ? { sign }
+      : {}),
     list: obj(o.list),
     flags: list(o.flags).filter((f): f is string => typeof f === "string"),
     keywordFlags: list(o.keywordFlags).filter((f): f is string => typeof f === "string"),
@@ -248,6 +256,7 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
     missing: { uniqueItem: 0, passiveNode: 0, mod: 0 },
     lines: { full: 0, partial: 0, none: 0 },
     linesWithUnmappedParts: 0,
+    fullLinesWithoutFacets: 0,
     keys: 0,
     keysWithUsualPolarity: 0,
     unresolvedEntityNames: 0,
@@ -261,9 +270,9 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
     if (entry.examples.length < 5) entry.examples.push(`${where.kind} ${where.id}`);
     issues.set(problem, entry);
   };
-  let unmappedInLine: boolean; // set per line below
+  let unmappedCount = 0;
   const unmapped = (problem: string, where: { kind: string; id: string }) => {
-    unmappedInLine = true;
+    unmappedCount++;
     note(problem, where);
   };
   const grants = config.grants.map((g) => ({ re: new RegExp(g.pattern), namespace: g.namespace }));
@@ -286,9 +295,22 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
   const gemIdsByEffect = new Map<string, string[]>();
   const rawGems = input.raw.gems;
   if (rawGems === undefined) throw new Error("snapshot has no gems shard (needed for skill ids)");
-  for (const [gemId, g] of Object.entries(rawGems)) {
+  // the catalog id of a gem is PoB's gameId, not the key of PoB's gem table
+  const catalogGemIds = new Set(
+    input.catalog.gem.map((e) => rec(e).id).filter((id): id is string => typeof id === "string"),
+  );
+  for (const [pobKey, g] of Object.entries(rawGems)) {
     const effect = str(obj(g).grantedEffectId);
-    if (effect) gemIdsByEffect.set(effect, [...(gemIdsByEffect.get(effect) ?? []), gemId]);
+    const gameId = str(obj(g).gameId);
+    if (effect === undefined) continue;
+    if (gameId === undefined || !catalogGemIds.has(gameId)) {
+      note("PoB gem without a catalog gameId; its granted effect stays unresolved", {
+        kind: "gem",
+        id: pobKey,
+      });
+      continue;
+    }
+    gemIdsByEffect.set(effect, [...(gemIdsByEffect.get(effect) ?? []), gameId]);
   }
   const idsOf = (entities: readonly unknown[]): Set<string> =>
     new Set(entities.map((e) => rec(e).id).filter((id): id is string => typeof id === "string"));
@@ -413,7 +435,7 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
         ? "flag"
         : isList
           ? "list"
-          : mod.sign === "positive" || mod.sign === "negative"
+          : mod.sign === "positive" || mod.sign === "negative" || mod.sign === "mixed"
             ? mod.sign
             : undefined;
       if (polarity === undefined) {
@@ -442,19 +464,31 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
         }
         continue;
       }
+      // boolean switches of a tag: a known one changes the name (neg → "Not/X"), any other
+      // true switch is reported, because it may change what the tag means
+      let prefix = "";
+      for (const [field, value] of Object.entries(tag)) {
+        if (value !== true) continue;
+        const flagPrefix = config.tagFlags[field];
+        if (flagPrefix !== undefined) prefix += `${flagPrefix}/`;
+        else if (!config.ignoredTagFlags.includes(field)) {
+          unmapped(`PoB tag ${label} with unknown switch ${field}`, where);
+        }
+      }
       const names = rule.name.flatMap((field) => {
         const v = tag[field];
-        return typeof v === "string"
-          ? [v]
-          : list(v).filter((x): x is string => typeof x === "string");
+        const found =
+          typeof v === "string" ? [v] : list(v).filter((x): x is string => typeof x === "string");
+        return found.map((name) => ({ field, name }));
       });
       if (names.length === 0) unmapped(`PoB tag ${label} without ${rule.name.join("/")}`, where);
       const qualifier = rule.qualifier === undefined ? undefined : str(tag[rule.qualifier]);
-      for (const raw of names) {
-        const name = qualifier === undefined ? raw : `${raw}/${qualifier}`;
+      for (const { field, name: raw } of names) {
+        const name = `${prefix}${qualifier === undefined ? raw : `${raw}/${qualifier}`}`;
+        // a negated requirement names no entity: it asks for anything but that skill
         const entity =
-          rule.namespace === "skill"
-            ? resolveEntity("skill", raw, rule.name[0] === "skillId", where)
+          rule.namespace === "skill" && prefix === ""
+            ? resolveEntity("skill", raw, field === "skillId", where)
             : undefined;
         push(rule.relation, rule.namespace, name, entity === undefined ? {} : { entity });
       }
@@ -491,9 +525,11 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
           note("raw mods are neither a list nor empty (extractor contract broken)", where);
           mods = undefined;
         }
-        unmappedInLine = false;
+        const rangeIssue = str(l.rangeIssue);
+        if (rangeIssue !== undefined) note(`sign check over the roll range: ${rangeIssue}`, where);
+        const before = unmappedCount;
         const facets = (mods ?? []).flatMap((m, i) => facetsOf(m, i, where));
-        if (unmappedInLine) summary.linesWithUnmappedParts++;
+        if (unmappedCount > before) summary.linesWithUnmappedParts++;
         if (text.length > MAX_TEXT)
           note(`line text longer than ${String(MAX_TEXT)} characters cut`, where);
         // a parser failure is PoB's own message: kept with the line so it is found there
@@ -508,6 +544,8 @@ export function buildMechanicsIndex(input: MechanicsInput): MechanicsResult {
               ? "partial"
               : "full";
         summary.lines[support]++;
+        // PoB understood the line but it yields no facet (e.g. a choice PoB resolves later)
+        if (support === "full" && facets.length === 0) summary.fullLinesWithoutFacets++;
         const variants = list(l.variants).map(String);
         lines.push({
           line,
@@ -651,7 +689,8 @@ function keyInfos(
       .filter((m) => config.usualPolarity.generationTypes.includes(String(m.generationType)))
       .map((m) => String(m.id)),
   );
-  const signs = new Map<string, { positive: number; negative: number }>();
+  // a mod whose roll range crosses zero votes for neither sign
+  const signs = new Map<string, { positive: number; negative: number; mixed: number }>();
   const entityOf = new Map<string, EntityRef>();
   const all = new Set<string>();
   for (const e of entities) {
@@ -664,11 +703,11 @@ function keyInfos(
           e.ref.kind === "mod" &&
           rollable.has(e.ref.id) &&
           f.relation === "effect" &&
-          (f.polarity === "positive" || f.polarity === "negative") &&
+          (f.polarity === "positive" || f.polarity === "negative" || f.polarity === "mixed") &&
           !counted.has(f.key)
         ) {
           counted.add(f.key); // one vote per mod
-          const s = signs.get(f.key) ?? { positive: 0, negative: 0 };
+          const s = signs.get(f.key) ?? { positive: 0, negative: 0, mixed: 0 };
           s[f.polarity]++;
           signs.set(f.key, s);
         }
@@ -676,7 +715,7 @@ function keyInfos(
   }
   return [...all].sort().map((key) => {
     const s = signs.get(key);
-    const total = s === undefined ? 0 : s.positive + s.negative;
+    const total = s === undefined ? 0 : s.positive + s.negative + s.mixed;
     let usualPolarity: "positive" | "negative" | undefined;
     if (s !== undefined && total >= config.usualPolarity.minMods) {
       if (s.positive / total >= config.usualPolarity.minShare) usualPolarity = "positive";

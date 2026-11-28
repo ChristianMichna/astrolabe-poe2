@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import {
   mkdirSync,
-  rmSync,
   mkdtempSync,
   readFileSync,
   symlinkSync,
@@ -39,8 +38,6 @@ async function pack(id = ID, mutate?: (dir: string) => void): Promise<Buffer> {
   const shard = JSON.stringify({ entities: [] });
   mkdirSync(join(dir, "shards"));
   writeFileSync(join(dir, "shards", "gem.json"), shard);
-  const index = JSON.stringify({ entities: [] });
-  writeFileSync(join(dir, "mechanics.json"), index);
   const [, version, rev] = /^poe2-(.+)\+r(\d+)$/.exec(id) ?? [];
   writeFileSync(
     join(dir, "manifest.json"),
@@ -55,7 +52,6 @@ async function pack(id = ID, mutate?: (dir: string) => void): Promise<Buffer> {
         createdAt: "2026-01-01T00:00:00Z",
       },
       shards: [{ kind: "gem", path: "shards/gem.json", sha256: sha(shard), count: 0 }],
-      indexes: [{ kind: "mechanics", path: "mechanics.json", sha256: sha(index), count: 0 }],
     }),
   );
   mutate?.(dir);
@@ -214,7 +210,7 @@ describe("installRelease", () => {
     expect(again.alreadyInstalled).toBe(true);
     expect(await installedReleaseIds(join(dir, "missing"))).toEqual([]);
   });
-  it("refuses a checksum mismatch, a wrong id, a damaged shard or index and leaves nothing behind", async () => {
+  it("refuses a checksum mismatch, a wrong id, a damaged shard and leaves nothing behind", async () => {
     const dir = tmp();
     const good = await pack();
     await expect(install(dir, serve(good, "0".repeat(64)))).rejects.toThrow(/checksum/);
@@ -222,10 +218,6 @@ describe("installRelease", () => {
     await expect(install(dir, serve(await pack("poe2-9.8.9+r1")))).rejects.toThrow(/names itself/);
     const damaged = await pack(ID, (d) => writeFileSync(join(d, "shards", "gem.json"), "{}"));
     await expect(install(dir, serve(damaged))).rejects.toThrow(/hash/);
-    const badIndex = await pack(ID, (d) => writeFileSync(join(d, "mechanics.json"), "{}"));
-    await expect(install(dir, serve(badIndex))).rejects.toThrow(/Index mechanics does not match/);
-    const noIndex = await pack(ID, (d) => rmSync(join(d, "mechanics.json")));
-    await expect(install(dir, serve(noIndex))).rejects.toThrow(/Index mechanics is missing/);
     const noShard = await pack(ID, (d) => writeFileSync(join(d, "manifest.json"), "{}"));
     await expect(install(dir, serve(noShard))).rejects.toThrow(/contract/);
     expect(await installedReleaseIds(dir)).toEqual([]);

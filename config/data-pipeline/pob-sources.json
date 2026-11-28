@@ -1,37 +1,128 @@
 {
   "$comment": "Which PoB-PoE2 data modules form which raw catalog kind. Paths are relative to PoB's src/ directory. A new data file in a PoB release is a change here, not in code. Loaders: see apps/data-pipeline/lua/extract.lua.",
   "kinds": [
-    { "kind": "itemBases", "sources": [{ "loader": "fill", "glob": "Data/Bases/*.lua" }] },
     {
-      "kind": "mods",
+      "kind": "itemBases",
       "sources": [
-        { "loader": "return", "file": "Data/ModItem.lua", "tag": { "domains": "Item" } },
-        { "loader": "return", "file": "Data/ModFlask.lua", "tag": { "domains": "Flask" } },
-        { "loader": "return", "file": "Data/ModCharm.lua", "tag": { "domains": "Charm" } },
-        { "loader": "return", "file": "Data/ModJewel.lua", "tag": { "domains": "Jewel" } },
-        { "loader": "return", "file": "Data/ModCorrupted.lua", "tag": { "domains": "Corrupted" } },
         {
-          "loader": "return",
-          "file": "Data/ModItemExclusive.lua",
-          "tag": { "domains": "ItemExclusive" }
-        },
-        { "loader": "return", "file": "Data/ModVeiled.lua", "tag": { "domains": "Veiled" } },
-        {
-          "loader": "return",
-          "file": "Data/ModIncursionLimb.lua",
-          "tag": { "domains": "IncursionLimb" }
+          "loader": "fill",
+          "glob": "Data/Bases/*.lua"
         }
       ]
     },
-    { "kind": "runes", "sources": [{ "loader": "return", "file": "Data/ModRunes.lua" }] },
-    { "kind": "essences", "sources": [{ "loader": "return", "file": "Data/Essence.lua" }] },
+    {
+      "kind": "mods",
+      "sources": [
+        {
+          "loader": "return",
+          "file": "Data/ModItem.lua",
+          "tag": {
+            "domains": "Item"
+          }
+        },
+        {
+          "loader": "return",
+          "file": "Data/ModFlask.lua",
+          "tag": {
+            "domains": "Flask"
+          }
+        },
+        {
+          "loader": "return",
+          "file": "Data/ModCharm.lua",
+          "tag": {
+            "domains": "Charm"
+          }
+        },
+        {
+          "loader": "return",
+          "file": "Data/ModJewel.lua",
+          "tag": {
+            "domains": "Jewel"
+          }
+        },
+        {
+          "loader": "return",
+          "file": "Data/ModCorrupted.lua",
+          "tag": {
+            "domains": "Corrupted"
+          }
+        },
+        {
+          "loader": "return",
+          "file": "Data/ModItemExclusive.lua",
+          "tag": {
+            "domains": "ItemExclusive"
+          }
+        },
+        {
+          "loader": "return",
+          "file": "Data/ModVeiled.lua",
+          "tag": {
+            "domains": "Veiled"
+          }
+        },
+        {
+          "loader": "return",
+          "file": "Data/ModIncursionLimb.lua",
+          "tag": {
+            "domains": "IncursionLimb"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "runes",
+      "sources": [
+        {
+          "loader": "return",
+          "file": "Data/ModRunes.lua"
+        }
+      ]
+    },
+    {
+      "kind": "essences",
+      "sources": [
+        {
+          "loader": "return",
+          "file": "Data/Essence.lua"
+        }
+      ]
+    },
     {
       "kind": "questRewards",
-      "sources": [{ "loader": "list", "file": "Data/QuestRewards.lua" }]
+      "sources": [
+        {
+          "loader": "list",
+          "file": "Data/QuestRewards.lua"
+        }
+      ]
     },
-    { "kind": "itemSlots", "sources": [{ "loader": "itemSlots" }] },
-    { "kind": "gems", "sources": [{ "loader": "return", "file": "Data/Gems.lua" }] },
-    { "kind": "gemLevels", "sources": [{ "loader": "gemLevels" }] },
+    {
+      "kind": "itemSlots",
+      "sources": [
+        {
+          "loader": "itemSlots"
+        }
+      ]
+    },
+    {
+      "kind": "gems",
+      "sources": [
+        {
+          "loader": "return",
+          "file": "Data/Gems.lua"
+        }
+      ]
+    },
+    {
+      "kind": "gemLevels",
+      "sources": [
+        {
+          "loader": "gemLevels"
+        }
+      ]
+    },
     {
       "kind": "skills",
       "functions": "marker",
@@ -46,7 +137,10 @@
     {
       "kind": "statDescriptions",
       "sources": [
-        { "loader": "statDescriptions", "file": "Data/StatDescriptions/stat_descriptions.lua" },
+        {
+          "loader": "statDescriptions",
+          "file": "Data/StatDescriptions/stat_descriptions.lua"
+        },
         {
           "loader": "statDescriptions",
           "file": "Data/StatDescriptions/passive_skill_stat_descriptions.lua"
@@ -57,35 +151,74 @@
         }
       ]
     },
-    { "kind": "uniques", "sources": [{ "loader": "uniqueDB" }] },
-    { "kind": "passiveTree", "sources": [{ "loader": "tree", "treeVersion": "latest" }] },
-    { "kind": "uniqueModifiers", "sources": [{ "loader": "uniqueModifiers" }] },
+    {
+      "kind": "uniques",
+      "sources": [
+        {
+          "loader": "uniqueDB"
+        }
+      ]
+    },
+    {
+      "kind": "passiveTree",
+      "sources": [
+        {
+          "loader": "tree",
+          "treeVersion": "latest"
+        }
+      ]
+    },
+    {
+      "kind": "uniqueModifiers",
+      "sources": [
+        {
+          "loader": "uniqueModifiers"
+        }
+      ]
+    },
     {
       "kind": "passiveModifiers",
-      "sources": [{ "loader": "treeModifiers", "treeVersion": "latest" }]
+      "sources": [
+        {
+          "loader": "treeModifiers",
+          "treeVersion": "latest"
+        }
+      ]
     },
     {
       "kind": "modModifiers",
       "sources": [
-        { "loader": "modModifiers", "file": "Data/ModItem.lua", "tag": { "domains": "Item" } },
-        { "loader": "modModifiers", "file": "Data/ModFlask.lua", "tag": { "domains": "Flask" } },
-        { "loader": "modModifiers", "file": "Data/ModCharm.lua", "tag": { "domains": "Charm" } },
-        { "loader": "modModifiers", "file": "Data/ModJewel.lua", "tag": { "domains": "Jewel" } },
         {
           "loader": "modModifiers",
-          "file": "Data/ModCorrupted.lua",
-          "tag": { "domains": "Corrupted" }
+          "file": "Data/ModItem.lua"
         },
         {
           "loader": "modModifiers",
-          "file": "Data/ModItemExclusive.lua",
-          "tag": { "domains": "ItemExclusive" }
+          "file": "Data/ModFlask.lua"
         },
-        { "loader": "modModifiers", "file": "Data/ModVeiled.lua", "tag": { "domains": "Veiled" } },
         {
           "loader": "modModifiers",
-          "file": "Data/ModIncursionLimb.lua",
-          "tag": { "domains": "IncursionLimb" }
+          "file": "Data/ModCharm.lua"
+        },
+        {
+          "loader": "modModifiers",
+          "file": "Data/ModJewel.lua"
+        },
+        {
+          "loader": "modModifiers",
+          "file": "Data/ModCorrupted.lua"
+        },
+        {
+          "loader": "modModifiers",
+          "file": "Data/ModItemExclusive.lua"
+        },
+        {
+          "loader": "modModifiers",
+          "file": "Data/ModVeiled.lua"
+        },
+        {
+          "loader": "modModifiers",
+          "file": "Data/ModIncursionLimb.lua"
         }
       ]
     }

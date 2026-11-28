@@ -106,6 +106,11 @@
     "InSlot",
     "PerStat/parent"
   ],
+  "tagFlags": {
+    "neg": "Not",
+    "upper": "AtMost"
+  },
+  "ignoredTagFlags": ["includeTransfigured", "unscalable", "limitTotal", "floor"],
   "grants": [
     {
       "pattern": "^Condition:(.+)$",

@@ -43,7 +43,11 @@ async function input(over: Partial<MechanicsInput["raw"]> = {}): Promise<Mechani
       gem: [{ id: "Metadata/Gem/Spark", name: "Spark Gem" }],
     },
     raw: {
-      gems: { "Metadata/Gem/Spark": { grantedEffectId: "SparkEffect" } },
+      // PoB's gem table key differs from the catalog id (gameId)
+      gems: {
+        SparkTableKey: { grantedEffectId: "SparkEffect", gameId: "Metadata/Gem/Spark" },
+        StrayTableKey: { grantedEffectId: "StrayEffect", gameId: "Metadata/Gem/NotInCatalog" },
+      },
       uniqueModifiers: {
         "Glass Idol, Plain Ring": {
           lines: [
@@ -275,6 +279,64 @@ describe("mechanics index", () => {
     ]);
     expect(node?.lines[2]?.facets[0]?.key).toBe("mod:Minion/GlowResist");
     expect(warnings.some((w) => w.id.includes("wraps a modifier"))).toBe(false);
+  });
+
+  it("names negated and upper-bound requirements apart and reports unknown switches", async () => {
+    const base = await input();
+    const passiveModifiers = {
+      ...base.raw.passiveModifiers,
+      "100": {
+        lines: [
+          {
+            line: 0,
+            text: "Damage while not Calm",
+            mods: [
+              mod("Damage", "INC", "positive", [
+                { type: "Condition", var: "Calm", neg: true },
+                { type: "SkillId", skillId: "SparkEffect", neg: true },
+                { type: "MultiplierThreshold", var: "Shard", upper: true },
+                { type: "Condition", var: "Glowing", brandNewSwitch: true },
+              ]),
+            ],
+          },
+        ],
+      },
+    };
+    const { index, warnings } = buildMechanicsIndex({
+      ...base,
+      raw: { ...base.raw, passiveModifiers },
+    });
+    const facets = index.entities.find((e) => e.ref.id === "100")?.lines[0]?.facets ?? [];
+    expect(facets).toContainEqual({ relation: "requires", key: "condition:Not/Calm", modifier: 0 });
+    expect(facets).toContainEqual({
+      relation: "requires",
+      key: "skill:Not/SparkEffect",
+      modifier: 0,
+    });
+    expect(facets).toContainEqual({
+      relation: "requires",
+      key: "multiplier:AtMost/Shard",
+      modifier: 0,
+    });
+    expect(facets.some((f) => f.key === "condition:Calm")).toBe(false);
+    expect(warnings.some((w) => w.id.includes("unknown switch brandNewSwitch"))).toBe(true);
+  });
+
+  it("keeps a roll range that crosses zero as mixed, and never as a drawback", async () => {
+    const base = await input();
+    const modModifiers = {
+      ...base.raw.modModifiers,
+      AffixA3: {
+        lines: [
+          { line: 0, text: "(-7-7)% Glow Resistance", mods: [mod("GlowResist", "BASE", "mixed")] },
+        ],
+      },
+    };
+    const { index } = buildMechanicsIndex({ ...base, raw: { ...base.raw, modModifiers } });
+    const affix = index.entities.find((e) => e.ref.id === "AffixA3");
+    expect(affix?.lines[0]?.facets[0]?.polarity).toBe("mixed");
+    // two positive votes of three are below the share: no usual sign any more
+    expect(index.keys.find((k) => k.key === "mod:GlowResist")?.usualPolarity).toBeUndefined();
   });
 
   it("derives the usual sign from rollable affixes only", async () => {
