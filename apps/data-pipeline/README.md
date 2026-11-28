@@ -427,7 +427,9 @@ Werte verlassen PoB nicht: Der Extraktor behält nur das Vorzeichen, Flag-Namen 
 und Skill-Typen als Namen; Zahlenfelder von Tags (Schwellen, Teiler, Grenzen) bleiben in PoB.
 Eine Spanne, die die Null kreuzt, wird an beiden Enden geparst und heißt dann `mixed`; sie zählt
 für `usualPolarity` gegen beide Vorzeichen. Schalter an Tags ändern den Namen (`neg` →
-`Not/`, `upper` → `AtMost/`, siehe `tagFlags`); unbekannte Schalter sind Warnungen.
+`Not/`, `upper` → `AtMost/`, siehe `tagFlags`); unbekannte Schalter sind Warnungen. Grenze: Bei einem Tag mit Namensliste (`varList`)
+bekommt jeder Name das Präfix; PoB meint dort „keiner davon", der Index sagt „nicht A",
+„nicht B" einzeln.
 Skill-Entitäten tragen die Katalog-ID (PoBs `gameId`), nie den Schlüssel aus PoBs Gem-Tabelle. `src/normalize/mechanics.ts` macht daraus Facetten (`effect`,
 `grants`, `requires`, `scalesWith`, `overrides`, `mentions`) auf Schlüssel `<namespace>:<name>`.
 Welche PoB-Tag-Art in welchen Namensraum geht, steht in `config/data-pipeline/mechanics.json`

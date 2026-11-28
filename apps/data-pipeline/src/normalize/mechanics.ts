@@ -48,11 +48,11 @@ export const mechanicsConfigSchema = z
     ignoredTags: z.array(z.string().min(1)),
     /** Modifier names that switch a mechanic on (PoB's `Condition:<var>` flags …). */
     grants: z.array(z.object({ pattern: z.string().min(1), namespace: MechanicNamespaceSchema })),
-    /** LIST modifiers whose value names a granted mechanic. */
     /** Boolean switches of a tag that change its meaning, as a name prefix (neg → "Not"). */
     tagFlags: z.record(z.string().min(1), z.string().regex(/^[A-Za-z]+$/)),
     /** Switches that do not change what a tag names (e.g. how PoB rounds). */
     ignoredTagFlags: z.array(z.string().min(1)),
+    /** LIST modifiers whose value names a granted mechanic. */
     listGrants: z.record(
       z.string().min(1),
       z.object({ namespace: MechanicNamespaceSchema, field: z.string().min(1) }),
