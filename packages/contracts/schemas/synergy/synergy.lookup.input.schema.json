@@ -64,7 +64,8 @@
           "neutralizesDrawback",
           "scales",
           "itemCondition",
-          "mentions"
+          "mentions",
+          "noted"
         ]
       }
     },
