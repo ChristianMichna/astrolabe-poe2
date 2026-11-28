@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Callout } from "@astrolabe/ui";
+import type { ProgressionStage } from "@astrolabe/contracts/build";
 import { loadStagePobCode, type StagePobCode } from "../api/pob-code";
 
 /*
@@ -24,7 +25,23 @@ async function copyFrom(field: HTMLTextAreaElement, text: string): Promise<boole
   }
 }
 
-export function StagePobCodeExport({ guideId, stageKey }: { guideId: string; stageKey: string }) {
+/** Slots holding a crafted item without modifiers: the weapon the calculation wears (S3), no advice. */
+function placeholderSlots(stage: ProgressionStage): string[] {
+  return stage.state.items
+    .filter((e) => e.item.kind === "crafted" && e.item.mods.length === 0)
+    .map((e) => e.slot);
+}
+
+export function StagePobCodeExport({
+  guideId,
+  stage,
+}: {
+  guideId: string;
+  stage: ProgressionStage;
+}) {
+  const stageKey = stage.key;
+  const profiles = Object.keys(stage.calcs);
+  const placeholders = placeholderSlots(stage);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const [result, setResult] = useState<StagePobCode | undefined>(undefined);
@@ -73,8 +90,8 @@ export function StagePobCodeExport({ guideId, stageKey }: { guideId: string; sta
       {result === undefined ? (
         <>
           <p className="pob-code__hint">
-            Get this stage as a Path of Building code: the same build the numbers of this stage were
-            calculated on.
+            Get this stage as a Path of Building code: the passives, skills and gear the numbers of
+            this stage were calculated on.
           </p>
           <div>
             <Button size="sm" onClick={load} busy={busy}>
@@ -109,6 +126,21 @@ export function StagePobCodeExport({ guideId, stageKey }: { guideId: string; sta
                   : ""}
             </p>
           </div>
+          <ul className="pob-code__notes">
+            {profiles.length === 0 ? null : (
+              <li>
+                Path of Building opens with the build&rsquo;s own configuration. The guide&rsquo;s
+                numbers use the calc profiles {profiles.join(", ")} (enemy and buffs), so set the
+                Configuration tab to match before you compare.
+              </li>
+            )}
+            {placeholders.length === 0 ? null : (
+              <li>
+                {placeholders.join(", ")}: an item without modifiers that the calculation wears so
+                attack skills deal damage. It is not a recommendation; see the gear section.
+              </li>
+            )}
+          </ul>
         </>
       )}
       {problem === undefined ? null : (

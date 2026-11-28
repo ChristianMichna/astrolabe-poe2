@@ -1294,3 +1294,9 @@ code {
   margin: 0;
   color: var(--ef-color-text-muted);
 }
+
+.pob-code__notes {
+  margin: 0;
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+}

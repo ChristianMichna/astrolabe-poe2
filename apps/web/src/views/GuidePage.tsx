@@ -466,7 +466,7 @@ function StageView({
             </ul>
           </>
         ) : null}
-        <StagePobCodeExport key={stage.key} guideId={guideId} stageKey={stage.key} />
+        <StagePobCodeExport key={stage.key} guideId={guideId} stage={stage} />
       </Panel>
       <StageNumbers stage={stage} view={view} />
       <Panel title="Skills" kicker="Gems of this stage">

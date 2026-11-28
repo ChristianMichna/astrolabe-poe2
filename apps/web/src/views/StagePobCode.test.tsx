@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ProgressionStage } from "@astrolabe/contracts/build";
 import { StagePobCodeExport } from "./StagePobCode";
 
 const GUIDE_ID = "00000000-0000-4000-8000-000000000001";
@@ -10,6 +11,17 @@ const ANSWER = {
   pobVersion: "v0.0.1-test",
   code: "fixture-pob-code",
 };
+
+/** Only the fields the export reads; values are test placeholders, not game data. */
+function stageWith(items: unknown[] = []): ProgressionStage {
+  return {
+    key: "stage-1",
+    label: "Fixture stage",
+    calcs: { "fixture-profile": { status: "ok", calcId: "calc-1" } },
+    state: { items },
+  } as unknown as ProgressionStage;
+}
+const STAGE = stageWith();
 
 afterEach(() => {
   cleanup();
@@ -34,7 +46,7 @@ describe("StagePobCodeExport", () => {
       copied.push(text);
       return Promise.resolve();
     });
-    render(<StagePobCodeExport guideId={GUIDE_ID} stageKey="stage-1" />);
+    render(<StagePobCodeExport guideId={GUIDE_ID} stage={STAGE} />);
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Get Path of Building code" }));
     const field = await screen.findByRole("textbox");
@@ -45,6 +57,33 @@ describe("StagePobCodeExport", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
     expect(await screen.findByText(/Copied\./)).toBeTruthy();
     expect(copied).toEqual(["fixture-pob-code"]);
+    expect(screen.getByText(/calc profiles fixture-profile/)).toBeTruthy();
+  });
+
+  it("copies the selected field when only the Clipboard API is refused", async () => {
+    vi.stubGlobal("fetch", () => answer(200, ANSWER));
+    stubClipboard(() => Promise.reject(new Error("not allowed")));
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
+    render(<StagePobCodeExport guideId={GUIDE_ID} stage={STAGE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Get Path of Building code" }));
+    await screen.findByRole("textbox");
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    expect(await screen.findByText(/Copied\./)).toBeTruthy();
+    expect(execCommand).toHaveBeenCalledWith("copy");
+  });
+
+  it("names the measuring placeholder weapon the code contains", async () => {
+    vi.stubGlobal("fetch", () => answer(200, ANSWER));
+    const stage = stageWith([
+      {
+        slot: "FixtureWeaponSlot",
+        item: { kind: "crafted", baseItemId: "b", rarity: "normal", mods: [] },
+      },
+    ]);
+    render(<StagePobCodeExport guideId={GUIDE_ID} stage={stage} />);
+    fireEvent.click(screen.getByRole("button", { name: "Get Path of Building code" }));
+    expect(await screen.findByText(/FixtureWeaponSlot: an item without modifiers/)).toBeTruthy();
   });
 
   it("selects the code for Ctrl+C when the clipboard is refused", async () => {
@@ -52,7 +91,7 @@ describe("StagePobCodeExport", () => {
     stubClipboard(() => Promise.reject(new Error("not allowed")));
     const execCommand = vi.fn(() => false);
     Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
-    render(<StagePobCodeExport guideId={GUIDE_ID} stageKey="stage-1" />);
+    render(<StagePobCodeExport guideId={GUIDE_ID} stage={STAGE} />);
     fireEvent.click(screen.getByRole("button", { name: "Get Path of Building code" }));
     const field = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
     fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
@@ -68,7 +107,7 @@ describe("StagePobCodeExport", () => {
         error: { code: "calc_unavailable", message: "Path of Building is not installed." },
       }),
     );
-    render(<StagePobCodeExport guideId={GUIDE_ID} stageKey="stage-1" />);
+    render(<StagePobCodeExport guideId={GUIDE_ID} stage={STAGE} />);
     fireEvent.click(screen.getByRole("button", { name: "Get Path of Building code" }));
     expect(await screen.findByText("Path of Building is not installed.")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -76,7 +115,7 @@ describe("StagePobCodeExport", () => {
 
   it("rejects an answer without a code", async () => {
     vi.stubGlobal("fetch", () => answer(200, { ...ANSWER, code: "" }));
-    render(<StagePobCodeExport guideId={GUIDE_ID} stageKey="stage-1" />);
+    render(<StagePobCodeExport guideId={GUIDE_ID} stage={STAGE} />);
     fireEvent.click(screen.getByRole("button", { name: "Get Path of Building code" }));
     expect(await screen.findByText(/does not understand/)).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
