@@ -11,6 +11,7 @@ import {
   SynergyNote,
   mechanicKey,
   splitMechanicKey,
+  synergyCandidateKey,
 } from "../src/index.js";
 
 // Fantasy names only: these tests check shapes, not game facts.
@@ -29,17 +30,25 @@ const index = {
       lines: [
         {
           line: 0,
+          text: "example line",
           support: "full",
           facets: [
             {
               relation: "effect",
               key: "mod:ExampleResist",
+              modifier: 0,
               polarity: "negative",
               pobModType: "BASE",
             },
           ],
         },
-        { line: 1, support: "none", facets: [], unparsed: "an effect the engine does not know" },
+        {
+          line: 1,
+          text: "example line",
+          support: "none",
+          facets: [],
+          unparsed: "an effect the engine does not know",
+        },
       ],
     },
     {
@@ -47,8 +56,9 @@ const index = {
       lines: [
         {
           line: 0,
+          text: "example line",
           support: "partial",
-          facets: [{ relation: "requires", key: "condition:ExampleState" }],
+          facets: [{ relation: "requires", key: "condition:ExampleState", modifier: 0 }],
           unparsed: "rest",
         },
       ],
@@ -86,22 +96,26 @@ describe("mechanic keys", () => {
   });
 
   it("an effect facet needs a polarity", () => {
-    expect(MechanicFacet.safeParse({ relation: "effect", key: "mod:X" }).success).toBe(false);
-    expect(MechanicFacet.safeParse({ relation: "requires", key: "condition:X" }).success).toBe(
-      true,
+    expect(MechanicFacet.safeParse({ relation: "effect", key: "mod:X", modifier: 0 }).success).toBe(
+      false,
     );
+    expect(
+      MechanicFacet.safeParse({ relation: "requires", key: "condition:X", modifier: 0 }).success,
+    ).toBe(true);
   });
 
   it("lines PoB does not support carry no facets, full lines no unparsed rest", () => {
     expect(
       LineMechanics.safeParse({
         line: 0,
+        text: "example line",
         support: "none",
-        facets: [{ relation: "requires", key: "condition:X" }],
+        facets: [{ relation: "requires", key: "condition:X", modifier: 0 }],
       }).success,
     ).toBe(false);
     expect(
-      LineMechanics.safeParse({ line: 0, support: "full", facets: [], unparsed: "x" }).success,
+      LineMechanics.safeParse({ line: 0, text: "x", support: "full", facets: [], unparsed: "x" })
+        .success,
     ).toBe(false);
   });
 });
@@ -187,10 +201,61 @@ describe("synergy candidates", () => {
   });
 });
 
+describe("candidate keys", () => {
+  it("do not depend on the order of keys and members, nor on lines", () => {
+    const parsed = SynergyCandidate.parse(candidate);
+    const reordered = {
+      ...parsed,
+      members: [...parsed.members].reverse().map((m) => ({ ...m, lines: [7] })),
+    };
+    expect(synergyCandidateKey(reordered)).toBe(synergyCandidateKey(parsed));
+    expect(synergyCandidateKey({ ...parsed, relation: "scales" })).not.toBe(
+      synergyCandidateKey(parsed),
+    );
+  });
+
+  it("research candidates may lack keys, lines and roles but name their notes", () => {
+    const research = {
+      ...candidate,
+      origin: "research",
+      keys: [],
+      members: candidate.members.map((m) => ({ ref: m.ref, role: "member" })),
+    };
+    expect(SynergyCandidate.safeParse(research).success).toBe(false);
+    expect(
+      SynergyCandidate.safeParse({ ...research, noteIds: ["note_example-combo"] }).error,
+    ).toBeUndefined();
+    expect(SynergyCandidate.safeParse({ ...candidate, keys: [] }).success).toBe(false);
+  });
+});
+
+describe("mechanic facets", () => {
+  it("only keystone and skill keys name an entity of the matching kind", () => {
+    const facet = { relation: "grants", key: "keystone:Example", modifier: 0 };
+    expect(
+      MechanicFacet.safeParse({ ...facet, entity: { kind: "passiveNode", id: "1" } }).success,
+    ).toBe(true);
+    expect(MechanicFacet.safeParse({ ...facet, entity: { kind: "gem", id: "1" } }).success).toBe(
+      false,
+    );
+    expect(
+      MechanicFacet.safeParse({ ...facet, key: "mod:X", entity: { kind: "passiveNode", id: "1" } })
+        .success,
+    ).toBe(false);
+  });
+
+  it("flag modifiers have no sign", () => {
+    const facet = { relation: "effect", key: "mod:X", modifier: 0, pobModType: "FLAG" };
+    expect(MechanicFacet.safeParse({ ...facet, polarity: "flag" }).success).toBe(true);
+    expect(MechanicFacet.safeParse({ ...facet, polarity: "positive" }).success).toBe(false);
+  });
+});
+
 describe("synergy measurements", () => {
   const base = {
     candidateId: candidate.id,
     dataReleaseId: RELEASE,
+    pobVersion: "0.1.0",
     calcProfile: "mapping",
     objective: "CombinedDPS",
   };
@@ -200,8 +265,11 @@ describe("synergy measurements", () => {
     const ok = {
       ...base,
       verdict: "synergy",
-      pobVersion: "0.1.0",
-      placements: [{ ref: providerRef, slot: "Example Slot" }],
+      decidedBy: { config: "config/synergy/discovery.json", revision: "1" },
+      placements: [
+        { ref: providerRef, slot: "Example Slot" },
+        { ref: candidate.members[1]?.ref ?? providerRef },
+      ],
       baseline: calc(1),
       variants: [
         { members: [providerRef], calc: calc(2) },
@@ -212,6 +280,17 @@ describe("synergy measurements", () => {
     expect(SynergyMeasurement.safeParse({ ...ok, variants: ok.variants.slice(0, 1) }).success).toBe(
       false,
     );
+    // the last variant must hold every placed member, and every number is the objective stat
+    expect(
+      SynergyMeasurement.safeParse({ ...ok, variants: [ok.variants[0], ok.variants[0]] }).success,
+    ).toBe(false);
+    expect(
+      SynergyMeasurement.safeParse({ ...ok, baseline: { ...ok.baseline, stat: "Life" } }).success,
+    ).toBe(false);
+    expect(
+      SynergyMeasurement.safeParse({ ...ok, placements: [...ok.placements, ok.placements[0]] })
+        .success,
+    ).toBe(false);
   });
 
   it("uncalibrated needs a reason, failed an error", () => {
@@ -243,6 +322,10 @@ describe("synergy notes and lookup", () => {
     expect(SynergyNote.safeParse({ ...note, entities: note.entities.slice(0, 1) }).success).toBe(
       false,
     );
+    expect(SynergyNote.safeParse({ ...note, status: "stale" }).success).toBe(false);
+    expect(
+      SynergyNote.safeParse({ ...note, status: "stale", staleReason: "an entity changed" }).success,
+    ).toBe(true);
   });
 
   it("lookup needs something to look up", () => {

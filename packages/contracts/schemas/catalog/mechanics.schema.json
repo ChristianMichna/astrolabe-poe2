@@ -25,7 +25,37 @@
             "type": "string",
             "minLength": 3,
             "maxLength": 256,
-            "pattern": "^(mod|condition|enemyCondition|multiplier|stat|skillType|skill|keystone|itemCondition|slot):\\S(?:[^\\n\\r\\t]*\\S)?$"
+            "pattern": "^(mod|condition|enemyCondition|multiplier|enemyMultiplier|modFlag|stat|skillType|skill|keystone|itemCondition|slot):\\S(?:[^\\n\\r\\t]*\\S)?$"
+          },
+          "entity": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "baseItem",
+                  "mod",
+                  "uniqueItem",
+                  "gem",
+                  "passiveNode",
+                  "passiveGroup",
+                  "characterClass",
+                  "ascendancy",
+                  "craftingAction",
+                  "statTranslation"
+                ],
+                "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ]
           },
           "usualPolarity": {
             "type": "string",
@@ -78,6 +108,19 @@
                   "minimum": 0,
                   "maximum": 9007199254740991
                 },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "variantIds": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
                 "support": {
                   "type": "string",
                   "enum": [
@@ -106,13 +149,49 @@
                         "type": "string",
                         "minLength": 3,
                         "maxLength": 256,
-                        "pattern": "^(mod|condition|enemyCondition|multiplier|stat|skillType|skill|keystone|itemCondition|slot):\\S(?:[^\\n\\r\\t]*\\S)?$"
+                        "pattern": "^(mod|condition|enemyCondition|multiplier|enemyMultiplier|modFlag|stat|skillType|skill|keystone|itemCondition|slot):\\S(?:[^\\n\\r\\t]*\\S)?$"
+                      },
+                      "modifier": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "entity": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "baseItem",
+                              "mod",
+                              "uniqueItem",
+                              "gem",
+                              "passiveNode",
+                              "passiveGroup",
+                              "characterClass",
+                              "ascendancy",
+                              "craftingAction",
+                              "statTranslation"
+                            ],
+                            "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id"
+                        ]
                       },
                       "polarity": {
                         "type": "string",
                         "enum": [
                           "positive",
                           "negative",
+                          "mixed",
                           "flag",
                           "list"
                         ]
@@ -126,7 +205,8 @@
                     },
                     "required": [
                       "relation",
-                      "key"
+                      "key",
+                      "modifier"
                     ]
                   }
                 },
@@ -138,6 +218,7 @@
               },
               "required": [
                 "line",
+                "text",
                 "support",
                 "facets"
               ]
