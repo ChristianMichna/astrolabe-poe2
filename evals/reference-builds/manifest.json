@@ -1,0 +1,37 @@
+{
+  "format": "astrolabe-reference-builds",
+  "version": 1,
+  "dataReleaseId": "poe2-0.5.5.10+r15",
+  "builds": [
+    {
+      "name": "lightning-arrow",
+      "guideId": "56d6ec42-b931-4c5b-b0fc-138a12e29f26",
+      "skillIdea": "A ranger that chains lightning arrows through packs for mapping",
+      "dataReleaseId": "poe2-0.5.5.10+r15",
+      "pobVersion": "0.23.1",
+      "stages": 6,
+      "calcResults": 16,
+      "unresolved": 0
+    },
+    {
+      "name": "boneshatter",
+      "guideId": "8f0210be-93d7-4292-b04a-c8df77bf5395",
+      "skillIdea": "Two-handed mace Boneshatter warrior that stuns and smashes packs for mapping",
+      "dataReleaseId": "poe2-0.5.5.10+r15",
+      "pobVersion": "0.23.1",
+      "stages": 6,
+      "calcResults": 14,
+      "unresolved": 0
+    },
+    {
+      "name": "skeletal-storm",
+      "guideId": "4218bd6e-b64e-4783-99dd-3d4a6485df45",
+      "skillIdea": "Skeletal Storm Mage witch that summons skeletons to clear packs for mapping",
+      "dataReleaseId": "poe2-0.5.5.10+r15",
+      "pobVersion": "0.23.1",
+      "stages": 6,
+      "calcResults": 14,
+      "unresolved": 0
+    }
+  ]
+}

@@ -117,3 +117,10 @@ Bewusst weggelassen: Datenbank-MCPs (SQLite ist lokal und klein, Tests
 reichen), Browser-Automatisierung der eigenen Chrome-Instanz (Playwright
 genügt), allgemeine Code-Review-Plugins (eigene Reviewer-Agents decken das
 projektspezifisch ab), Websuche-MCPs (in Claude Code eingebaut).
+
+## Referenz-Builds (Guide-Fenster ohne Neuberechnung)
+
+`evals/reference-builds/` hält drei fertige Guides mit gespeicherten PoB-Ergebnissen. Mit
+`pnpm --filter @astrolabe/web dev:reference` läuft das Fenster darauf ohne Server und PoB;
+`REFERENCE_SHOTS=<ordner> pnpm --filter @astrolabe/web e2e reference-builds` schreibt Screenshots.
+Details und Neuerzeugung: `evals/reference-builds/README.md`.

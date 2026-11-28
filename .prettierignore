@@ -15,3 +15,4 @@ packages/contracts/schemas/
 apps/web/src/fixtures/passive-tree.json
 apps/mcp-bridge/server/
 apps/desktop/e2e/fixtures/
+evals/reference-builds/*.json
