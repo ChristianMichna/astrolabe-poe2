@@ -50,6 +50,7 @@ describe("summarizeRunTiming", () => {
       clientMs: 30_000,
       checkMs: 3_000,
       gapMs: 600_000,
+      unmeasured: 0,
     });
   });
 
@@ -71,25 +72,50 @@ describe("summarizeRunTiming", () => {
     expect(t.gapMs).toBe(0);
   });
 
-  it("books player waiting (escalation and questions) as user time", () => {
+  it("books player waiting by run phase: question, escalation, pause and failure", () => {
     seq = 0;
     const events = [
       ev({ type: "run.phase", phase: "planning" }, 0),
       started("S4.pick#1", "S4.selection", 1, 1),
+      // the engine sets the phase first, then the question event
+      ev({ type: "run.phase", phase: "waiting_user" }, 11),
       ev({ type: "ask_user", askId: "a", question: "q", options: [] }, 11),
-      ev({ type: "feedback.queued", intervention: { kind: "pause" } }, 61),
+      ev({ type: "run.phase", phase: "planning" }, 61),
       ev({ type: "task.submitted", taskId: "S4.pick#1" }, 71),
       ev({ type: "task.accepted", taskId: "S4.pick#1" }, 72),
-      ev({ type: "run.phase", phase: "waiting_user" }, 73),
-      // the player takes 300 s to decide
-      started("S4.pick#2", "S4.selection", 1, 373),
+      // a pause; the intervention event arrives at the same moment and must not end it
+      ev({ type: "run.phase", phase: "paused" }, 73),
+      ev({ type: "feedback.queued", intervention: { kind: "pause" } }, 73),
+      ev({ type: "run.phase", phase: "planning" }, 373),
+      started("S4.pick#2", "S4.selection", 1, 374),
     ];
     const t = summarizeRunTiming(RUN, events);
     expect(t.userMs).toBe(50_000 + 300_000);
     expect(t.tasks[0]).toMatchObject({ clientMs: 20_000, userMs: 50_000 });
-    expect(t.tasks[1]?.gapBeforeMs).toBe(300_000 - 300_000 + 1_000);
-    expect(t.tasks[1]?.outcome).toBe("open");
+    expect(t.tasks[1]?.gapBeforeMs).toBe(2_000);
     expect(t.unmeasuredAttempts).toBe(1);
+    expect(t.byTask["S4.selection"]?.unmeasured).toBe(1);
+  });
+
+  it("does not count the player's waiting twice in an abandoned attempt; the failed state waits", () => {
+    seq = 0;
+    const events = [
+      ev({ type: "run.phase", phase: "planning" }, 0),
+      started("S6.notes#1", "S6.notes", 1, 0),
+      ev({ type: "run.phase", phase: "waiting_user" }, 10),
+      ev({ type: "run.phase", phase: "planning" }, 200),
+      ev({ type: "run.phase", phase: "failed" }, 210),
+      // resumed after 50 minutes
+      ev({ type: "run.phase", phase: "planning" }, 3210),
+      started("S6.notes#1", "S6.notes", 1, 3211),
+      ev({ type: "task.submitted", taskId: "S6.notes#1" }, 3220),
+      ev({ type: "task.accepted", taskId: "S6.notes#1" }, 3221),
+    ];
+    const t = summarizeRunTiming(RUN, events);
+    expect(t.tasks[0]).toMatchObject({ outcome: "abandoned", abandonedMs: 20_000 });
+    expect(t.userMs).toBe(190_000 + 3_000_000);
+    expect(t.gapMs).toBe(1_000);
+    expect(t.unaccountedMs).toBeGreaterThanOrEqual(0);
   });
 
   it("does not invent numbers for a run without tasks or too few events", () => {

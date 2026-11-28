@@ -38,12 +38,16 @@ export interface RunTiming {
   userMs: number;
   /** Time spent on attempts that never got an answer (handed back, redone, failed). */
   abandonedMs: number;
-  /** wall minus everything above: start-up before the first task, publish after the last, overlaps. */
+  /** wall minus everything above: start-up before the first task, publish after the last, an attempt still running. */
   unaccountedMs?: number;
   /** Attempts with a missing part (not submitted, not checked); their sums are lower bounds. */
   unmeasuredAttempts: number;
   tasks: TaskTiming[];
-  byTask: Record<string, { attempts: number; clientMs: number; checkMs: number; gapMs: number }>;
+  /** Per task type; `unmeasured` attempts make the sums lower bounds. */
+  byTask: Record<
+    string,
+    { attempts: number; clientMs: number; checkMs: number; gapMs: number; unmeasured: number }
+  >;
 }
 
 interface Interval {
@@ -59,7 +63,8 @@ function overlap(a: Interval, list: readonly Interval[]): number {
   return total;
 }
 
-const WAITING: ReadonlySet<string> = new Set(["waiting_user", "paused"]);
+/** Phases in which the run waits for the player (question, pause, failure until resume or redo). */
+const WAITING: ReadonlySet<string> = new Set(["waiting_user", "paused", "failed"]);
 
 /**
  * Where the time of a run went, from its events alone (no extra bookkeeping). `events` are the
@@ -127,18 +132,14 @@ export function summarizeRunTiming(runId: string, events: readonly RunEvent[]): 
           current = undefined;
         }
         break;
-      case "ask_user":
-        waitingSince ??= now;
-        break;
       case "run.phase":
-        if (WAITING.has(event.phase)) waitingSince ??= now;
-        else {
+        if (WAITING.has(event.phase)) {
+          waitingSince ??= now;
+          if (event.phase === "failed") abandon(now);
+        } else {
           closeWaiting(now);
-          if (event.phase === "done" || event.phase === "failed") abandon(now);
+          if (event.phase === "done") abandon(now);
         }
-        break;
-      case "feedback.queued":
-        closeWaiting(now);
         break;
       default:
     }
@@ -146,8 +147,6 @@ export function summarizeRunTiming(runId: string, events: readonly RunEvent[]): 
   const last = events.length > 0 ? at((events[events.length - 1] as RunEvent).at) : undefined;
   if (last !== undefined) {
     closeWaiting(last);
-    // an attempt still open when the log ends is running now, not abandoned
-    if (current !== undefined && current.submittedAt !== undefined) current.timing.outcome = "open";
   }
 
   let clientMs = 0;
@@ -170,13 +169,25 @@ export function summarizeRunTiming(runId: string, events: readonly RunEvent[]): 
       t.gapBeforeMs -= overlap({ from: from - t.gapBeforeMs, to: from }, user);
       gapMs += t.gapBeforeMs;
     }
-    if (t.abandonedMs !== undefined) abandonedMs += t.abandonedMs;
+    if (t.abandonedMs !== undefined) {
+      t.abandonedMs -= overlap({ from, to: from + t.abandonedMs }, user);
+      abandonedMs += t.abandonedMs;
+    }
     // still running, or answered but never checked: its time is a lower bound
     if (t.outcome === "open" || (t.clientMs !== undefined && t.checkMs === undefined)) {
       unmeasured += 1;
     }
-    const entry = (byTask[t.task] ??= { attempts: 0, clientMs: 0, checkMs: 0, gapMs: 0 });
+    const entry = (byTask[t.task] ??= {
+      attempts: 0,
+      clientMs: 0,
+      checkMs: 0,
+      gapMs: 0,
+      unmeasured: 0,
+    });
     entry.attempts += 1;
+    if (t.outcome === "open" || (t.clientMs !== undefined && t.checkMs === undefined)) {
+      entry.unmeasured += 1;
+    }
     entry.clientMs += t.clientMs ?? 0;
     entry.checkMs += t.checkMs ?? 0;
     entry.gapMs += t.gapBeforeMs ?? 0;
