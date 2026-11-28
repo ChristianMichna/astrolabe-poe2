@@ -630,13 +630,25 @@ async function main(): Promise<void> {
           `${error instanceof Error ? error.message : String(error)}; still running: ${astrolabeProcesses().join(", ")}`,
         );
       });
+      const logName = `app-cycle-${cycle}.log`;
+      const cycleLog = createWriteStream(join(outDir, logName));
       app = spawn(join(installDir, "Astrolabe.exe"), [`--remote-debugging-port=${DEBUG_PORT}`], {
-        stdio: "ignore",
+        stdio: ["ignore", "pipe", "pipe"],
       });
+      app.stdout?.pipe(cycleLog);
+      app.stderr?.pipe(cycleLog);
       await until(`cycle ${cycle}: health check after the start`, 180_000, async () => {
         if (app?.exitCode !== null) throw new Error(`app exited with ${app?.exitCode}`);
         return (await api(token, "/api/health").catch(() => undefined)) as unknown;
       });
+      await sleep(2000);
+      if (
+        /uncaught exception|Object has been destroyed/i.test(
+          readFileSync(join(outDir, logName), "utf8"),
+        )
+      ) {
+        throw new Error(`cycle ${cycle}: the app logged a crash in ${logName}`);
+      }
     }
   });
 
@@ -653,47 +665,37 @@ async function main(): Promise<void> {
     );
     const uninstaller = readdirSync(installDir).find((name) => /^Uninstall .*\.exe$/i.test(name));
     if (uninstaller === undefined) throw new Error(`no uninstaller in ${installDir}`);
-    // NSIS copies the uninstaller to a temp folder and returns at once: wait for the folder to go.
-    const run = spawnSync(join(installDir, uninstaller), ["/S"], {
+    // NSIS copies the uninstaller to a temp folder and returns at once: wait until the folder is gone.
+    const removal = spawnSync(join(installDir, uninstaller), ["/S"], {
       stdio: "inherit",
       timeout: 120_000,
     });
-    if (run.status !== 0) throw new Error(`uninstaller exited with ${run.status ?? run.error}`);
-    await until("Astrolabe.exe removed", 120_000, async () =>
-      existsSync(join(installDir, "Astrolabe.exe")) ? undefined : true,
+    if (removal.status !== 0) {
+      throw new Error(`uninstaller exited with ${removal.status ?? removal.error}`);
+    }
+    await until("the installation folder removed", 120_000, async () =>
+      existsSync(installDir) ? undefined : true,
     );
     if (astrolabeProcesses().length > 0) throw new Error("a process is left after the uninstall");
   });
 }
 
-/** Image names of running Astrolabe processes (app and its helpers). */
-function astrolabeProcesses(): string[] {
-  const out = spawnSync("tasklist", ["/FI", "IMAGENAME eq Astrolabe.exe", "/FO", "CSV", "/NH"], {
+/** PIDs of running processes with this image name (the app and its helpers, the PoB workers). */
+function processesOf(image: string): string[] {
+  const result = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${image}`, "/FO", "CSV", "/NH"], {
     encoding: "utf8",
-  }).stdout;
-  return out
+  });
+  if (result.error !== undefined || result.status !== 0 || typeof result.stdout !== "string") {
+    throw new Error(`tasklist failed: ${result.error?.message ?? `exit ${result.status}`}`);
+  }
+  const escaped = image.replace(/\./g, "\\.");
+  return result.stdout
     .split(/\r?\n/)
-    .filter((line) => /^"Astrolabe\.exe"/i.test(line))
+    .filter((line) => new RegExp(`^"${escaped}"`, "i").test(line))
     .map((line) => line.split('","')[1] ?? "?");
 }
 
-let failed = false;
-try {
-  await main();
-} catch (error) {
-  failed = true;
-  console.error(error);
-  await shot("failure");
-} finally {
-  mcp?.close();
-  await browser?.close().catch(() => undefined);
-  killTree(app);
-  await writeFile(join(outDir, "results.json"), JSON.stringify(results, null, 2));
-  if (mcp !== undefined) await writeFile(join(outDir, "extension.log"), mcp.log);
-  console.log(
-    results
-      .map((r) => `${r.ok ? "PASS" : "FAIL"}  ${r.step} (${r.seconds.toFixed(1)}s)`)
-      .join("\n"),
-  );
+/** Left-over processes of the app: Astrolabe.exe and the LuaJIT calc workers. */
+function astrolabeProcesses(): string[] {
+  return [...processesOf("Astrolabe.exe"), ...processesOf("luajit.exe")];
 }
-process.exit(failed ? 1 : 0);
