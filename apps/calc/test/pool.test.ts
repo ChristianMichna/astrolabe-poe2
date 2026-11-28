@@ -24,6 +24,8 @@ const BASE_CONFIG: CalcPoolOptions["config"] = {
   startTimeoutMs: 10_000,
   requestTimeoutMs: 5_000,
   recycleAfterRequests: 1_000,
+  fastTreeEval: true,
+  fastTreeChunk: 4,
   maxStartFailures: 2,
   restartBackoffMs: 10,
   stopGraceMs: 1_000,
@@ -258,6 +260,99 @@ describe("CalcPool with the fake worker", () => {
       }),
       "invalid_params",
     );
+  });
+
+  describe("tree candidates on the fast path", () => {
+    const tree = (key: string, nodeId: string) => ({
+      key,
+      ops: [{ op: "allocateNodes" as const, nodeIds: [PassiveNodeId.parse(nodeId)] }],
+    });
+
+    it("values tree-only candidates in the live build, the rest the slow way", async () => {
+      const { pool } = await fakePool({}, { size: 2 });
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      const res = await pool.request("calc.evalBatch", {
+        handle,
+        profile: "as-saved",
+        metrics: ["FakeLength", "FakeFast"],
+        candidates: [
+          tree("t1", "11"),
+          { key: "lvl", ops: [{ op: "setLevel", level: 2 }] },
+          tree("t2", "12"),
+          tree("bad", "badNode"),
+          tree("t3", "13"),
+          tree("t4", "14"),
+          tree("t5", "15"),
+          tree("t6", "16"),
+        ],
+      });
+      expect(res.results.map((r) => r.key)).toEqual([
+        "t1",
+        "lvl",
+        "t2",
+        "bad",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+      ]);
+      const fast = (key: string) => {
+        const r = res.results.find((x) => x.key === key);
+        return r?.ok ? r.deltas.FakeFast : undefined;
+      };
+      expect(fast("t1")).toBe(1);
+      expect(fast("t6")).toBe(1);
+      expect(fast("lvl")).toBe(0);
+      expect(res.results.find((r) => r.key === "bad")).toMatchObject({
+        ok: false,
+        error: { kind: "invalid_params" },
+      });
+      // candidate ids differ per candidate and are stable
+      const ids = res.results.flatMap((r) => (r.ok ? [r.calcId] : []));
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(pool.status().builds).toBe(1);
+    });
+
+    it("gives the same deltas as the slow path", async () => {
+      const run = async (fastTreeEval: boolean) => {
+        const { pool } = await fakePool({ fastTreeEval }, { size: 2 });
+        const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+        const res = await pool.request("calc.evalBatch", {
+          handle,
+          profile: "as-saved",
+          metrics: ["FakeLength"],
+          candidates: [tree("a", "21"), tree("b", "22")],
+        });
+        return res.results.map((r) => (r.ok ? r.deltas.FakeLength : r));
+      };
+      expect(await run(true)).toEqual(await run(false));
+    });
+
+    it("calculates a chunk the slow way when the tree did not restore, and says so", async () => {
+      const { pool, events } = await fakePool({}, { size: 2 });
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      const res = await pool.request("calc.evalBatch", {
+        handle,
+        profile: "as-saved",
+        metrics: ["FakeLength", "FakeFast"],
+        candidates: [tree("ok-1", "31"), tree("drift", "driftNode")],
+      });
+      expect(events.filter((e) => e.type === "tree-drift")).toHaveLength(1);
+      for (const r of res.results) expect(r.ok && r.deltas.FakeFast).toBe(0);
+      expect(pool.status().builds).toBe(1);
+    });
+
+    it("keeps the slow path when the fast path is switched off", async () => {
+      const { pool } = await fakePool({ fastTreeEval: false }, { size: 1 });
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      const res = await pool.request("calc.evalBatch", {
+        handle,
+        profile: "as-saved",
+        metrics: ["FakeFast"],
+        candidates: [tree("a", "41")],
+      });
+      expect(res.results[0]).toMatchObject({ ok: true, deltas: { FakeFast: 0 } });
+    });
   });
 
   it("values reachable passives with their path cost", async () => {

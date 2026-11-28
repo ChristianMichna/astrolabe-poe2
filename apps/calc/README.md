@@ -197,8 +197,27 @@ Temp-Zustand wird danach freigegeben. Zurück kommen `base` (volles Ergebnis)
 und je Kandidat die Deltas (`Kandidat − Basis`) der angefragten Metriken oder
 ein Fehler `{kind, detail}`; ein fehlgeschlagener Kandidat lässt den Rest
 unberührt. Eine Metrik, die in der Basis fehlt, ist `invalid_params`; fehlt sie
-nur beim Kandidaten, scheitert dieser (kein Ersatzwert). Kosten: je Kandidat
+nur beim Kandidaten, scheitert dieser (kein Ersatzwert). Kosten auf dem vollen Pfad: je Kandidat
 Patch (~0,3 s) plus Neuladen (~0,5 s), verteilt auf die Worker.
+
+**Schneller Pfad für Baum-Kandidaten** (`fastTreeEval`, Standard an): Kandidaten,
+deren Ops nur `allocateNodes`/`deallocateNodes` sind, werden nicht in einen
+eigenen Zustand gespeichert und neu geladen. Der Worker (internes `calc.evalTree`,
+nicht Teil des Vertrags) wendet sie auf den geladenen Build an, liest die Stats
+und setzt den Passive-Tree zurück. Das Zurücksetzen nutzt PoBs eigenes
+`PassiveSpec:ImportFromNodeList` mit dem Zustand, wie ihn `PassiveSpec:Save`
+schreibt (ohne freie Granted-Knoten, mit Waffensets und Sekundär-Ascendancy;
+PoBs `CreateUndoState` tut das nicht und liefert nach dem Zurücksetzen andere
+Zahlen, z. B. `sharedManaEffectiveLife`). Nach einem Chunk (`fastTreeChunk`
+Kandidaten je Worker-Anfrage) wird der Baum wieder zurückgesetzt und **alle**
+Stats werden mit der Basis verglichen. Weicht etwas ab (`tree-drift`-Event),
+wird nichts aus dem Chunk verwendet: der Worker lädt den Build neu und die
+Kandidaten laufen über den vollen Pfad. Die `calcId` eines schnellen Kandidaten
+wird aus der Basis-`calcId` und seinen Ops abgeleitet; sie identifiziert nur den
+Kandidaten (siehe Vertragshinweis), die Zahlen sind gleich denen des vollen
+Pfades (Test `patch.pob.test.ts`, alle Stats des Builds, exakt gleich).
+Gemessen (Golden `pr2-synthetic-fixture`, 96 Kandidaten, warm): 1 Worker
+752 → 140 ms je Kandidat, 4 Worker 222 → 45 ms.
 
 `build.export` liefert genau das XML, aus dem `inputHash` berechnet wurde.
 
@@ -206,7 +225,8 @@ Patch (~0,3 s) plus Neuladen (~0,5 s), verteilt auf die Worker.
 
 - `config/calc/pool.json`: Größe (`"auto"` = min(`maxWorkers`, CPU-Kerne − 1,
   freier Speicher / 2 / `workerMemoryMb`), mindestens 1), Timeouts, Recycling,
-  Neustart-Regeln, LuaJIT-Speicherbereinigung (`luaGc`).
+  Neustart-Regeln, LuaJIT-Speicherbereinigung (`luaGc`), schneller Baum-Pfad
+  (`fastTreeEval`, `fastTreeChunk`).
 - `config/calc-profiles/<id>.json`: Calc-Profile. Ein Profil setzt Optionen aus
   PoBs Config-Tab, mit PoBs eigenen Optionsnamen (`Modules/ConfigOptions.lua`).
   Der Worker lehnt unbekannte Optionen und Werte ab, die nicht zum Typ der

@@ -6,6 +6,7 @@ import {
 } from "@astrolabe/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CalcPool } from "../src/index.ts";
+import type { PoolEvent } from "../src/index.ts";
 import { golden, havePob, startPobPool } from "./pob-setup.ts";
 
 /*
@@ -48,6 +49,7 @@ function readBuild(xml: string): {
 
 describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () => {
   let pool: CalcPool;
+  const events: PoolEvent[] = [];
   let xml: string;
   let base: BuildHandle;
   let baseResult: CalcResult;
@@ -78,7 +80,7 @@ describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () 
   };
 
   beforeAll(async () => {
-    pool = await startPobPool(2);
+    pool = await startPobPool(2, (e) => events.push(e));
     xml = await golden(FIXTURE);
     Object.assign(facts, readBuild(xml));
     expect(facts.nodes.length).toBeGreaterThan(2);
@@ -291,6 +293,58 @@ describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () 
     expect(broken).toMatchObject({ ok: false, error: { kind: "invalid_params" } });
   });
 
+  it("values tree candidates in the live build exactly like separate states, in every stat", async () => {
+    // Every numeric stat of the base is asked for, so any difference between the fast path
+    // (apply, read, restore the tree) and the full path (patch, save, reload) shows up.
+    const metrics = Object.keys(baseResult.stats);
+    const mine = facts.nodes.slice(-6);
+    const candidates = [
+      ...mine.map((n) => ({
+        key: `off-${n}`,
+        ops: ops([{ op: "deallocateNodes", nodeIds: [n] }]),
+      })),
+      {
+        key: "off-two",
+        ops: ops([{ op: "deallocateNodes", nodeIds: mine.slice(-2) }]),
+      },
+      {
+        key: "off-on",
+        ops: ops([
+          { op: "deallocateNodes", nodeIds: [mine[0]] },
+          { op: "allocateNodes", nodeIds: [mine[0]] },
+        ]),
+      },
+      { key: "not-in-tree", ops: ops([{ op: "allocateNodes", nodeIds: ["999999999"] }]) },
+    ];
+    const before = events.length;
+    const res = await pool.request("calc.evalBatch", {
+      handle: base,
+      profile: "as-saved",
+      metrics,
+      candidates,
+    });
+    expect(res.results.map((r) => r.key)).toEqual(candidates.map((c) => c.key));
+    for (const [i, r] of res.results.entries()) {
+      const candidate = candidates[i];
+      if (candidate === undefined) continue;
+      if (candidate.key === "not-in-tree") {
+        expect(r.ok).toBe(false);
+        continue;
+      }
+      expect(r.ok, candidate.key).toBe(true);
+      if (!r.ok) continue;
+      const direct = await stats((await patch(candidate.ops)).handle);
+      for (const m of metrics) {
+        expect(r.deltas[m], `${candidate.key} ${m}`).toBe(
+          (direct.stats[m] ?? Number.NaN) - (baseResult.stats[m] ?? Number.NaN),
+        );
+      }
+    }
+    // the base is as it was, and the tree restored exactly every time
+    expect((await stats(base)).stats).toEqual(baseResult.stats);
+    expect(events.slice(before).filter((e) => e.type === "tree-drift")).toEqual([]);
+  });
+
   it("values a reachable passive like a separate allocation", async () => {
     const last = facts.nodes[facts.nodes.length - 1] ?? "";
     const without = (await patch(ops([{ op: "deallocateNodes", nodeIds: [last] }]))).handle;
@@ -309,7 +363,8 @@ describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () 
     expect(power.results).toHaveLength(1);
     expect(entry?.nodeId).toBe(last);
     expect(entry?.pathCost).toBe(1);
-    expect(entry?.calcId).toBe(direct.calcId);
+    // The candidate calcId only identifies the candidate (contract note); the numbers are what counts.
+    expect(entry?.calcId).toMatch(/^calc-/);
     for (const m of metrics) {
       expect(entry?.deltas[m]).toBe((direct.stats[m] ?? NaN) - (before.stats[m] ?? NaN));
     }

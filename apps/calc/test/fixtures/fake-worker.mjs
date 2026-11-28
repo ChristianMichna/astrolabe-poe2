@@ -81,6 +81,29 @@ const handlers = {
       ],
     };
   },
+  // Fast tree path: one answer per candidate. FakeFast = 1 marks that this path was used;
+  // a node id "drift" makes the worker report that the tree did not restore.
+  "calc.evalTree": (p, id) => {
+    const xml = states.get(p.handle);
+    if (xml === undefined) return rpcError(id, "unknown_handle", "Unknown build handle", p.handle);
+    const results = p.candidates.map((c) => {
+      const text = JSON.stringify(c.ops);
+      if (text.includes("badNode")) {
+        return {
+          key: c.key,
+          ok: false,
+          error: { kind: "invalid_params", detail: "op 1 (allocateNodes): cannot connect" },
+        };
+      }
+      const stats = { FakeLength: xml.length + text.length + 7, FakeFast: 1 };
+      return {
+        key: c.key,
+        ok: true,
+        stats: Object.fromEntries(p.metrics.filter((m) => m in stats).map((m) => [m, stats[m]])),
+      };
+    });
+    return { results, drifted: JSON.stringify(p.candidates).includes("driftNode") };
+  },
   "calc.stats": (p, id) => {
     const xml = states.get(p.handle);
     if (xml === undefined) return rpcError(id, "unknown_handle", "Unknown build handle", p.handle);
@@ -116,7 +139,7 @@ const handlers = {
       mainSkill: p.mainSkill ?? "Fake Skill",
       stats: xml.includes("dropMetric")
         ? { FakePid: process.pid }
-        : { FakeLength: xml.length, FakePid: process.pid },
+        : { FakeLength: xml.length, FakePid: process.pid, FakeFast: 0 },
       warnings: [],
       unsupportedMods: [],
     };
