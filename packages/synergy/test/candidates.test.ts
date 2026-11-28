@@ -635,8 +635,13 @@ describe("research notes", () => {
       passiveNodes: [{ id: PassiveNodeId.parse("p-fizz-scaler") }],
       mods: [{ id: ModId.parse("fizz-cursed"), spawnWeights: [] }],
       gems: [{ id: GemId.parse("gem-invented") }],
+      otherRefs: [{ kind: "baseItem", id: "base-invented" }],
     });
     const notes = [
+      note("note_base", [
+        ["baseItem", "base-invented"],
+        ["mod", "fizz-cursed"],
+      ]),
       note("note_ghost", [
         ["mod", "fizz-cursed"],
         ["uniqueItem", "Not In Catalog"],
@@ -648,8 +653,9 @@ describe("research notes", () => {
     ];
     const result = derive(index, { notes }, catalog);
     expect(result.invalidNotes).toEqual(["note_ghost"]);
+    expect(result.unlinkedNotes).toContain("note_base");
     expect(result.candidates.every((c) => !c.noteIds.includes("note_ghost" as never))).toBe(true);
-    expect(result.candidates.find((c) => c.noteIds.length > 0)).toMatchObject({
+    expect(result.candidates.find((c) => c.noteIds.some((n) => n === "note_gem"))).toMatchObject({
       relation: "noted",
       noteIds: ["note_gem"],
     });
@@ -837,6 +843,10 @@ describe("config", () => {
     expect(SynergyConfig.safeParse({ ...raw, relationWeights: weights }).success).toBe(false);
     expect(
       SynergyConfig.safeParse({ ...raw, equivalentNamespaces: [["mod", "mod"]] }).success,
+    ).toBe(false);
+    expect(
+      SynergyConfig.safeParse({ ...raw, supportWeights: { ...raw.supportWeights, typo: 1 } })
+        .success,
     ).toBe(false);
   });
 });

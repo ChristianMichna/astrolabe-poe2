@@ -505,6 +505,8 @@ function itemConditionLinks(
   for (const [id, { entry, entities }] of skippedConsumers) {
     skipped.set(id, { ...entry, consumers: entities.size });
   }
+  // with `among` (notes) this counts only the note's consumers; note links without a provider
+  // are not used (derive.ts), so this never ranks a research candidate
   const consumers = new Map<string, Set<EntityKey>>();
   for (const l of links) {
     const k = [...l.keys].join("\u0000");

@@ -69,7 +69,7 @@ gegen das übliche Vorzeichen des Schlüssels (`usualPolarity`) ist ein **Nachte
 `Gewicht(Beziehung) × Seltenheit × Gewicht(Sicherheit) × Gewicht(PoB-Support) × Bonus(im Build)`.
 Seltenheit: je Rolle des Kandidaten `ln(1 + Entitäten / Entitäten in dieser Rolle auf dem
 Schlüssel)`, gemittelt. Ein Schlüssel, den wenige Entitäten so liefern und wenige so brauchen,
-ist eine Nische. `noted` nimmt `keylessRarity`, unbekannter Support `supportWeights.unknown`.
+ist eine Nische. Läuft ein Kandidat über mehrere Schlüssel, zählt je Rolle der kleinste Wert (die beiden Rollen können von verschiedenen Schlüsseln stammen). `noted` nimmt `keylessRarity`, unbekannter Support `supportWeights.unknown`.
 Gleichstand nach ID. Der Wert ordnet nur und verlässt das Paket nicht.
 
 ## ID
