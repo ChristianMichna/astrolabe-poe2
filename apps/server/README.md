@@ -54,7 +54,7 @@ weiterzuführen.
 | `POST`  | `/api/runs/:runId/session-code`  | neuer Code, z. B. für einen neuen Chat                                             |
 | `POST`  | `/api/runs/:runId/interventions` | `UserIntervention` (Variante wählen, sperren, ablehnen, Pause, Antwort, Stufe neu) |
 | `GET`   | `/api/runs/:runId/events`        | SSE, `id` = `seq` des Laufs; `Last-Event-ID` spielt Verpasstes nach                |
-| `GET`   | `/api/runs/:runId/timing`        | wohin die Zeit ging: Client-Zeit je Aufgabe, Serverprüfung, Lücken (Jobs), je Aufgabentyp |
+| `GET`   | `/api/runs/:runId/timing`        | wohin die Zeit ging: Client-, Prüf-, Job-, Spieler-Wartezeit je Versuch und gesamt; ein fehlendes Feld heißt nicht gemessen |
 
 Schutz:
 
