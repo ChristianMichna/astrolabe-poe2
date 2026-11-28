@@ -12,7 +12,7 @@ import {
   TaskType,
 } from "@astrolabe/contracts/build";
 import { Ascendancy, CharacterClass, Gem, PassiveNode } from "@astrolabe/contracts/catalog";
-import type { StatMap } from "@astrolabe/contracts/calc";
+import type { StatMap, UnsupportedMod } from "@astrolabe/contracts/calc";
 import { GuideDocument, ResearchSection } from "@astrolabe/contracts/guide";
 import type { CalcId, EntityRef, JsonValue } from "@astrolabe/contracts/common";
 import type { StageConfig } from "../config.js";
@@ -535,6 +535,25 @@ interface Subject {
   gearReturnTo?: TaskType;
   /** Mods PoB read but does not calculate, from the same result as `stats`. */
   unsupportedMods?: readonly string[];
+  /** The same lines with the item slot or passive that carries them; absent in older results. */
+  unsupportedModSources?: readonly UnsupportedMod[];
+}
+
+/** " (from the item in X and the passive Y)" for a G2 message, or "" when the sources are unknown. */
+function sourcesOf(
+  ctx: PipelineContext,
+  line: string,
+  sourced?: readonly UnsupportedMod[],
+): string {
+  const sources = sourced?.find((m) => m.line === line)?.sources ?? [];
+  if (sources.length === 0) return "";
+  const named = sources.map((src) => {
+    if (src.kind === "item") return `the item in ${src.slot}`;
+    const name = ctx.catalog.get({ kind: "passiveNode", id: src.nodeId })?.name;
+    return `the passive ${name ?? src.nodeId}`;
+  });
+  const last = named.pop();
+  return ` (from ${named.length === 0 ? (last ?? "") : `${named.join(", ")} and ${last ?? ""}`})`;
 }
 
 /**
@@ -592,7 +611,13 @@ async function stageStats(
       returnTo: geared ? gearPart : "S6",
       ...(loaded === undefined
         ? {}
-        : { stats: loaded.stats, unsupportedMods: loaded.unsupportedMods }),
+        : {
+            stats: loaded.stats,
+            unsupportedMods: loaded.unsupportedMods,
+            ...(loaded.unsupportedModSources === undefined
+              ? {}
+              : { unsupportedModSources: loaded.unsupportedModSources }),
+          }),
     });
   }
   return out;
@@ -791,7 +816,17 @@ async function measuredGates(
   }
   for (const [
     index,
-    { stage, path, returnTo, stats, unsupportedMods, gearedStats, gearedFailed, gearReturnTo },
+    {
+      stage,
+      path,
+      returnTo,
+      stats,
+      unsupportedMods,
+      unsupportedModSources,
+      gearedStats,
+      gearedFailed,
+      gearReturnTo,
+    },
   ] of (await stageStats(ctx, draft, cfg.calcProfile)).entries()) {
     for (const skill of stage.state.skills) {
       for (const ref of [skill.gem, ...skill.supports]) {
@@ -897,7 +932,7 @@ async function measuredGates(
           finding(
             "G2",
             "unsupported_mod_accepted",
-            `Stage ${stage.key}: Path of Building does not calculate the accepted mod "${mod}"; no number may rely on it.`,
+            `Stage ${stage.key}: Path of Building does not calculate the accepted mod "${mod}"${sourcesOf(ctx, mod, unsupportedModSources)}; no number may rely on it.`,
             path,
             undefined,
             "warning",
@@ -909,7 +944,7 @@ async function measuredGates(
         finding(
           "G2",
           "unsupported_mod",
-          `Stage ${stage.key}: Path of Building does not calculate the mod "${mod}", so the numbers ignore it.`,
+          `Stage ${stage.key}: Path of Building does not calculate the mod "${mod}"${sourcesOf(ctx, mod, unsupportedModSources)}, so the numbers ignore it.`,
           path,
           // S6 only orders the tree: it cannot change what a campaign stage wears or casts
           returnTo === "S6" ? undefined : returnTo,
