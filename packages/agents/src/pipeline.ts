@@ -9,6 +9,7 @@ import type {
   PricePort,
   ProgressionPort,
   SkeletonPort,
+  SynergyPort,
   TargetPort,
 } from "./ports.js";
 
@@ -35,6 +36,8 @@ export interface PipelineContext {
   readonly economy?: PricePort;
   /** Crafting simulation for S8. */
   readonly craft?: CraftSimPort;
+  /** Synergy candidates and measurements for S7; absent without a synergy library. */
+  readonly synergy?: SynergyPort;
   /** Latest intervention of a kind, e.g. the current variant choice. */
   latest<K extends UserIntervention["kind"]>(
     kind: K,

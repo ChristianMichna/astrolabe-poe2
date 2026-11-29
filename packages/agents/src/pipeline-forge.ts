@@ -38,7 +38,8 @@ import {
 import { TargetBuild } from "@astrolabe/contracts/build";
 import type { ProgressionStageTree } from "./ports.js";
 import { stageTableOf } from "./stages/s6-table.js";
-import { isMinionSkill, withMinionStats } from "./minion-stats.js";
+import { isMinionSkill, minionStatName, withMinionStats } from "./minion-stats.js";
+import { S7_SYNERGY_KEY, synergyContext, synergyJob } from "./stages/s7-synergy.js";
 import { withGuideSpec } from "./guide-spec.js";
 import { S7_PLAN_KEY, planJob } from "./stages/s7-plan.js";
 import { gearKey, gearTask, resolveS7, tiersOf } from "./stages/s7-gear.js";
@@ -363,11 +364,12 @@ function planGear(
   target: TargetBuild,
 ): PlanStep {
   // From S7 on, a minion build's gear objective and damage gate read PoB's minion stats.
-  const config =
+  const minion =
     baseConfig.minion !== undefined &&
     isMinionSkill(ctx.catalog, mainSkillOfRun(ctx), baseConfig.minion)
-      ? withMinionStats(baseConfig, baseConfig.minion)
-      : baseConfig;
+      ? baseConfig.minion
+      : undefined;
+  const config = minion === undefined ? baseConfig : withMinionStats(baseConfig, minion);
   const s7Base = config.s7;
   if (s7Base === undefined) {
     return {
@@ -394,11 +396,22 @@ function planGear(
     };
   }
   const open = tiers.find((t) => ctx.result(gearKey(t.id)) === undefined);
+  // Synergies are measured once before the first gear task; a run whose gear was chosen before
+  // this step existed goes on without them (its gear tasks are done).
+  if (open === tiers[0] && ctx.result(S7_SYNERGY_KEY) === undefined) {
+    const statOf = (stat: string): string =>
+      minion === undefined ? stat : minionStatName(minion, stat);
+    return synergyJob(s7, target, statOf);
+  }
   if (open !== undefined) {
     const earlier = tiers
       .slice(0, tiers.indexOf(open))
       .map((t) => ({ tier: t.id, gear: ctx.result(gearKey(t.id)) as JsonValue }));
-    return { kind: "task", spec: gearTask(ctx, config, s7, open, chosen, target, earlier) };
+    const synergies = synergyContext(ctx.result(S7_SYNERGY_KEY));
+    return {
+      kind: "task",
+      spec: gearTask(ctx, config, s7, open, chosen, target, earlier, synergies),
+    };
   }
   if (ctx.result(S7_PLAN_KEY) === undefined) return planJob(ctx, s7, tiers, chosen, target);
   return planCraft(ctx, config, chosen, target);
