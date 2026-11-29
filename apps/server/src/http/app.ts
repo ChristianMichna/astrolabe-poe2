@@ -475,11 +475,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     } catch (cause) {
       throw new ForgeError(
         "invalid_request",
-        // the exporter's message already says "cannot be exported"; keep it short like Zod errors
-        `Guide ${guideId}: ${cause instanceof Error ? cause.message : "unknown error"}`.slice(
-          0,
-          MAX_ERROR_MESSAGE_CHARS,
-        ),
+        `Guide ${guideId} cannot be exported: ${cause instanceof Error ? cause.message : "unknown error"}`,
         { cause },
       );
     }
