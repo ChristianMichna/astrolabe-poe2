@@ -243,11 +243,41 @@ export const StageConfig = z
           /** The calc profile the ranking is measured with; one of `calcProfiles`. */
           calcProfile: CalcProfileId,
         }),
+        /**
+         * "What to improve next" per tier (F-04): the items of the next higher tier, screened
+         * with `calc.itemPower` and measured with `objective.calcProfile`. Without this block, or
+         * without weights for a tier, that tier's list is `unavailable` with the reason.
+         */
+        nextUpgrades: z
+          .object({
+            /** Entries per tier that are fully measured; candidates PoB could not value come on top. */
+            maxEntries: z.int().positive(),
+            /** Weights of PoB outputs per budget tier id; the keys are the metrics measured. */
+            tiers: z.record(
+              BudgetTierId,
+              z.object({
+                weights: z
+                  .record(z.string().min(1), z.number().finite())
+                  .refine((w) => Object.keys(w).length > 0, {
+                    message: "needs at least one weight",
+                  }),
+              }),
+            ),
+          })
+          .optional(),
       })
       .refine((c) => c.calcProfiles.includes(c.objective.calcProfile), {
         message: "objective.calcProfile must be one of calcProfiles",
         path: ["objective", "calcProfile"],
       })
+      .refine(
+        (c) =>
+          Object.keys(c.nextUpgrades?.tiers ?? {}).every((id) => c.tiers.some((t) => t.id === id)),
+        {
+          message: "nextUpgrades names a tier that is not in tiers",
+          path: ["nextUpgrades", "tiers"],
+        },
+      )
       .optional(),
     /**
      * S10 gates that need PoB outputs and thresholds. Stat names are PoB's own output names.

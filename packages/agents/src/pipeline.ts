@@ -6,6 +6,7 @@ import type {
   CalcPort,
   CatalogPort,
   CraftSimPort,
+  ItemPowerPort,
   PricePort,
   ProgressionPort,
   SkeletonPort,
@@ -34,6 +35,8 @@ export interface PipelineContext {
   readonly progression?: ProgressionPort;
   /** Market prices for S7; absent without an economy service (prices are then uncalibrated). */
   readonly economy?: PricePort;
+  /** Item-power screen for the S7 "what to improve next" list; absent without it. */
+  readonly itemPower?: ItemPowerPort;
   /** Crafting simulation for S8. */
   readonly craft?: CraftSimPort;
   /** Synergy candidates and measurements for S7; absent without a synergy library. */

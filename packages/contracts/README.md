@@ -182,6 +182,15 @@ rechnet (`unsupportedLines`); eine Mod-Zeile, die PoB nicht rechnet, ist ein
 Fehler des Kandidaten. Grundlage für Gear-Prioritäten und "Gewinn pro Divine"
 (Preise kommen getrennt, als `market`).
 
+Seit 0.37.0 trägt jede Gear-Stufe optional `nextUpgrades` (`NextUpgrades`): `ok` mit
+Calc-Profil, Metriken und mindestens einem Eintrag, oder `unavailable` mit Grund (nie eine
+leere Liste). Ein Eintrag (`NextUpgrade`) nennt Slot, Kandidat (`UpgradeCandidate`, bisher
+nur `item` mit `fromTier`), `deltas` (`MeasuredDeltas`, nur `derived` aus zwei vollen
+PoB-Rechnungen mit calcId; Kandidaten-calcIds von `calc.itemPower` sind keine Quelle),
+`unsupportedLines`, `gain`, `price` (`market`/`derived`/unkalibriert) und `gainPerCost`.
+Der Vertrag lehnt einen `gainPerCost` `ok` ohne gemessenen Gewinn und positiven Preis ab,
+ebenso einen Gewinn ohne Deltas.
+
 ## Befehle
 
 ```bash

@@ -111,6 +111,15 @@
         "TotalEHP": 0.4
       },
       "calcProfile": "mapping"
+    },
+    "nextUpgrades": {
+      "$comment": "DEFAULT 'what to improve next' per tier (F-04): the next tier's items in each slot, screened with calc.itemPower, the best maxEntries measured with full PoB calculations. Weights per tier start as a copy of objective.weights; the product owner tunes them per tier. A tier without weights here gets no list (the guide says why). The highest tier has no list, because no planned item lies above it.",
+      "maxEntries": 5,
+      "tiers": {
+        "start": { "weights": { "CombinedDPS": 1, "TotalEHP": 0.4 } },
+        "mid": { "weights": { "CombinedDPS": 1, "TotalEHP": 0.4 } },
+        "endgame": { "weights": { "CombinedDPS": 1, "TotalEHP": 0.4 } }
+      }
     }
   },
   "s10": {

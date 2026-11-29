@@ -17,6 +17,7 @@ import type { ForgeConfig } from "../config/forge-config.js";
 import {
   commentEffect,
   type CraftSimPort,
+  type ItemPowerPort,
   type PricePort,
   type ProgressionPort,
   type SkeletonPort,
@@ -77,6 +78,8 @@ export interface ForgeEngineOptions {
   economy?: PricePort;
   /** Crafting simulation for S8. */
   craft?: CraftSimPort;
+  /** Item-power screen for the S7 "what to improve next" list (PoB or calc-fake). */
+  itemPower?: ItemPowerPort;
   /** Synergy candidates and measurements for the S7 synergy scan (ADR-0008). */
   synergy?: SynergyPort;
   /** Reports background job failures that could not be stored in the run. */
@@ -780,6 +783,7 @@ export class ForgeEngine {
             calculate: (input) =>
               calc.calculate({ ...input, overrides: { ...overrides, ...input.overrides } }),
           };
+    const itemPower = this.options.itemPower;
     return {
       run: r,
       catalog: this.options.catalog,
@@ -789,6 +793,15 @@ export class ForgeEngine {
       ...(this.options.progression === undefined ? {} : { progression: this.options.progression }),
       ...(this.options.economy === undefined ? {} : { economy: this.options.economy }),
       ...(this.options.craft === undefined ? {} : { craft: this.options.craft }),
+      ...(itemPower === undefined
+        ? {}
+        : {
+            itemPower: {
+              // the same player overrides as every other number of the run
+              screen: (input) =>
+                itemPower.screen({ ...input, overrides: { ...overrides, ...input.overrides } }),
+            } satisfies ItemPowerPort,
+          }),
       ...(this.options.synergy === undefined ? {} : { synergy: this.options.synergy }),
       latest: <K extends UserIntervention["kind"]>(kind: K) => {
         for (let i = r.interventions.length - 1; i >= 0; i -= 1) {

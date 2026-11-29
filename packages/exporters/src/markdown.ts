@@ -1,4 +1,4 @@
-import type { RespecSkipReason, RichText } from "@astrolabe/contracts/build";
+import type { ItemSpec, RespecSkipReason, RichText } from "@astrolabe/contracts/build";
 import type { CalcRef, EntityRef } from "@astrolabe/contracts/common";
 import type { PublishedGuide } from "@astrolabe/contracts/guide";
 
@@ -108,18 +108,43 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
     }
   }
 
+  const itemName = (item: ItemSpec): string =>
+    item.kind === "unique"
+      ? name({ kind: "uniqueItem", id: item.uniqueId })
+      : `rare ${name({ kind: "baseItem", id: item.baseItemId })}`;
   h(2, "Gear");
   for (const tier of guide.gear.tiers) {
     h(3, tier.budgetTier);
     for (const sl of tier.slots) {
-      const target =
-        sl.target.kind === "unique"
-          ? name({ kind: "uniqueItem", id: sl.target.uniqueId })
-          : `rare ${name({ kind: "baseItem", id: sl.target.baseItemId })}`;
+      const target = itemName(sl.target);
       out.push(
         `- **${sl.slot}** (${sl.priority}, ${sl.acquisition}): ${target}, cost ${price(sl.cost)}`,
       );
     }
+    const next = tier.nextUpgrades;
+    if (next === undefined) continue;
+    out.push("**What to improve next**");
+    if (next.status === "unavailable") {
+      out.push(`No list for this tier: ${next.reason}`);
+      continue;
+    }
+    out.push(
+      next.entries
+        .map((u, i) => {
+          const deltas = measured(u.deltas, (d) =>
+            next.metrics.map((m) => `${m} ${signed(d[m])}`).join(", "),
+          );
+          return (
+            `${String(i + 1)}. **${u.slot}**: ${itemName(u.candidate.item)} (from ${u.candidate.fromTier}); ` +
+            `gain per cost ${measured(u.gainPerCost, formatRatio)}; gain ${measured(u.gain, formatRatio)}; ` +
+            `change ${deltas}; cost ${price(u.price)}` +
+            (u.unsupportedLines.length === 0
+              ? ""
+              : `; not calculated by Path of Building: ${u.unsupportedLines.join(" / ")}`)
+          );
+        })
+        .join("\n"),
+    );
   }
 
   if (guide.crafting.length > 0) {
@@ -177,4 +202,15 @@ function percent(chance: number): string {
 
 function formatNumber(n: number): string {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(n);
+}
+
+/** A ratio with three significant digits, so a small gain per cost never reads as 0. */
+function formatRatio(n: number): string {
+  return new Intl.NumberFormat("en-US", { maximumSignificantDigits: 3 }).format(n);
+}
+
+/** A delta with its sign; a metric the contract promised but the value lacks is said so. */
+function signed(n: number | undefined): string {
+  if (n === undefined) return "not measured";
+  return `${n > 0 ? "+" : ""}${formatNumber(n)}`;
 }

@@ -9,6 +9,7 @@ import { BuildRequest, BuildState } from "@astrolabe/contracts/build";
 import type { DataRelease } from "@astrolabe/contracts/catalog";
 import type { ForgeStep } from "@astrolabe/contracts/forge";
 import { CalcFake } from "../src/calc/calc-fake.js";
+import { fakeItemPower } from "../src/calc/item-power.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
 import { RunStore } from "../src/store/run-store.js";
 import { CONFIG, REQUEST, RELEASE, candidate, fixtureCatalog } from "./fixtures.js";
@@ -420,6 +421,57 @@ describe("forge pipeline (agents)", () => {
     });
     const request = BuildRequest.parse({ ...REQUEST, calcOverrides: { enemyIsBoss: "Uber" } });
     const { sessionCode } = await engine.createRun(request, "calc-test");
+    await engine.attach(sessionCode);
+    expect(seen).toEqual([{ enemyIsBoss: "Uber" }]);
+  });
+
+  it("screens gear for S7 with the player's calc overrides as well", async () => {
+    const itemPower = fakeItemPower(RELEASE);
+    const original = itemPower.screen.bind(itemPower);
+    const seen: unknown[] = [];
+    itemPower.screen = (input) => {
+      seen.push(input.overrides);
+      return original(input);
+    };
+    const engine = new ForgeEngine({
+      store: new RunStore(":memory:"),
+      catalog: fixtureCatalog(),
+      calc: new CalcFake({ dataReleaseId: RELEASE }),
+      itemPower,
+      config: CONFIG,
+      pipelines: [
+        {
+          id: "item-power-test",
+          plan: (ctx) =>
+            ctx.result("C.screen") === undefined
+              ? {
+                  kind: "server",
+                  key: "C.screen",
+                  type: "S7.plan",
+                  run: async (runCtx) => {
+                    const screen = await runCtx.itemPower?.screen({
+                      state: BuildState.parse({
+                        classId: "FixClassA",
+                        level: 1,
+                        tree: { allocated: [] },
+                        skills: [],
+                        items: [],
+                      }),
+                      profile: "default" as never,
+                      metrics: ["fake.alpha"],
+                      slot: "FixSlot",
+                      candidates: [{ key: "a", item: { kind: "unique", uniqueId: "U" as never } }],
+                    });
+                    return { ok: screen?.entries[0]?.ok ?? false };
+                  },
+                }
+              : { kind: "done" },
+        },
+      ],
+      calcProfiles: ["default"],
+    });
+    const request = BuildRequest.parse({ ...REQUEST, calcOverrides: { enemyIsBoss: "Uber" } });
+    const { sessionCode } = await engine.createRun(request, "item-power-test");
     await engine.attach(sessionCode);
     expect(seen).toEqual([{ enemyIsBoss: "Uber" }]);
   });

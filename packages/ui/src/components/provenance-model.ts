@@ -43,7 +43,8 @@ export function provenanceLabel(p: ProvenanceView): string {
   }
 }
 
-export type NumberFormat = "integer" | "decimal1" | "percent" | "multiplier";
+/** `ratio`: three significant digits, so a small ratio (gain per cost) never reads as 0. */
+export type NumberFormat = "integer" | "decimal1" | "percent" | "multiplier" | "ratio";
 
 const FORMATTERS: Readonly<Record<NumberFormat, Intl.NumberFormat>> = {
   integer: new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }),
@@ -53,6 +54,7 @@ const FORMATTERS: Readonly<Record<NumberFormat, Intl.NumberFormat>> = {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }),
+  ratio: new Intl.NumberFormat("en-US", { maximumSignificantDigits: 3 }),
 };
 
 /** Formats an engine value for display. Formatting only; never derives values. */

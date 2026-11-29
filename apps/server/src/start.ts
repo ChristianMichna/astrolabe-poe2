@@ -17,6 +17,7 @@ import { ClassBaseBuilds, type BaseBuildSource } from "./calc/base-builds.js";
 import { PersistedCalc } from "./calc/persisted-calc.js";
 import { PobCalc, type CalcRequester } from "./calc/pob-calc.js";
 import { createItemRenderer } from "./calc/item-text.js";
+import { fakeItemPower, ItemPowerService } from "./calc/item-power.js";
 import { PobSkeleton } from "./calc/skeleton.js";
 import { importExampleGuides } from "./guides/example-guides.js";
 import { createCraft, createEconomy, type EconomySettings } from "./tools/craft-economy.js";
@@ -194,6 +195,7 @@ async function startWithStores(
   let calc: CalcPort;
   let pobCalc: PobCalc | undefined;
   let skeleton: PobSkeleton | undefined;
+  let itemPower: ItemPowerService | undefined;
   // Catalog-only mode: no engine, or the installed PoB does not fit the data release.
   let catalogOnly: string | undefined;
   if (options.calc === "none") {
@@ -219,16 +221,24 @@ async function startWithStores(
       dataReleaseId: catalog.dataReleaseId,
     });
     calc = new PersistedCalc(new CalcFake({ dataReleaseId: catalog.dataReleaseId }), store);
+    itemPower = fakeItemPower(catalog.dataReleaseId);
   } else {
     if (options.calc === "none") throw new Error("catalog-only mode always has a reason");
     const { pool, optimizerConfigPath } = options.calc;
-    pobCalc = new PobCalc({
+    const renderItem = createItemRenderer(catalog);
+    const pob = new PobCalc({
       pool,
       bases: new ClassBaseBuilds(pool),
-      renderItem: createItemRenderer(catalog),
+      renderItem,
       logger: options.logger,
     });
-    calc = new PersistedCalc(pobCalc, store);
+    pobCalc = pob;
+    calc = new PersistedCalc(pob, store);
+    itemPower = new ItemPowerService({
+      requester: pool,
+      withBuild: (state, fn) => pob.withBuild(state, fn),
+      renderItem,
+    });
     skeleton = new PobSkeleton({
       pob: pobCalc,
       pool,
@@ -306,6 +316,7 @@ async function startWithStores(
     logger: options.logger,
     ...(skeleton === undefined ? {} : { skeleton, target: skeleton, progression: skeleton }),
     ...(craft === undefined ? {} : { craft: { simulate: craft } }),
+    ...(itemPower === undefined ? {} : { itemPower }),
     ...(economy === undefined
       ? {}
       : {

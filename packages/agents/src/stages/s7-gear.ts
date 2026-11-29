@@ -83,6 +83,7 @@ export function resolveS7(
     tiers: base.tiers,
     calcProfiles: base.calcProfiles,
     objective: base.objective,
+    ...(base.nextUpgrades === undefined ? {} : { nextUpgrades: base.nextUpgrades }),
     slots,
     requiredSlots,
   };
