@@ -1,9 +1,10 @@
 import { z } from "zod";
 import type { BuildState } from "@astrolabe/contracts/build";
+import { BaseItem, PassiveNode, UniqueItem } from "@astrolabe/contracts/catalog";
 import {
+  CalcProfileId,
   PassiveNodeId,
   UniqueItemId,
-  type CalcProfileId,
   type CalcRef,
   type EntityRef,
 } from "@astrolabe/contracts/common";
@@ -27,7 +28,7 @@ export const DiscoveryConfig = z
     revision: z.string().min(1).max(64),
     /** Calc profiles a candidate is measured in, each with the PoB stat it compares. */
     objectives: z
-      .array(z.object({ profile: z.string().min(1), stat: z.string().min(1) }).strict())
+      .array(z.object({ profile: CalcProfileId, stat: z.string().min(1) }).strict())
       .min(1),
     /**
      * Share of the baseline value a difference must exceed to count: together must beat the best
@@ -41,47 +42,102 @@ export const DiscoveryConfig = z
   .strict();
 export type DiscoveryConfig = z.infer<typeof DiscoveryConfig>;
 
-/** A member put into the build, or why it cannot be. */
+/**
+ * A member put into the build, or why not: `unplaceable` stays a hint (`uncalibrated`), `catalog`
+ * is a data error (`failed`), never a silent skip.
+ */
 export type Placed =
-  { ok: true; state: BuildState; placement: SynergyPlacement } | { ok: false; reason: string };
+  | { ok: true; state: BuildState; placement: SynergyPlacement }
+  | { ok: false; problem: "unplaceable" | "catalog"; reason: string };
 
-/** Puts one candidate member into a build state; never touches the input state. */
+/** Puts candidate members into a build state and takes them out; never touches the input state. */
 export interface MemberPlacer {
-  place(state: BuildState, ref: EntityRef): Placed;
+  /** `avoidSlots`: slots other members of the same candidate already use. */
+  place(state: BuildState, ref: EntityRef, avoidSlots?: ReadonlySet<string>): Placed;
+  /** Whether the member is already part of the state. */
+  contains(state: BuildState, ref: EntityRef): boolean;
+  /** The state without the member (it is then measured as if added). */
+  remove(state: BuildState, ref: EntityRef): BuildState;
 }
 
+const UniqueBase = UniqueItem.pick({ baseItemId: true });
+const BaseClass = BaseItem.pick({ itemClass: true });
+const NodeFacts = PassiveNode.pick({ ascendancyId: true, unlockedBy: true });
+
+const hasUnique = (state: BuildState, id: string) =>
+  state.items.some((i) => i.item.kind === "unique" && i.item.uniqueId === id);
+const hasNode = (state: BuildState, id: string) =>
+  state.tree.allocated.some((n) => n.nodeId === id) || state.tree.ascendancy.some((n) => n === id);
+
 /**
- * Places uniques in the first slot of the release that accepts their base's item class (replacing
- * what is there), and allocates passive nodes. Affix mods need a crafted item to sit on and are not
- * placed by this version; they come back as a reason, so the candidate stays a hint.
+ * Uniques go into a slot of the release that accepts their base (item class or partial base),
+ * preferring an empty one; weapon set 2 and slots that depend on another slot are never targets,
+ * and a slot another occupied slot depends on is not replaced. Passive nodes are allocated (an
+ * ascendancy node only for the build's own ascendancy, a locked node only when its unlocking nodes
+ * are allocated); path and point budget are not checked, so the measurement is what the node itself
+ * adds. Affix mods need a crafted item to sit on and are not placed by this version.
  */
 export function createMemberPlacer(catalog: CatalogPort, slots: readonly SlotRule[]): MemberPlacer {
+  const unplaceable = (reason: string): Placed => ({ ok: false, problem: "unplaceable", reason });
+  const gap = (reason: string): Placed => ({ ok: false, problem: "catalog", reason });
   return {
-    place(state, ref) {
+    contains(state, ref) {
+      if (ref.kind === "uniqueItem") return hasUnique(state, ref.id);
+      if (ref.kind === "passiveNode") return hasNode(state, ref.id);
+      return false;
+    },
+    remove(state, ref) {
       if (ref.kind === "uniqueItem") {
-        const unique = catalog.get(ref)?.entity as { baseItemId?: string } | undefined;
-        if (unique === undefined)
-          return { ok: false, reason: `unique ${ref.id} is not in the catalog` };
-        const baseId = unique.baseItemId;
-        const itemClass =
-          baseId === undefined
-            ? undefined
-            : (
-                catalog.get({ kind: "baseItem", id: baseId })?.entity as
-                  { itemClass?: string } | undefined
-              )?.itemClass;
-        if (itemClass === undefined) {
-          return { ok: false, reason: `unique ${ref.id} has no base item class in the catalog` };
-        }
-        const slot = slots.find(
+        return {
+          ...state,
+          items: state.items.filter(
+            (i) => !(i.item.kind === "unique" && i.item.uniqueId === ref.id),
+          ),
+        };
+      }
+      if (ref.kind === "passiveNode") {
+        return {
+          ...state,
+          tree: {
+            ...state.tree,
+            allocated: state.tree.allocated.filter((n) => n.nodeId !== ref.id),
+            ascendancy: state.tree.ascendancy.filter((n) => n !== ref.id),
+          },
+        };
+      }
+      return state;
+    },
+    place(state, ref, avoidSlots = new Set()) {
+      if (ref.kind === "uniqueItem") {
+        const unique = UniqueBase.safeParse(catalog.get(ref)?.entity);
+        if (!unique.success) return gap(`unique ${ref.id} is not in the catalog or has no base`);
+        const baseId = unique.data.baseItemId;
+        const base = BaseClass.safeParse(catalog.get({ kind: "baseItem", id: baseId })?.entity);
+        if (!base.success) return gap(`base ${baseId} of unique ${ref.id} is not in the catalog`);
+        const itemClass = base.data.itemClass;
+        if (hasUnique(state, ref.id))
+          return unplaceable(`unique ${ref.id} is already in the build`);
+        const accepting = slots.filter(
           (s) =>
-            s.dependsOnSlot === undefined && s.weaponSet !== 2 && s.classes?.includes(itemClass),
+            s.dependsOnSlot === undefined &&
+            s.weaponSet !== 2 &&
+            !avoidSlots.has(s.id) &&
+            (s.classes?.includes(itemClass) === true || s.partialBases?.includes(baseId) === true),
         );
+        const occupied = new Set(state.items.map((i) => i.slot));
+        const slot = accepting.find((s) => !occupied.has(s.id)) ?? accepting[0];
         if (slot === undefined) {
-          return { ok: false, reason: `no item slot of the release accepts ${itemClass}` };
+          return unplaceable(
+            avoidSlots.size > 0
+              ? `no free item slot for ${itemClass} next to the other members`
+              : `no item slot of the release accepts ${itemClass}`,
+          );
         }
-        if (state.items.some((i) => i.item.kind === "unique" && i.item.uniqueId === ref.id)) {
-          return { ok: false, reason: `unique ${ref.id} is already in the build` };
+        const dependent = slots.find((s) => s.dependsOnSlot === slot.id && occupied.has(s.id));
+        if (occupied.has(slot.id) && dependent !== undefined) {
+          return unplaceable(
+            `replacing ${slot.id} would leave ${dependent.id}, which depends on it, unchecked`,
+          );
         }
         return {
           ok: true,
@@ -96,34 +152,27 @@ export function createMemberPlacer(catalog: CatalogPort, slots: readonly SlotRul
         };
       }
       if (ref.kind === "passiveNode") {
-        if (catalog.get(ref) === undefined) {
-          return { ok: false, reason: `passive ${ref.id} is not in the catalog` };
+        const node = NodeFacts.safeParse(catalog.get(ref)?.entity);
+        if (!node.success) return gap(`passive ${ref.id} is not in the catalog`);
+        if (hasNode(state, ref.id)) return unplaceable(`passive ${ref.id} is already allocated`);
+        const { ascendancyId, unlockedBy } = node.data;
+        if (ascendancyId !== undefined && ascendancyId !== state.ascendancyId) {
+          return unplaceable(`passive ${ref.id} belongs to another ascendancy`);
         }
-        if (
-          state.tree.allocated.some((n) => n.nodeId === ref.id) ||
-          state.tree.ascendancy.some((id) => id === ref.id)
-        ) {
-          return { ok: false, reason: `passive ${ref.id} is already allocated` };
+        const locked = unlockedBy?.nodeIds.filter((id) => !hasNode(state, id)) ?? [];
+        if (locked.length > 0) {
+          return unplaceable(
+            `passive ${ref.id} is locked until ${locked.join(", ")} are allocated`,
+          );
         }
-        return {
-          ok: true,
-          state: {
-            ...state,
-            tree: {
-              ...state.tree,
-              allocated: [
-                ...state.tree.allocated,
-                { nodeId: PassiveNodeId.parse(ref.id), weaponSet: 0 },
-              ],
-            },
-          },
-          placement: { ref },
-        };
+        const nodeId = PassiveNodeId.parse(ref.id);
+        const tree =
+          ascendancyId === undefined
+            ? { ...state.tree, allocated: [...state.tree.allocated, { nodeId, weaponSet: 0 }] }
+            : { ...state.tree, ascendancy: [...state.tree.ascendancy, nodeId] };
+        return { ok: true, state: { ...state, tree }, placement: { ref } };
       }
-      return {
-        ok: false,
-        reason: `${ref.kind} members are not placed by this version of discovery`,
-      };
+      return unplaceable(`${ref.kind} members are not placed by this version of discovery`);
     },
   };
 }
@@ -190,11 +239,18 @@ async function calculate(
 
 /** Measures the candidates (up to `maxCandidates`) in every configured profile. */
 export async function discoverSynergies(input: DiscoveryInput): Promise<DiscoveryResult> {
-  const { config } = input;
+  const { config, placer } = input;
   const selected = input.candidates.slice(0, config.maxCandidates);
   const measurements: SynergyMeasurement[] = [];
   const baselines = new Map<string, Calculated | CalcError>();
   for (const candidate of selected) {
+    // members already in the build are taken out: the baseline is the build without them
+    const present = candidate.members.filter((m) => placer.contains(input.base, m.ref));
+    const base = present.reduce((s, m) => placer.remove(s, m.ref), input.base);
+    const baseId = present
+      .map((m) => `${m.ref.kind}\u0000${m.ref.id}`)
+      .sort()
+      .join("\u0001");
     for (const objective of config.objectives) {
       const profile = objective.profile;
       const stat = input.statOf?.(objective.stat) ?? objective.stat;
@@ -206,100 +262,107 @@ export async function discoverSynergies(input: DiscoveryInput): Promise<Discover
         objective: stat,
       };
       const push = (m: unknown) => measurements.push(SynergyMeasurement.parse(m));
+      const hint = (reason: string) => push({ ...head, verdict: "uncalibrated", reason });
+      const fail = (code: string, message: string) =>
+        push({ ...head, verdict: "failed", error: { code, message } });
       if (candidate.pobSupport === "none") {
-        push({
-          ...head,
-          verdict: "uncalibrated",
-          reason: "PoB does not calculate a member's line",
-        });
+        hint("PoB does not calculate a member's line");
+        continue;
+      }
+      if (candidate.pobSupport === undefined) {
+        hint("PoB support of the members is not known yet");
         continue;
       }
       if (candidate.members.length < 2) {
         // an item condition names one member and a slot requirement; placing the requirement
         // needs a crafted item, which this version does not build
-        push({
-          ...head,
-          verdict: "uncalibrated",
-          reason: "single-member candidates (item conditions) are not measured by this version",
-        });
+        hint("single-member candidates (item conditions) are not measured by this version");
         continue;
       }
-      // place each member alone, then all together
-      const singles: { ref: EntityRef; placed: Placed }[] = candidate.members.map((m) => ({
+      // each member alone, then all together on distinct slots
+      const singles = candidate.members.map((m) => ({
         ref: m.ref,
-        placed: input.placer.place(input.base, m.ref),
+        placed: placer.place(base, m.ref),
       }));
-      const blocked = singles.find((s) => !s.placed.ok);
-      if (blocked !== undefined && !blocked.placed.ok) {
-        push({ ...head, verdict: "uncalibrated", reason: blocked.placed.reason });
-        continue;
-      }
-      let together: BuildState = input.base;
+      let together: BuildState = base;
       const placements: SynergyPlacement[] = [];
-      let clash: string | undefined;
-      for (const m of candidate.members) {
-        const placed = input.placer.place(together, m.ref);
-        if (!placed.ok) {
-          clash = placed.reason;
-          break;
+      let problem: Extract<Placed, { ok: false }> | undefined = singles
+        .map((s) => s.placed)
+        .find((p): p is Extract<Placed, { ok: false }> => !p.ok);
+      if (problem === undefined) {
+        const taken = new Set<string>();
+        for (const m of candidate.members) {
+          const placed = placer.place(together, m.ref, taken);
+          if (!placed.ok) {
+            problem = placed;
+            break;
+          }
+          together = placed.state;
+          placements.push(placed.placement);
+          if (placed.placement.slot !== undefined) taken.add(placed.placement.slot);
         }
-        together = placed.state;
-        placements.push(placed.placement);
       }
-      const slotsUsed = placements.flatMap((p) => (p.slot === undefined ? [] : [p.slot]));
-      if (clash === undefined && new Set(slotsUsed).size !== slotsUsed.length) {
-        clash = "members need the same item slot";
-      }
-      if (clash !== undefined) {
-        push({ ...head, verdict: "uncalibrated", reason: clash });
+      if (problem !== undefined) {
+        if (problem.problem === "catalog") fail("catalog_gap", problem.reason);
+        else hint(problem.reason);
         continue;
       }
 
-      const baseKey = `${profile}\u0000${stat}`;
+      const baseKey = `${profile}\u0000${stat}\u0000${baseId}`;
       let baseline = baselines.get(baseKey);
       if (baseline === undefined) {
-        baseline = await calculate(input.calc, input.base, profile, stat);
+        baseline = await calculate(input.calc, base, profile, stat);
         baselines.set(baseKey, baseline);
       }
       if (isError(baseline)) {
-        push({
-          ...head,
-          verdict: "failed",
-          error: { code: baseline.code, message: `baseline: ${baseline.message}` },
-        });
+        fail(baseline.code, `baseline: ${baseline.message}`);
         continue;
       }
-      const variants: { members: EntityRef[]; calc: Calculated }[] = [];
+      if (baseline.value <= 0) {
+        // shares of a zero baseline mean nothing (e.g. no minion damage without the members)
+        hint(`the baseline has no positive ${stat}; gains cannot be compared`);
+        continue;
+      }
+      const singleCalcs: { members: EntityRef[]; calc: Calculated }[] = [];
       let error: CalcError | undefined;
       for (const s of singles) {
-        if (!s.placed.ok) continue;
+        if (!s.placed.ok) throw new Error("unreachable: a single member was not placed");
         const r = await calculate(input.calc, s.placed.state, profile, stat);
         if (isError(r)) {
           error = { code: r.code, message: `with ${s.ref.kind} ${s.ref.id}: ${r.message}` };
           break;
         }
-        variants.push({ members: [s.ref], calc: r });
-      }
-      if (error === undefined) {
-        const r = await calculate(input.calc, together, profile, stat);
-        if (isError(r)) error = { code: r.code, message: `with all members: ${r.message}` };
-        else variants.push({ members: candidate.members.map((m) => m.ref), calc: r });
+        singleCalcs.push({ members: [s.ref], calc: r });
       }
       if (error !== undefined) {
-        push({ ...head, verdict: "failed", error });
+        fail(error.code, error.message);
+        continue;
+      }
+      const all = await calculate(input.calc, together, profile, stat);
+      if (isError(all)) {
+        fail(all.code, `with all members: ${all.message}`);
+        continue;
+      }
+      const verdict = verdictOf(
+        baseline.value,
+        singleCalcs.map((v) => v.calc.value),
+        all.value,
+        config.minShare,
+      );
+      if (verdict === "noGain" && candidate.pobSupport === "partial") {
+        // PoB may simply not count the part it does not understand
+        hint("PoB calculates only part of a member's line and measured no gain");
         continue;
       }
       push({
         ...head,
-        verdict: verdictOf(
-          baseline.value,
-          variants.slice(0, -1).map((v) => v.calc.value),
-          variants[variants.length - 1]?.calc.value ?? baseline.value,
-          config.minShare,
-        ),
+        verdict,
         placements,
         baseline: baseline.ref,
-        variants: variants.map((v) => ({ members: v.members, calc: v.calc.ref })),
+        variants: [
+          ...singleCalcs.map((v) => ({ members: v.members, calc: v.calc.ref })),
+          { members: candidate.members.map((m) => m.ref), calc: all.ref },
+        ],
         decidedBy: { config: input.configPath, revision: config.revision },
       });
     }
