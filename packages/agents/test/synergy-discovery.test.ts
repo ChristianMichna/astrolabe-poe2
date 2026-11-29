@@ -700,6 +700,27 @@ describe("affix mods on crafted items", () => {
       ok: false,
       reason: expect.stringMatching(/carries no inner mods/),
     });
+    // an item class with limits of its own: rings carry no outer mods, a vest does
+    const byClass = {
+      ...catalog,
+      release: {
+        rarities: {
+          rarities: [
+            { id: "normal" },
+            { id: "rare", maxAffixes: { outer: 3 }, maxAffixesByItemClass: { Ring: { outer: 0 } } },
+          ],
+        },
+      },
+    };
+    const vestOnly = createMemberPlacer(byClass as unknown as CatalogPort, slots, crafted);
+    expect(vestOnly.place(base, { kind: "mod", id: "AffixB1" })).toMatchObject({
+      ok: true,
+      placement: { slot: "Body Armour" },
+    });
+    expect(vestOnly.place(base, mod)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/carries no outer mods/),
+    });
     // the build is level 90
     expect(reasonOf("AffixHigh")).toMatchObject({
       ok: false,

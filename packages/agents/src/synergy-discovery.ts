@@ -182,11 +182,11 @@ export function createMemberPlacer(
     if (rarity === undefined) {
       return unplaceable(`rarity ${crafted.rarity} of craftedMods is not a rarity of the release`);
     }
-    if ((rarity.maxAffixes?.[mod.data.generationType] ?? 0) === 0) {
-      return unplaceable(
-        `a ${crafted.rarity} item carries no ${mod.data.generationType} mods, so mod ${ref.id} is not crafted`,
-      );
-    }
+    const generation = mod.data.generationType;
+    /** Whether an item of the class carries the mod's generation type at the rarity. */
+    const carries = (itemClass: string) =>
+      ((rarity.maxAffixesByItemClass?.[itemClass] ?? rarity.maxAffixes)?.[generation] ?? 0) > 0;
+    let notCarried = false;
     if (mod.data.requiredLevel > state.level) {
       return unplaceable(`mod ${ref.id} needs a higher item level than the build's level`);
     }
@@ -212,6 +212,10 @@ export function createMemberPlacer(
       if (!base.success)
         return gap(`base ${worn.item.baseItemId} in ${slot.id} is not in the catalog`);
       if (!rolls(base.data, weights)) continue;
+      if (!carries(base.data.itemClass)) {
+        notCarried = true;
+        continue;
+      }
       if (worn.item.itemLevel !== undefined && mod.data.requiredLevel > worn.item.itemLevel)
         continue;
       const item = {
@@ -233,8 +237,12 @@ export function createMemberPlacer(
     for (const slot of candidates) {
       if (occupied.has(slot.id) || slot.classes === undefined) continue;
       const classes = slot.classes;
-      const base = allBases().find((b) => classes.includes(b.itemClass) && rolls(b, weights));
-      if (base === undefined) continue;
+      const rolling = allBases().filter((b) => classes.includes(b.itemClass) && rolls(b, weights));
+      const base = rolling.find((b) => carries(b.itemClass));
+      if (base === undefined) {
+        notCarried ||= rolling.length > 0;
+        continue;
+      }
       return {
         ok: true,
         state: {
@@ -255,6 +263,11 @@ export function createMemberPlacer(
         },
         placement: { ref, slot: slot.id },
       };
+    }
+    if (notCarried) {
+      return unplaceable(
+        `a ${crafted.rarity} item that rolls mod ${ref.id} carries no ${generation} mods`,
+      );
     }
     return unplaceable(
       avoid.size > 0 || only !== undefined
