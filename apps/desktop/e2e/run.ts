@@ -277,10 +277,12 @@ async function main(): Promise<void> {
 
   // The example guides are built with an older data release. The app downloads that release,
   // checks the guides against the running one and then shows them with today's data.
+  // a guide of older data that is not carried over yet is listed in the archive
   const guideList = (await api(token, "/api/guides")) as {
     guides: { guideId?: string; dataReleaseId?: string }[];
+    archived?: { guideId?: string; dataReleaseId?: string }[];
   };
-  const older = guideList.guides.find(
+  const older = [...guideList.guides, ...(guideList.archived ?? [])].find(
     (g) => g.guideId !== undefined && g.dataReleaseId !== expectedRelease,
   );
   const carryStep = "Example guides of an older release show item pictures and tree icons";
