@@ -4,6 +4,7 @@ import { TargetBuild, type BuildState } from "@astrolabe/contracts/build";
 import type { MechanicsIndex } from "@astrolabe/contracts/catalog";
 import type { EntityRef } from "@astrolabe/contracts/common";
 import {
+  SYNERGY_LOOKUP_MAX_RESULTS,
   SynergyCandidate,
   SynergyLookupInput,
   SynergyLookupOutput,
@@ -139,6 +140,51 @@ export class SynergyService {
       }),
       ...(matching.length > end ? { nextOffset: end } : {}),
     });
+  }
+
+  /**
+   * Candidates PoB calculates at least partly that involve something of the build, best first,
+   * for the S7 synergy scan; `unavailable` with the reason without an index or a source.
+   */
+  candidatesFor(
+    build: BuildState,
+  ): { status: "ok"; candidates: SynergyCandidate[] } | { status: "unavailable"; reason: string } {
+    const index = this.deps.index;
+    if (index.status !== "loaded") {
+      return { status: "unavailable", reason: `No usable mechanics index: ${index.message}` };
+    }
+    const source = this.deps.source;
+    if (source === undefined) {
+      return {
+        status: "unavailable",
+        reason: "Candidate generation is not part of this app version yet.",
+      };
+    }
+    const refs = stateEntities(build).map((e) => e.ref);
+    // Only the filter fields reach the source; paging is the scan's maxCandidates.
+    const input: SynergyLookupInput = {
+      includeUncalibrated: false,
+      measuredOnly: false,
+      limit: SYNERGY_LOOKUP_MAX_RESULTS,
+      offset: 0,
+      refs,
+    };
+    const notes = this.deps.store.listNotes(this.deps.catalog.dataReleaseId);
+    let generated: SynergyCandidate[];
+    try {
+      generated = this.generate(source, index.index, input, build, notes);
+    } catch (error) {
+      // The lookup's advice (narrow the filter) does not fit a scan that already names the build.
+      if (error instanceof ForgeError && error.code === "invalid_request") {
+        throw new Error(
+          "The build matches more synergy candidates than the candidate search allows (maxCandidates in config/synergy/candidates.json)",
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+    // The source is outside input: the promise of the port is kept here, not trusted.
+    return { status: "ok", candidates: generated.filter((c) => c.pobSupport !== "none") };
   }
 
   /** Candidates from the source, checked against the contract and G1 like any outside input. */
