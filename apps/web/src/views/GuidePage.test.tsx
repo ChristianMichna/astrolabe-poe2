@@ -680,7 +680,7 @@ describe("guide page", () => {
     // A stage whose respec check ran carries no hint.
     expect(screen.queryByText("Respec check could not be calculated for this stage")).toBeNull();
     // Without `respecDeclined` the stage shows no declined respec.
-    expect(screen.queryByText("Respec considered, tree kept nested")).toBeNull();
+    expect(screen.queryByText("Respec considered, previous tree kept")).toBeNull();
   });
 
   describe("a respec the stage considered and declined", () => {
@@ -737,7 +737,7 @@ describe("guide page", () => {
       vi.stubGlobal("fetch", () => json(body));
       window.location.hash = `#/guide/${GUIDE_ID}`;
       render(<App />);
-      const title = await screen.findByText("Respec considered, tree kept nested");
+      const title = await screen.findByText("Respec considered, previous tree kept");
       const callout = title.closest(".ef-callout");
       if (!(callout instanceof HTMLElement)) throw new Error("callout not found");
       return callout;
@@ -754,7 +754,7 @@ describe("guide page", () => {
       expect(inNote.getByText(/does not gain enough on the measured stat/)).toBeTruthy();
       expect(inNote.getByText(/refund more passive points than a respec here allows/)).toBeTruthy();
       expect(inNote.getByText("Fixture Notable")).toBeTruthy();
-      expect(inNote.getByText("Damage per second · nested tree · mapping")).toBeTruthy();
+      expect(inNote.getByText("Damage per second · this stage · mapping")).toBeTruthy();
       expect(inNote.getByText("1,000")).toBeTruthy();
       expect(inNote.getByText("Damage per second · re-picked tree · mapping")).toBeTruthy();
       expect(inNote.getByText("1,034")).toBeTruthy();
@@ -769,13 +769,13 @@ describe("guide page", () => {
     it("shows an uncalibrated gain as uncalibrated", async () => {
       const callout = await note(
         declinedView(
-          { status: "uncalibrated", reason: "The nested tree reports no damage to compare." },
+          { status: "uncalibrated", reason: "This stage reports no damage to compare." },
           { "calc-1": result("calc-1", 0), "calc-2": result("calc-2", 1034) },
         ),
       );
       const inNote = within(callout);
       expect(inNote.getByText("Uncalibrated")).toBeTruthy();
-      expect(inNote.getByText("The nested tree reports no damage to compare.")).toBeTruthy();
+      expect(inNote.getByText("This stage reports no damage to compare.")).toBeTruthy();
     });
 
     it("shows a failed gain and a missing result of the re-pick as not available", async () => {
@@ -792,6 +792,21 @@ describe("guide page", () => {
       expect(inNote.getByText("The re-pick could not be compared.")).toBeTruthy();
       expect(inNote.getByText(/stored result of this calculation is not available/)).toBeTruthy();
       expect(inNote.getAllByText("Value unavailable")).toHaveLength(2);
+    });
+
+    it("shows a kept passive the catalog does not know as its marked id", async () => {
+      const callout = await note({
+        ...declinedView(okGain, {
+          "calc-1": result("calc-1", 1000),
+          "calc-2": result("calc-2", 1034),
+        }),
+        names: view.names,
+        unresolved: ["passiveNode:fixture_node_1"],
+      });
+      const unknown = within(callout).getByText("fixture_node_1");
+      expect(unknown.classList.contains("guide-unresolved")).toBe(true);
+      expect(unknown.getAttribute("title")).toBe("Not in the catalog of this release");
+      expect(within(callout).queryByText("Fixture Notable")).toBeNull();
     });
   });
 

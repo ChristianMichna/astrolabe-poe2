@@ -28,8 +28,8 @@ const RESPEC_SKIP_TEXT: Readonly<Record<RespecSkipReason, string>> = {
 /** Why a measured respec was turned down, in the player's words (one line per reason). */
 const RESPEC_DECLINE_TEXT: Readonly<Record<RespecDeclineReason, string>> = {
   gain_below_threshold: "The re-pick does not gain enough on the measured stat for this stage.",
-  score_not_better: "The re-picked tree does not score better overall than the nested one.",
-  adds_floor_violation: "The re-picked tree misses a minimum that the nested tree meets.",
+  score_not_better: "The re-picked tree does not score better overall than the current one.",
+  adds_floor_violation: "The re-picked tree misses a minimum the current tree meets.",
   refund_too_large: "The re-pick would refund more passive points than a respec here allows.",
 };
 
@@ -39,7 +39,7 @@ const statLabel = (stat: string): string =>
 
 /**
  * A respec the stage measured and the rule turned down: the reasons, the passives the player keeps,
- * the rule's metric in the nested and the re-picked tree (both from their stored PoB results) and
+ * the rule's metric in this stage's and the re-picked tree (both from their stored PoB results) and
  * the derived gain. A missing result, a failed calculation and an uncalibrated or failed gain are
  * each shown as what they are, never as 0 or left out.
  */
@@ -54,7 +54,7 @@ function RespecDeclinedNote({
 }) {
   const label = statLabel(declined.metric);
   return (
-    <Callout tone="info" title="Respec considered, tree kept nested">
+    <Callout tone="info" title="Respec considered, previous tree kept">
       <p>The re-pick of the tree was calculated and turned down:</p>
       <ul className="stage-respec__list">
         {declined.reasons.map((r) => (
@@ -71,16 +71,16 @@ function RespecDeclinedNote({
       </ul>
       <StatGrid>
         {Object.entries(declined.alternative.calcs).flatMap(([profile, alternative]) => {
-          const nested = stage.calcs[profile];
-          const nestedM: Measurement =
-            nested === undefined
-              ? { missing: `The nested tree has no calculation for profile ${profile}.` }
-              : { outcome: nested };
+          const current = stage.calcs[profile];
+          const currentM: Measurement =
+            current === undefined
+              ? { missing: `This stage has no calculation for profile ${profile}.` }
+              : { outcome: current };
           return [
             <StatValue
-              key={`${profile}:nested`}
-              label={`${label} · nested tree · ${profile}`}
-              state={statState(declined.metric, nestedM, view)}
+              key={`${profile}:current`}
+              label={`${label} · this stage · ${profile}`}
+              state={statState(declined.metric, currentM, view)}
             />,
             <StatValue
               key={`${profile}:re-pick`}
