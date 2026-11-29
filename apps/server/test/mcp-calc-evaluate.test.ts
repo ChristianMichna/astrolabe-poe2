@@ -2,13 +2,16 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 import { PassiveNodeId } from "@astrolabe/contracts/common";
-import type { UnsupportedMod } from "@astrolabe/contracts/calc";
+import type { CalcResult, UnsupportedMod } from "@astrolabe/contracts/calc";
+import { CatalogShard } from "@astrolabe/contracts/catalog";
 import { CalcFake } from "../src/calc/calc-fake.js";
+import { MemoryCatalog } from "../src/catalog/memory-catalog.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
 import { createMemoryLogger } from "../src/logger.js";
 import { createForgeMcpServer } from "../src/mcp/forge-mcp.js";
 import { RunStore } from "../src/store/run-store.js";
-import { CONFIG, RELEASE, fixtureCatalog } from "./fixtures.js";
+import type { CalcPort } from "../src/ports/calc.js";
+import { CONFIG, RELEASE, SHARDS, fixtureCatalog } from "./fixtures.js";
 
 /** calc_evaluate hands Claude the lines the engine does not calculate, each with its source. */
 
@@ -20,12 +23,46 @@ const STATE = {
   items: [],
 };
 
-async function evaluate(unsupportedMods: readonly UnsupportedMod[] | undefined) {
-  const catalog = fixtureCatalog();
-  const calc = new CalcFake({
+/** Invented passive nodes; "90001" stands for a jewel socket as PoB names its slot "Jewel <id>". */
+const node = (id: string, name: string) => ({
+  id,
+  name,
+  kind: "fixture_kind",
+  stats: [],
+  position: { groupId: "g", orbit: 0, orbitIndex: 0 },
+  connections: [],
+});
+const passiveCatalog = new MemoryCatalog(RELEASE, [
+  ...SHARDS,
+  CatalogShard.parse({
+    schemaVersion: 1,
+    dataReleaseId: RELEASE,
+    kind: "passiveNode",
+    entities: [node("123", "Fixture Notable"), node("90001", "Fixture Socket")],
+  }),
+]);
+
+async function evaluate(
+  unsupportedMods: readonly UnsupportedMod[] | undefined,
+  options: { catalog?: MemoryCatalog; tamper?: (r: CalcResult) => CalcResult } = {},
+) {
+  const catalog = options.catalog ?? fixtureCatalog();
+  const fake = new CalcFake({
     dataReleaseId: RELEASE,
     ...(unsupportedMods === undefined ? {} : { unsupportedMods }),
   });
+  const { tamper } = options;
+  const calc: CalcPort =
+    tamper === undefined
+      ? fake
+      : {
+          engine: fake.engine,
+          calculate: (input) => fake.calculate(input),
+          getResult: async (id) => {
+            const result = await fake.getResult(id);
+            return result === undefined ? undefined : tamper(result);
+          },
+        };
   const server = createForgeMcpServer({
     engine: new ForgeEngine({
       store: new RunStore(":memory:"),
@@ -46,8 +83,9 @@ async function evaluate(unsupportedMods: readonly UnsupportedMod[] | undefined) 
   await Promise.all([server.connect(a), client.connect(b)]);
   const result = await client.callTool({ name: "calc_evaluate", arguments: { state: STATE } });
   const content = (result as { content: { text: string }[] }).content;
-  return JSON.parse(content[0]?.text ?? "null") as {
-    results: Record<string, unknown>[];
+  return {
+    isError: (result as { isError?: boolean }).isError === true,
+    ...(JSON.parse(content[0]?.text ?? "null") as { results: Record<string, unknown>[] }),
   };
 }
 
@@ -75,5 +113,72 @@ describe("calc_evaluate and not calculated lines", () => {
     const { results } = await evaluate(undefined);
     expect(results[0]).toMatchObject({ status: "ok", unsupportedMods: [] });
     expect(results[0]).not.toHaveProperty("unsupportedModSources");
+  });
+
+  it("names each line's sources in the wording of the G2 finding, with catalog names", async () => {
+    const sources: UnsupportedMod[] = [
+      { line: "Test line A", sources: [{ kind: "item", slot: "Helmet" }] },
+      {
+        line: "Test line B",
+        sources: [
+          { kind: "item", slot: "Gloves" },
+          { kind: "item", slot: "Helmet" },
+          { kind: "passive", nodeId: PassiveNodeId.parse("123") },
+        ],
+      },
+    ];
+    const { results } = await evaluate(sources, { catalog: passiveCatalog });
+    expect(results[0]?.unsupportedModsFrom).toEqual([
+      { line: "Test line A", from: "the item in Helmet" },
+      {
+        line: "Test line B",
+        from: "the item in Gloves, the item in Helmet and the passive Fixture Notable",
+      },
+    ]);
+  });
+
+  it("names a jewel in the passive tree by the catalog name of its socket", async () => {
+    const sources: UnsupportedMod[] = [
+      { line: "Test line J", sources: [{ kind: "item", slot: "Jewel 90001" }] },
+    ];
+    const { results } = await evaluate(sources, { catalog: passiveCatalog });
+    expect(results[0]?.unsupportedModsFrom).toEqual([
+      { line: "Test line J", from: "the jewel in socket Fixture Socket" },
+    ]);
+  });
+
+  it("marks a passive or socket missing from the catalog instead of inventing a name", async () => {
+    const sources: UnsupportedMod[] = [
+      {
+        line: "Test line M",
+        sources: [
+          { kind: "item", slot: "Jewel 90002" },
+          { kind: "passive", nodeId: PassiveNodeId.parse("124") },
+        ],
+      },
+    ];
+    const { results } = await evaluate(sources, { catalog: passiveCatalog });
+    expect(results[0]?.unsupportedModsFrom).toEqual([
+      {
+        line: "Test line M",
+        from: "the item in Jewel 90002 and the passive 124 (not in the catalog)",
+      },
+    ]);
+  });
+
+  it("leaves the readable sources out when the engine recorded none", async () => {
+    const { results } = await evaluate(undefined);
+    expect(results[0]).not.toHaveProperty("unsupportedModsFrom");
+  });
+
+  it("fails visibly when the sources break the calc result contract", async () => {
+    const sources: UnsupportedMod[] = [
+      { line: "Test line A", sources: [{ kind: "item", slot: "Helmet" }] },
+    ];
+    const out = await evaluate(sources, {
+      tamper: (r) => ({ ...r, unsupportedMods: ["Test line A", "Test line Z"] }),
+    });
+    expect(out.isError).toBe(true);
+    expect(JSON.stringify(out)).not.toContain("unsupportedModsFrom");
   });
 });
