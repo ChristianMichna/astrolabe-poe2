@@ -10,7 +10,7 @@ rechnet gegen diese Sammlung (Testebene „Calc-Golden" im Projektplan, Skill
 
 | Datei | Inhalt |
 |---|---|
-| `manifest.json` | Liste der Builds: `id`, `source` (Link, Build-Code oder Pfad im Repo), `note` |
+| `manifest.json` | Liste der Builds: `id`, `source` (Link, Build-Code oder Pfad im Repo), `origin` (`gui`, `synthetic` oder `headless-export`, siehe unten), `note` |
 | `config.json` | Welche PoB-Werte verglichen werden und mit welcher Toleranz |
 | `builds/<id>.xml` | Der Build selbst, einmal geladen und eingefroren (keine Abhängigkeit von Links, die verschwinden) |
 | `expected/<id>.json` | Sollwerte: alle Werte, die der Runner liefert, plus PoB-Version, gepinnter PoB-Commit, Aufnahmezeit und, nur zur Information, die Werte, die die PoB-GUI in der Datei gespeichert hatte |
@@ -41,8 +41,8 @@ CI den Vergleich mit einem Hinweis.
 
 ## Build hinzufügen
 
-1. Eintrag in `manifest.json` mit stabiler `id` (Kleinbuchstaben, Bindestriche)
-   und `source`.
+1. Eintrag in `manifest.json` mit stabiler `id` (Kleinbuchstaben, Bindestriche),
+   `source` und `origin` (ohne gültige Herkunft bricht das Skript ab).
 2. Lokal `fetch` und `record --missing`, oder PR öffnen: Die CI lädt und
    rechnet neue Builds und legt sie als Artefakt `golden-recorded` ab. Dateien
    aus dem Artefakt in den PR übernehmen.
@@ -88,12 +88,99 @@ unsere Werte nicht unbemerkt verschieben.
 
 ## Herkunft der Builds
 
-- `pr2-synthetic-fixture`: synthetischer Testbuild aus den Bridge-Tests
+- `pr2-synthetic-fixture` (`origin: "synthetic"`): synthetischer Testbuild aus den Bridge-Tests
   (PR #2), mit PoB-Release v0.23.1 aufgezeichnet.
-- `pobb-ljOBlCON5WGB`: öffentlicher Build von pobb.in (Tree 0.5), der im
+- `pobb-ljOBlCON5WGB` (`origin: "gui"`): öffentlicher Build von pobb.in (Tree 0.5), der im
   PR-#2-Lauf vom 2026-11-24 exakt den GUI-Werten entsprach. In der CI geladen
   und aufgezeichnet, weil pobb.in aus der Entwicklungs-Sandbox nicht
   erreichbar ist.
+- `guide-<skill>-<teil>-<profil>` (23 Builds, `origin: "headless-export"`):
+  **Regressionskorpus aus unseren eigenen Guides**, keine GUI-Referenzen.
+  Quellen: `examples/guides/lightning-arrow.json` (Ranger/Deadeye),
+  `examples/guides/boneshatter.json` (Warrior/Titan) und
+  `evals/reference-builds/skeletal-storm.view.json` (Witch/Infernalist),
+  Daten-Release `poe2-0.5.5.10+r15`.
+  - je Guide die 6 Stufen (Akt 1 bis 5, Endgame; Level 12 bis 100) mit dem
+    Calc-Profil `mapping`, das Endgame zusätzlich mit `pinnacle` (7 je Guide);
+  - je Guide die Gear-Stufen (`gear-<tier>`), also der Endgame-Build mit den
+    Items der Stufe, so wie S7 ihn gemessen hat (`geared()` in
+    `packages/agents`), einmal je gespeichertem Ergebnis: Lightning Arrow und
+    Boneshatter je 1. Bei beiden Guides sind `start` und `mid` derselbe Build
+    (gleiche Items), deshalb nur einer. Basis ist der Ziel-Build `S5.target`
+    des Guide-Laufs, aus der Lauf-Datei nach
+    `evals/golden/sources/<skill>.target.json` kopiert.
+  - Abgelehnt: `guide-skeletal-storm-gear-start-mapping`. Ohne Lauf-Datei gibt
+    es keinen `S5.target`, und die Endgame-Stufe mit den Items weicht vom
+    gespeicherten Ergebnis ab (Life, Mana, TotalEHP).
+
+  Die Stufen tragen außer der Platzhalter-Waffe keine Items. Rüstung und
+  Resistenzen ändern sich deshalb nur in den Gear-Builds, und bei
+  `TotalDot`, `EnergyShield`, `Spirit` und `ChaosResist` ändert sich in diesen
+  Builds nichts. Schaden von Minions vergleicht der Runner nicht
+  (`compareStats` in `config.json`): Bei Skeletal Storm ist `CombinedDPS` 0,
+  dort prüfen die Builds nur Verteidigung und Attribute. Die beiden Profile
+  unterscheiden sich dort nur in `TotalEHP`.
+
+  `tools/make-golden-builds.mjs` lädt jeden Build so in den headless PoB wie
+  der Server (Klassen-Basisbuild plus Patch, Item-Text aus dem Katalog des
+  Daten-Release), mit den Config-Werten des Calc-Profils
+  (`config/calc-profiles/`), und speichert PoB's eigenen XML-Export. Bei
+  `mapping` steht `enemyIsBoss=None` in der Datei. Bei `pinnacle` fehlt der
+  Eintrag, weil `Pinnacle` PoB's Standardwert ist (`defaultIndex` in
+  `Modules/ConfigOptions.lua`) und PoB Standardwerte nicht speichert. Die
+  Notiz im Manifest nennt deshalb die Config-Werte des Profils, dazu
+  Guide-Datei, Stufe, Daten-Release, PoB-Commit und das Guide-Ergebnis
+  (`calcId`).
+
+  Vor dem Schreiben prüft das Skript zweimal gegen das im Guide gespeicherte
+  PoB-Ergebnis. Erstens muss der Zustand mit dem Profil gerechnet in allen
+  verglichenen Werten (`config.json`) dem gespeicherten Ergebnis gleichen.
+  Zweitens muss die exportierte XML, neu geladen und wie gespeichert
+  gerechnet, dieselben Werte ergeben. Weicht etwas ab, ist das ein Fehler,
+  und der Build wird nicht geschrieben. `calcId` und `inputHash` werden nicht
+  verglichen: Sie hängen am Daten-Hash der PoB-Installation und am Text der
+  gespeicherten XML und sind auf einem anderen Rechner mit demselben
+  gepinnten PoB anders. Das Skript bricht ab, wenn der Commit in
+  `<pob-home>/PathOfBuilding-PoE2` nicht `POB_REF` aus `tools/setup_pob.sh`
+  ist.
+
+  **Was diese Builds beweisen und was nicht:** Die XMLs hat headless PoB
+  geschrieben, nicht die PoB-GUI. Der GUI-Abgleich in `record` vergleicht hier
+  PoB mit sich selbst und zeigt nur, dass Export und erneutes Laden dieselben
+  Zahlen ergeben (Round-Trip). Dass headless so rechnet wie die GUI, zeigen nur
+  Builds mit `origin: "gui"` und `real-builds.yml`. Die im Projektplan
+  geforderten 20+ GUI-Referenzen sind damit **weiter offen**. Nützlich ist der
+  Korpus trotzdem: Er enthält genau die Builds, die Astrolabe selbst erzeugt
+  (mehrere Klassen und Aszendenzen, Level 12 bis 100, zwei
+  Gegner-Einstellungen, Builds mit Ausrüstung). Nach einem PoB-Update oder
+  einer Änderung an Bridge, Patch-Pfad oder Item-Text zeigt der Diff der
+  Sollwerte, welche dieser Zahlen sich verschieben. `check` und `compare` zählen die Builds
+  je Herkunft getrennt.
+
+  Neu erzeugen (Katalog des Daten-Release der Guides, z. B. aus dem
+  GitHub-Release `data-poe2-0.5.5.10-r15`, in ein leeres Verzeichnis
+  entpackt):
+
+  ```bash
+  pnpm build
+  node tools/make-golden-builds.mjs --catalog <katalog> --pob-home .pob \
+    --target lightning-arrow=evals/golden/sources/lightning-arrow.target.json \
+    --target boneshatter=evals/golden/sources/boneshatter.target.json \
+    lightning-arrow=examples/guides/lightning-arrow.json \
+    boneshatter=examples/guides/boneshatter.json \
+    skeletal-storm=evals/reference-builds/skeletal-storm.view.json
+  python tools/golden_builds.py record --missing
+  ```
+
+  Das Profil fürs Endgame und für die Stufen davor kommt aus
+  `config/agents/stages.json` (`s6.calcProfiles`, das erste für alle Stufen,
+  alle für das Endgame), das Profil der Gear-Builds aus dem Guide. Ids, die
+  schon im Manifest stehen, bleiben, wie sie sind. `--force` schreibt sie neu
+  und löscht ihre `expected/<id>.json`, die danach `record --missing` neu
+  aufnimmt. Höchstens `--max-stages` Stufen je Guide (Standard 8), gleichmäßig
+  verteilt, die erste und die letzte immer dabei. Der Lauf mit den Builds
+  oben endet mit Code 1, weil er die abgelehnte Gear-Stufe von Skeletal Storm
+  meldet.
 - Abgelehnt: `pobb-fFCc0Ca4ROzt` (Tree 0.4). Stimmt bei DPS, Leben und
   Resistenzen, aber Rüstung, Ausweichen und EHP weichen von den GUI-Werten ab
   (PR #2 vergleicht diese Werte nicht).

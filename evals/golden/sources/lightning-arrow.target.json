@@ -1,0 +1,538 @@
+{
+  "$comment": "Endgame target build (S5.target) of the guide run, copied from the run file; the gear tiers of the guide are this state wearing the tier items (packages/agents s7-gear geared()). Input of tools/make-golden-builds.mjs.",
+  "guideId": "0bf7e40f-7669-4999-a71b-ccdeaba0c28d",
+  "runId": "0bf7e40f-7669-4999-a71b-ccdeaba0c28d",
+  "result": "S5.target",
+  "state": {
+    "classId": "Ranger",
+    "ascendancyId": "Ranger1",
+    "level": 100,
+    "tree": {
+      "allocated": [
+        {
+          "nodeId": "56651",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "35234",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "35660",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "18548",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "28992",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "22795",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "42781",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "55429",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "22049",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "4313",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "6789",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "43923",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "19104",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "60505",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "65009",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "45712",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "33729",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "44204",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "29517",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "18818",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "21314",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "12611",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "32155",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "25700",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "64213",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "61246",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "41096",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "49461",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "144",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "29582",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "32701",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "43877",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "51522",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "56493",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "21746",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "46782",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "53698",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "20916",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "28050",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "63888",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "26068",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "37389",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "28061",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "35878",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "9275",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "5704",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "62166",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "19337",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "35987",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "48401",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "10909",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "33053",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "17726",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "11826",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "4844",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "58013",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "50795",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "26598",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "54176",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "55463",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "27875",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "23915",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "41529",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "43691",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "24647",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "53149",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "32683",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "56045",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "38676",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "27910",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "53938",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "36931",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "61196",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "32545",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "34233",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "14725",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "49220",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "12925",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "36479",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "33866",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "7576",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "42857",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "10364",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "13419",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "14958",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "17548",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "630",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "20024",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "44223",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "4157",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "11604",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "17088",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "42750",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "37691",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "50635",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "25971",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "9050",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "16489",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "28556",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "59881",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "44605",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "13081",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "14254",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "8092",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "59028",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "41210",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "97",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "59915",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "43578",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "52442",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "2455",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "48588",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "48568",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "26786",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "30820",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "25170",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "19442",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "64352",
+          "weaponSet": 0
+        },
+        {
+          "nodeId": "44345",
+          "weaponSet": 0
+        }
+      ],
+      "ascendancy": ["61461", "42416", "41875", "3987", "39723", "5817", "24295", "46854"]
+    },
+    "skills": [
+      {
+        "key": "main",
+        "role": "main",
+        "gem": {
+          "gemId": "Metadata/Items/Gems/SkillGemLightningArrow",
+          "level": 20,
+          "quality": 0
+        },
+        "supports": [
+          {
+            "gemId": "Metadata/Items/Gems/SupportGemLightningInfusion",
+            "level": 1,
+            "quality": 0
+          },
+          {
+            "gemId": "Metadata/Items/Gems/SupportGemChain",
+            "level": 1,
+            "quality": 0
+          },
+          {
+            "gemId": "Metadata/Items/Gems/SupportGemCatalysingElements",
+            "level": 1,
+            "quality": 0
+          },
+          {
+            "gemId": "Metadata/Items/Gems/SupportGemDeadlyCurrent",
+            "level": 1,
+            "quality": 0
+          }
+        ]
+      }
+    ],
+    "items": [
+      {
+        "slot": "Weapon 1",
+        "item": {
+          "kind": "crafted",
+          "baseItemId": "Crude Bow",
+          "rarity": "normal",
+          "mods": [],
+          "socketables": []
+        }
+      }
+    ],
+    "config": {}
+  }
+}

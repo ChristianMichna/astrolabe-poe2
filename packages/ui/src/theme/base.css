@@ -11,6 +11,10 @@ body {
   min-height: 100%;
 }
 
+html {
+  font-size: var(--ef-root-size);
+}
+
 body {
   background-color: var(--ef-color-ground);
   background-image: var(--ef-ambient);

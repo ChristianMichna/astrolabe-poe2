@@ -1,0 +1,33 @@
+{
+  "$comment": "Settings of the synergy candidate search (packages/synergy, ADR-0008). Ranking weights, limits and the grouping of mechanic namespaces only; no game values. Scores only order candidates and never leave the package.",
+  "version": "synergy-candidates-1",
+  "relationWeights": {
+    "neutralizesDrawback": 1.0,
+    "exploitsDrawback": 1.0,
+    "enables": 0.8,
+    "itemCondition": 0.6,
+    "scales": 0.5,
+    "mentions": 0.3,
+    "noted": 0.6
+  },
+  "confidenceWeights": { "high": 1.0, "low": 0.5 },
+  "supportWeights": { "full": 1.0, "partial": 0.7, "none": 0.3, "unknown": 0.7 },
+  "keylessRarity": 1.0,
+  "inBuildBonus": 1.5,
+  "minScore": 0,
+  "maxProvidersPerKey": 60,
+  "maxConsumersPerKey": 60,
+  "maxCandidates": 5000,
+  "enablesNamespaces": ["condition", "enemyCondition", "multiplier", "keystone", "skill"],
+  "buildRestrictionNamespaces": ["skillType", "skill"],
+  "equivalentNamespaces": [["mod", "stat"]],
+  "relationPriority": [
+    "neutralizesDrawback",
+    "exploitsDrawback",
+    "enables",
+    "scales",
+    "mentions",
+    "itemCondition"
+  ],
+  "scalesProviderKinds": ["uniqueItem", "passiveNode"]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@astrolabe/synergy",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Synergy candidates (F-26, ADR-0008): a deterministic, ranked list of entity combinations derived from the release's mechanics index.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@astrolabe/contracts": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3",
+    "vitest": "5.1.1"
+  }
+}

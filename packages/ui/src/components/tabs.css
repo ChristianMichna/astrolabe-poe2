@@ -156,7 +156,7 @@
   align-items: center;
   padding: var(--ef-space-1) var(--ef-space-2);
   text-align: center;
-  transform: translate(-50%, -14px);
+  transform: translate(-50%, -0.875rem);
 }
 
 /* Side marks: label beside the mark, pointing outwards */
@@ -174,7 +174,7 @@
     ". hint";
   justify-items: start;
   text-align: left;
-  transform: translate(-13px, -15px);
+  transform: translate(-0.8125rem, -0.9375rem);
 }
 
 .ef-tabs--dial .ef-tabs__tab--start {
@@ -183,7 +183,7 @@
     "hint .";
   justify-items: end;
   text-align: right;
-  transform: translate(calc(-100% + 13px), -15px);
+  transform: translate(calc(-100% + 0.8125rem), -0.9375rem);
 }
 
 .ef-tabs__tab--end .ef-tabs__mark,

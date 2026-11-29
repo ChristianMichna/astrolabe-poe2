@@ -229,6 +229,16 @@ Charakterlevel der Stufe erfüllt (nie über dem Ziellevel). Ein Gem, das in der
 nutzbar ist, behält sein niedrigstes Level, damit G3 es benennen kann. Die Berechnungen der Stufen
 laufen mit diesen Leveln.
 
+## Respecs zwischen Stufen (F-06)
+
+`start.ts` reicht `s6.respec` aus `config/agents/stages.json` (`maxRespecs`, `maxRefund`,
+`metric`) an den Optimizer, die Schwelle je Stufe (`respecMinGainRatio`) kommt aus der Stufenart
+über `respecGain` in `packages/agents`. Für Minion-Builds bildet `respecFor` die Metrik über
+`minion.statMap` ab, wie `objectiveFor` das Ziel. Stufen, deren Respec-Prüfung PoB nicht
+berechnen konnte (`respecSkipped`), landen als Warnung im Log. `maxRespecs` bleibt 0, bis
+Respec-Kosten gemessen werden (das Schema lehnt mehr ab, weil G6 jeden Respec ohne Kosten
+ablehnt); vorher muss `respecSkipped` auch in Plan und Guide sichtbar werden.
+
 ## Patch-Revalidierung (F-19)
 
 `src/tools/revalidate.ts` prüft einen gespeicherten Guide gegen neuere Daten-Releases:

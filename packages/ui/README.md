@@ -38,7 +38,9 @@ und Abständen (Präfix `--ef-`). Komponenten und App-CSS nutzen nur
 | Herkunft | `prov-pob/market/derived/gamedata/sample/uncalibrated` |
 | Glas | `--ef-glass-sheen`, `--ef-ambient`, `--ef-gradient-hairline` |
 | Schrift | `--ef-font-display` (Marcellus SC), `--ef-font-body`/`--ef-font-flavour` (Alegreya Sans), `--ef-font-mono` (IBM Plex Mono) |
-| Abstände | `--ef-space-1…7` = 4/8/12/16/24/32/48 px |
+| Abstände | `--ef-space-1…7` = 4/8/12/16/24/32/48 px bei Basisgröße, in `rem` |
+| Skalierung | `--ef-root-size` (Wurzel-Schriftgröße auf `html`): 16 px bis 1920 px Fensterbreite, dann fließend bis 24 px bei 3840; alle Längen-Tokens sind `rem` und wachsen mit. Neue Längen in `rem`, nicht `px` (Ausnahme: Haarlinien, viewBox-Einheiten) |
+| Lesebreite | `--ef-measure` (78ch): längste Zeile für Fließtext |
 | Form | keine Rundungen, Haarlinien `--ef-hairline`, Eckwinkel `--ef-bracket`, Fasen `--ef-chamfer-sm/md`, Astrolabium `--ef-dial-size` |
 
 ## Bausteine

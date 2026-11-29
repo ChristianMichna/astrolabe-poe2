@@ -410,3 +410,46 @@ fehlschlagender Lauf halbiert, bis die einzelnen Dateien feststehen. Mehr als
 `itemArt.maxFailedShare` (`game-data.json`) ohne Bild lässt den Schritt scheitern.
 `catalog --item-art <dir>` setzt `BaseItem.icon` (`assets/items/<datei>`) und kopiert die Bilder
 ins Release; ohne Bild bleibt das Feld leer und `findings.json` nennt es.
+
+## Mechanik-Index (ADR-0008, F-26)
+
+`catalog` schreibt neben den Shards `mechanics.json` (`MechanicsIndex`, im Manifest unter
+`indexes` mit SHA-256). Grundlage sind drei Roh-Arten aus `lua/extract.lua`, die PoBs eigenen
+ModParser lesen:
+
+| Roh-Art            | Quelle in PoB                                                      |
+| ------------------ | ------------------------------------------------------------------ |
+| `uniqueModifiers`  | `main.uniqueDB`: `modList` und `extra` je Zeile (schon von PoB geparst) |
+| `passiveModifiers` | `main.tree[...].nodes[id].mods[i]` (`list`, `extra`)               |
+| `modModifiers`     | `modLib.parseMod` je Textzeile der Affix-Mods, Spanne ganz oben      |
+
+Werte verlassen PoB nicht: Der Extraktor behält nur das Vorzeichen, Flag-Namen statt Bitmasken
+und Skill-Typen als Namen; Zahlenfelder von Tags (Schwellen, Teiler, Grenzen) bleiben in PoB.
+Eine Spanne, die die Null kreuzt, wird an beiden Enden geparst und heißt dann `mixed`; sie zählt
+für `usualPolarity` gegen beide Vorzeichen. Schalter an Tags ändern den Namen (`neg` →
+`Not/`, `upper` → `AtMost/`, siehe `tagFlags`); unbekannte Schalter sind Warnungen. Grenze: Bei einem Tag mit Namensliste (`varList`)
+bekommt jeder Name das Präfix; PoB meint dort „keiner davon", der Index sagt „nicht A",
+„nicht B" einzeln.
+Skill-Entitäten tragen die Katalog-ID (PoBs `gameId`), nie den Schlüssel aus PoBs Gem-Tabelle. `src/normalize/mechanics.ts` macht daraus Facetten (`effect`,
+`grants`, `requires`, `scalesWith`, `overrides`, `mentions`) auf Schlüssel `<namespace>:<name>`.
+Welche PoB-Tag-Art in welchen Namensraum geht, steht in `config/data-pipeline/mechanics.json`
+(`--mechanics`, abschaltbar mit `--no-mechanics`); eine neue Tag-Art erscheint in
+`findings.json` unter `summary.mechanics.unknownTags`. Keystone- und Skill-Namen werden auf
+Katalog-IDs aufgelöst; mehrdeutige oder fehlende Namen sind Warnungen, nie geraten. Zeilen, an
+denen PoBs Parser scheitert, sind `support: none` mit Warnung. `usualPolarity` je Schlüssel ist
+das Mehrheits-Vorzeichen über die rollbaren Affixe (`usualPolarity` in der Konfig); ein Wert mit
+dem anderen Vorzeichen ist ein Nachteil.
+
+LIST-Modifier, die einen anderen Modifier umschließen (PoB wendet ihn auf Gegner, Minions oder
+per Aura an), stehen unter `wrappers`: Ihre inneren Facetten ersetzen die Hülle und bekommen
+ein Präfix (`mod:Enemy/...`); Bedingungen und Multiplikatoren von Gegnern wandern in
+`enemyCondition`/`enemyMultiplier`, damit eine gesetzte Gegner-Bedingung die Facette trifft,
+die sie verlangt.
+
+Probleme werden je Art zusammengefasst (Anzahl und Beispiele in `findings.json`). Das `gate`
+der Konfig lässt den Release scheitern, wenn zu viele Zeilen `none` sind, zu viele Zeilen
+Teile haben, die die Konfig nicht abbildet, oder zu wenige Katalog-Entitäten im Index stehen.
+
+Stand PoB 0.23.1 (28.11.2026): 442 Uniques, 4494 Passives, 9054 Mods; 17 440 Zeilen voll, 578
+teilweise und 1911 nicht von PoB berechnet; 47 Zeilen mit nicht abgebildeten Teilen; 1530
+Schlüssel, davon 209 mit üblichem Vorzeichen; rund 5,5 MB.

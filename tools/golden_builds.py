@@ -81,6 +81,26 @@ class Outcome:
     status: str  # "ok" | "regression" | "missing" | "error" | "pob-changed"
     detail: str = ""
     diffs: list[Diff] = field(default_factory=list)
+    origin: str = ""
+
+
+# Where a build file comes from (manifest field "origin"). Only "gui" builds prove that
+# headless PoB calculates like the PoB GUI; "headless-export" builds were written by
+# headless PoB itself, so their GUI values only show that export and load round-trip.
+ORIGINS = {
+    "gui": "GUI-Referenz",
+    "synthetic": "synthetisch",
+    "headless-export": "headless-export",
+}
+
+
+def origin_summary(origins: list[str]) -> str:
+    """E.g. "1 GUI-Referenz, 1 synthetisch, 30 headless-export" (only origins that occur)."""
+    parts = [f"{origins.count(o)} {label}" for o, label in ORIGINS.items() if o in origins]
+    unknown = len([o for o in origins if o not in ORIGINS])
+    if unknown:
+        parts.append(f"{unknown} ohne Herkunft")
+    return ", ".join(parts)
 
 
 def compare_stats(actual: dict, expected: dict, keys: list[str], tol: Tolerance) -> list[Diff]:
@@ -120,16 +140,17 @@ def report(outcomes: list[Outcome], pob_version: str, pob_ref: str | None) -> st
     lines = [
         f"## Golden Builds gegen Path of Building {pob_version or '?'}",
         "",
-        f"PoB-Commit `{pob_ref or '?'}`. {len(outcomes)} Builds, {ok} unverändert, {len(outcomes) - ok} mit Befund.",
+        f"PoB-Commit `{pob_ref or '?'}`. {len(outcomes)} Builds "
+        f"({origin_summary([o.origin for o in outcomes])}), {ok} unverändert, {len(outcomes) - ok} mit Befund.",
         "",
-        "| Build | Ergebnis | Details |",
-        "|---|---|---|",
+        "| Build | Herkunft | Ergebnis | Details |",
+        "|---|---|---|---|",
     ]
     icons = {"ok": "✅", "regression": "❌ Abweichung", "missing": "⚠️ nicht aufgezeichnet",
              "error": "❌ Fehler", "pob-changed": "🔁 PoB-Version gewechselt"}
     for o in outcomes:
         detail = o.detail or ", ".join(f"{d.stat} {fmt(d.actual)} statt {fmt(d.expected)}" for d in o.diffs)
-        lines.append(f"| {o.id} | {icons.get(o.status, o.status)} | {detail} |")
+        lines.append(f"| {o.id} | {ORIGINS.get(o.origin, o.origin or '?')} | {icons.get(o.status, o.status)} | {detail} |")
     return "\n".join(lines)
 
 
@@ -147,6 +168,7 @@ class BumpRow:
     status: str  # "same" | "changed" | "error" | "missing"
     detail: str = ""
     changes: list[Change] = field(default_factory=list)
+    origin: str = ""
 
 
 def bump_changes(actual: dict, expected: dict, keys: list[str], tol: Tolerance) -> list[Change]:
@@ -177,7 +199,8 @@ def bump_report(rows: list[BumpRow], old_refs: list[str], new_ref: str | None, p
         f"## PoB-Update: Golden Builds mit Path of Building {pob_version or '?'}",
         "",
         f"Vorher aufgezeichnet mit {', '.join(f'`{r}`' for r in old_refs) or '?'}, jetzt gerechnet mit `{new_ref or '?'}`.",
-        f"{len(rows)} Builds: {same} unverändert, {len(changed)} mit geänderten Werten, {len(failed)} nicht gerechnet.",
+        f"{len(rows)} Builds ({origin_summary([r.origin for r in rows])}): {same} unverändert, "
+        f"{len(changed)} mit geänderten Werten, {len(failed)} nicht gerechnet.",
         "",
     ]
     if changed or failed:
@@ -208,6 +231,9 @@ def entries(only: list[str] | None) -> list[dict]:
     ids = [b["id"] for b in builds]
     if len(ids) != len(set(ids)):
         raise SystemExit("error: duplicate ids in evals/golden/manifest.json")
+    bad = [b["id"] for b in builds if b.get("origin") not in ORIGINS]
+    if bad:
+        raise SystemExit(f"error: manifest entries without a valid origin ({', '.join(ORIGINS)}): {', '.join(bad)}")
     if only:
         unknown = set(only) - set(ids)
         if unknown:
@@ -360,21 +386,22 @@ def cmd_check(args) -> int:
     for b in entries(args.only):
         bid = b["id"]
         if not build_path(bid).exists() or not expected_path(bid).exists():
-            outcomes.append(Outcome(bid, "missing", "`fetch` und `record` ausführen"))
+            outcomes.append(Outcome(bid, "missing", "`fetch` und `record` ausführen", origin=b["origin"]))
             continue
         expected = load_json(expected_path(bid))
         if expected.get("pobRef") != ref:
             outcomes.append(Outcome(bid, "pob-changed",
-                                    f"aufgezeichnet mit `{expected.get('pobRef')}`, gepinnt ist `{ref}`: neu aufzeichnen und Diff prüfen"))
+                                    f"aufgezeichnet mit `{expected.get('pobRef')}`, gepinnt ist `{ref}`: neu aufzeichnen und Diff prüfen",
+                                    origin=b["origin"]))
             continue
         try:
             _, result = evaluate(pob, engine, bid)
         except pob.PoBError as exc:
-            outcomes.append(Outcome(bid, "error", str(exc).splitlines()[0][:200]))
+            outcomes.append(Outcome(bid, "error", str(exc).splitlines()[0][:200], origin=b["origin"]))
             continue
         pob_version = result.get("pobVersion") or pob_version
         diffs = compare_stats(result["stats"], expected["stats"], cfg["compareStats"], tol)
-        outcomes.append(Outcome(bid, "regression" if diffs else "ok", diffs=diffs))
+        outcomes.append(Outcome(bid, "regression" if diffs else "ok", diffs=diffs, origin=b["origin"]))
 
     text = report(outcomes, pob_version, ref)
     print(text)
@@ -400,7 +427,7 @@ def cmd_compare(args) -> int:
     for b in entries(args.only):
         bid = b["id"]
         if not build_path(bid).exists() or not expected_path(bid).exists():
-            rows.append(BumpRow(bid, "missing", "kein Vergleichswert vorhanden"))
+            rows.append(BumpRow(bid, "missing", "kein Vergleichswert vorhanden", origin=b["origin"]))
             continue
         expected = load_json(expected_path(bid))
         old = str(expected.get("pobRef") or "unbekannt")
@@ -409,11 +436,11 @@ def cmd_compare(args) -> int:
         try:
             _, result = evaluate(pob, engine, bid)
         except pob.PoBError as exc:
-            rows.append(BumpRow(bid, "error", str(exc).splitlines()[0][:200]))
+            rows.append(BumpRow(bid, "error", str(exc).splitlines()[0][:200], origin=b["origin"]))
             continue
         pob_version = result.get("pobVersion") or pob_version
         changes = bump_changes(result["stats"], expected["stats"], cfg["compareStats"], exact)
-        rows.append(BumpRow(bid, "changed" if changes else "same", changes=changes))
+        rows.append(BumpRow(bid, "changed" if changes else "same", changes=changes, origin=b["origin"]))
     text = bump_report(rows, old_refs, ref, pob_version)
     print(text)
     if args.out:
