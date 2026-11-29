@@ -901,3 +901,113 @@ describe("real candidate source against the fixture index", () => {
     }
   });
 });
+
+describe("S7 synergy scan port", () => {
+  const measurement = (candidateId: string) =>
+    SynergyMeasurement.parse({
+      candidateId,
+      dataReleaseId: SYN_RELEASE,
+      pobVersion: "v9.9.9",
+      calcProfile: "mapping",
+      objective: "CombinedDPS",
+      verdict: "uncalibrated",
+      reason: "a member line is not calculated",
+    });
+  const discovery = {
+    config: {
+      revision: "1",
+      objectives: [{ profile: "mapping", stat: "CombinedDPS" }],
+      minShare: 0.02,
+      maxCandidates: 25,
+    },
+    configPath: "config/synergy/discovery.json",
+  } as never;
+
+  it("replaces the measurements of a run, leaving other runs alone", async () => {
+    const { synergyPortOf } = await import("../src/start.js");
+    const { service: s, store } = service();
+    const other = "22222222-2222-4222-8222-222222222222";
+    store.saveMeasurement(other, measurement("syn_0000000000000009"));
+    const port = synergyPortOf(discovery, s, store);
+    await port.record(RUN_ID, [measurement("syn_0000000000000001")]);
+    await port.record(RUN_ID, [measurement("syn_0000000000000002")]);
+    expect([...store.measurementsOf(RUN_ID).keys()]).toEqual(["syn_0000000000000002"]);
+    expect([...store.measurementsOf(other).keys()]).toEqual(["syn_0000000000000009"]);
+    await port.record(RUN_ID, []);
+    expect(store.measurementsOf(RUN_ID).size).toBe(0);
+  });
+
+  it("keeps the old measurements when a new one breaks the contract", async () => {
+    const { service: s, store } = service();
+    store.replaceMeasurements(RUN_ID, [measurement("syn_0000000000000001")]);
+    expect(() =>
+      store.replaceMeasurements(RUN_ID, [{ candidateId: "bad" } as unknown as SynergyMeasurement]),
+    ).toThrow();
+    expect([...store.measurementsOf(RUN_ID).keys()]).toEqual(["syn_0000000000000001"]);
+    expect(s).toBeDefined();
+  });
+
+  it("gives candidates involving the build, without hints PoB cannot measure", async () => {
+    const src: SynergyCandidateSource & { candidates: ReturnType<typeof vi.fn> } = {
+      candidates: vi.fn(() => [candidate("syn_0000000000000001")] as never),
+    };
+    const { service: s } = service({ source: src });
+    const out = s.candidatesFor(TARGET_STATE as never);
+    expect(out).toMatchObject({ status: "ok", candidates: [{ id: "syn_0000000000000001" }] });
+    const input = src.candidates.mock.calls[0]?.[0] as {
+      build: unknown;
+      filter: { includeUncalibrated: boolean; refs: { kind: string; id: string }[] };
+    };
+    expect(input.build).toMatchObject({ classId: "FixClassA" });
+    expect(input.filter.includeUncalibrated).toBe(false);
+    expect(input.filter.refs).toEqual(
+      expect.arrayContaining([
+        { kind: "characterClass", id: "FixClassA" },
+        { kind: "passiveNode", id: "FixNodeA" },
+      ]),
+    );
+  });
+
+  it("says why there are no candidates without an index or a source", async () => {
+    const src: SynergyCandidateSource = { candidates: () => [] };
+    expect(
+      service({ index: missing, source: src }).service.candidatesFor(TARGET_STATE as never),
+    ).toMatchObject({ status: "unavailable", reason: expect.stringMatching(/mechanics index/) });
+    expect(service().service.candidatesFor(TARGET_STATE as never)).toMatchObject({
+      status: "unavailable",
+      reason: expect.stringMatching(/Candidate generation/),
+    });
+  });
+
+  it("turns a broken source into a rejection of the port", async () => {
+    const { synergyPortOf } = await import("../src/start.js");
+    const { service: s, store } = service({
+      source: { candidates: () => [{ id: "syn_bad" }] as never },
+    });
+    await expect(
+      synergyPortOf(discovery, s, store).candidates(TARGET_STATE as never),
+    ).rejects.toThrow(/do not match the contract/);
+  });
+
+  it("fails the start with the cause when the discovery config is missing or invalid", async () => {
+    const { startServer } = await import("../src/start.js");
+    const { options } = await import("./start-options.js");
+    const { existsSync, writeFileSync } = await import("node:fs");
+    const dir = mkdtempSync(join(tmpdir(), "astrolabe-discovery-config-"));
+    const invalid = join(dir, "invalid.json");
+    writeFileSync(invalid, JSON.stringify({ revision: "1" }));
+    for (const [path, message] of [
+      [join(dir, "missing.json"), /Cannot read synergy discovery config/],
+      [invalid, /Invalid synergy discovery config/],
+    ] as const) {
+      const opts = { ...options(), calc: "fake" as const, synergyDiscoveryConfigPath: path };
+      const error: unknown = await startServer(opts).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect((error as Error).message).toMatch(message);
+      expect((error as Error).cause).toBeDefined();
+      expect(existsSync(opts.databasePath)).toBe(false);
+    }
+  });
+});

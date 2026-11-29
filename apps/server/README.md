@@ -428,6 +428,13 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
   `config/synergy/candidates.json`) baut der Server die Quelle aus `packages/synergy`. Passen mehr
   Kandidaten als `maxCandidates`, antwortet das Tool mit `invalid_request` und der Bitte, den
   Filter einzuschränken. Andere Fehler der Quelle bleiben interne Fehler.
+- **Synergie-Messung in S7** (`SynergyPort` aus `packages/agents`): Mit
+  `synergyDiscoveryConfigPath` (`--synergy-discovery-config`, Standard
+  `config/synergy/discovery.json`, vor jedem Schreiben gelesen) bekommt der Lauf den Port.
+  `SynergyService.candidatesFor` liefert die Kandidaten zu den Entitäten des Zielbuilds ohne
+  reine Hinweise (`pobSupport: none`), oder `unavailable` mit Grund ohne Index bzw. Quelle.
+  `SynergyStore.replaceMeasurements` ersetzt die Messungen des Laufs in einer Transaktion. Nach
+  einem Redo von S5 zeigt `synergy_lookup` bis zur nächsten S7-Messung noch die alten Messungen.
 - Offen: ein Weg für Claude, Notizen einzureichen (Vertrag hat bisher nur `synergy.lookup`), ein
   Feld in `SynergyLookupOutput` für unvollständige Notizen (heute nur im Status),
   `satisfiedKeys` aus dem Build, Anbindung im Desktop (`apps/desktop`).
