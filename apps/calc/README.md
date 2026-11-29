@@ -110,6 +110,8 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
 - `unsupportedModSources`: dieselben Zeilen, je mit jeder Quelle (`item` mit
   PoB-Slot-Name oder `passive` mit Knoten-Id), sortiert; so kann der Guide sagen,
   welches Item oder welcher Knoten nicht mitgerechnet ist.
+  Auch gesockelte Jewels zählen (Quelle `item` mit Slot `Jewel <Knoten-Id>`), aber nur
+  in einem Socket, dessen Passive vergeben ist, wie in PoBs eigener Rechnung.
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.

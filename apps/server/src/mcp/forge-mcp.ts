@@ -161,7 +161,7 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
     "calc_evaluate",
     {
       description:
-        "Calculate a build state with the engine and return stats per calc profile. Use the returned calcId and stat names as calc references. Pass the runId so the calculation uses the player's calc settings of that run; results without it cannot be referenced in a run's text. Costs engine time; compare a few variants, not dozens.",
+        "Calculate a build state with the engine and return stats per calc profile. Use the returned calcId and stat names as calc references. Pass the runId so the calculation uses the player's calc settings of that run; results without it cannot be referenced in a run's text. Lines in unsupportedMods are not calculated by the engine; unsupportedModSources names the item slot or passive node carrying each. Do not rely on them, do not give them numbers, and prefer choices that avoid them. Costs engine time; compare a few variants, not dozens.",
       inputSchema: z.object({ state: BuildState, runId: RunId.optional() }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -193,6 +193,11 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
               stats: result.stats,
               warnings: result.warnings,
               unsupportedMods: result.unsupportedMods,
+              // Where each line comes from (item slot or passive node id). Absent only when the
+              // engine did not record sources; it is then absent for Claude too, never invented.
+              ...(result.unsupportedModSources === undefined
+                ? {}
+                : { unsupportedModSources: result.unsupportedModSources }),
             };
           }),
         );

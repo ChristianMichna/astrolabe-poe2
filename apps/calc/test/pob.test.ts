@@ -146,6 +146,41 @@ describe.skipIf(!havePob)("calc pool with headless Path of Building", () => {
     await pool.request("build.release", { handle });
   });
 
+  it("names a socketed jewel as the source of its unsupported line", async () => {
+    const xml = await golden("pobb-ljOBlCON5WGB");
+    // A sentence PoB cannot parse, so it is reported as not calculated. Not a game fact.
+    const line = "Astrolabe test line that Path of Building cannot parse";
+    const jewel = `Rarity: Magic\nTest Jewel\nRuby\nLevelReq: 1\nImplicits: 0\n${line}`;
+    const { handle } = await pool.request("build.load", { format: "xml", payload: xml });
+    const before = await pool.request("calc.stats", { handle, profile: "as-saved" });
+    expect(before.unsupportedMods).not.toContain(line);
+    // The golden build has an allocated jewel socket named "Jewel <nodeId>".
+    const socket = /<SocketIdURL name="(Jewel \d+)"/.exec(xml)?.[1];
+    expect(socket).toBeDefined();
+    const socketNode = (socket ?? "").replace("Jewel ", "");
+    const patched = await pool.request("build.applyPatch", {
+      handle,
+      ops: [{ op: "setItem", slot: socket ?? "", itemText: jewel }] as never,
+    });
+    const res = await pool.request("calc.stats", { handle: patched.handle, profile: "as-saved" });
+    expect(res.unsupportedMods).toContain(line);
+    const entry = res.unsupportedModSources?.find((m) => m.line === line);
+    expect(entry?.sources).toEqual([{ kind: "item", slot: socket }]);
+    const validated = await pool.request("calc.validate", { handle: patched.handle });
+    expect(validated.unsupportedMods).toEqual(res.unsupportedModSources);
+    // Without its socket passive the jewel does nothing, so its line is not reported.
+    const unsocketed = await pool.request("build.applyPatch", {
+      handle: patched.handle,
+      ops: [{ op: "deallocateNodes", nodeIds: [socketNode] }] as never,
+    });
+    const gone = await pool.request("calc.stats", {
+      handle: unsocketed.handle,
+      profile: "as-saved",
+    });
+    expect(gone.unsupportedMods).not.toContain(line);
+    await pool.request("build.release", { handle });
+  });
+
   it("rejects bad builds and bad profiles with clear kinds", async () => {
     await expect(
       pool.request("build.load", {
