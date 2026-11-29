@@ -171,7 +171,11 @@ export const GuideView = z.object({
   entities: z.record(z.string().min(1), GuideEntityCard).default({}),
   /** Stored calculation results by calc id, for the numbers of the guide and of its stages. */
   results: z.record(z.string().min(1), CalcResult),
-  /** Catalog references and calc ids the server could not resolve, as `<kind>:<id>` and `calc:<id>`. */
+  /**
+   * Catalog references and calc ids the server could not resolve, as `<kind>:<id>` and
+   * `calc:<id>`, plus `rarity:<id>` and `uniqueVariant:<uniqueId>:<variantId>` for gear. A key can
+   * also be in `names`: then the name is known but its hover card could not be read.
+   */
   unresolved: z.array(z.string().min(1)),
 });
 export type GuideView = z.infer<typeof GuideView>;

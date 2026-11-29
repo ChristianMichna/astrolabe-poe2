@@ -206,9 +206,12 @@ export async function buildGuideView(
   const names: Record<string, string> = {};
   const entities: GuideView["entities"] = {};
   const context = current ? cardContext(guide, catalog, unresolved) : undefined;
+  const seen = new Set<string>();
   for (const ref of collectGuideRefs(guide)) {
     const key = `${ref.kind}:${ref.id}`;
-    if (key in names || unresolved.has(key)) continue;
+    // A card may already have listed this key as unresolved; its own name is still looked up.
+    if (seen.has(key)) continue;
+    seen.add(key);
     const name = current ? refName(catalog, ref.kind, ref.id) : undefined;
     if (name === undefined) {
       unresolved.add(key);
