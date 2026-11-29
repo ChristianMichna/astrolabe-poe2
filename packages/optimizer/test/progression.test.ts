@@ -351,5 +351,194 @@ describe("optimizeProgression", () => {
     it("reports no skipped respec checks when all of them ran", async () => {
       expect((await run(rule)).respecSkipped).toEqual([]);
     });
+
+    describe("declined respecs", () => {
+      const sorted = (ids: readonly string[] | undefined) => [...(ids ?? [])].sort();
+
+      it("reports a re-pick that refunds more than maxRefund", async () => {
+        const result = await run({ ...rule, maxRefund: 0 });
+        expect(result.stages[1]?.respecs).toEqual([]);
+        expect(result.respecDeclined).toHaveLength(1);
+        const [declined] = result.respecDeclined;
+        expect(declined).toMatchObject({
+          stageKey: "mid",
+          reasons: ["refund_too_large"],
+          metric: "Dps",
+          refunds: ["b1"],
+        });
+        expect(sorted(declined?.allocated)).toEqual(["a1", "a2"]);
+        // The player keeps the refunded nodes: the stage stays nested.
+        expect(result.stages[1]?.allocated).toContain("b1");
+      });
+
+      it("reports a re-pick whose gain is below the stage threshold", async () => {
+        // Nested mid: b1 + a1 (Dps 115), re-pick a1 + a2 (Dps 205): +78 %, below +100 %.
+        const result = await run(rule, 1);
+        expect(result.respecDeclined).toEqual([
+          {
+            stageKey: "mid",
+            reasons: ["gain_below_threshold"],
+            metric: "Dps",
+            refunds: ["b1"],
+            allocated: expect.arrayContaining(["a1", "a2"]) as unknown,
+          },
+        ]);
+      });
+
+      it("reports a re-pick whose objective total is not better", async () => {
+        const result = await optimizeProgression({
+          graph: graphOf([
+            { id: "start", edges: ["p1", "l1", "q1"], classStart: true },
+            { id: "p1", edges: ["p2"] },
+            { id: "p2" },
+            { id: "l1" },
+            { id: "q1" },
+          ]),
+          target: ["p1", "p2", "l1", "q1"] as PassiveNodeId[],
+          stages: [
+            { key: "early", budget: 1, objective: { weights: { Res: 1 } } },
+            { key: "mid", budget: 2, respecMinGainRatio: 0.5 },
+          ],
+          objective: { weights: { Life: 1, Dps: 1 } },
+          evaluator: new FakeEvaluator({
+            stats: {
+              p1: { dmg: 30, res: 10 },
+              p2: { dmg: 400 },
+              l1: { life: 200 },
+              q1: { dmg: 50 },
+            },
+          }),
+          config,
+          respec: { maxRespecs: 1, maxRefund: 2, metric: "Life" },
+        });
+        expect(result.respecDeclined).toHaveLength(1);
+        expect(result.respecDeclined[0]).toMatchObject({
+          stageKey: "mid",
+          reasons: ["score_not_better"],
+          metric: "Life",
+          refunds: ["p1"],
+        });
+        expect(sorted(result.respecDeclined[0]?.allocated)).toEqual(["l1", "q1"]);
+      });
+
+      it("reports a re-pick that misses a floor the nested tree meets", async () => {
+        const result = await optimizeProgression({
+          graph: trap,
+          target: trapTarget,
+          stages: [
+            { key: "early", budget: 1 },
+            { key: "mid", budget: 2, respecMinGainRatio: 0.5 },
+            { key: "end", budget: 4 },
+          ],
+          // Life only as a floor, so the floor check is the only part of the rule that blocks.
+          objective: { weights: { Dps: 1 }, floors: { Life: 105 } },
+          evaluator: new FakeEvaluator({
+            stats: { a1: { dmg: 5 }, a2: { dmg: 200 }, b1: { dmg: 10, life: 10 }, b2: {} },
+          }),
+          config: { ...config, floorPenalty: 0.001 },
+          respec: rule,
+        });
+        expect(result.stages[1]?.respecs).toEqual([]);
+        expect(result.respecDeclined).toEqual([
+          expect.objectContaining({
+            stageKey: "mid",
+            reasons: ["adds_floor_violation"],
+            refunds: ["b1"],
+          }),
+        ]);
+      });
+
+      it("lists every reason that blocks, in contract order", async () => {
+        const result = await run({ ...rule, maxRefund: 0 }, 1);
+        expect(result.respecDeclined.map((d) => d.reasons)).toEqual([
+          ["gain_below_threshold", "refund_too_large"],
+        ]);
+      });
+
+      it("reports nothing when the respec is taken", async () => {
+        const result = await run(rule);
+        expect(result.stages[1]?.respecs).toEqual(["b1"]);
+        expect(result.respecDeclined).toEqual([]);
+      });
+
+      it("reports nothing when the re-pick refunds no point", async () => {
+        // The end stage re-picks the whole target tree, which keeps every node of the stage before.
+        const result = await run({ ...rule, maxRefund: 0 });
+        expect(result.respecDeclined.map((d) => d.stageKey)).toEqual(["mid"]);
+        expect(result.stages[2]?.allocated).toHaveLength(4);
+      });
+
+      it("reports nothing and measures nothing more with maxRespecs 0", async () => {
+        const off = new FakeEvaluator(trapModel);
+        const none = new FakeEvaluator(trapModel);
+        const stages = [
+          { key: "early", budget: 1, respecMinGainRatio: 1 },
+          { key: "mid", budget: 2, respecMinGainRatio: 1 },
+        ];
+        const base = {
+          graph: trap,
+          target: trapTarget,
+          stages,
+          objective: { weights: { Dps: 1 } },
+        };
+        const disabled = await optimizeProgression({
+          ...base,
+          evaluator: off,
+          config,
+          respec: { ...rule, maxRespecs: 0 },
+        });
+        const withoutRule = await optimizeProgression({ ...base, evaluator: none, config });
+        expect(disabled.respecDeclined).toEqual([]);
+        expect(off.calls).toBe(none.calls);
+        expect(off.evaluated).toBe(none.evaluated);
+        expect(disabled.evaluations).toBe(withoutRule.evaluations);
+      });
+
+      it("adds no evaluation and does not change the trees", async () => {
+        // Trees and engine load recorded before declined respecs were reported.
+        const evaluator = new FakeEvaluator(trapModel);
+        const result = await optimizeProgression({
+          graph: trap,
+          target: trapTarget,
+          stages: [
+            { key: "early", budget: 1, respecMinGainRatio: 1 },
+            { key: "mid", budget: 2, respecMinGainRatio: 1 },
+            { key: "end", budget: 4, respecMinGainRatio: 1 },
+          ],
+          objective: { weights: { Dps: 1 } },
+          evaluator,
+          config,
+          respec: { ...rule, maxRefund: 0 },
+        });
+        expect(result.respecDeclined).toHaveLength(1);
+        expect(result.stages.map((s) => s.allocated)).toEqual([
+          ["b1"],
+          ["b1", "a1"],
+          ["b1", "a1", "a2", "b2"],
+        ]);
+        expect(result.evaluations).toBe(9);
+        expect(evaluator.calls).toBe(6);
+      });
+
+      it("reports nothing for a stage whose check was skipped or not allowed anymore", async () => {
+        const skipped = await optimizeProgression({
+          graph: trap,
+          target: trapTarget,
+          stages: [
+            { key: "early", budget: 1 },
+            { key: "mid", budget: 2, respecMinGainRatio: 0.5 },
+          ],
+          objective: { weights: { Dps: 1 } },
+          evaluator: new FakeEvaluator(trapModel),
+          config: { ...config, maxEvaluations: 5 },
+          respec: rule,
+        });
+        expect(skipped.respecSkipped).toHaveLength(1);
+        expect(skipped.respecDeclined).toEqual([]);
+        // One respec allowed and used in "mid": "late" is not measured, so it declines nothing.
+        const capped = await runChain({ ...rule, maxRespecs: 1 });
+        expect(capped.respecDeclined).toEqual([]);
+      });
+    });
   });
 });
