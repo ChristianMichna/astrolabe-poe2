@@ -9,6 +9,7 @@ const ANSWER = {
   stageKey: "stage-1",
   label: "Fixture stage",
   pobVersion: "v0.0.1-test",
+  calcProfile: "mapping",
   code: "fixture-pob-code",
 };
 
@@ -17,7 +18,8 @@ function stageWith(items: unknown[] = []): ProgressionStage {
   return {
     key: "stage-1",
     label: "Fixture stage",
-    calcs: { "fixture-profile": { status: "ok", calcId: "calc-1" } },
+    // A profile of config/web/guide-stats.json, so the stage has a shown calculation.
+    calcs: { mapping: { status: "ok", calcId: "calc-1" } },
     state: { items },
   } as unknown as ProgressionStage;
 }
@@ -52,12 +54,12 @@ describe("StagePobCodeExport", () => {
     const field = await screen.findByRole("textbox");
     expect((field as HTMLTextAreaElement).value).toBe("fixture-pob-code");
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      `/api/guides/${GUIDE_ID}/stages/stage-1/pob-code`,
+      `/api/guides/${GUIDE_ID}/stages/stage-1/pob-code?profile=mapping`,
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
     expect(await screen.findByText(/Copied\./)).toBeTruthy();
     expect(copied).toEqual(["fixture-pob-code"]);
-    expect(screen.getByText(/calc profiles fixture-profile/)).toBeTruthy();
+    expect(screen.getByText(/calc profile mapping/)).toBeTruthy();
   });
 
   it("copies the selected field when only the Clipboard API is refused", async () => {
@@ -119,5 +121,22 @@ describe("StagePobCodeExport", () => {
     fireEvent.click(screen.getByRole("button", { name: "Get Path of Building code" }));
     expect(await screen.findByText(/does not understand/)).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("asks for the build as saved when the stage's shown calculation failed", async () => {
+    const fetchMock = vi.fn<(url: string) => Promise<Response>>(() =>
+      answer(200, { ...ANSWER, calcProfile: undefined }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const stage = {
+      ...STAGE,
+      calcs: { mapping: { status: "failed", error: { code: "x", message: "boom" } } },
+    } as unknown as ProgressionStage;
+    render(<StagePobCodeExport guideId={GUIDE_ID} stage={stage} />);
+    fireEvent.click(screen.getByRole("button", { name: "Get Path of Building code" }));
+    expect(await screen.findByText(/own configuration/)).toBeTruthy();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `/api/guides/${GUIDE_ID}/stages/stage-1/pob-code`,
+    ]);
   });
 });

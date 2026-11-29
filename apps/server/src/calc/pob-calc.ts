@@ -42,6 +42,23 @@ export interface PobCalcOptions {
   logger: Logger;
 }
 
+/** What a calculation was made with; written into an exported build (see `exportCode`). */
+export interface PobExportSettings {
+  profile: CalcProfileId;
+  overrides?: ConfigOverrides;
+  mainSkill?: string;
+}
+
+/** Leaves out empty overrides and an absent main skill, which PoB treats as "as saved". */
+function exportSettings(settings: PobExportSettings): PobExportSettings {
+  const { profile, overrides, mainSkill } = settings;
+  return {
+    profile,
+    ...(overrides === undefined || Object.keys(overrides).length === 0 ? {} : { overrides }),
+    ...(mainSkill === undefined ? {} : { mainSkill }),
+  };
+}
+
 /** PoB applied the patch only in part; a result would describe another build than asked for. */
 class PatchDivergedError extends Error {
   readonly kind = "patch_diverged";
@@ -122,13 +139,28 @@ export class PobCalc implements CalcPort {
   }
 
   /**
-   * The Path of Building build code of exactly `state`: the build the
-   * numbers of `state` were calculated on, encoded like PoB's own export.
+   * The Path of Building build code of exactly `state`, encoded like PoB's own export.
+   * With `settings` (the profile and overrides of a result) PoB writes them into the
+   * build's Config tab, so the code opens in PoB with that result's numbers; `calcId` is
+   * then the id PoB calculates for the same build and settings now, to compare with the
+   * stored result (it covers PoB version, game data, profile, build state and main skill).
    */
-  async exportCode(state: BuildState): Promise<string> {
+  async exportCode(
+    state: BuildState,
+    settings?: PobExportSettings,
+  ): Promise<{ code: string; calcId?: CalcId }> {
     return this.withBuild(state, async (handle) => {
-      const exported = await this.options.pool.request("build.export", { handle, format: "code" });
-      return exported.payload;
+      const exported = await this.options.pool.request("build.export", {
+        handle,
+        format: "code",
+        ...(settings === undefined ? {} : exportSettings(settings)),
+      });
+      if (settings === undefined) return { code: exported.payload };
+      const now = await this.options.pool.request("calc.stats", {
+        handle,
+        ...exportSettings(settings),
+      });
+      return { code: exported.payload, calcId: now.calcId };
     });
   }
 

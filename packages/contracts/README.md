@@ -141,6 +141,12 @@ Feld nicht. `calc.validate` (Gate G2) prüft einen Build-Zustand ohne Profil:
 lädt und rechnet er, PoB-Hinweise als `pob_warning`, nicht gerechnete Zeilen
 mit Quelle; `ok` heißt weder Befund noch nicht gerechnete Zeile.
 
+`build.export` nimmt seit 0.32.0 optional `profile`, `overrides` und `mainSkill`:
+Der Worker schreibt sie wie bei `calc.stats` in den Config-Tab und den Hauptskill
+des exportierten Builds, damit PoB beim Öffnen dieselben Zahlen zeigt wie das
+Ergebnis mit diesem Profil (PoB-Code je Guide-Stufe). Ohne `profile` bleibt der
+Export genau der gespeicherte Zustand (gleicher `inputHash`).
+
 ## Befehle
 
 ```bash

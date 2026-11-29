@@ -4,9 +4,14 @@ import { join } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { BuildRequest, type BuildState, CandidateComparisonView } from "@astrolabe/contracts/build";
+import {
+  BuildRequest,
+  type BuildState,
+  CandidateComparisonView,
+  type ProgressionStage,
+} from "@astrolabe/contracts/build";
 import { CalcResult } from "@astrolabe/contracts/calc";
-import { CalcId } from "@astrolabe/contracts/common";
+import { CalcId, CalcProfileId } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
 import { UserIntervention } from "@astrolabe/contracts/forge";
 import {
@@ -31,6 +36,7 @@ import type { TreeIconSource } from "../tree-icons/source.js";
 import { buildCandidateView } from "../runs/candidate-view.js";
 import { buildPassiveTreeData } from "../guides/tree-data.js";
 import { buildFileResolvers } from "../export/build-file-resolvers.js";
+import type { PobExportSettings } from "../calc/pob-calc.js";
 import type { GuideSweeper } from "../tools/guide-sweep.js";
 import { ForgeError } from "../engine/errors.js";
 import type { ForgeEngine } from "../engine/forge-engine.js";
@@ -76,10 +82,14 @@ export interface AppOptions extends ForgeMcpDeps {
   /** The stored guide with this id (see `RunStore.findGuide`), unvalidated; enables the guide and `.build` routes. */
   findGuide?: (guideId: string) => unknown;
   /**
-   * Path of Building build code of a stage's build state (`PobCalc.exportCode`);
+   * Path of Building build code of a stage's build state (`PobCalc.exportCode`), with the
+   * profile, overrides and main skill of the result the guide shows written into it;
    * absent without PoB (calc-fake, catalog-only), then the PoB code route says so.
    */
-  exportPobCode?: (state: BuildState) => Promise<string>;
+  exportPobCode?: (
+    state: BuildState,
+    settings?: PobExportSettings,
+  ) => Promise<{ code: string; calcId?: CalcId }>;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
   findRunByGuide?: (guideId: string) => RunRecord | undefined;
   /** Ids of all stored guides, newest first (see `RunStore.listGuideIds`). */
@@ -109,6 +119,8 @@ const GuideViewQuery = z.object({ revision: z.coerce.number().int().min(0).optio
 
 const GuideParams = z.object({ guideId: z.string().min(1).max(200) });
 const StageParams = GuideParams.extend({ stageKey: z.string().min(1).max(200) });
+/** `?profile=`: the calc profile whose numbers the guide shows for the stage; absent = build as saved. */
+const PobCodeQuery = z.object({ profile: CalcProfileId.optional() });
 /** Name inside the exported `.build` file. */
 const BUILD_FILE_NAME_MAX_CHARS = 80;
 
@@ -372,6 +384,53 @@ export function createApp(options: AppOptions): FastifyInstance {
     return GuideView.parse(await buildGuideView(guide.data, options.catalog, options.calc));
   });
 
+  /**
+   * The profile, overrides and main skill of a stage's stored result for `profile`, so the
+   * exported code opens in PoB with the numbers the guide shows. No result, a failed one or
+   * one that is no longer stored is an error, never an export with other settings.
+   */
+  const stageCalcSettings = async (
+    stage: ProgressionStage,
+    profile: CalcProfileId,
+    guideId: string,
+  ): Promise<{ settings: PobExportSettings; calcId: CalcId }> => {
+    const outcome = stage.calcs[profile];
+    if (outcome === undefined) {
+      throw new ForgeError(
+        "unknown_run",
+        `Stage ${stage.label} of guide ${guideId} has no result for the calc profile ${profile}.`,
+      );
+    }
+    if (outcome.status === "failed") {
+      throw new ForgeError(
+        "calc_unavailable",
+        `The calculation of stage ${stage.label} with the calc profile ${profile} failed: ${outcome.error.message}`,
+      );
+    }
+    const result = await options.calc.getResult(outcome.calcId);
+    if (result === undefined) {
+      throw new ForgeError(
+        "calc_unavailable",
+        `The result ${outcome.calcId} of stage ${stage.label} is not stored on this computer.`,
+      );
+    }
+    if (result.calcProfile !== profile) {
+      throw new ForgeError(
+        "calc_unavailable",
+        `The stored result of stage ${stage.label} was calculated with ${result.calcProfile}, not ${profile}.`,
+      );
+    }
+    // No main skill: stages are calculated with the build's own selection, which the export keeps;
+    // a label shared by two skill groups would make an explicit one ambiguous. The calcId check covers it.
+    return {
+      settings: {
+        profile: result.calcProfile,
+        ...(result.overrides === undefined ? {} : { overrides: result.overrides }),
+      },
+      calcId: outcome.calcId,
+    };
+  };
+
   /** A stored guide for an export: it must be valid and built with the loaded data release. */
   const guideForExport = (guideId: string, what: string): PublishedGuide => {
     if (options.findGuide === undefined) {
@@ -429,9 +488,13 @@ export function createApp(options: AppOptions): FastifyInstance {
         options.catalogOnlyReason ?? "Path of Building codes need the Path of Building engine.",
       );
     }
-    let code: string;
+    const { profile } = PobCodeQuery.parse(request.query);
+    const shown =
+      profile === undefined ? undefined : await stageCalcSettings(stage, profile, guideId);
+    const settings = shown?.settings;
+    let exported: { code: string; calcId?: CalcId };
     try {
-      code = await options.exportPobCode(stage.state);
+      exported = await options.exportPobCode(stage.state, settings);
     } catch (cause) {
       logger.error("PoB code export failed", { guideId, stageKey, error: cause });
       throw new ForgeError(
@@ -440,7 +503,29 @@ export function createApp(options: AppOptions): FastifyInstance {
         { cause },
       );
     }
-    return { guideId, stageKey, label: stage.label, pobVersion: guide.metadata.pobVersion, code };
+    // The code must open with the guide's numbers: PoB must calculate the same result now.
+    if (shown !== undefined && exported.calcId !== shown.calcId) {
+      logger.error("PoB code would not show the guide's numbers", {
+        guideId,
+        stageKey,
+        stored: shown.calcId,
+        now: exported.calcId,
+        pobVersion: guide.metadata.pobVersion,
+      });
+      throw new ForgeError(
+        "calc_unavailable",
+        `Path of Building now calculates stage ${stage.label} differently from the guide (the calc profile, the game data or Path of Building changed). Revalidate the guide to get a matching code.`,
+      );
+    }
+    const code = exported.code;
+    return {
+      guideId,
+      stageKey,
+      label: stage.label,
+      pobVersion: guide.metadata.pobVersion,
+      ...(settings === undefined ? {} : { calcProfile: settings.profile }),
+      code,
+    };
   });
 
   // A guide file is large (the guide and its stored PoB results), so this route takes more than the default.

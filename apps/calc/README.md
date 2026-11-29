@@ -16,7 +16,7 @@ den Vertrag.
 | --- | --- |
 | `meta.version` | fertig (PoB-Version, Spielversion laut PoB, Daten-Release, Daten-Hash) |
 | `build.load` | fertig (`xml` und `code`) |
-| `build.export` | fertig (`xml` und `code`) |
+| `build.export` | fertig (`xml` und `code`, optional mit Calc-Profil) |
 | `build.release` | fertig |
 | `calc.stats` | fertig, mit Calc-Profil und optional `mainSkill` |
 | `build.applyPatch` | fertig (alle Ops aus `PatchOp`, siehe unten) |
@@ -229,7 +229,12 @@ Pfades (Test `patch.pob.test.ts`, alle Stats des Builds, exakt gleich).
 Gemessen (Golden `pr2-synthetic-fixture`, 96 Kandidaten, warm): 1 Worker
 752 → 140 ms je Kandidat, 4 Worker 222 → 45 ms.
 
-`build.export` liefert genau das XML, aus dem `inputHash` berechnet wurde.
+`build.export` liefert genau das XML, aus dem `inputHash` berechnet wurde. Mit
+`profile` (dazu optional `overrides` und `mainSkill`) lädt der Worker den Zustand wie
+`calc.stats`, schreibt Profil, Overrides und Hauptskill in den Config-Tab und speichert
+den Build neu; PoB zeigt beim Öffnen dann dieselben Zahlen wie das Ergebnis mit diesem
+Profil (`test/export-profile.pob.test.ts` prüft das mit den Profilen aus
+`config/calc-profiles` und den Kennzahlen aus `config/web/guide-stats.json`).
 
 ## Konfiguration
 

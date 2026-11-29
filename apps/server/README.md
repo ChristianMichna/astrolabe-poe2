@@ -335,13 +335,20 @@ automatisch nach einem Patch.
   (`src/export/build-file-resolvers.ts`: Knoten-`gameId`, Slot-`gameId`, Unique-, Ascendancy-
   und Raritätsnamen); was das Release nicht kennt, steht in `omitted`, nie erfunden. Ein Guide
   eines anderen Releases wird abgelehnt (400, erst neu prüfen), ein unbekannter ist 404. Offene Annahme: Der Ascendancy-Name im Export ist die Katalog-ID (PoBs `internalId`, z. B. `Druid1`); ob das die Schreibweise des Spiels ist, steht noch nicht fest (docs/data-model.md).
-- `GET /api/guides/:guideId/stages/:stageKey/pob-code` liefert eine Guide-Stufe als
-  Path-of-Building-Code (F-12): `{ guideId, stageKey, label, pobVersion, code }`. PoB lädt
-  dafür genau den `BuildState` der Stufe (`PobCalc.exportCode`: Basis-Build plus Patch wie beim
-  Rechnen, dann `build.export` mit `format: "code"`), also den Build, auf dem die Zahlen der
-  Stufe beruhen, einschließlich einer Mess-Platzhalterwaffe. Ohne PoB (calc-fake, Nur-Katalog)
-  oder wenn PoB den Patch nicht wie geplant anwendet: 409 `calc_unavailable` mit Grund, nie ein
-  leerer Code. Anderes Release 400, unbekannter Guide oder unbekannte Stufe 404.
+- `GET /api/guides/:guideId/stages/:stageKey/pob-code?profile=<calc-profil>` liefert eine
+  Guide-Stufe als Path-of-Building-Code (F-12): `{ guideId, stageKey, label, pobVersion,
+  calcProfile?, code }`. PoB lädt dafür genau den `BuildState` der Stufe (`PobCalc.exportCode`:
+  Basis-Build plus Patch wie beim Rechnen, dann `build.export` mit `format: "code"`). Mit
+  `profile` schreibt PoB Profil und Overrides des gespeicherten Ergebnisses der Stufe für dieses
+  Profil in den Config-Tab (der Hauptskill bleibt die Auswahl des Builds), sodass PoB beim Öffnen
+  die Zahlen des Guides zeigt. Danach rechnet PoB denselben Build mit denselben Einstellungen;
+  weicht die `calcId` vom gespeicherten Ergebnis ab (Profil, Spieldaten oder PoB geändert), 409
+  mit Hinweis auf Neuprüfung statt eines Codes mit anderen Zahlen. Fehlt das Ergebnis 404, ist es
+  fehlgeschlagen oder nicht mehr gespeichert 409. Ohne `profile`
+  der Build wie gespeichert. Der Code enthält ggf. die Mess-Platzhalterwaffe. Ohne PoB
+  (calc-fake, Nur-Katalog) oder wenn PoB den Patch nicht wie geplant anwendet: 409
+  `calc_unavailable` mit Grund, nie ein leerer Code. Anderes Release 400, unbekannter Guide oder
+  unbekannte Stufe 404.
 - `GET /api/guides/patch-status` liefert `{ enabled, releaseId, running, error?, guides }`
   (`enabled: false` ohne `--releases-dir`: dann wurde nichts geprüft).
   `POST /api/guides/patch-status/refresh` prüft alle Guides erneut (202; läuft schon

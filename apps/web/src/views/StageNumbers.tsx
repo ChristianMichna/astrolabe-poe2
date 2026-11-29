@@ -2,7 +2,7 @@ import type { CalcOutcome, ProgressionStage } from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
 import { Panel, StatGrid, StatValue } from "@astrolabe/ui";
 import type { ValueState } from "@astrolabe/ui";
-import { GUIDE_STATS } from "../guide/guide-stats";
+import { GUIDE_STATS, shownCalc } from "../guide/guide-stats";
 import { priceLabel, priceState } from "../guide/price";
 
 /*
@@ -11,14 +11,6 @@ import { priceLabel, priceState } from "../guide/price";
  * no longer has and a stat the result does not contain are each shown as what they are; nothing
  * is replaced by 0.
  */
-
-function outcomeOf(stage: ProgressionStage): { profile: string; outcome: CalcOutcome } | undefined {
-  for (const profile of GUIDE_STATS.calcProfiles) {
-    const outcome = stage.calcs[profile];
-    if (outcome !== undefined) return { profile, outcome };
-  }
-  return undefined;
-}
 
 function stateOf(
   stat: string,
@@ -62,7 +54,7 @@ function isReported(
 }
 
 export function StageNumbers({ stage, view }: { stage: ProgressionStage; view: GuideView }) {
-  const found = outcomeOf(stage);
+  const found = shownCalc(stage);
   return (
     <Panel
       title="Numbers"

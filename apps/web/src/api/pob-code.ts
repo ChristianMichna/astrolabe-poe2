@@ -3,8 +3,9 @@ import { ApiError } from "./client";
 
 /*
  * One guide stage as a Path of Building build code
- * (server: GET /api/guides/:guideId/stages/:stageKey/pob-code). The server's PoB
- * exports exactly the build state the stage's numbers were calculated on.
+ * (server: GET /api/guides/:guideId/stages/:stageKey/pob-code?profile=). The server's PoB
+ * exports the stage's build state with the profile, overrides and main skill of the result
+ * the guide shows written into it, so PoB opens it with the same numbers.
  */
 
 const ErrorBody = z.object({ error: z.object({ message: z.string() }) });
@@ -12,6 +13,8 @@ const PobCodeAnswer = z.object({
   stageKey: z.string().min(1),
   label: z.string().min(1),
   pobVersion: z.string().min(1),
+  /** The calc profile written into the build's configuration; absent = the build as saved. */
+  calcProfile: z.string().min(1).optional(),
   code: z.string().min(1),
 });
 export type StagePobCode = z.infer<typeof PobCodeAnswer>;
@@ -19,10 +22,12 @@ export type StagePobCode = z.infer<typeof PobCodeAnswer>;
 export async function loadStagePobCode(
   guideId: string,
   stageKey: string,
+  profile: string | undefined,
   signal?: AbortSignal,
 ): Promise<StagePobCode> {
+  const query = profile === undefined ? "" : `?profile=${encodeURIComponent(profile)}`;
   const response = await fetch(
-    `/api/guides/${encodeURIComponent(guideId)}/stages/${encodeURIComponent(stageKey)}/pob-code`,
+    `/api/guides/${encodeURIComponent(guideId)}/stages/${encodeURIComponent(stageKey)}/pob-code${query}`,
     { ...(signal ? { signal } : {}) },
   );
   const body: unknown = await response.json().catch(() => undefined);
