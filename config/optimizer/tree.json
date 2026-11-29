@@ -1,6 +1,6 @@
 {
   "$comment": "Search settings of the passive tree optimizer (packages/optimizer). Versioned config, no constants in code. Metric names and weights come from the caller (objective), not from here.",
-  "version": "tree-1",
+  "version": "tree-2",
   "candidatesPerRound": 24,
   "maxPathCost": 6,
   "explorationShare": 0.5,
@@ -11,5 +11,6 @@
   "minImprovement": 0.000001,
   "floorPenalty": 10,
   "spendAllPoints": true,
-  "rebaseMinNodes": 3
+  "rebaseMinNodes": 3,
+  "exchange": { "maxRounds": 10, "maxBranches": 48, "regrowsPerRound": 4 }
 }

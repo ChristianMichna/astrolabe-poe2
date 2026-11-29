@@ -128,6 +128,10 @@ export interface TreeOptimizeResult {
   feasible: boolean;
   stoppedBy: StopReason;
   refineStoppedBy: RefineStop;
+  /** Why the branch exchange ended; "off" when the config has none or zero rounds. */
+  exchangeStoppedBy: RefineStop | "off";
+  /** Branch exchanges kept (each raised the score). */
+  exchanged: number;
   /** True if the evaluation budget cut a round short, so some candidates were never measured. */
   truncated: boolean;
   /** True if the final numbers come from a full confirming calculation of the result. */

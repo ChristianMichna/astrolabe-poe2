@@ -41,7 +41,7 @@ function requireKnown(graph: TreeGraph, ids: readonly string[], what: string): v
 
 /**
  * Finds the allocation within `budget` that maximizes the objective: greedy
- * growth by measured gain per point, then single-node swaps. Every value is
+ * growth by measured gain per point, then single-node swaps and branch exchanges. Every value is
  * measured by the evaluator; the result is feasible only if all floors hold.
  */
 export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimizeResult> {
@@ -187,7 +187,10 @@ async function optimizeTreeSearch(input: TreeOptimizeInput): Promise<TreeOptimiz
   const stoppedBy: StopReason = await search.grow(input.budget, {
     spendAll: config.spendAllPoints,
   });
-  const refineStoppedBy = await search.refine();
+  let refineStoppedBy = await search.refine();
+  const exchange = await search.exchange(input.budget, config.spendAllPoints);
+  // an exchange moves whole branches; single swaps can find more on the new tree
+  if (exchange.exchanged > 0) refineStoppedBy = await search.refine();
 
   const scored = await search.score(search.order);
   if (scored === undefined) {
@@ -228,6 +231,8 @@ async function optimizeTreeSearch(input: TreeOptimizeInput): Promise<TreeOptimiz
     feasible: violations.length === 0,
     stoppedBy,
     refineStoppedBy,
+    exchangeStoppedBy: exchange.stoppedBy,
+    exchanged: exchange.exchanged,
     truncated: evals.truncated,
     confirmed,
     priorSource,
