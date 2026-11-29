@@ -111,7 +111,9 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
   PoB-Slot-Name oder `passive` mit Knoten-Id), sortiert; so kann der Guide sagen,
   welches Item oder welcher Knoten nicht mitgerechnet ist.
   Auch gesockelte Jewels zählen (Quelle `item` mit Slot `Jewel <Knoten-Id>`), aber nur
-  in einem Socket, dessen Passive vergeben ist, wie in PoBs eigener Rechnung.
+  in einem Socket, dessen Passive vergeben ist, wie in PoBs eigener Rechnung. Nicht
+  nachgebildet sind PoBs Jewel-Limits (`item.limit`): Zeilen eines von PoB wegen des
+  Limits ignorierten Jewels werden trotzdem gemeldet (zu vorsichtig, nie zu wenig).
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.
