@@ -89,6 +89,16 @@
   align-items: start;
 }
 
+.ef-tabs__side {
+  display: grid;
+  gap: var(--ef-space-5);
+  min-width: 0;
+}
+
+.ef-tabs__aside {
+  min-width: 0;
+}
+
 .ef-tabs__dial {
   position: relative;
   width: var(--ef-dial-size);
@@ -246,7 +256,15 @@
     justify-items: center;
   }
 
-  .ef-tabs--dial .ef-tabs__panel {
+  .ef-tabs--dial :is(.ef-tabs__panel, .ef-tabs__side) {
+    justify-self: stretch;
+  }
+
+  .ef-tabs__side {
+    justify-items: center;
+  }
+
+  .ef-tabs__aside {
     justify-self: stretch;
   }
 }
