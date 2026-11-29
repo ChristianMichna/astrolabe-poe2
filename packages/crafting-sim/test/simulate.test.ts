@@ -6,6 +6,7 @@ import {
   createSimCatalog,
   parseCraftSimConfig,
   simulate,
+  simulateAsync,
 } from "../src/index.js";
 import { action, addOne, base, book, mod, RELEASE } from "./fixtures.js";
 
@@ -56,6 +57,20 @@ const outcomesOf = (r: ReturnType<typeof simulate>) => {
 };
 
 describe("simulate", () => {
+  it("gives the same result asynchronously and lets other work run in between", async () => {
+    const sync = simulate(request({ runs: 5000 }), { catalog: catalog(), config });
+    let other = 0;
+    const tick = (): void => {
+      other++;
+      setImmediate(tick);
+    };
+    setImmediate(tick);
+    const async = await simulateAsync(request({ runs: 5000 }), { catalog: catalog(), config });
+    expect(async).toEqual(sync);
+    // The other callback got turns while the simulation was still running.
+    expect(other).toBeGreaterThan(0);
+  });
+
   it("matches the closed-form chance of a weighted draw and is reproducible", () => {
     const first = simulate(request(), { catalog: catalog(), config });
     const second = simulate(request(), { catalog: catalog(), config });

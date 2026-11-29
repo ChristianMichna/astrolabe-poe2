@@ -9,6 +9,7 @@ und Mods des Release.
 ```ts
 const catalog = createSimCatalog({ baseItems, mods, actions }); // aus dem Daten-Release
 const result = simulate(request, { catalog, config, prices }); // prices: PriceBook oder undefined
+// Im Server nur `await simulateAsync(...)`: gleiches Ergebnis, gibt dem Event-Loop alle 500 Läufe frei.
 ```
 
 ## Ablauf
