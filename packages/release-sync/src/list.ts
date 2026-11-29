@@ -41,7 +41,7 @@ const ReleaseList = z.array(
   }),
 );
 
-const REPO_PATTERN = /^(?!\.+\/)[A-Za-z0-9_.-]+\/(?!\.+$)[A-Za-z0-9_.-]+$/;
+export const REPO_PATTERN = /^(?!\.+\/)[A-Za-z0-9_.-]+\/(?!\.+$)[A-Za-z0-9_.-]+$/;
 export const RELEASES_PER_PAGE = 100;
 
 /** Downloads may only come from this repository's own release files. */

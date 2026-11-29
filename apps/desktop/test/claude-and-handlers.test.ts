@@ -35,6 +35,13 @@ const config: DesktopConfig = {
     maxDecompressionRatio: 1,
     maxEntries: 1,
     leftoverMinAgeMinutes: 1,
+    patchNotice: {
+      enabled: true,
+      releaseTag: "game-patch-notice",
+      assetName: "game-patch-notice.json",
+      maxBytes: 1,
+      maxAgeHours: 1,
+    },
   },
 };
 
@@ -83,6 +90,7 @@ function deps(
       server: { state: "starting" },
       update: { state: "idle" },
       data: { state: "idle" },
+      patch: { state: "unknown" },
     }),
     server: () => ({ url: "http://127.0.0.1:47615", token: "s3cr3t-value" }),
     fetch: async () =>
@@ -202,6 +210,25 @@ describe("game data handlers", () => {
     expect(createHandlers(deps()).restartForData().ok).toBe(false);
   });
 
+  it("looks at the game patch notice together with the game data", async () => {
+    let patchChecks = 0;
+    const result = await createHandlers(
+      deps({
+        dataSync: () => ({ check: async () => ({ result: "up-to-date" }), stop: () => undefined }),
+        patchCheck: () => ({
+          check: async () => {
+            patchChecks += 1;
+            return { state: "unknown" };
+          },
+          refresh: () => undefined,
+          stop: () => undefined,
+        }),
+      }),
+    ).checkForData();
+    expect(result.ok).toBe(true);
+    expect(patchChecks).toBe(1);
+  });
+
   it("relaunches only when a downloaded release is ready", () => {
     let relaunched = 0;
     const ready = deps({
@@ -211,6 +238,7 @@ describe("game data handlers", () => {
         server: { state: "starting" },
         update: { state: "idle" },
         data: { state: "ready", releaseId: "poe2-1.0.0+r1" },
+        patch: { state: "unknown" },
       }),
     });
     expect(createHandlers(ready).restartForData().ok).toBe(true);

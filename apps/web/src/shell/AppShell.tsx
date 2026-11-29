@@ -4,6 +4,7 @@ import type { RouteId } from "./route";
 import { NAV } from "./route";
 import { getDesktopBridge } from "../desktop/bridge";
 import { useDesktopStatus } from "../desktop/useDesktopStatus";
+import { PatchBanner } from "./PatchBanner";
 
 export function AppShell({ route, children }: { route: RouteId; children: ReactNode }) {
   const inDesktop = getDesktopBridge() !== undefined;
@@ -52,7 +53,10 @@ export function AppShell({ route, children }: { route: RouteId; children: ReactN
           <StatusBadges />
         </div>
       </header>
-      <main className="content">{children}</main>
+      <main className="content">
+        <PatchBanner />
+        {children}
+      </main>
       <footer className="footer">
         Fan project. Not affiliated with or endorsed by Grinding Gear Games. Path of Exile is a
         trademark of Grinding Gear Games.
@@ -74,7 +78,7 @@ function StatusBadges() {
     );
   }
   if (desktop.kind === "unreachable") return <Badge tone="danger">App status unavailable</Badge>;
-  const { server, update, data } = desktop.status;
+  const { server, update, data, patch } = desktop.status;
   return (
     <>
       <Badge tone="accent">Sample data</Badge>
@@ -99,6 +103,23 @@ function StatusBadges() {
       {data.state === "failed" ? (
         <span title={data.message}>
           <Badge tone="warning">Game data check failed</Badge>
+        </span>
+      ) : null}
+      {patch.state === "failed" ? (
+        <span title={patch.message}>
+          <Badge tone="warning">Patch check failed</Badge>
+        </span>
+      ) : null}
+      {patch.state === "unpublished" ? (
+        <span title="The project has not published a game patch notice; a new game patch would not be shown here.">
+          <Badge tone="neutral">No patch notice</Badge>
+        </span>
+      ) : null}
+      {patch.state === "stale" ? (
+        <span
+          title={`The newest patch notice is from ${formatTime(patch.checkedAt)}; a newer game patch may be out.`}
+        >
+          <Badge tone="warning">Patch check outdated</Badge>
         </span>
       ) : null}
     </>
@@ -132,3 +153,9 @@ function DataButton({ releaseId }: { releaseId: string }) {
     </Badge>
   );
 }
+
+const TIME_FORMAT = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
+const formatTime = (iso: string): string => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : TIME_FORMAT.format(date);
+};

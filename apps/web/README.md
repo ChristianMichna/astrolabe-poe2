@@ -6,6 +6,10 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
 - Der Browser-Seite fehlt der Zugriffstoken; `/api/*` beantwortet das App-Protokoll der Desktop-Hülle
   und fügt ihn dort hinzu. Die Seite sieht den Token nie.
 - `src/desktop/bridge.ts` ist eine strukturelle Kopie von `apps/desktop/src/shared/bridge.ts`.
+- **Patch-Banner** (`src/shell/PatchBanner.tsx`, F-01): Über jeder Seite, solange `AppStatus.patch` `behind`
+  ist: „Game patch X is out“ und für welchen Patch die Zahlen gelten (wartet auf PoB, Daten in Arbeit, Daten
+  veröffentlicht mit „Download now“, heruntergeladen mit „Restart now“). Fehlgeschlagene oder veraltete Prüfung
+  stehen als Marke oben rechts („Patch check failed“, „Patch check outdated“).
 - **Zahlen je Stufe** (`config/web/guide-stats.json`): `onlyWhenReported` zeigt eine Zeile nur, wenn das
   gespeicherte Ergebnis den Wert enthält, `hideWhenReported` blendet sie aus, wenn ein anderer Wert da ist.
   Damit zeigt ein Minion-Build den Minion-Schaden statt des eigenen DPS von 0; gerechnet wird hier nichts.

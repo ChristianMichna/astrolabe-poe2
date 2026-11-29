@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { PobVersion } from "@astrolabe/contracts";
+import { PobVersion, parseDataReleaseId } from "@astrolabe/contracts";
 import { loadPobSources } from "./config.ts";
 import { loadGameDataConfig } from "./gamedata/config.ts";
 import {
@@ -28,12 +28,13 @@ import {
   bumpPlanOf,
   decide,
   exitCodeFor,
+  patchNoticeOf,
   pinNote,
   readPinnedCommit,
   renderReport,
   watchConfigSchema,
 } from "./watch/watch.ts";
-import { latestPobRelease, listDataGameVersions } from "./watch/github.ts";
+import { latestPobRelease, listDataReleaseIds } from "./watch/github.ts";
 import { buildSnapshot } from "./snapshot/build.ts";
 import { readManifest, readShard } from "./snapshot/snapshot.ts";
 
@@ -68,6 +69,7 @@ const USAGE = `astrolabe-data <command>
       exits 3 (EXIT_SOMETHING_TO_DO) when there is something to do (new patch or new PoB release). Needs network.
 
       --plan <file> writes the PoB bump plan as JSON ({"tag","sha","branch"} or null).
+      --notice <file> writes the game patch notice for the app (contract GamePatchNotice).
 
   pob-pin --sha <commit> --tag <release tag> [--config config/data-pipeline/watch.json]
       Rewrite the pin file of the watch config to that PoB commit; the line comment names the
@@ -297,6 +299,7 @@ async function main(argv: string[]): Promise<void> {
         "game-config": { type: "string", default: "config/data-pipeline/game-data.json" },
         out: { type: "string" },
         plan: { type: "string" },
+        notice: { type: "string" },
       },
       strict: true,
     });
@@ -306,15 +309,15 @@ async function main(argv: string[]): Promise<void> {
     );
     const gameConfig = await loadGameDataConfig(resolve(values["game-config"]));
     const token = process.env["GITHUB_TOKEN"];
-    const [patch, versions, pob, pinText] = await Promise.all([
+    const [patch, releaseIds, pob, pinText] = await Promise.all([
       queryPatchServer(gameConfig.patchServer),
-      listDataGameVersions(fetch, repo, watch.requestTimeoutSeconds, token),
+      listDataReleaseIds(fetch, repo, watch.requestTimeoutSeconds, token),
       latestPobRelease(fetch, watch.pobRepo, watch.requestTimeoutSeconds, token),
       readFile(resolve(watch.pinFile), "utf8"),
     ]);
     const input = {
       gamePatch: patch.version,
-      dataGameVersions: versions,
+      dataGameVersions: [...new Set(releaseIds.map((id) => parseDataReleaseId(id).gameVersion))],
       pob: {
         pinnedSha: readPinnedCommit(pinText, watch.pinPattern),
         latestTag: pob.tag,
@@ -327,6 +330,15 @@ async function main(argv: string[]): Promise<void> {
     if (values.out !== undefined) await writeFile(values.out, text);
     if (values.plan !== undefined) {
       await writeFile(values.plan, `${JSON.stringify(bumpPlanOf(input) ?? null)}\n`);
+    }
+    if (values.notice !== undefined) {
+      const notice = patchNoticeOf({
+        gamePatch: input.gamePatch,
+        dataReleaseIds: releaseIds,
+        pob: input.pob,
+        checkedAt: new Date().toISOString(),
+      });
+      await writeFile(values.notice, `${JSON.stringify(notice, null, 2)}\n`);
     }
     process.exitCode = exitCodeFor(report);
     return;

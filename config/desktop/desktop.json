@@ -37,6 +37,14 @@
     "maxChecksumBytes": 1024,
     "maxDecompressionRatio": 50,
     "maxEntries": 5000,
-    "leftoverMinAgeMinutes": 60
+    "leftoverMinAgeMinutes": 60,
+    "patchNotice": {
+      "$comment": "Banner when a newer game patch is out than the game data in use (F-01, Day 0). The hourly patch watcher (.github/workflows/patch-watch.yml) publishes the notice; tag and file must match config/data-pipeline/watch.json. The app never asks the game's servers. A notice older than maxAgeHours shows as stale (the watcher refreshes it at least every refreshHours there).",
+      "enabled": true,
+      "releaseTag": "game-patch-notice",
+      "assetName": "game-patch-notice.json",
+      "maxBytes": 16384,
+      "maxAgeHours": 24
+    }
   }
 }

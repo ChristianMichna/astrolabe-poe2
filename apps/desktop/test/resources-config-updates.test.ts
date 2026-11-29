@@ -129,7 +129,12 @@ describe("desktop config", () => {
 
 describe("status store", () => {
   it("notifies listeners about each change", () => {
-    const store = new StatusStore("1.0", { state: "idle" }, { state: "idle" });
+    const store = new StatusStore(
+      "1.0",
+      { state: "idle" },
+      { state: "idle" },
+      { state: "unknown" },
+    );
     const seen: string[] = [];
     const off = store.subscribe((s) => seen.push(s.server.state));
     store.setServer({ state: "failed", message: "x" });

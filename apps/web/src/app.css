@@ -131,6 +131,21 @@ a.nav__link:hover {
   padding: var(--ef-space-4) var(--ef-space-7) var(--ef-space-7);
 }
 
+/* Game patch banner (F-01): above every page while the numbers are for an older patch */
+.patch-banner {
+  margin-bottom: var(--ef-space-4);
+}
+
+.patch-banner p {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.patch-banner p.patch-banner__error {
+  margin-top: var(--ef-space-2);
+  color: var(--ef-color-danger);
+}
+
 .footer {
   position: relative;
   z-index: 1;

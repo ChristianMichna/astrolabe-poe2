@@ -118,6 +118,18 @@ Pipeline es nicht ableiten konnte; Prüfer melden das dann sichtbar, statt zu ra
 Befüllen muss es die Daten-Pipeline aus den Spieldaten oder PoB, nie aus dem
 Gedächtnis.
 
+### Patch-Hinweis (`GamePatchNotice`, seit 0.33.0)
+
+Der stündliche Patch-Watcher (CI) veröffentlicht, welchen Spielpatch der
+Update-Server ankündigt und ob es dafür schon ein Daten-Release gibt
+(`catalog/game-patch-notice`). Zustände: `covered` (Daten-Release für den Patch
+veröffentlicht, `dataReleaseForPatch` gesetzt), `awaiting-pob` (kein neueres
+PoB-Release als das gepinnte, Zahlen bleiben auf dem alten Patch) und
+`awaiting-data-release` (neues PoB da, Bump und Daten-Release in Arbeit). Die
+App liest den Hinweis, statt selbst den Spielserver zu fragen, und zeigt ein
+Banner, wenn ihre Zahlen für einen älteren Patch gelten. Nur Versionen und IDs,
+keine Spielzahlen; `checkedAt` lässt den Leser veraltete Hinweise erkennen.
+
 ## Calc-RPC
 
 JSON-RPC 2.0, eine Zeile JSON je Nachricht über stdin/stdout des
