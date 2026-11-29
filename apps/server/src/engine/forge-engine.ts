@@ -576,19 +576,31 @@ export class ForgeEngine {
           tx.setPhase("failed");
           return { kind: "failed", error: step.error };
         case "return": {
-          const used = r.returns[step.stage] ?? 0;
-          if (used >= step.maxReturns) {
-            r.error = {
-              code: "returns_exhausted",
-              message: `Stage ${step.stage} was returned ${String(used)} times and the gates still fail. ${step.summary}`,
-            };
-            r.current = null;
-            tx.setPhase("failed");
-            return { kind: "failed", error: r.error };
+          // Findings name the part that caused them (e.g. S9.faq); each named part is redone, so
+          // the earliest one is not skipped when a later one comes first in the list.
+          const byPart = new Map<string, Finding[]>();
+          for (const f of step.findings) {
+            const part = f.returnTo ?? step.stage;
+            byPart.set(part, [...(byPart.get(part) ?? []), f]);
           }
-          r.returns[step.stage] = used + 1;
+          if (byPart.size === 0) byPart.set(step.stage, step.findings);
+          // Every part has its own budget, so a part cannot be redone more often than allowed by
+          // returning it together with another one.
+          for (const part of byPart.keys()) {
+            const used = r.returns[part] ?? 0;
+            if (used >= step.maxReturns) {
+              r.error = {
+                code: "returns_exhausted",
+                message: `Stage ${part} was returned ${String(used)} times and the gates still fail. ${step.summary}`,
+              };
+              r.current = null;
+              tx.setPhase("failed");
+              return { kind: "failed", error: r.error };
+            }
+          }
+          for (const part of byPart.keys()) r.returns[part] = (r.returns[part] ?? 0) + 1;
           const before = Object.keys(r.results).length;
-          this.dropFrom(tx, step.stage);
+          for (const part of byPart.keys()) this.dropFrom(tx, part);
           if (Object.keys(r.results).length === before) {
             // Nothing was dropped, so planning would return again at once and burn the returns.
             r.error = {
@@ -599,7 +611,7 @@ export class ForgeEngine {
             tx.setPhase("failed");
             return { kind: "failed", error: r.error };
           }
-          r.returned[step.stage] = step.findings;
+          for (const [part, findings] of byPart) r.returned[part] = findings;
           r.current = null;
           tx.setPhase("planning");
           continue;
