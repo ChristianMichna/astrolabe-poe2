@@ -2,8 +2,26 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
-    "typecheck": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/config/web/**"] },
-    "test": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/config/web/**"] },
-    "build": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/config/web/**"] }
+    "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/config/web/**",
+        "$TURBO_ROOT$/config/calc-profiles/**"
+      ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/config/web/**",
+        "$TURBO_ROOT$/config/calc-profiles/**"
+      ]
+    },
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/config/web/**",
+        "$TURBO_ROOT$/config/calc-profiles/**"
+      ]
+    }
   }
 }

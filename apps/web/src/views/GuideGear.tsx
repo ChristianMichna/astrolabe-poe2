@@ -15,6 +15,7 @@ import {
 import { SectionComments } from "./SectionComments";
 import { GearMatrix } from "./GearMatrix";
 import { GearNextUpgrades } from "./GearNextUpgrades";
+import { GearEndgameNumbers, isEndgameGearTier } from "./GearEndgameNumbers";
 import { stageSpan, stagesOfTier } from "../guide/stage-budget";
 
 /*
@@ -206,6 +207,9 @@ export function GearSection({
                     </p>
                   )}
                   <TierGear entries={view.gear.filter((g) => g.budgetTier === id)} view={view} />
+                  {plan !== undefined && isEndgameGearTier(view.guide.gear.tiers, id) ? (
+                    <GearEndgameNumbers tier={plan} view={view} />
+                  ) : null}
                   <GearNextUpgrades list={plan?.nextUpgrades} view={view} />
                   <SectionComments
                     sectionKey={gearTierSectionKey(id)}
