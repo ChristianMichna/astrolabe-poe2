@@ -6,7 +6,7 @@ import {
   createSimCatalog,
   CraftSimInputError,
   parseCraftSimConfig,
-  simulate,
+  simulateAsync,
 } from "@astrolabe/crafting-sim";
 import {
   EconomyError,
@@ -179,7 +179,7 @@ export async function createCraft(
       }
     }
     try {
-      return simulate(request, { catalog: simCatalog, config, prices });
+      return await simulateAsync(request, { catalog: simCatalog, config, prices });
     } catch (error) {
       if (error instanceof CraftSimInputError) {
         throw new ForgeError("invalid_request", error.message);
