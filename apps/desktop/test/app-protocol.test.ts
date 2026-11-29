@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { createAppProtocolHandler } from "../src/main/app-protocol.js";
+import { createAppProtocolHandler, safeContentDisposition } from "../src/main/app-protocol.js";
 import { CONTENT_SECURITY_POLICY } from "../src/main/security.js";
 
 let webRoot: string;
@@ -128,5 +128,91 @@ describe("api proxy", () => {
       req("/api/runs", { method: "POST", body: "x".repeat(1_000_001) }),
     );
     expect(res.status).toBe(413);
+  });
+
+  it("forwards only whitelisted response headers", async () => {
+    const res = await handler({
+      fetch: async () =>
+        new Response("# Guide", {
+          headers: {
+            "content-type": "text/markdown; charset=utf-8",
+            "cache-control": "no-store",
+            "set-cookie": "a=b",
+            "access-control-allow-origin": "*",
+            location: "https://example.com",
+          },
+        }),
+    }).handle(req("/api/guides/g1/markdown"));
+    expect(res.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+    expect(res.headers.get("location")).toBeNull();
+  });
+});
+
+describe("api proxy: content-disposition", () => {
+  const withDisposition = (value: string) =>
+    handler({
+      fetch: async () =>
+        new Response("# Guide", {
+          headers: { "content-type": "text/markdown", "content-disposition": value },
+        }),
+    }).handle(req("/api/guides/g1/markdown"));
+
+  it.each([
+    'attachment; filename="Frost-Witch_Act-1.md"',
+    'attachment; filename="guide.md"',
+    'attachment; filename="stage-endgame.build"',
+  ])("forwards the export file name %s", async (value) => {
+    const res = await withDisposition(value);
+    expect(res.headers.get("content-disposition")).toBe(value);
+  });
+
+  it.each([
+    ["path traversal", 'attachment; filename="../../evil.md"'],
+    ["a slash", 'attachment; filename="dir/evil.md"'],
+    ["a backslash", 'attachment; filename="..\\evil.md"'],
+    ["another extension", 'attachment; filename="evil.exe"'],
+    ["a double extension", 'attachment; filename="evil.exe.md"'],
+    ["no extension", 'attachment; filename="evil"'],
+    ["an empty stem", 'attachment; filename=".md"'],
+    ["inline", 'inline; filename="guide.md"'],
+    ["an unquoted name", "attachment; filename=guide.md"],
+    ["filename*", "attachment; filename*=UTF-8''evil.md"],
+    ["a second parameter", "attachment; filename=\"guide.md\"; filename*=UTF-8''evil.exe"],
+    ["spaces", 'attachment; filename="my guide.md"'],
+    ["non-ASCII", 'attachment; filename="gu\u00efde.md"'],
+    ["a quote", 'attachment; filename="gui"de.md"'],
+    ["surrounding text", 'xattachment; filename="guide.md"'],
+    ["an overlong name", `attachment; filename="${"a".repeat(201)}.md"`],
+  ])("drops a value with %s", async (_label, value) => {
+    const res = await withDisposition(value);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toBeNull();
+    expect(await res.text()).toBe("# Guide");
+  });
+
+  it("accepts a name at the length limit", async () => {
+    const value = `attachment; filename="${"a".repeat(200)}.md"`;
+    expect((await withDisposition(value)).headers.get("content-disposition")).toBe(value);
+  });
+
+  it.each([
+    'attachment; filename="a.md"\r\nset-cookie: x=y',
+    'attachment; filename="a.md"\n',
+    'attachment; filename="a\r.md"',
+    'attachment; filename="a.md"\0',
+  ])("rejects CR, LF and NUL in the value itself (%j)", (value) => {
+    // Headers refuses such values already; the filter must not rely on that.
+    expect(safeContentDisposition(value)).toBeUndefined();
+  });
+
+  it("logs a dropped value so a missing file name is not silent", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await withDisposition('attachment; filename="../evil.md"');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("content-disposition"));
+    warn.mockRestore();
   });
 });

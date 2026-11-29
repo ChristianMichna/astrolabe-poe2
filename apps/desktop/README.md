@@ -29,6 +29,12 @@ in `config/desktop/desktop.json`.
   `file://` oder einen Webserver. `/api/*` leitet die Hülle an den lokalen Server
   weiter und setzt dabei das **Zugriffstoken**. Die Seite kennt das Token nie,
   und `/mcp` ist über das Fenster nicht erreichbar.
+- Weitergeleitet werden nur ausgewählte Header. Zum Server: `content-type`,
+  `accept`, `last-event-id` (plus Token). Zurück ins Fenster: `content-type`,
+  `cache-control` und `content-disposition`, Letzteres nur in der Form
+  `attachment; filename="<A-Za-z0-9_->.md|.build"` (Stamm höchstens 200
+  Zeichen). Jeder andere Wert wird verworfen und protokolliert; der Export
+  speichert dann unter dem Standardnamen.
 - `contextIsolation`, `sandbox`, kein Node im Fenster, `will-navigate` und
   `window.open` nur auf die eigene App, keine Berechtigungen (Kamera, Standort
   …), Netzanfragen nur an die App und den lokalen Server. CSP: nur eigene
