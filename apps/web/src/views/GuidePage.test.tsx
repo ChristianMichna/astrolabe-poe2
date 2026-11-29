@@ -149,6 +149,17 @@ describe("guide page", () => {
     expect(screen.getByRole("tab", { name: /Level 1–10/ })).toBeTruthy();
   });
 
+  it("puts the numbers of the chosen stage under the stage dial, outside the stage text", async () => {
+    vi.stubGlobal("fetch", () => json(view));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container } = render(<App />);
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    const numbers = container.querySelector("#guide-stages .ef-tabs__aside .stage__numbers");
+    expect(numbers?.textContent).toContain("Numbers");
+    const panel = container.querySelector("#guide-stages .ef-tabs__panel") as HTMLElement;
+    expect(within(panel).queryByText("Numbers")).toBeNull();
+  });
+
   it("shows an unavailable calculation as its stat name, never as a number", async () => {
     vi.stubGlobal("fetch", () => json({ ...view, results: {}, unresolved: ["calc:calc-1"] }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
