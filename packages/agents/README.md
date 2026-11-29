@@ -103,6 +103,8 @@ werden ohne Pfad und Punktebudget verteilt: gemessen wird, was der Knoten selbst
 Entfernt `remove` ein Mitglied, das schon im Build ist, bleiben davon abhängige Knoten und Slots
 (etwa eine Offhand) stehen; `baseline` meint dann den Build ohne dieses Mitglied, erkennbar an den
 Platzierungen der Messung.
+Kandidaten über `maxCandidates` kommen als `notMeasured` zurück. `statOf` bildet das Ziel auf den
+Stat des Builds ab (z. B. Minion-DPS).
 
 In S7 misst der Job `S7.synergy` vor der ersten Ausrüstungsaufgabe die Kandidaten des Zielbuilds
 (S5). Kandidaten und Ablage der Messungen kommen über `PipelineContext.synergy` (`SynergyPort`) vom
@@ -111,5 +113,3 @@ immer sichtbar: `measured` mit den Synergien, allen Urteilen und `notMeasured`; 
 Grund (keine Bibliothek, kein PoB, kein Index); `failed` mit Fehler. Ein Fehler hält den Lauf nicht
 an, die Ausrüstungsaufgaben erfahren ihn über `context.synergies` und dürfen `synergy_lookup`
 nutzen. Läufe, deren Ausrüstung schon vor diesem Schritt gewählt war, laufen ohne ihn weiter.
-Kandidaten über `maxCandidates` kommen als `notMeasured` zurück. `statOf` bildet das Ziel auf den
-Stat des Builds ab (z. B. Minion-DPS).
