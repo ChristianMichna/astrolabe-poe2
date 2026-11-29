@@ -20,6 +20,7 @@ import {
   type PricePort,
   type ProgressionPort,
   type SkeletonPort,
+  type SynergyPort,
   type TargetPort,
   S5_STEER_KEY,
   S5_TREE_KEY,
@@ -76,6 +77,8 @@ export interface ForgeEngineOptions {
   economy?: PricePort;
   /** Crafting simulation for S8. */
   craft?: CraftSimPort;
+  /** Synergy candidates and measurements for the S7 synergy scan (ADR-0008). */
+  synergy?: SynergyPort;
   /** Reports background job failures that could not be stored in the run. */
   logger?: Logger;
 }
@@ -692,6 +695,7 @@ export class ForgeEngine {
       ...(this.options.progression === undefined ? {} : { progression: this.options.progression }),
       ...(this.options.economy === undefined ? {} : { economy: this.options.economy }),
       ...(this.options.craft === undefined ? {} : { craft: this.options.craft }),
+      ...(this.options.synergy === undefined ? {} : { synergy: this.options.synergy }),
       latest: <K extends UserIntervention["kind"]>(kind: K) => {
         for (let i = r.interventions.length - 1; i >= 0; i -= 1) {
           const entry = r.interventions[i]?.intervention;

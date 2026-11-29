@@ -23,6 +23,7 @@ const { values } = parseArgs({
     optimizer: { type: "string", default: "config/optimizer/tree.json" },
     "craft-config": { type: "string", default: "config/crafting/sim.json" },
     "synergy-config": { type: "string", default: "config/synergy/candidates.json" },
+    "synergy-discovery-config": { type: "string", default: "config/synergy/discovery.json" },
     economy: { type: "string" },
     "releases-dir": { type: "string" },
     origin: { type: "string", multiple: true, default: [] },
@@ -100,6 +101,7 @@ chooseCalc(catalogDir)
       calc,
       craftConfigPath: values["craft-config"],
       synergyConfigPath: values["synergy-config"],
+      synergyDiscoveryConfigPath: values["synergy-discovery-config"],
       ...(values.economy === undefined
         ? {}
         : {

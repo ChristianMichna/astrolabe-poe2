@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { S5_TARGET_KEY } from "@astrolabe/agents";
+import { DiscoveryConfig, S5_TARGET_KEY, type Pipeline } from "@astrolabe/agents";
 import { CatalogDiff, MechanicsIndex } from "@astrolabe/contracts/catalog";
 import { DataReleaseId } from "@astrolabe/contracts/common";
 import { SynergyMeasurement, SynergyNote } from "@astrolabe/contracts/synergy";
@@ -21,7 +21,7 @@ import { loadMechanicsIndex, type MechanicsIndexState } from "../src/synergy/mec
 import { SynergyService } from "../src/synergy/synergy-service.js";
 import { SynergyStore } from "../src/synergy/synergy-store.js";
 import type { ReleaseForRevalidation } from "../src/tools/revalidate.js";
-import { CONFIG, REQUEST } from "./fixtures.js";
+import { CONFIG, RELEASE, REQUEST, fixtureCatalog } from "./fixtures.js";
 import {
   SYN_PREVIOUS,
   SYN_RELEASE,
@@ -898,6 +898,221 @@ describe("real candidate source against the fixture index", () => {
     expect(out.candidates.length).toBeGreaterThan(0);
     for (const { candidate } of out.candidates) {
       expect(candidate.members.map((m) => m.ref.id)).toContain("FixUniqueA");
+    }
+  });
+});
+
+describe("S7 synergy scan port", () => {
+  const measurement = (candidateId: string) =>
+    SynergyMeasurement.parse({
+      candidateId,
+      dataReleaseId: SYN_RELEASE,
+      pobVersion: "v9.9.9",
+      calcProfile: "mapping",
+      objective: "CombinedDPS",
+      verdict: "uncalibrated",
+      reason: "a member line is not calculated",
+    });
+  const discovery = {
+    config: DiscoveryConfig.parse({
+      revision: "1",
+      objectives: [{ profile: "mapping", stat: "CombinedDPS" }],
+      minShare: 0.02,
+      maxCandidates: 25,
+    }),
+    configPath: "config/synergy/discovery.json",
+  };
+
+  it("replaces the measurements of a run, leaving other runs alone", async () => {
+    const { synergyPortOf } = await import("../src/start.js");
+    const { service: s, store } = service();
+    const other = "22222222-2222-4222-8222-222222222222";
+    store.saveMeasurement(other, measurement("syn_0000000000000009"));
+    const port = synergyPortOf(discovery, s, store);
+    await port.record(RUN_ID, [measurement("syn_0000000000000001")]);
+    await port.record(RUN_ID, [measurement("syn_0000000000000002")]);
+    expect([...store.measurementsOf(RUN_ID).keys()]).toEqual(["syn_0000000000000002"]);
+    expect([...store.measurementsOf(other).keys()]).toEqual(["syn_0000000000000009"]);
+    await port.record(RUN_ID, []);
+    expect(store.measurementsOf(RUN_ID).size).toBe(0);
+  });
+
+  it("keeps the old measurements when a new one breaks the contract", () => {
+    const store = new SynergyStore(":memory:");
+    store.replaceMeasurements(RUN_ID, [measurement("syn_0000000000000001")]);
+    expect(() =>
+      store.replaceMeasurements(RUN_ID, [{ candidateId: "bad" } as unknown as SynergyMeasurement]),
+    ).toThrow();
+    expect([...store.measurementsOf(RUN_ID).keys()]).toEqual(["syn_0000000000000001"]);
+  });
+
+  it("rolls back when writing fails inside the transaction, with the cause", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const path = dbPath();
+    const store = new SynergyStore(path);
+    store.replaceMeasurements(RUN_ID, [measurement("syn_0000000000000001")]);
+    const other = new DatabaseSync(path);
+    other.exec(
+      "CREATE TRIGGER fail_insert BEFORE INSERT ON synergy_measurements WHEN NEW.candidate_id = 'syn_00000000000000ff' BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+    );
+    other.close();
+    let error: unknown;
+    try {
+      store.replaceMeasurements(RUN_ID, [
+        measurement("syn_0000000000000002"),
+        measurement("syn_00000000000000ff"),
+      ]);
+    } catch (e) {
+      error = e;
+    }
+    expect((error as Error).message).toMatch(/Could not store the synergy measurements/);
+    expect((error as Error).cause).toBeDefined();
+    expect([...store.measurementsOf(RUN_ID).keys()]).toEqual(["syn_0000000000000001"]);
+    store.close();
+  });
+
+  it("refuses two measurements of one candidate and profile instead of keeping the last", () => {
+    const store = new SynergyStore(":memory:");
+    expect(() =>
+      store.replaceMeasurements(RUN_ID, [
+        measurement("syn_0000000000000001"),
+        measurement("syn_0000000000000001"),
+      ]),
+    ).toThrow(/Could not store/);
+    expect(store.measurementsOf(RUN_ID).size).toBe(0);
+  });
+
+  it("drops hints PoB cannot measure even when the source returns them", () => {
+    const src: SynergyCandidateSource = {
+      candidates: () =>
+        [
+          candidate("syn_0000000000000001"),
+          candidate("syn_0000000000000002", { pobSupport: "none" }),
+        ] as never,
+    };
+    const out = service({ source: src }).service.candidatesFor(TARGET_STATE as never);
+    expect(out.status === "ok" && out.candidates.map((c) => c.id)).toEqual([
+      "syn_0000000000000001",
+    ]);
+  });
+
+  it("explains too many candidates for the build without lookup advice", async () => {
+    const { limitAsRequestError } = await import("../src/start.js");
+    const { SynergyLimitError } = await import("@astrolabe/synergy");
+    const src = limitAsRequestError({
+      candidates: () => {
+        throw new SynergyLimitError("too many");
+      },
+    });
+    expect(() => service({ source: src }).service.candidatesFor(TARGET_STATE as never)).toThrow(
+      /more synergy candidates than the candidate search allows/,
+    );
+  });
+
+  it("names the config under config/synergy, never by the install path", async () => {
+    const { discoveryConfigName } = await import("../src/start.js");
+    expect(
+      discoveryConfigName("C:/Users/someone/AppData/Astrolabe/config/synergy/discovery.json"),
+    ).toBe("config/synergy/discovery.json");
+    expect(() => discoveryConfigName(`${"x".repeat(300)}.json`)).toThrow(/longer than/);
+  });
+
+  it("hands the port to every pipeline step of the engine", async () => {
+    const { synergyPortOf } = await import("../src/start.js");
+    const { service: s, store } = service();
+    const port = synergyPortOf(discovery, s, store);
+    const seen: unknown[] = [];
+    const probe: Pipeline = {
+      id: "probe",
+      plan: (ctx) =>
+        ctx.result("S7.probe") === undefined
+          ? {
+              kind: "server",
+              key: "S7.probe",
+              type: "S7.probe",
+              run: (c) => {
+                seen.push(c.synergy);
+                return Promise.resolve(true);
+              },
+            }
+          : { kind: "done" },
+    };
+    const runs = new RunStore(":memory:");
+    const engine = new ForgeEngine({
+      store: runs,
+      catalog: fixtureCatalog(),
+      calc: new CalcFake({ dataReleaseId: RELEASE }),
+      config: CONFIG,
+      pipelines: [probe],
+      calcProfiles: ["mapping"],
+      synergy: port,
+    });
+    const { sessionCode } = await engine.createRun(REQUEST, "probe");
+    await engine.attach(sessionCode);
+    expect(seen).toEqual([port]);
+  });
+
+  it("gives candidates involving the build, without hints PoB cannot measure", async () => {
+    const src: SynergyCandidateSource & { candidates: ReturnType<typeof vi.fn> } = {
+      candidates: vi.fn(() => [candidate("syn_0000000000000001")] as never),
+    };
+    const { service: s } = service({ source: src });
+    const out = s.candidatesFor(TARGET_STATE as never);
+    expect(out).toMatchObject({ status: "ok", candidates: [{ id: "syn_0000000000000001" }] });
+    const input = src.candidates.mock.calls[0]?.[0] as {
+      build: unknown;
+      filter: { includeUncalibrated: boolean; refs: { kind: string; id: string }[] };
+    };
+    expect(input.build).toMatchObject({ classId: "FixClassA" });
+    expect(input.filter.includeUncalibrated).toBe(false);
+    expect(input.filter.refs).toEqual(
+      expect.arrayContaining([
+        { kind: "characterClass", id: "FixClassA" },
+        { kind: "passiveNode", id: "FixNodeA" },
+      ]),
+    );
+  });
+
+  it("says why there are no candidates without an index or a source", async () => {
+    const src: SynergyCandidateSource = { candidates: () => [] };
+    expect(
+      service({ index: missing, source: src }).service.candidatesFor(TARGET_STATE as never),
+    ).toMatchObject({ status: "unavailable", reason: expect.stringMatching(/mechanics index/) });
+    expect(service().service.candidatesFor(TARGET_STATE as never)).toMatchObject({
+      status: "unavailable",
+      reason: expect.stringMatching(/Candidate generation/),
+    });
+  });
+
+  it("turns a broken source into a rejection of the port", async () => {
+    const { synergyPortOf } = await import("../src/start.js");
+    const { service: s, store } = service({
+      source: { candidates: () => [{ id: "syn_bad" }] as never },
+    });
+    await expect(
+      synergyPortOf(discovery, s, store).candidates(TARGET_STATE as never),
+    ).rejects.toThrow(/do not match the contract/);
+  });
+
+  it("fails the start with the cause when the discovery config is missing or invalid", async () => {
+    const { startServer } = await import("../src/start.js");
+    const { options } = await import("./start-options.js");
+    const { existsSync, writeFileSync } = await import("node:fs");
+    const dir = mkdtempSync(join(tmpdir(), "astrolabe-discovery-config-"));
+    const invalid = join(dir, "invalid.json");
+    writeFileSync(invalid, JSON.stringify({ revision: "1" }));
+    for (const [path, message] of [
+      [join(dir, "missing.json"), /Cannot read synergy discovery config/],
+      [invalid, /Invalid synergy discovery config/],
+    ] as const) {
+      const opts = { ...options(), calc: "fake" as const, synergyDiscoveryConfigPath: path };
+      const error: unknown = await startServer(opts).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect((error as Error).message).toMatch(message);
+      expect((error as Error).cause).toBeDefined();
+      expect(existsSync(opts.databasePath)).toBe(false);
     }
   });
 });

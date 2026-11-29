@@ -1,10 +1,15 @@
 import { treeIconSource } from "./tree-icons/source.js";
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { parseOptimizerConfig } from "@astrolabe/optimizer";
-import { createForgePipeline, StageConfig } from "@astrolabe/agents";
+import {
+  createForgePipeline,
+  DiscoveryConfig,
+  StageConfig,
+  type SynergyPort,
+} from "@astrolabe/agents";
 import { loadOrCreateAccessToken } from "./access-token.js";
 import { CalcFake } from "./calc/calc-fake.js";
 import { CalcNone, catalogOnlyReason, pobMismatch } from "./calc/calc-none.js";
@@ -16,6 +21,7 @@ import { PobSkeleton } from "./calc/skeleton.js";
 import { importExampleGuides } from "./guides/example-guides.js";
 import { createCraft, createEconomy, type EconomySettings } from "./tools/craft-economy.js";
 import type { CalcPort } from "./ports/calc.js";
+import type { CatalogPort } from "./ports/catalog.js";
 import { loadCatalogRelease } from "./catalog/memory-catalog.js";
 import { loadForgeConfig } from "./config/forge-config.js";
 import { ForgeEngine } from "./engine/forge-engine.js";
@@ -89,6 +95,11 @@ export interface StartOptions {
    * or `synergySource`, not both.
    */
   synergyConfigPath?: string;
+  /**
+   * config/synergy/discovery.json: thresholds of the S7 synergy scan (packages/agents). Without
+   * it S7 records that no synergy library is loaded and measures nothing.
+   */
+  synergyDiscoveryConfigPath?: string;
   allowedOrigins: readonly string[];
   /** File with the per-installation access token (created if missing). */
   tokenFile: string;
@@ -126,6 +137,7 @@ async function startServerOwningPool(
   const stages = await loadStageConfig(options.stagesConfigPath);
   // Checked before anything is written: a bad synergy config must not fail after notes moved.
   const synergySource = await synergySourceOf(options);
+  const discovery = await discoveryOf(options);
   const catalog = await loadCatalogRelease(options.catalogDir);
   const accessToken = await loadOrCreateAccessToken(options.tokenFile);
   const store = new RunStore(options.databasePath, options.logger);
@@ -140,6 +152,7 @@ async function startServerOwningPool(
       store,
       synergyStore,
       synergySource,
+      discovery,
     });
   } catch (error) {
     // Open SQLite handles would lock the database file on Windows (tests, updates).
@@ -158,9 +171,11 @@ async function startWithStores(
     store: RunStore;
     synergyStore: SynergyStore;
     synergySource: SynergyCandidateSource | undefined;
+    discovery: SynergyPort["discovery"] | undefined;
   },
 ): Promise<{ app: FastifyInstance; store: RunStore; url: string }> {
-  const { config, stages, catalog, accessToken, store, synergyStore, synergySource } = ready;
+  const { config, stages, catalog, accessToken, store, synergyStore, synergySource, discovery } =
+    ready;
   const synergy = await startSynergy(options, catalog, synergyStore, store, stages, synergySource);
   if (options.exampleGuidesDir !== undefined) {
     await importExampleGuides(options.exampleGuidesDir, store, options.logger, () => new Date());
@@ -209,7 +224,12 @@ async function startWithStores(
       calc,
       catalog,
       optimizerConfig: await loadOptimizerConfig(optimizerConfigPath),
-      settings: stages.s3,
+      settings: {
+        ...stages.s3,
+        maxGemLevel: stages.maxGemLevel,
+        attributes: stages.attributes,
+        ascendancyPoints: s3AscendancyPoints(stages, catalog, options.logger),
+      },
       ...(stages.minion === undefined ? {} : { minion: stages.minion }),
       ...(stages.s5 === undefined
         ? {}
@@ -263,7 +283,10 @@ async function startWithStores(
     options.craftConfigPath === undefined
       ? undefined
       : await createCraft(options.craftConfigPath, catalog, economy, options.logger);
+  const synergyPort =
+    discovery === undefined ? undefined : synergyPortOf(discovery, synergy, synergyStore);
   const engine = new ForgeEngine({
+    ...(synergyPort === undefined ? {} : { synergy: synergyPort }),
     ...(catalogOnly === undefined ? {} : { catalogOnlyReason: catalogOnly }),
     store,
     catalog,
@@ -461,6 +484,63 @@ async function synergySourceOf(options: StartOptions): Promise<SynergyCandidateS
   return limitAsRequestError(createSynergyCandidateSource(config));
 }
 
+/** Longest config path a verdict may name (contract `decidedBy.config`). */
+const MAX_CONFIG_NAME = 200; // SynergyMeasurement.decidedBy.config in packages/contracts
+/** Folder the discovery config is named under in verdicts, wherever the app keeps it. */
+const DISCOVERY_CONFIG_DIR = "config/synergy";
+
+/**
+ * Thresholds of the S7 synergy scan; absent without a path. Read before anything is written, so a
+ * broken file fails the start with its cause.
+ */
+async function discoveryOf(options: StartOptions): Promise<SynergyPort["discovery"] | undefined> {
+  const path = options.synergyDiscoveryConfigPath;
+  if (path === undefined) return undefined;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    throw new Error(`Cannot read synergy discovery config ${path}`, { cause: error });
+  }
+  const config = DiscoveryConfig.safeParse(raw);
+  if (!config.success) {
+    throw new Error(`Invalid synergy discovery config ${path}`, { cause: config.error });
+  }
+  return {
+    config: config.data,
+    configPath: discoveryConfigName(path),
+  };
+}
+
+/**
+ * The name verdicts give the config: its file under config/synergy, never the install path
+ * (which holds the user's folder names and differs per machine).
+ */
+export function discoveryConfigName(path: string): string {
+  const name = `${DISCOVERY_CONFIG_DIR}/${basename(path)}`;
+  if (name.length > MAX_CONFIG_NAME) {
+    throw new Error(
+      `Synergy discovery config name ${name} is longer than ${MAX_CONFIG_NAME} characters`,
+    );
+  }
+  return name;
+}
+
+/** The synergy port of the S7 scan: candidates from the lookup service, measurements into the store. */
+export function synergyPortOf(
+  discovery: SynergyPort["discovery"],
+  service: SynergyService,
+  store: SynergyStore,
+): SynergyPort {
+  return {
+    discovery,
+    // A throw of the service (candidates outside the contract) becomes a rejection.
+    candidates: (build) => Promise.resolve().then(() => service.candidatesFor(build)),
+    record: (runId, measurements) =>
+      Promise.resolve().then(() => store.replaceMeasurements(runId, measurements)),
+  };
+}
+
 /** Maps the source's "too many matches" to an answer Claude can act on. */
 export function limitAsRequestError(source: SynergyCandidateSource): SynergyCandidateSource {
   return {
@@ -551,4 +631,23 @@ async function loadOptimizerConfig(path: string): Promise<ReturnType<typeof pars
   } catch (error) {
     throw new Error(`Cannot read optimizer config ${path}`, { cause: error });
   }
+}
+
+/**
+ * Ascendancy points of the S3 skeletons: `s3.ascendancyPoints`, else the release's. Without either
+ * the skeletons take no ascendancy nodes, which the log says (candidates of one class then measure
+ * alike).
+ */
+export function s3AscendancyPoints(
+  stages: StageConfig,
+  catalog: Pick<CatalogPort, "release">,
+  logger: Logger,
+): number | undefined {
+  const points = stages.s3.ascendancyPoints ?? catalog.release?.passivePoints?.ascendancy?.points;
+  if (points === undefined) {
+    logger.warn(
+      "S3 skeletons take no ascendancy nodes: neither stages.json s3.ascendancyPoints nor the data release gives ascendancy points",
+    );
+  }
+  return points;
 }
