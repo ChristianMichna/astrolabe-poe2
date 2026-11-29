@@ -54,8 +54,10 @@ function setup(
   targetExtra: {
     unsupportedMods?: "avoid" | "accept";
     unsupportedMaxRounds?: number;
+    warmRefineRounds?: number;
   } = {},
   extra: {
+    refineRounds?: number;
     minion?: { skillKinds: string[]; statMap: Record<string, string> };
     placeholderWeapon?: { slot: string; rarity: string };
     calc?: { calculate: unknown; getResult: unknown };
@@ -78,7 +80,9 @@ function setup(
     pool: { request: () => Promise.reject(new Error("not used")) } as never,
     calc: { engine: "pob", calculate, getResult, ...extra.calc } as never,
     catalog: usedCatalog,
-    optimizerConfig: {} as never,
+    optimizerConfig: (extra.refineRounds === undefined
+      ? {}
+      : { maxRefineRounds: extra.refineRounds }) as never,
     settings: {
       level: 10,
       passivePoints: 2,
@@ -800,6 +804,62 @@ describe("PobSkeleton", () => {
       const accepted = setup(done, undefined, flawed, { unsupportedMods: "accept" });
       const kept = await accepted.skeleton.optimizeTree(input);
       expect(kept.state.tree.allocated.map((n) => n.nodeId)).toEqual(["FixN1", "FixN2"]);
+    });
+
+    it("limits the refine rounds of repeat searches only when configured", async () => {
+      const text = "Fixture main tree mod PoB ignores";
+      const flawed = new MemoryCatalog(RELEASE, [
+        ...SHARDS,
+        CatalogShard.parse({
+          schemaVersion: 1,
+          dataReleaseId: RELEASE,
+          kind: "passiveNode",
+          entities: [
+            node("FixStartA", ["FixN1"], { classStartFor: ["FixClassA"] }),
+            node("FixN1", ["FixStartA", "FixN2"]),
+            node("FixN2", ["FixN1"], { stats: [{ text }] }),
+          ],
+        }),
+      ]);
+      const run = async (warmRefineRounds?: number) => {
+        const t = setup(
+          done,
+          undefined,
+          flawed,
+          warmRefineRounds === undefined ? {} : { warmRefineRounds },
+          { refineRounds: 20 },
+        );
+        t.optimize.mockResolvedValueOnce(done as never);
+        t.optimize.mockResolvedValueOnce({ ...done, allocated: ["FixN1"] } as never);
+        t.getResult.mockResolvedValueOnce(sourced(text, "FixN2"));
+        const out = await t.skeleton.optimizeTree(input);
+        return {
+          first: t.optimize.mock.calls[0]?.[0],
+          second: t.optimize.mock.calls[1]?.[0],
+          tree: out.state.tree.allocated.map((n) => n.nodeId),
+        };
+      };
+      const off = await run();
+      expect(off.first?.config.maxRefineRounds).toBe(20);
+      expect(off.second?.config.maxRefineRounds).toBe(20);
+      const on = await run(3);
+      // the first search is untouched, only the search that continues from a tree is limited
+      expect(on.first?.config.maxRefineRounds).toBe(20);
+      expect(on.second?.config.maxRefineRounds).toBe(3);
+      // everything but the limit is identical, and so is the result
+      const search = (i: TreeOptimizeInput | undefined) => ({
+        allocated: i?.allocated,
+        budget: i?.budget,
+        objective: i?.objective,
+        priorityNodeIds: i?.priorityNodeIds,
+        forbiddenNodeIds: i?.forbiddenNodeIds,
+      });
+      expect(search(on.second)).toEqual(search(off.second));
+      expect(on.tree).toEqual(off.tree);
+      // 0 turns the refinement of the repeat rounds off
+      expect((await run(0)).second?.config.maxRefineRounds).toBe(0);
+      // a limit above the optimizer's own maximum never raises it
+      expect((await run(50)).second?.config.maxRefineRounds).toBe(20);
     });
 
     it("keeps to the player's steering of the tree", async () => {

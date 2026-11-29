@@ -239,6 +239,9 @@ async function startWithStores(
               objective: stages.s5.objective,
               unsupportedMods: stages.s5.unsupportedMods,
               unsupportedMaxRounds: stages.s5.unsupportedMaxRounds,
+              ...(stages.s5.warmRefineRounds === undefined
+                ? {}
+                : { warmRefineRounds: stages.s5.warmRefineRounds }),
             },
           }),
       ...(stages.s6 === undefined
