@@ -29,6 +29,15 @@ export type {
   ItemView,
   ModKind,
 } from "./components/ItemTooltip";
+export { EntityTooltip } from "./components/EntityTooltip";
+export type {
+  EntityLineGroupView,
+  EntityTone,
+  EntityTooltipProps,
+  EntityTooltipView,
+} from "./components/EntityTooltip";
+export { HoverCard, placeCard } from "./components/HoverCard";
+export type { HoverCardProps } from "./components/HoverCard";
 export { formatNumber, provenanceLabel } from "./components/provenance-model";
 export type {
   NumberFormat,
