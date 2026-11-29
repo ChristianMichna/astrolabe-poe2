@@ -4,6 +4,7 @@ import { ResearchConfig } from "./research-config.js";
 import { QualityRubric } from "./quality/rubric.js";
 import { BudgetTierId } from "@astrolabe/contracts/build";
 import { CalcProfileId } from "@astrolabe/contracts/common";
+import { CRITIC_ISSUE_KINDS } from "./critic-kinds.js";
 
 /** Settings of the pipeline stages; lives versioned in config/agents/stages.json. */
 export const StageConfig = z
@@ -316,6 +317,15 @@ export const StageConfig = z
         ),
         /** How often gate findings may send the same stage back before the run fails. */
         maxReturnsPerStage: z.int().min(1).max(10),
+        /**
+         * Critic issue kinds that fail G8; issues of the other kinds stay in the report as
+         * warnings. Absent = every kind fails G8; at least one kind must block.
+         */
+        criticBlockingKinds: z
+          .array(z.enum(CRITIC_ISSUE_KINDS))
+          .min(1)
+          .refine((k) => new Set(k).size === k.length, { message: "duplicate kind" })
+          .optional(),
         stats: z.object({
           /** Unreserved spirit; below zero the build reserves more than it has (G3). */
           spiritFree: z.string().min(1),
