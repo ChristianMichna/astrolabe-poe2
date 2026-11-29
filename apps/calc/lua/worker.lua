@@ -1165,7 +1165,19 @@ methods["calc.evalTree"] = function(params)
 			end
 		end
 	end
-	ensureLoaded(params.handle, profile, params.mainSkill, params.overrides)
+	-- CPU seconds of this worker per phase (os.clock): with the wall time the supervisor measures,
+	-- the difference says whether a slow search is slow calculation or a starved worker.
+	local timing = { loadMs = 0, patchMs = 0, calcMs = 0, restoreMs = 0 }
+	local function timed(field, fn, ...)
+		local started = os.clock()
+		local ok, first, second = pcall(fn, ...)
+		timing[field] = timing[field] + (os.clock() - started) * 1000
+		if not ok then
+			error(first, 0)
+		end
+		return first, second
+	end
+	timed("loadMs", ensureLoaded, params.handle, profile, params.mainSkill, params.overrides)
 	local loaded = current
 	local baseStats = collectStats({})
 	local snapshot = snapshotSpec(build.spec)
@@ -1186,7 +1198,7 @@ methods["calc.evalTree"] = function(params)
 		if dirty then
 			-- A tree that does not return to the base makes every further number untrustworthy;
 			-- the supervisor calculates the whole chunk the slow way.
-			local back = pcall(function()
+			local back = pcall(timed, "restoreMs", function()
 				restoreSpec(build.spec, snapshot)
 				if not sameSpec(snapshot, snapshotSpec(build.spec)) then
 					error("drift", 0)
@@ -1204,14 +1216,14 @@ methods["calc.evalTree"] = function(params)
 			local warnings = {}
 			for j, op in ipairs(candidate.ops) do
 				local where = "op " .. j .. " (" .. tostring(op.op) .. ")"
-				local applied, applyErr = pcall(patchOps[op.op], op, warnings)
+				local applied, applyErr = pcall(timed, "patchMs", patchOps[op.op], op, warnings)
 				if not applied then
 					applyErr = asRpcError(applyErr)
 					applyErr.detail = where .. (applyErr.detail and ": " .. applyErr.detail or "")
 					error(applyErr, 0)
 				end
 			end
-			recalc()
+			timed("calcMs", recalc)
 			local stats = collectStats({})
 			local picked = {}
 			for _, metric in ipairs(params.metrics) do
@@ -1228,7 +1240,7 @@ methods["calc.evalTree"] = function(params)
 		results[i] = result
 	end
 	-- Back to the base, then prove it: same stats as before the first candidate.
-	local restored = pcall(function()
+	local restored = pcall(timed, "restoreMs", function()
 		restoreSpec(build.spec, snapshot)
 		recalc()
 		if not sameStats(baseStats, collectStats({})) then
@@ -1243,7 +1255,7 @@ methods["calc.evalTree"] = function(params)
 		drifted = true
 		ensureLoaded(params.handle, profile, params.mainSkill, params.overrides)
 	end
-	return { results = setmetatable(results, { __jsontype = "array" }), drifted = drifted }
+	return { results = setmetatable(results, { __jsontype = "array" }), drifted = drifted, timing = timing }
 end
 
 -- ---------------------------------------------------------------- loop
