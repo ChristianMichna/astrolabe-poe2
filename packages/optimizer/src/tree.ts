@@ -130,14 +130,14 @@ export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimi
   const nodePowerFn = evaluator.nodePower?.bind(evaluator);
   // An empty priority list means "measure nothing in advance" (explore); only an
   // absent list asks for the full sweep, which takes about half an hour.
-  if (nodePowerFn !== undefined && input.priorityNodeIds?.length !== 0) {
+  // Priority nodes that the starting tree already holds (a later round warm-starts from the
+  // previous tree) are no candidates: the engine rejects node power for an allocated node.
+  const inBase = new Set<string>(search.order);
+  const priorityCandidates = input.priorityNodeIds?.filter((nodeId) => !inBase.has(nodeId));
+  if (nodePowerFn !== undefined && priorityCandidates?.length !== 0) {
     let power;
     try {
-      power = await nodePowerFn(
-        search.order as PassiveNodeId[],
-        input.priorityNodeIds === undefined ? undefined : [...input.priorityNodeIds],
-        metrics,
-      );
+      power = await nodePowerFn(search.order as PassiveNodeId[], priorityCandidates, metrics);
     } catch (cause) {
       throw new OptimizerError("evaluator_failed", "Node power measurement failed", { cause });
     }
