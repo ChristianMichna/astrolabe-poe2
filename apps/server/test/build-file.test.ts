@@ -416,7 +416,9 @@ describe("GET /api/guides/:guideId/view", () => {
       catalogReleaseId: string;
       names: Record<string, string>;
       unresolved: string[];
+      entities: Record<string, unknown>;
     }>();
+    expect(body.entities).toEqual({});
     expect(body.current).toBe(false);
     expect(body.catalogReleaseId).toBe(RELEASE);
     expect(body.names).toEqual({});
@@ -457,7 +459,18 @@ describe("buildGuideView", () => {
       dataReleaseId: RELEASE,
       get: (ref: { kind: string; id: string }) =>
         ref.kind === "gem" && ref.id === "Fixture/Gems/Main"
-          ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
+          ? {
+              kind: "gem",
+              id: ref.id,
+              name: "Main Skill",
+              entity: {
+                id: ref.id,
+                name: "Main Skill",
+                kind: "fixture_kind",
+                tags: [],
+                levels: [{ level: 1, requirements: { attributes: {} }, stats: {} }],
+              },
+            }
           : undefined,
     } as unknown as CatalogPort;
     const result = validResult;
@@ -709,6 +722,7 @@ describe("buildGuideView gear cards", () => {
       const entity = entities[`${ref.kind}:${ref.id}`];
       return entity === undefined ? undefined : { ...ref, name: "n", entity };
     },
+    list: () => [],
   } as unknown as CatalogPort;
   const calc = { getResult: () => Promise.resolve(undefined) } as never;
 
@@ -753,6 +767,7 @@ describe("buildGuideView gear cards", () => {
     dataReleaseId: RELEASE,
     release: { rarities: { rarities: [{ id: "rare_id", name: "Rare" }] } },
     get: catalog.get,
+    list: () => [],
   } as unknown as CatalogPort;
 
   it("describes a crafted item with the rarity name of the release and its mod tiers", async () => {
