@@ -235,6 +235,16 @@ export const StageConfig = z
             message: "duplicate tier id",
           }),
         calcProfiles: z.array(CalcProfileId).min(1),
+        /**
+         * `endgame`: profiles the last tier of a run (the endgame build with its gear) is measured
+         * with on top of `objective.calcProfile` (product owner, 29.11.2026: also against uber).
+         * Informational only: a failed calculation is stored as failed and does not stop S7, and
+         * no gate reads these profiles (G2 reports a failure as a warning).
+         */
+        extraCalcProfiles: z
+          .object({ endgame: z.array(CalcProfileId).min(1) })
+          .strict()
+          .optional(),
         /** Weights of the PoB outputs that rank gear upgrades (gain per cost). */
         objective: z.object({
           /** PoB outputs that rank upgrades; at least one, finite. */

@@ -153,11 +153,49 @@ export function planJob(
       const removed = (slot: string): Set<string> =>
         new Set([slot, ...s7.slots.filter((s) => s.dependsOnSlot === slot).map((s) => s.id)]);
 
+      // The last tier is the endgame build with its gear; only it is measured with the extra
+      // endgame profiles. These numbers are informational: a failure is stored as failed with its
+      // code and does not stop the job, because no gate reads them.
+      const lastTierId = tiers.at(-1)?.id;
+      const endgameExtra = [
+        ...new Set((s7.extraCalcProfiles?.endgame ?? []).filter((p) => p !== profile)),
+      ];
+      const measureExtra = async (state: BuildState): Promise<Tier["calcs"]> => {
+        if (endgameExtra.length === 0) return {};
+        let outcomes: Awaited<ReturnType<typeof runCtx.calc.calculate>>;
+        try {
+          outcomes = await runCtx.calc.calculate({ state, profiles: endgameExtra });
+        } catch (cause) {
+          const raw = cause instanceof Error ? cause.message : String(cause);
+          // the contract wants a message; an empty one still says what failed
+          const message = raw.trim() === "" ? "the calculation threw without a message" : raw;
+          return Object.fromEntries(
+            endgameExtra.map((p) => [
+              p,
+              { status: "failed" as const, error: { code: "calc_error", message } },
+            ]),
+          );
+        }
+        return Object.fromEntries(
+          endgameExtra.map((p) => [
+            p,
+            outcomes[p] ?? {
+              status: "failed" as const,
+              error: {
+                code: "calc_missing",
+                message: `The engine returned no result for profile ${p}.`,
+              },
+            },
+          ]),
+        );
+      };
+
       const out: Tier[] = [];
       const measuredTiers: MeasuredTier[] = [];
       for (const { tier, choice } of choices) {
         const tierState = geared(target.state, choice);
         const withAll = await measure(tierState);
+        const extraCalcs = tier.id === lastTierId ? await measureExtra(tierState) : {};
         measuredTiers.push({ id: tier.id, choice, state: tierState, measured: withAll });
         const slots: Tier["slots"] = [];
         const upgrades: { slot: string; ratio: Ratio; sort: number }[] = [];
@@ -246,7 +284,7 @@ export function planJob(
         out.push({
           budgetTier: tier.id,
           slots,
-          calcs: { [profile]: { status: "ok", calcId: withAll.source.calcId } },
+          calcs: { ...extraCalcs, [profile]: { status: "ok", calcId: withAll.source.calcId } },
           upgradeOrder: upgrades
             .sort((a, b) => b.sort - a.sort)
             .map((u) => ({ slot: u.slot, gainPerCost: u.ratio })),

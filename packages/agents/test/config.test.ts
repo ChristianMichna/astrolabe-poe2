@@ -45,4 +45,29 @@ describe("config/agents/stages.json", () => {
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues[0]?.path).toEqual(["s6", "respec", "maxRespecs"]);
   });
+
+  it("measures uber only on the endgame gear, and no gate reads or requires it", () => {
+    const read = () =>
+      JSON.parse(
+        readFileSync(new URL("../../../config/agents/stages.json", import.meta.url), "utf8"),
+      ) as {
+        s7: { extraCalcProfiles?: unknown };
+        s10: { requiredCalcProfiles: string[] };
+      };
+    const parsed = StageConfig.parse(read());
+    expect(parsed.s7?.extraCalcProfiles).toEqual({ endgame: ["uber"] });
+    // the stages without gear and the target tree are not measured with uber
+    expect(parsed.s5?.calcProfiles).not.toContain("uber");
+    expect(parsed.s6?.calcProfiles).not.toContain("uber");
+    expect(parsed.s10?.calcProfile).not.toBe("uber");
+    expect(parsed.s10?.requiredCalcProfiles).not.toContain("uber");
+    // a profile only S7 measures cannot be required of every stage
+    const required = read();
+    required.s10.requiredCalcProfiles = ["mapping", "uber"];
+    expect(StageConfig.safeParse(required).success).toBe(false);
+    // S7 has no campaign; a campaign key there is a typo, not ignored
+    const typo = read();
+    typo.s7.extraCalcProfiles = { campaign: ["uber"] };
+    expect(StageConfig.safeParse(typo).success).toBe(false);
+  });
 });

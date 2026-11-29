@@ -1203,6 +1203,23 @@ export async function runGates(
         ),
     ];
   });
+  // Gear tier profiles no gate reads (e.g. s7.extraCalcProfiles): a failure is reported, not blocking.
+  const g2Gear = draft.gear.tiers.flatMap((tier, i) =>
+    Object.entries(tier.calcs).flatMap(([profile, o]) =>
+      o.status !== "failed" || profile === cfg?.calcProfile
+        ? []
+        : [
+            finding(
+              "G2",
+              "informational_calc_failed",
+              `Gear tier ${tier.budgetTier}: the calculation of ${profile} failed (${o.error.code}: ${o.error.message}). No gate reads this profile, so it does not block.`,
+              `/gear/tiers/${String(i)}/calcs/${profile}`,
+              undefined,
+              "warning",
+            ),
+          ],
+    ),
+  );
   const g6 = draft.progression.stages.flatMap((s, i) => {
     const path = `/progression/stages/${String(i)}`;
     const out: Finding[] = [];
@@ -1283,7 +1300,7 @@ export async function runGates(
     G5: measured?.g5 ?? [],
     G8: criticGate(critic, ctx, cfg?.criticBlockingKinds),
     G1: g1,
-    G2: [...g2, ...(measured?.g2 ?? [])],
+    G2: [...g2, ...g2Gear, ...(measured?.g2 ?? [])],
     G6: g6,
     G7: [...g7Counts, ...g7, ...researchFindings(ctx), ...qualityFindings(ctx, draft, rubric)],
   };
