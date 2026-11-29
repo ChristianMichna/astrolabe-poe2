@@ -27,7 +27,7 @@ import {
   TreeIconAtlas,
   PublishedGuide,
 } from "@astrolabe/contracts/guide";
-import { guideToBuildFile } from "@astrolabe/exporters";
+import { guideToBuildFile, guideToMarkdown } from "@astrolabe/exporters";
 import { buildCommentsView } from "../guides/comments.js";
 import type { RunRecord } from "../engine/run-record.js";
 import { buildGuideView } from "../guides/guide-view.js";
@@ -37,6 +37,7 @@ import type { TreeIconSource } from "../tree-icons/source.js";
 import { buildCandidateView } from "../runs/candidate-view.js";
 import { buildPassiveTreeData } from "../guides/tree-data.js";
 import { buildFileResolvers } from "../export/build-file-resolvers.js";
+import { markdownFileName, markdownResolvers } from "../export/markdown-resolvers.js";
 import type { PobExportSettings } from "../calc/pob-calc.js";
 import type { GuideSweeper } from "../tools/guide-sweep.js";
 import { ForgeError } from "../engine/errors.js";
@@ -122,8 +123,8 @@ const GuideParams = z.object({ guideId: z.string().min(1).max(200) });
 const StageParams = GuideParams.extend({ stageKey: z.string().min(1).max(200) });
 /** `?profile=`: the calc profile whose numbers the guide shows for the stage; absent = build as saved. */
 const PobCodeQuery = z.object({ profile: CalcProfileId.optional() });
-/** Name inside the exported `.build` file. */
-const BUILD_FILE_NAME_MAX_CHARS = 80;
+/** Name inside the exported `.build` file and stem of the Markdown file name. */
+const EXPORT_NAME_MAX_CHARS = 80;
 
 /** Local API + MCP endpoint. Never listens on anything but 127.0.0.1. */
 export function createApp(options: AppOptions): FastifyInstance {
@@ -455,15 +456,20 @@ export function createApp(options: AppOptions): FastifyInstance {
     return guide.data;
   };
 
-  app.get("/api/guides/:guideId/build-file", async (request) => {
-    const { guideId } = GuideParams.parse(request.params);
-    const guide = guideForExport(guideId, ".build");
+  /** Name of an exported guide: its ascendancy and main skill as the release names them, else its id. */
+  const exportName = (guide: PublishedGuide, guideId: string): string => {
     const { ascendancyId, mainSkillId } = guide.summary;
     const parts = [
       options.catalog.get({ kind: "ascendancy", id: ascendancyId })?.name,
       options.catalog.get({ kind: "gem", id: mainSkillId })?.name,
     ].filter((part): part is string => part !== undefined);
-    const name = (parts.length > 0 ? parts.join(" ") : guideId).slice(0, BUILD_FILE_NAME_MAX_CHARS);
+    return (parts.length > 0 ? parts.join(" ") : guideId).slice(0, EXPORT_NAME_MAX_CHARS);
+  };
+
+  app.get("/api/guides/:guideId/build-file", async (request) => {
+    const { guideId } = GuideParams.parse(request.params);
+    const guide = guideForExport(guideId, ".build");
+    const name = exportName(guide, guideId);
     try {
       return guideToBuildFile(guide, buildFileResolvers(options.catalog), name);
     } catch (cause) {
@@ -473,6 +479,30 @@ export function createApp(options: AppOptions): FastifyInstance {
         { cause },
       );
     }
+  });
+
+  // The guide as Markdown: names from the release, numbers from the stored PoB results.
+  app.get("/api/guides/:guideId/markdown", async (request, reply) => {
+    const { guideId } = GuideParams.parse(request.params);
+    const guide = guideForExport(guideId, "Markdown");
+    const resolvers = await markdownResolvers(guide, options.catalog, options.calc);
+    let markdown: string;
+    try {
+      markdown = guideToMarkdown(guide, resolvers);
+    } catch (cause) {
+      throw new ForgeError(
+        "invalid_request",
+        `Guide ${guideId} cannot be exported: ${cause instanceof Error ? cause.message : "unknown error"}`,
+        { cause },
+      );
+    }
+    return reply
+      .header("content-type", "text/markdown; charset=utf-8")
+      .header(
+        "content-disposition",
+        `attachment; filename="${markdownFileName(exportName(guide, guideId))}"`,
+      )
+      .send(markdown);
   });
 
   // The stage's build as Path of Building code: the exact build its numbers were calculated on.
