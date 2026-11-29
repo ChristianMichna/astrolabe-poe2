@@ -158,6 +158,8 @@ for (const build of namingAscendancy) {
       expect(apart).toBe(true);
       expect(n.x).toBeGreaterThanOrEqual(0);
       expect(n.x + n.width).toBeLessThanOrEqual(viewport.width);
+      expect(n.y).toBeGreaterThanOrEqual(0);
+      expect(n.y + n.height).toBeLessThanOrEqual(viewport.height);
     }
 
     // Escape closes the node's card first; the close button (clicked where it is drawn) the other

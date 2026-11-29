@@ -98,6 +98,7 @@ const view = GuideView.parse({
       nodes: [
         { id: "fixture-node", name: "Fixture Notable", nodeKind: "notable" },
         { name: "Fixture Small", nodeKind: "small" },
+        { id: "fixture-node-without-card", name: "Fixture Plain Notable", nodeKind: "notable" },
       ],
     },
   },
@@ -212,7 +213,12 @@ describe("mention cards", () => {
       entity: { tone: "notable", kicker: ["Passive", "Notable"], lines: ["Fixture node line"] },
     });
     expect(mentionCard(view, { kind: "ascendancy", id: "fixture_asc" })).toMatchObject({
-      entity: { kicker: ["Ascendancy", "Fixture Class"], lines: ["Fixture Notable"] },
+      entity: {
+        kicker: ["Ascendancy", "Fixture Class"],
+        lines: ["Fixture Notable", "Fixture Plain Notable"],
+      },
+      // only a node the server sent a card for opens one; the other stays text
+      lineRefs: [{ kind: "passiveNode", id: "fixture-node" }, undefined],
     });
   });
 
@@ -280,6 +286,8 @@ describe("entity mentions in guide text", () => {
     expect(screen.getByRole("dialog", { name: "Fixture Notable" }).textContent).toContain(
       "Fixture node line",
     );
+    const plain = within(asc).getByText("Fixture Plain Notable");
+    expect(plain.closest(".ef-hovercard")).toBeNull();
   });
 
   it("gives no card inside an interactive element such as a question's summary", () => {

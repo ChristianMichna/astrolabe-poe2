@@ -17,7 +17,7 @@ export type MentionCard =
        * Per line of `entity.lines`, the entity the line names when it has a card of its own
        * (e.g. a node of an ascendancy); such a line opens that card from a pinned card.
        */
-      readonly lineRefs?: readonly ({ kind: string; id: string } | undefined)[];
+      readonly lineRefs?: readonly ({ kind: "passiveNode"; id: string } | undefined)[];
     };
 
 /** Game art from the data release with its credit, or nothing when the release has none. */
@@ -128,8 +128,10 @@ export function mentionCard(
       return {
         kind: "entity",
         lineRefs: nodes.map((n) =>
-          n.id !== undefined && view.entities[`passiveNode:${n.id}`] !== undefined
-            ? { kind: "passiveNode", id: n.id }
+          n.id !== undefined &&
+          view.entities[`passiveNode:${n.id}`] !== undefined &&
+          view.names[`passiveNode:${n.id}`] !== undefined
+            ? { kind: "passiveNode" as const, id: n.id }
             : undefined,
         ),
         entity: {

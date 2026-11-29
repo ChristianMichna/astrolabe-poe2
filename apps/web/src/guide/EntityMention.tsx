@@ -9,14 +9,18 @@ import { nameOf } from "./RichTextView";
 function withLinkedLines(
   view: GuideView,
   entity: EntityTooltipView,
-  refs: readonly ({ kind: string; id: string } | undefined)[] | undefined,
+  refs: readonly ({ kind: "passiveNode"; id: string } | undefined)[] | undefined,
 ): EntityTooltipView {
   if (refs === undefined || entity.lines === undefined) return entity;
   return {
     ...entity,
     lines: entity.lines.map((line, i) => {
       const ref = refs[i];
-      return ref === undefined ? line : <EntityMention key={i} view={view} entity={ref} />;
+      return ref === undefined ? (
+        line
+      ) : (
+        <EntityMention key={`${ref.kind}:${ref.id}`} view={view} entity={ref} />
+      );
     }),
   };
 }
