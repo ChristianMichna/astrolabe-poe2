@@ -10,6 +10,7 @@ import {
   reportIsCurrent,
   type GuideDraft,
   assembleDraft,
+  criticGate,
   criticTask,
   draftEntities,
   runGates,
@@ -1051,6 +1052,37 @@ describe("S10 critic (G8)", () => {
     const messages = gate?.findings.map((f) => f.message) ?? [];
     expect(messages).toContain("faq (contradiction): Contradicts the gear plan");
     expect(messages).toContain("atlas: Fits any build");
+  });
+
+  it("keeps issues of a kind outside criticBlockingKinds as warnings that do not fail G8", () => {
+    const findings = criticGate(
+      verdict({
+        issues: [
+          { section: "atlas", kind: "generic", message: "Fits any build" },
+          { section: "playstyle", kind: "order", message: "Step two before step one" },
+        ],
+      }) as never,
+      ctx(),
+      ["contradiction"],
+    );
+    expect(findings.map((f) => [f.code, f.severity, f.returnTo])).toEqual([
+      ["critic_note", "warning", undefined],
+      ["critic_note", "warning", undefined],
+    ]);
+  });
+
+  it("fails G8 on a blocking kind and on an issue without a kind", () => {
+    const findings = criticGate(
+      verdict({
+        issues: [
+          { section: "faq", kind: "contradiction", message: "Contradicts the gear plan" },
+          { section: "atlas", message: "Unclassified" },
+        ],
+      }) as never,
+      ctx(),
+      ["contradiction"],
+    );
+    expect(findings.map((f) => f.severity)).toEqual(["error", "error"]);
   });
 
   it("returns progression issues to the notes of S6, not to the whole stage with its tree search", async () => {

@@ -155,6 +155,12 @@
     "requiredCalcProfiles": ["mapping"],
     "acceptedUnsupportedModPatterns": ["^Used when "],
     "maxReturnsPerStage": 2,
+    "criticBlockingKinds": [
+      "contradiction",
+      "catalog-mismatch",
+      "unbacked-quantity",
+      "mode-or-budget"
+    ],
     "thresholdsCalibrated": false,
     "derived": {
       "minRatioToBest": 0.8

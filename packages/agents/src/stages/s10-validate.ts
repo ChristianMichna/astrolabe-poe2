@@ -53,21 +53,8 @@ export const CRITIC_SECTIONS = [
 ] as const;
 export type CriticSection = (typeof CRITIC_SECTIONS)[number];
 
-/**
- * Kinds of critic issues: a contradiction inside the draft, a claim about an entity its catalog
- * entry does not support, a quantity stated in words without a calculation behind it, advice that
- * would fit any build, steps that cannot be followed in their order, and advice that does not fit
- * the player's mode or budget.
- */
-export const CRITIC_ISSUE_KINDS = [
-  "contradiction",
-  "catalog-mismatch",
-  "unbacked-quantity",
-  "generic",
-  "order",
-  "mode-or-budget",
-] as const;
-export type CriticIssueKind = (typeof CRITIC_ISSUE_KINDS)[number];
+import { CRITIC_ISSUE_KINDS, type CriticIssueKind } from "../critic-kinds.js";
+export { CRITIC_ISSUE_KINDS, type CriticIssueKind };
 
 export const CriticVerdict = z.object({
   reviewed: z
@@ -220,23 +207,35 @@ export function reportIsCurrent(ctx: PipelineContext): boolean {
   );
 }
 
-/** G8 from the critic's verdict: passes only if every part was read and nothing was found. */
-function criticGate(verdict: CriticVerdict | undefined, ctx: PipelineContext): Finding[] {
+/**
+ * G8 from the critic's verdict: passes only if every part was read and no blocking issue was found.
+ * Issues of a kind outside `blocking` stay in the report as warnings; an issue without a kind
+ * always blocks. Without `blocking` every issue blocks.
+ */
+export function criticGate(
+  verdict: CriticVerdict | undefined,
+  ctx: PipelineContext,
+  blocking?: readonly CriticIssueKind[],
+): Finding[] {
   if (verdict === undefined) {
     return [finding("G8", "check_not_built", "The critic has not reviewed the guide.")];
   }
   const missed = CRITIC_SECTIONS.filter((s) => !verdict.reviewed.includes(s));
   return [
     ...missed.map((s) => finding("G8", "section_not_reviewed", `The critic did not read ${s}.`)),
-    ...verdict.issues.map((i) =>
-      finding(
-        "G8",
-        "inconsistency",
-        `${i.section}${i.kind === undefined ? "" : ` (${i.kind})`}: ${i.message}`,
-        undefined,
-        detailCause(ctx, i) ?? causeOf(i.section),
-      ),
-    ),
+    ...verdict.issues.map((i) => {
+      const message = `${i.section}${i.kind === undefined ? "" : ` (${i.kind})`}: ${i.message}`;
+      const blocks = blocking === undefined || i.kind === undefined || blocking.includes(i.kind);
+      return blocks
+        ? finding(
+            "G8",
+            "inconsistency",
+            message,
+            undefined,
+            detailCause(ctx, i) ?? causeOf(i.section),
+          )
+        : finding("G8", "critic_note", message, undefined, undefined, "warning");
+    }),
   ];
 }
 
@@ -1282,7 +1281,7 @@ export async function runGates(
     G3: measured?.g3 ?? [],
     G4: measured?.g4 ?? [],
     G5: measured?.g5 ?? [],
-    G8: criticGate(critic, ctx),
+    G8: criticGate(critic, ctx, cfg?.criticBlockingKinds),
     G1: g1,
     G2: [...g2, ...(measured?.g2 ?? [])],
     G6: g6,
