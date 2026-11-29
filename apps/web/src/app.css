@@ -1886,3 +1886,15 @@ code {
 .stage__numbers .ef-stat__label {
   letter-spacing: var(--ef-tracking-display);
 }
+
+/*
+ * Hover cards of entities named in the guide (EntityMention, HoverCard in packages/ui). They
+ * keep the sticky app bar free at the top; --app-bar is set by the shell where it sticks.
+ */
+:root {
+  --ef-hovercard-inset-top: calc(var(--app-bar, 0px) + var(--ef-space-2));
+}
+
+.guide-entity {
+  font-weight: 600;
+}
