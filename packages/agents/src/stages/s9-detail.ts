@@ -147,7 +147,7 @@ export function detailTask(
       const previous = inputs.plans.progression.stages[index - 1];
       return defineTask<StageGuide>({
         ...common,
-        instructions: `${S9_DETAIL} Part to write: the guide of progression stage ${stage.key} (${stage.label}). Cover what this stage is for, why its passive nodes were taken (treeNotes, subject = a notable or keystone from the new nodes), which gems the player adds, swaps or removes compared with the stage before (gemChanges), what to do about gear, and a checklist to complete before moving on.`,
+        instructions: `${S9_DETAIL} Part to write: the guide of progression stage ${stage.key} (${stage.label}). Cover what this stage is for, why its passive nodes were taken (treeNotes, subject = a notable or keystone from the new nodes), which gems the player adds, swaps or removes compared with the stage before (gemChanges), what to do about gear, and a checklist to complete before moving on. If a task or danger of the stage in the context is wrong, contradicts the plan or a finding names it, give the corrected full list in tasks or dangers; they replace the stage's own. Leave both out when the stage's lists are right.`,
         context: json({
           ...base,
           stage: {
@@ -299,10 +299,16 @@ export function withDetails(
   const get = <T>(schema: z.ZodType<T>, key: string): T => readDetail(schema, ctx.result(key), key);
   return {
     progression: {
-      stages: plans.progression.stages.map((s) => ({
-        ...s,
-        guide: get(StageGuide, stageDetailKey(s.key)),
-      })),
+      stages: plans.progression.stages.map((s) => {
+        const guide = get(StageGuide, stageDetailKey(s.key));
+        return {
+          ...s,
+          // Corrected tasks and dangers from the detail task win over the S6 notes.
+          tasks: guide.tasks ?? s.tasks,
+          dangers: guide.dangers ?? s.dangers,
+          guide,
+        };
+      }),
     },
     gear: {
       tiers: plans.gear.tiers.map((t) => ({

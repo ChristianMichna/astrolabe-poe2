@@ -125,9 +125,25 @@ describe("S9 detail pass", () => {
     expect(merged.gear.tiers[0]?.slots[0]?.guide?.why).toEqual(text("w"));
     expect(merged.crafting[0]?.guide?.overview).toEqual(text("o"));
     expect(withDetails(ctx(), false, plans)).toBe(plans);
+    expect(merged.progression.stages[1]?.tasks).toEqual([]);
     expect(() => withDetails(ctx({ [stageDetailKey("s-one")]: 5 }), true, plans)).toThrow(
       /unreadable/,
     );
+  });
+
+  it("lets a stage detail replace the stage's tasks and dangers", () => {
+    const results = {
+      [stageDetailKey("s-one")]: { intro: text("one"), tasks: [text("fixed task")] },
+      [stageDetailKey("s-two")]: { intro: text("two"), dangers: [text("fixed danger")] },
+      [tierDetailKey("starter")]: { description: text("tier") },
+      [slotDetailKey("starter", "Helmet")]: { why: text("w"), whereToGet: text("g") },
+      [craftDetailKey("S8.craft-starter-helmet")]: { overview: text("o") },
+    };
+    const merged = withDetails(ctx(results), true, plans);
+    expect(merged.progression.stages[0]?.tasks).toEqual([text("fixed task")]);
+    expect(merged.progression.stages[0]?.dangers).toEqual([]);
+    expect(merged.progression.stages[1]?.tasks).toEqual([]);
+    expect(merged.progression.stages[1]?.dangers).toEqual([text("fixed danger")]);
   });
 
   it("holds sections to the configured depth", () => {
