@@ -41,7 +41,7 @@ Frontend (Frage „Retry the task" / „Abort the run"). Deterministische Schrit
 an Claude geht; passt es nicht, antwortet das Werkzeug mit einem Fehler. Zeilen,
 die PoB nicht rechnet, stehen in `unsupportedMods`, mit Quellen in
 `unsupportedModSources` (Vertragsform) und lesbar in `unsupportedModsFrom`
-(`{ line, from }`, Satzform wie im G2-Befund, Namen aus dem Katalog; G2 nennt Jewel-Sockets und unbekannte Knoten noch roh, Angleichung folgt):
+(`{ line, from }`, derselbe Wortlaut wie im G2-Befund über `describeUnsupportedSources` aus `@astrolabe/agents`, Namen aus dem Katalog):
 „the item in Helmet“, „the passive <Name>“ und für ein Jewel im Passivbaum
 (PoB-Slot `Jewel <Knoten-Id>`) „the jewel in socket <Name des Socket-Knotens>“.
 Kennt der Katalog einen Knoten nicht, heißt es „the passive <Id> (not in the
