@@ -438,6 +438,21 @@ verschobenen Stats oder den Fehler.
   erzwingt sie. Eine ältere Zeile ohne Neu-Messung wird nachgeholt, die
   Katalog-Prüfung bleibt dabei stehen. Umgekehrt bleibt eine gespeicherte
   Neu-Messung erhalten, wenn nur die Katalog-Prüfung wiederholt wird.
+- Eine Neu-Messung gilt für die Revision, die sie gemessen hat (`guideRevision`).
+  Ist die neueste Revision des Guides schon mit der aktuellen PoB-Version gemessen
+  (Rebuild, Kommentar-Neubau), zeigt `GET /api/guides/patch-status` das alte Urteil
+  oder den alten Fehler nicht mehr, und der nächste Sweep löscht es: die Spalte
+  `remeasure` wird `NULL` (`checked_at` der Katalog-Prüfung bleibt), ohne
+  Katalog-Prüfung oder wenn der Guide jetzt mit dem aktuellen Daten-Release gebaut
+  ist, verschwindet die ganze Zeile (`RunStore.deletePatchCheck`); die Ansicht blendet
+  dann ebenfalls die ganze Zeile aus. Ist die neuere Revision noch mit der alten
+  Version gemessen, misst der nächste Sweep sie neu; bis dahin steht das Urteil der
+  älteren Revision mit ihrer `guideRevision` da.
+- Ein beschädigter gespeicherter Guide (der Store wirft beim Lesen) steht mit
+  `guideId` und Ursache im Log (`error`) und gilt als nicht lesbar: Die Ansicht zeigt
+  das Gespeicherte unverändert weiter, der Sweep bricht nicht ab, sondern prüft
+  diesen Guide und hält den Fehler als Ergebnis fest (in der Regel `internal`); die
+  übrigen Guides werden normal geprüft.
 - Beim Beenden endet die Neu-Messung nach der laufenden Stufe; gespeichert wird dann nichts.
 - Mit calc-fake wird nie neu gemessen (keine PoB-Version). Der Guide selbst bleibt
   unverändert (keine neue Revision).

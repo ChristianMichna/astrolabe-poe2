@@ -388,6 +388,7 @@ async function startWithStores(
             return parsed.success ? parsed.data.metadata.dataReleaseId : undefined;
           },
           save: (guideId, to, outcome, at, r) => store.savePatchCheck(guideId, to, outcome, at, r),
+          remove: (guideId, to) => store.deletePatchCheck(guideId, to),
           list: (to) => store.listPatchChecks(to),
           currentReleaseId: catalog.dataReleaseId,
           ...(remeasure === undefined ? {} : { remeasure }),

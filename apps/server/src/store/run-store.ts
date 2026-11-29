@@ -251,6 +251,13 @@ export class RunStore {
       );
   }
 
+  /** Deletes the stored check of a guide against a release (e.g. a superseded re-measurement); a missing row is fine. */
+  deletePatchCheck(guideId: string, toReleaseId: string): void {
+    this.db
+      .prepare("DELETE FROM patch_checks WHERE guide_id = ? AND to_release_id = ?")
+      .run(guideId, toReleaseId);
+  }
+
   /**
    * Stored revalidation outcomes against one release. A row that does not match the contract
    * (damaged or written by another version) is logged and shown as an `internal` error for that
