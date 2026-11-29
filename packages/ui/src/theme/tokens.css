@@ -166,6 +166,8 @@
   --ef-page-max-width-guide: 162.5rem;
   --ef-topbar-height: 4.5rem;
   --ef-tooltip-width: 21.25rem;
+  /* hover cards float above everything on the page, sticky bars and the tree included */
+  --ef-z-hovercard: 1000;
   --ef-dial-size: 22.5rem;
   --ef-dial-label-room: 7.5rem;
   --ef-tree-card-width: 18.75rem;
