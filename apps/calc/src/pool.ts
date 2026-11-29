@@ -152,6 +152,12 @@ export class CalcPool {
   private readonly slots: Slot[] = [];
   private readonly waiters: Waiter[] = [];
   private readonly builds = new Map<string, StoredBuild>();
+  /**
+   * Base calculation of `calc.evalBatch` per build, profile and overrides. A handle never changes,
+   * so a search does not need to calculate (and, with several runs sharing the workers, reload)
+   * its base again for every batch.
+   */
+  private readonly baseCache = new Map<string, Promise<CalcResultOf<"calc.stats">>>();
   /** Fast-path chunks that drifted or failed, per build handle. */
   private readonly fastFailures = new Map<string, number>();
   private nextHandle = 1;
@@ -383,11 +389,7 @@ export class CalcPool {
     if (dup.length > 0) {
       throw new CalcServiceError("invalid_params", "Candidate keys must be unique", dup.join(", "));
     }
-    const base = await this.request("calc.stats", {
-      handle: p.handle,
-      profile: p.profile,
-      ...overridesOf(p),
-    });
+    const base = await this.baseOf(p);
     const missing = p.metrics.filter((m) => !Object.hasOwn(base.stats, m));
     if (missing.length > 0) {
       throw new CalcServiceError(
@@ -565,6 +567,24 @@ export class CalcPool {
     return new Map(parsed.data.nodes.map((n) => [n.nodeId, n.pathCost]));
   }
 
+  /** The base of an evalBatch, calculated once per handle, profile and overrides. */
+  private baseOf(p: CalcParams<"calc.evalBatch">): Promise<CalcResultOf<"calc.stats">> {
+    const key = `${p.handle}\n${p.profile}\n${JSON.stringify(p.overrides ?? null)}`;
+    const cached = this.baseCache.get(key);
+    if (cached !== undefined) return cached;
+    const fresh = this.request("calc.stats", {
+      handle: p.handle,
+      profile: p.profile,
+      ...overridesOf(p),
+    });
+    this.baseCache.set(key, fresh);
+    // a failed calculation is not remembered: the next batch tries again
+    fresh.catch(() => {
+      if (this.baseCache.get(key) === fresh) this.baseCache.delete(key);
+    });
+    return fresh;
+  }
+
   /**
    * Values a chunk of tree-only candidates in one worker request (`calc.evalTree`). The deltas come
    * from the same PoB output as `calc.stats`; the candidate's calcId is derived from the base's
@@ -715,6 +735,9 @@ export class CalcPool {
   }
 
   private release(p: CalcParams<"build.release">): unknown {
+    for (const key of this.baseCache.keys()) {
+      if (key.startsWith(`${p.handle}\n`)) this.baseCache.delete(key);
+    }
     this.fastFailures.delete(p.handle);
     if (!this.builds.delete(p.handle)) {
       throw new CalcServiceError("unknown_handle", "Unknown build handle", p.handle);

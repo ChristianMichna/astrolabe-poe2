@@ -329,6 +329,30 @@ describe("CalcPool with the fake worker", () => {
       expect(await run(true)).toEqual(await run(false));
     });
 
+    it("calculates the base of a build once for all its batches, and again after a new load", async () => {
+      const { pool } = await fakePool({}, { size: 1 });
+      const batch = async (handle: string, profile = "as-saved") =>
+        pool.request("calc.evalBatch", {
+          handle,
+          profile,
+          metrics: ["FakeLength"],
+          candidates: [tree("a", "21")],
+        } as never);
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      const first = await batch(handle);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const second = await batch(handle);
+      expect(second.base.computedAt).toBe(first.base.computedAt);
+      expect(second.results).toEqual(first.results);
+      // another build has its own base
+      const other = await pool.request("build.load", { format: "xml", payload: XML });
+      const third = await batch(other.handle);
+      expect(third.base.computedAt).not.toBe(first.base.computedAt);
+      // a released handle leaves nothing behind
+      await pool.request("build.release", { handle });
+      await expect(batch(handle)).rejects.toThrow(/Unknown build handle/);
+    });
+
     it("calculates a chunk the slow way when the tree did not restore, and says so", async () => {
       const { pool, events } = await fakePool({}, { size: 2 });
       const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
