@@ -249,6 +249,11 @@
   color: var(--ef-color-text-muted);
 }
 
+.ef-item__credit {
+  margin-right: auto;
+  color: var(--ef-color-text-faint);
+}
+
 .ef-item__footer-label {
   font-family: var(--ef-font-mono);
   letter-spacing: var(--ef-tracking-caps);
@@ -275,7 +280,7 @@
   height: auto;
   max-height: 5.5rem;
   object-fit: contain;
-  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 60%));
+  filter: drop-shadow(var(--ef-shadow-art));
 }
 
 .ef-item__props-caption {

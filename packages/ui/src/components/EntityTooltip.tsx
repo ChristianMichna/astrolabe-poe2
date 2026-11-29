@@ -23,6 +23,8 @@ export interface EntityTooltipView {
   readonly subtitle?: string;
   /** Image URL (game art from the data release); the card works without one. */
   readonly art?: string;
+  /** Credit shown in the footer while the card shows `art` (game graphics are always credited). */
+  readonly artCredit?: string;
   readonly tags?: readonly string[];
   readonly properties?: readonly ItemPropertyView[];
   readonly requirements?: readonly ItemRequirementView[];
@@ -173,6 +175,9 @@ export function EntityTooltip({ entity, className }: EntityTooltipProps) {
         </div>
       ) : null}
       <footer className="ef-item__footer ef-entity__footer">
+        {entity.art && entity.artCredit ? (
+          <span className="ef-item__credit">{entity.artCredit}</span>
+        ) : null}
         <ProvenanceBadge provenance={entity.provenance} />
       </footer>
     </article>

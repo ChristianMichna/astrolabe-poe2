@@ -55,8 +55,10 @@ export interface ItemView {
   readonly note?: string;
   /** Where the guide suggests getting it (vendor, craft, trade). */
   readonly acquisition?: string;
-  /** Inventory image URL (game art from the data release, credited); the card works without it. */
+  /** Inventory image URL (game art from the data release); the card works without it. */
   readonly art?: string;
+  /** Credit shown in the footer while the card shows `art` (game graphics are always credited). */
+  readonly artCredit?: string;
   /** Source of every number on the card (catalog release, PoB, sample fixture). */
   readonly provenance: ProvenanceView;
 }
@@ -219,6 +221,9 @@ export function ItemTooltip({ item, showTiers = false, className }: ItemTooltipP
         ))}
       </div>
       <footer className="ef-item__footer">
+        {item.art && item.artCredit ? (
+          <span className="ef-item__credit">{item.artCredit}</span>
+        ) : null}
         {item.acquisition ? (
           <span>
             <span className="ef-item__footer-label">Source</span> {item.acquisition}

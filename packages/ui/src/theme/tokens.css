@@ -155,6 +155,8 @@
   --ef-hairline: 1px;
 
   --ef-shadow-tooltip: 0 24px 60px rgb(0 0 0 / 75%);
+  /* lifts game art off the card (a drop-shadow follows the image's outline) */
+  --ef-shadow-art: 0 0.25rem 0.625rem rgb(0 0 0 / 60%);
 
   --ef-duration-fast: 120ms;
   --ef-duration-base: 240ms;

@@ -87,6 +87,39 @@ describe("HoverCard", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
+  it("closes when the name loses focus and when the page scrolls", () => {
+    vi.useFakeTimers();
+    render(<HoverCard card={<EntityTooltip entity={gem} />}>Test Gem</HoverCard>);
+    const trigger = screen.getByText("Test Gem");
+    fireEvent.focus(trigger);
+    act(() => void vi.runAllTimers());
+    fireEvent.blur(trigger);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.pointerOver(trigger, { pointerType: "mouse" });
+    act(() => void vi.runAllTimers());
+    expect(screen.getByRole("tooltip")).toBeTruthy();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("keeps Escape for the focused element when the card was opened by the mouse", () => {
+    vi.useFakeTimers();
+    const outer = vi.fn();
+    render(
+      <div onKeyDown={outer}>
+        <input aria-label="Fixture field" />
+        <HoverCard card={<EntityTooltip entity={gem} />}>Test Gem</HoverCard>
+      </div>,
+    );
+    fireEvent.pointerOver(screen.getByText("Test Gem"), { pointerType: "mouse" });
+    act(() => void vi.runAllTimers());
+    const field = screen.getByRole("textbox", { name: "Fixture field" });
+    field.focus();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(outer).toHaveBeenCalledTimes(1);
+  });
+
   it("opens and closes on tap, and the events a tap emulates do not reopen it", () => {
     vi.useFakeTimers();
     render(<HoverCard card={<EntityTooltip entity={gem} />}>Test Gem</HoverCard>);
@@ -168,5 +201,40 @@ describe("ItemTooltip art", () => {
       />,
     );
     expect(container.querySelector("img.ef-item__art")?.getAttribute("src")).toBe("/fixture.png");
+  });
+
+  it("credits the image, captions the values, shows the note and hides an image that fails", () => {
+    const { container } = render(
+      <ItemTooltip
+        item={{
+          id: "fixture/art",
+          rarity: "normal",
+          name: "Test Base",
+          baseType: "Test Base",
+          itemClass: "Test Class",
+          properties: [{ label: "Fixture value", value: "3" }],
+          propertiesCaption: "Fixture caption",
+          requirements: [],
+          implicits: [],
+          explicits: [],
+          art: "/fixture.png",
+          artCredit: "Fixture credit",
+          note: "Fixture note",
+          provenance: { kind: "sample", fixture: "test" },
+        }}
+      />,
+    );
+    expect(screen.getByText("Fixture credit")).toBeTruthy();
+    expect(screen.getByText("Fixture caption")).toBeTruthy();
+    expect(screen.getByText("Fixture note")).toBeTruthy();
+    const img = container.querySelector("img.ef-item__art");
+    expect(img).not.toBeNull();
+    if (img !== null) fireEvent.error(img);
+    expect((img as HTMLImageElement | null)?.hidden).toBe(true);
+  });
+
+  it("shows no credit on a card without an image", () => {
+    render(<EntityTooltip entity={{ ...gem, artCredit: "Fixture credit" }} />);
+    expect(screen.queryByText("Fixture credit")).toBeNull();
   });
 });

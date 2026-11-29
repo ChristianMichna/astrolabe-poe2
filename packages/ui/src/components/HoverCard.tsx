@@ -115,8 +115,9 @@ export function HoverCard({ card, children, className }: HoverCardProps) {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      // The card is the innermost layer: Escape closes it and nothing around it.
-      e.stopPropagation();
+      // With the name focused the card is the innermost layer: Escape closes it and nothing
+      // around it. Opened by the mouse, Escape still closes it but stays with whoever has focus.
+      if (document.activeElement === triggerRef.current) e.stopPropagation();
       close();
     };
     window.addEventListener("keydown", onKey, { capture: true });
