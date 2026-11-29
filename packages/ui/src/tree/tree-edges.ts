@@ -15,8 +15,8 @@ export interface EdgeSplit {
 
 /**
  * Start nodes count as allocated without being listed: the class start of the main tree and the
- * ascendancy start of the inset (the build's ascendancy list leaves its start out, because the
- * game grants it with the ascendancy).
+ * ascendancy start of the inset (the build state's ascendancy list, as the optimizer writes it,
+ * leaves the start out).
  */
 const IMPLICIT: ReadonlySet<TreeNodeShape> = new Set<TreeNodeShape>([
   "classStart",
@@ -46,4 +46,23 @@ export function splitEdges(view: PassiveTreeView, h: EdgeHighlight): EdgeSplit {
     }
   }
   return { kept, fresh, refunded };
+}
+
+/**
+ * Ascendancy starts to draw as allocated: listed nowhere in the build, they count as allocated once
+ * a node next to them is (a class start is drawn by its own frame and is not filled).
+ */
+export function implicitStarts(view: PassiveTreeView, h: EdgeHighlight): string[] {
+  const out = new Set<string>();
+  for (const edge of view.edges) {
+    for (const [start, other] of [
+      [edge.a, edge.b],
+      [edge.b, edge.a],
+    ] as const) {
+      if (view.nodes.get(start)?.shape === "ascendancyStart" && h.allocated.has(other)) {
+        if (!h.allocated.has(start)) out.add(start);
+      }
+    }
+  }
+  return [...out];
 }

@@ -7,7 +7,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, Graphics, Rectangle, Sprite, Texture, ImageSource } from "pixi.js";
 import type { PassiveTreeView, TreeEdgeView, TreeNodeShape, TreeNodeView } from "./tree-model";
-import { splitEdges } from "./tree-edges";
+import { implicitStarts, splitEdges } from "./tree-edges";
 
 export interface TreeHighlight {
   readonly allocated: ReadonlySet<string>;
@@ -683,7 +683,7 @@ export class TreeRenderer {
 
     const nodes = (ids: Iterable<string>) =>
       [...ids].map((id) => view.nodes.get(id)).filter((n): n is TreeNodeView => !!n);
-    const allocated = nodes(h.allocated);
+    const allocated = nodes([...h.allocated, ...implicitStarts(view, h)]);
     const added = nodes(h.added);
     const ring = Math.max(6, this.px(1.2));
 
