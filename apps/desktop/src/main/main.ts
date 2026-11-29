@@ -16,6 +16,7 @@ import { createStderrLogger } from "@astrolabe/server";
 import {
   fetchPatchNotice,
   installRelease,
+  installedReleaseIds,
   listRemoteReleases,
   removeLeftovers,
 } from "@astrolabe/release-sync";
@@ -25,6 +26,7 @@ import { loadDesktopConfig, type DesktopConfig } from "./config.js";
 import { createHandlers } from "./ipc-handlers.js";
 import { focusWindow, showWindow } from "./window-guard.js";
 import { startDataSync, type DataSyncController } from "./data-sync.js";
+import { recheckStoredGuides } from "./guide-recheck.js";
 import { startPatchCheck, type PatchCheckController } from "./patch-check.js";
 import { findDataRelease, knownReleaseIds, resolveAppDirs } from "./resources.js";
 import {
@@ -70,6 +72,8 @@ let services: Services | undefined;
 let updates: UpdateController | undefined;
 let dataSync: DataSyncController | undefined;
 let patchCheck: PatchCheckController | undefined;
+/** Ends work that waits on the server (e.g. the guide re-check) when the app quits. */
+const quitting = new AbortController();
 
 /** Repository root when running unpackaged (dist/main.cjs → apps/desktop → repo). */
 const repoRoot = join(__dirname, "..", "..", "..");
@@ -115,6 +119,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => app.quit());
   let stopped = false;
   app.on("before-quit", (event) => {
+    quitting.abort();
     updates?.stop();
     dataSync?.stop();
     patchCheck?.stop();
@@ -285,6 +290,7 @@ async function boot(): Promise<void> {
           fetch: fetchLike,
           repo: sync.repo,
           userAgent,
+          maxPages: sync.maxReleasePages,
           signal: AbortSignal.any([signal, AbortSignal.timeout(listTimeout)]),
         }),
       knownIds: async () => [
@@ -310,6 +316,33 @@ async function boot(): Promise<void> {
         status.setData(state);
         // a data release for the new patch waiting for the restart changes what the banner says
         if (state.state === "ready") patchCheck?.refresh();
+      },
+      // releases of stored guides and the chain up to the running one, so their patch check can
+      // show them with today's data (F-19)
+      neededIds: () => Promise.resolve(services?.guideReleaseIds() ?? []),
+      readable: async () => {
+        if (services === undefined) throw new Error("The local server is not running");
+        return {
+          runningId: services.dataReleaseId,
+          ids: await installedReleaseIds(dirs.downloadedReleasesDir),
+        };
+      },
+      onNeededInstalled: (ids) => {
+        logger.info("installed data releases of stored guides", { ids });
+        const running = services;
+        if (running === undefined) return;
+        const recheck = sync.guideRecheck;
+        void recheckStoredGuides({
+          fetch: (url, init) => fetch(url, init),
+          url: running.url,
+          token: running.token,
+          requestTimeoutMs: recheck.requestTimeoutSeconds * 1000,
+          waitMs: recheck.waitMinutes * 60_000,
+          pollMs: recheck.pollSeconds * 1000,
+          signal: quitting.signal,
+        }).catch((error: unknown) => {
+          logger.error("the stored guides could not be checked again", { error });
+        });
       },
       includePrereleases: sync.includePrereleases,
       firstCheckDelayMs: sync.firstCheckDelaySeconds * 1000,

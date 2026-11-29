@@ -247,6 +247,79 @@ async function main(): Promise<void> {
   });
   console.log(`app ${status.appVersion}, data ${status.server.dataReleaseId}`);
 
+  // The original game pictures (F-12, ADR-0007) must reach the person: node icons in the tree
+  // and item pictures in the guides. A message instead of pictures fails the run.
+  const pictures = async (where: string): Promise<{ credit: number; art: number }> => {
+    const text = await needPage().innerText("body");
+    if (text.includes("Node pictures are not available")) {
+      throw new Error(`${where}: the tree shows no node pictures: ${text.slice(0, 300)}`);
+    }
+    return (await needPage().evaluate(`(() => {
+      const art = [...document.querySelectorAll("img.gear-cell__art")]
+        .filter((img) => img.complete && img.naturalWidth > 0).length;
+      return { credit: document.querySelectorAll(".tree-credit").length, art };
+    })()`)) as { credit: number; art: number };
+  };
+
+  await step("Passive Tree tab draws the node icons", async () => {
+    const atlas = (await api(token, "/api/tree/icons.json")) as { icons: Record<string, number> };
+    const count = Object.keys(atlas.icons).length;
+    if (count < 100) throw new Error(`the icon atlas holds only ${count} node icons`);
+    await needPage().evaluate(`window.location.hash = "#/tree"`);
+    const seen = await until("the node icons on the tree tab", 120_000, async () => {
+      const p = await pictures("tree tab");
+      return p.credit > 0 ? p : undefined;
+    });
+    await sleep(2000);
+    await shot("02-tree-tab-icons");
+    console.log(`tree tab: ${count} node icons in the atlas, credit shown ${seen.credit}x`);
+  });
+
+  // The example guides are built with an older data release. The app downloads that release,
+  // checks the guides against the running one and then shows them with today's data.
+  const guideList = (await api(token, "/api/guides")) as {
+    guides: { guideId?: string; dataReleaseId?: string }[];
+  };
+  const older = guideList.guides.find(
+    (g) => g.guideId !== undefined && g.dataReleaseId !== expectedRelease,
+  );
+  const carryStep = "Example guides of an older release show item pictures and tree icons";
+  if (older?.guideId === undefined) {
+    // reported as skipped, never as a pass that checked nothing
+    console.log(`::warning::${carryStep}: no example guide of an older release, skipped`);
+    results.push({ step: carryStep, ok: true, seconds: 0, error: "skipped" });
+  } else {
+    const id = older.guideId;
+    await step(carryStep, async () => {
+      const view = await until(
+        "the patch check to carry the example guide over",
+        600_000,
+        async () => {
+          const v = (await api(token, `/api/guides/${id}/view`)) as {
+            current: boolean;
+            carriedOver?: { verdict: string };
+          };
+          return v.current || v.carriedOver !== undefined ? v : undefined;
+        },
+      );
+      console.log(`example guide ${id}: ${view.carriedOver?.verdict ?? "current"}`);
+      await needPage().evaluate(`window.location.hash = "#/guide/${id}"`);
+      await needPage().waitForLoadState("networkidle");
+      // item pictures load lazily: bring the gear into view first
+      await needPage().evaluate(`document.getElementById("guide-gear")?.scrollIntoView()`);
+      const seen = await until("item pictures and tree icons in the guide", 120_000, async () => {
+        const p = await pictures("example guide");
+        return p.credit > 0 && p.art > 0 ? p : undefined;
+      });
+      await sleep(1000);
+      await shot("03-example-guide-gear");
+      await needPage().evaluate(`document.getElementById("guide-tree")?.scrollIntoView()`);
+      await sleep(2000);
+      await shot("03-example-guide-tree");
+      console.log(`example guide: ${seen.art} item pictures, tree credit ${seen.credit}x`);
+    });
+  }
+
   await step("Install Claude extension copies the file", async () => {
     const result = (await needPage().evaluate("window.astrolabe.installClaudeExtension()")) as {
       ok: boolean;
