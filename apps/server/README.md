@@ -53,7 +53,7 @@ weiterzuführen.
 | `GET`   | `/api/runs/:runId`               | ganzer Laufzustand (Ergebnisse, offene Fragen, aktuelle Aufgabe)                                                                                     |
 | `POST`  | `/api/runs/:runId/session-code`  | neuer Code, z. B. für einen neuen Chat                                                                                                               |
 | `POST`  | `/api/runs/:runId/interventions` | `UserIntervention` (Variante wählen, sperren, ablehnen, Pause, Antwort, Stufe neu)                                                                   |
-| `GET`   | `/api/runs/:runId/candidates`    | `CandidateComparisonView`: Kandidaten (S2), Messungen (S3), Namen, Ergebnisse, gewählte Variante (S4); 404 unbekannt, 400 bei beschädigtem Datensatz |
+| `GET`   | `/api/runs/:runId/candidates`    | `CandidateComparisonView`: Kandidaten (S2), Messungen (S3), Namen, Ergebnisse, gewählte Variante (S4); eine gespeicherte Auswahl eines nicht gelisteten Kandidaten steht als `selection:<key>` in `unresolved`; 404 unbekannt, 400 (`invalid_request`) bei beschädigtem S2/S3/S4-Ergebnis (nennt den Ergebnis-Schlüssel) oder nicht zusammenpassenden Ergebnissen (nennt die betroffenen Felder der Sicht) |
 | `GET`   | `/api/runs/:runId/events`        | SSE, `id` = `seq` des Laufs; `Last-Event-ID` spielt Verpasstes nach                                                                                  |
 
 Schutz:
@@ -229,6 +229,16 @@ Charakterlevel der Stufe erfüllt (nie über dem Ziellevel). Ein Gem, das in der
 nutzbar ist, behält sein niedrigstes Level, damit G3 es benennen kann. Die Berechnungen der Stufen
 laufen mit diesen Leveln.
 
+## Respecs zwischen Stufen (F-06)
+
+`start.ts` reicht `s6.respec` aus `config/agents/stages.json` (`maxRespecs`, `maxRefund`,
+`metric`) an den Optimizer, die Schwelle je Stufe (`respecMinGainRatio`) kommt aus der Stufenart
+über `respecGain` in `packages/agents`. Für Minion-Builds bildet `respecFor` die Metrik über
+`minion.statMap` ab, wie `objectiveFor` das Ziel. Stufen, deren Respec-Prüfung PoB nicht
+berechnen konnte (`respecSkipped`), landen als Warnung im Log. `maxRespecs` bleibt 0, bis
+Respec-Kosten gemessen werden (das Schema lehnt mehr ab, weil G6 jeden Respec ohne Kosten
+ablehnt); vorher muss `respecSkipped` auch in Plan und Guide sichtbar werden.
+
 ## Patch-Revalidierung (F-19)
 
 `src/tools/revalidate.ts` prüft einen gespeicherten Guide gegen neuere Daten-Releases:
@@ -325,6 +335,20 @@ automatisch nach einem Patch.
   (`src/export/build-file-resolvers.ts`: Knoten-`gameId`, Slot-`gameId`, Unique-, Ascendancy-
   und Raritätsnamen); was das Release nicht kennt, steht in `omitted`, nie erfunden. Ein Guide
   eines anderen Releases wird abgelehnt (400, erst neu prüfen), ein unbekannter ist 404. Offene Annahme: Der Ascendancy-Name im Export ist die Katalog-ID (PoBs `internalId`, z. B. `Druid1`); ob das die Schreibweise des Spiels ist, steht noch nicht fest (docs/data-model.md).
+- `GET /api/guides/:guideId/stages/:stageKey/pob-code?profile=<calc-profil>` liefert eine
+  Guide-Stufe als Path-of-Building-Code (F-12): `{ guideId, stageKey, label, pobVersion,
+  calcProfile?, code }`. PoB lädt dafür genau den `BuildState` der Stufe (`PobCalc.exportCode`:
+  Basis-Build plus Patch wie beim Rechnen, dann `build.export` mit `format: "code"`). Mit
+  `profile` schreibt PoB Profil und Overrides des gespeicherten Ergebnisses der Stufe für dieses
+  Profil in den Config-Tab (der Hauptskill bleibt die Auswahl des Builds), sodass PoB beim Öffnen
+  die Zahlen des Guides zeigt. Danach rechnet PoB denselben Build mit denselben Einstellungen;
+  weicht die `calcId` vom gespeicherten Ergebnis ab (Profil, Spieldaten oder PoB geändert), 409
+  mit Hinweis auf Neuprüfung statt eines Codes mit anderen Zahlen. Fehlt das Ergebnis 404, ist es
+  fehlgeschlagen oder nicht mehr gespeichert 409. Ohne `profile`
+  der Build wie gespeichert. Der Code enthält ggf. die Mess-Platzhalterwaffe. Ohne PoB
+  (calc-fake, Nur-Katalog) oder wenn PoB den Patch nicht wie geplant anwendet: 409
+  `calc_unavailable` mit Grund, nie ein leerer Code. Anderes Release 400, unbekannter Guide oder
+  unbekannte Stufe 404.
 - `GET /api/guides/patch-status` liefert `{ enabled, releaseId, running, error?, guides }`
   (`enabled: false` ohne `--releases-dir`: dann wurde nichts geprüft).
   `POST /api/guides/patch-status/refresh` prüft alle Guides erneut (202; läuft schon
@@ -361,3 +385,44 @@ Kontext, bleiben auch nach neuer Gem-Wahl erhalten), die ihn in Knoten-Vorgaben 
 (`requiredNodeIds`, `forbiddenNodeIds`, `priorityNodeIds`, nur Hauptbaum, Katalog-Gate G1). Der
 Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründung kommt in
 `TargetBuild.rationale`.
+
+## Synergie-Lookup (F-26, ADR-0008)
+
+- **Mechanik-Index**: Beim Start liest der Server den Index, den das Manifest unter
+  `indexes` (`kind: "mechanics"`) nennt, prüft SHA-256, Vertrag (`MechanicsIndex`),
+  Daten-Release, PoB-Version, Anzahl und dass jede Entität im Katalog existiert, auch die, die
+  `keystone`-/`skill`-Facetten nennen (G1). Zeilennummern sind PoBs eigene Zeilen und werden per
+  Text zugeordnet, deshalb hier nicht gegen den Katalog gezählt.
+  Ergebnis ist ein Zustand: `loaded` oder `unavailable` mit Grund `missing` (Release ohne Index)
+  bzw. `invalid` (mit Meldung). Ein unbrauchbarer Index stoppt den Server nicht, wird aber nie
+  teilweise oder als leere Liste benutzt. `/api/health` zeigt ihn unter `synergy`
+  (`status`, `reason`/`message` oder `entities`/`keys`, dazu `candidates` und `notes`:
+  `complete`, `partial` mit Lücken oder `failed` mit Meldung, wenn Notizen früherer Releases
+  nicht übernommen werden konnten).
+- **MCP-Tool `synergy_lookup`** (`SynergyTools["synergy.lookup"]`, nur lesend): prüft Refs gegen
+  den Katalog und Schlüssel gegen den Index, holt Kandidaten über den Port
+  `SynergyCandidateSource` (`src/ports/synergy.ts`, gefüllt von `packages/synergy`, Option
+  `synergySource`), prüft deren Antwort gegen den Vertrag, filtert `relations`/
+  `includeUncalibrated`/`measuredOnly`, blättert mit `offset`/`limit` und setzt `nextOffset`. Zusätzlich G1 an der
+  Grenze: Jedes Mitglied steht im Katalog und (bei Index-Kandidaten) mit den genannten Zeilen im Index, jeder Schlüssel
+  im Index, jede `noteId` unter den Notizen des Release; sonst ist das ein Fehler, kein Filter. Mit `runId` bekommt die
+  Quelle den Zielbuild aus `S5.target`, und die Antwort enthält die Messungen dieses Laufs.
+  Ohne Index nennt die Antwort `index: { status: "missing", reason }` und liefert die Notizen,
+  aber keine Kandidaten. Mit Index, aber ohne Kandidatenquelle antwortet das Tool mit
+  `synergy_unavailable`, weil eine leere Liste wie „nichts gefunden" aussähe.
+- **Notizen und Messungen** (`SynergyStore`, gleiche SQLite-Datei): `synergy_notes` je
+  Daten-Release, `synergy_measurements` je Lauf, Kandidat und Calc-Profil.
+  `SynergyService.addNote` speichert nur Notizen des geladenen Release, deren Entitäten im
+  Katalog und Schlüssel im Index stehen, deren Text keine Ziffern, keine Calc-Referenzen und
+  keine Guide-Zitate hat, deren `entity`-Segmente im Katalog stehen und deren Quelle auf einen
+  Host aus `config/agents/research.json` zeigt (`hostAllowed` aus `packages/agents`).
+- **Übernahme in neue Releases**: Beim Start werden Notizen früherer Releases entlang der
+  `CatalogDiff`-Kette übernommen (über `releasesDir` auch über übersprungene Releases). Ist eine
+  Entität entfernt, geändert oder fehlt im Katalog, wird die Notiz `stale` mit `staleReason`;
+  eine schon veraltete Notiz bleibt veraltet, bis sie neu gemessen ist. Fehlt ein Diff, gilt das
+  nie als „unverändert": Die Notizen bleiben im alten Release, Log und Status nennen die Lücke.
+  Der Ordner eines Vorgängers muss das Release enthalten, das sein Name nennt, und jeder Diff muss
+  die beiden Releases verbinden.
+- Offen: ein Weg für Claude, Notizen einzureichen (Vertrag hat bisher nur `synergy.lookup`), ein
+  Feld in `SynergyLookupOutput` für unvollständige Notizen (heute nur im Status),
+  `satisfiedKeys` aus dem Build, Anbindung von `packages/synergy` in `main.ts`/Desktop.

@@ -12,14 +12,28 @@ const evaluator = createPobTreeEvaluator({ pool, handle, profile, baseAllocated 
 const graph = TreeGraph.build(catalogPassiveNodes, classStartNodeId);
 
 const result = await optimizeTree({
-  graph, allocated, budget, evaluator, config,
+  graph,
+  allocated,
+  budget,
+  evaluator,
+  config,
   objective: { weights: { FullDPS: 1, TotalEHP: 0.4 }, floors: { FireResist: 75 } },
-  requiredNodeIds, forbiddenNodeIds, lockedNodeIds, priorityNodeIds,
+  requiredNodeIds,
+  forbiddenNodeIds,
+  lockedNodeIds,
+  priorityNodeIds,
 });
 
 const plan = await optimizeProgression({
-  graph, target: result.allocated, objective, evaluator, config,
-  stages: [{ key: "act1", budget: 12 }, { key: "act3", budget: 40 }, /* … */],
+  graph,
+  target: result.allocated,
+  objective,
+  evaluator,
+  config,
+  stages: [
+    { key: "act1", budget: 12 },
+    { key: "act3", budget: 40 } /* … */,
+  ],
 });
 ```
 
@@ -58,6 +72,9 @@ const plan = await optimizeProgression({
 1. Pflichtknoten (samt Pfad) zuerst, Budget prüfen.
 2. Vorbewertung: `calc.nodePower`, falls der Worker es kann (sonst
    `unknown_method` → Exploration; `priorSource` im Ergebnis sagt, was galt).
+   Prioritätsknoten, die der Startbaum schon hat (Warmstart einer späteren Runde), fragt
+   die Suche nicht ab, weil PoB Node Power für allokierte Knoten ablehnt; bleibt keiner
+   übrig, entfällt die Vorbewertung wie bei einer leeren Liste.
 3. Gieriges Wachstum: je Runde bis `candidatesPerRound` Ziele (Pfadlänge ≤
    `maxPathCost`) als ein `calc.evalBatch`, bester Gewinn je Punkt gewinnt.
    Nicht gemessene Ziele (Priorität zuerst) und gemessene Ziele mischen sich nach
@@ -77,13 +94,31 @@ liefern gleiche Ergebnisse; Zustände werden je Lauf nur einmal berechnet
 - Keine Weapon-Set-Ebene und keine Jewel-Socket-Profile; Ascendancy getrennt.
 - Tausch nur 1:1; Tausch ganzer Ketten und Beam Search fehlen. Das Ergebnis ist
   ein lokales Optimum, kein Beweis des Optimums.
-- Respecs zwischen Stufen (`respecs` ist immer leer); erst nötig, wenn
-  Leveling-Knoten außerhalb des Ziel-Trees gewollt sind.
+- Respecs zwischen Stufen: Standard ist keiner, jede Stufe baut auf der
+  vorigen auf. Mit der Regel `respec` (`RespecRule`, Config `s6.respec`) wählt
+  eine dafür freigegebene Stufe ihren Baum neu (nur aus Knoten des Ziel-Trees),
+  wenn die Metrik um mindestens `respecMinGainRatio` der Stufe und der Zielwert insgesamt besser ist, keine Floor-Verletzung dazukommt, höchstens
+  `maxRefund` Punkte zurückgegeben werden und weniger als `maxRespecs` Respecs
+  vorher fielen (Vorgabe Christian 27.11.2026: selten, in der Kampagne nur bei
+  großem Gewinn). Die Standardconfig lässt `maxRespecs` bei 0, weil die Kosten
+  eines Respecs (`respecCost`, Gate G6) noch keine Datenquelle haben. Die
+  freie Neuwahl ist eine zweite Suche je Stufe und zählt gegen dasselbe
+  `maxEvaluations`-Budget wie die verschachtelte Suche. Kann sie nicht
+  berechnet werden (Fehler oder Budget erschöpft), bleibt die Stufe
+  verschachtelt und steht mit Grund in `respecSkipped` des Ergebnisses, statt
+  stillschweigend ohne Prüfung durchzugehen. „Keine Floor-Verletzung dazu"
+  heißt: jede Floor-Metrik, die die Neuwahl verfehlt, verfehlt auch der
+  verschachtelte Baum. Leveling-
+  Knoten außerhalb des Ziel-Trees gibt es weiter nicht.
 - Gemessene Werte (Priors) werden nicht nach jeder Vergabe erneuert; nach
   Synergie-Änderungen kann die Reihenfolge der Kandidaten veraltet sein. Die
   Verfeinerung und das Wachstum messen aber immer den echten Zustand.
 - `calc.nodePower` ist teuer (Vollsweep aller erreichbaren Knoten ca. 28 min
   mit 2 Workern): immer mit `priorityNodeIds` als Kandidatenliste aufrufen.
+  `optimizeTree` filtert die Liste vorher (keine bereits vergebenen, doppelten,
+  verbotenen oder nicht mehr erreichbaren Knoten), weil der Pool solche
+  Kandidaten ablehnt; bleibt nichts übrig, wird nichts vorab gemessen (nie ein
+  Vollsweep).
 - `allocateNodes` vergibt in PoB den kürzesten Pfad; der Evaluator prüft das
   nur in `confirm`. Die Suche arbeitet mit vollständigen Pfaden und ist davon
   nicht betroffen.

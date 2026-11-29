@@ -130,7 +130,18 @@ export const CalcMethods = {
     z.object({ handle: BuildHandle, warnings: z.array(z.string()) }),
   ),
   "build.export": method(
-    z.object({ handle: BuildHandle, format: BuildFormat }),
+    z.object({
+      handle: BuildHandle,
+      format: BuildFormat,
+      /**
+       * Writes this calc profile (and then `overrides`, `mainSkill`) into the exported
+       * build's Config tab, as `calc.stats` applies them, so PoB shows the same numbers
+       * when it opens the build. Absent = exactly the stored state.
+       */
+      profile: CalcProfileId.optional(),
+      overrides: ConfigOverrides.optional(),
+      mainSkill: z.string().min(1).optional(),
+    }),
     z.object({ payload: z.string().min(1) }),
   ),
   "build.applyPatch": method(

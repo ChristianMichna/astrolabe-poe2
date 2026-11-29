@@ -18,6 +18,7 @@ Andere Pakete koppeln nur hierüber; Änderungen laufen als eigener Vertrags-PR.
 | `@astrolabe/contracts/economy` | `PriceBook`, `PriceQuote`, Werkzeug `economy.price` (liefert auch `fetchedAt`, `freshness` fresh/stale und bei stale `refreshError`; Preise als `measured`: `market`, bei Umrechnung `derived`; Items per `PricedItemRef` (Basis oder Unique))                                                                                                                                                                                                                          | economy, server, crafting-sim       |
 | `@astrolabe/contracts/craft`   | `CraftSimRequest`/`CraftSimResult`, `CraftStrategy`, `CraftGoal`, Werkzeug `craft.simulate`                                                                                                                                                                                                                                                                                                                                                                             | crafting-sim, server, agents        |
 | `@astrolabe/contracts/events`  | `RunEvent` (Live-Status per SSE, `seq` je Lauf)                                                                                                                                                                                                                                                                                                                                                                                                                         | server, web                         |
+| `@astrolabe/contracts/synergy` | (seit 0.31.0, ADR-0008, F-26) `SynergyCandidate` (Beziehung, Mechanik-Schlüssel, Mitglieder mit Rolle und Zeilen, `pobSupport`, Herkunft Index oder Recherche), `SynergyNote` (Recherche-Notiz ohne Zahlen, `valid`/`stale` je Daten-Release), `SynergyMeasurement` (Urteil `synergy`/`additive`/`noGain` nur mit `calcRef` von Basis und Varianten, sonst `uncalibrated`/`failed`), Werkzeug `synergy.lookup`. Im Katalog dazu `MechanicsIndex` (`catalog/mechanics.ts`: je Zeile PoB-Unterstützung und Facetten `effect`/`grants`/`requires`/`scalesWith`/`overrides`/`mentions` auf Schlüssel `<namespace>:<name>`, Vorzeichen statt Werte, `usualPolarity` je Schlüssel) und `CatalogManifest.indexes` | data-pipeline, synergy, server, agents |
 
 Fehlende Quelldaten werden nicht erfunden: `BaseItem.dropLevel` und
 `Ascendancy.pointUnlocks` sind optional; Mod-Zeilen, deren Werte sich nicht
@@ -90,7 +91,7 @@ ist die PoB-Obergrenze. Nach einem PoB-Update ist der Wert in der Config zu prü
 
 `GuideListItem.origin` (seit 0.23.0, `run` oder `imported`) sagt, woher ein Guide in der Liste kommt: `imported` heißt, die Zahlen sind Messungen einer anderen Installation (Guide-Datei, auch die Beispiel-Guides der App).
 
-`CandidateComparisonView` (seit 0.24.0) bündelt für den Varianten-Vergleich vor der Auswahl (S2/S3/S4) die Kandidaten, ihre Bewertungen, Anzeigenamen (`<kind>:<id>`), die Messergebnisse je `calcRef` und nicht auflösbare Referenzen. `current` sagt wie bei `GuideView`, ob der Run mit dem Katalog des Servers entstand (sonst keine Namen). Der Vertrag prüft Schlüssel (Kandidaten eindeutig, je Bewertung ein Kandidat, `chosenKey` gelistet, Ergebnis unter seiner calcId, kein fehlendes Ergebnis ohne `calc:<id>` in `unresolved`); `chosenKey` ist gesetzt, sobald eine Variante gewählt wurde.
+`CandidateComparisonView` (seit 0.24.0) bündelt für den Varianten-Vergleich vor der Auswahl (S2/S3/S4) die Kandidaten, ihre Bewertungen, Anzeigenamen (`<kind>:<id>`), die Messergebnisse je `calcRef` und nicht auflösbare Referenzen. `current` sagt wie bei `GuideView`, ob der Run mit dem Katalog des Servers entstand (sonst keine Namen). Der Vertrag prüft Schlüssel (Kandidaten eindeutig, je Bewertung ein Kandidat, `chosenKey` gelistet, Ergebnis unter seiner calcId, kein fehlendes Ergebnis ohne `calc:<id>` in `unresolved`); `chosenKey` ist gesetzt, sobald eine Variante gewählt wurde. Seit 0.32.0 sind die Einträge von `unresolved` typisiert (`CandidateUnresolved`, Präfix bestimmt die Art): `<kind>:<id>` (Katalog-Referenz ohne Namen, `kind` ist ein `EntityKind`), `calc:<id>` (Ergebnis nicht gespeichert oder aus einem anderen Daten-Release) und `selection:<candidateKey>` (die gespeicherte S4-Auswahl nennt einen Kandidaten, der nicht gelistet ist; sie erscheint dann nicht als `chosenKey`). Der Vertrag lehnt doppelte Einträge ab, ebenso einen `selection:`-Eintrag für einen gelisteten Kandidaten, mehr als einen oder einen zusammen mit `chosenKey`. `parseCandidateUnresolved` zerlegt einen Eintrag, `unresolvedRef`/`unresolvedCalc`/`unresolvedSelection` erzeugen ihn.
 
 `GuideComment`, `GuideCommentRequest` und `GuideCommentsView` (seit 0.25.0, `guide/comments.ts`) tragen die Abschnitts-Kommentare: Der Spieler markiert einen Teil eines fertigen Guides (`GuideSectionKey`, z. B. `S9.mechanics`, nur Schlüssel von S9-Aufgaben) und sagt, was sich ändern soll. Dazu die `UserIntervention` `comment` (`commentId`, `section`, `text`, vom Server gesetztes `previous` = Abschnitt vorher): Nur die aufgerufene Aufgabe des Abschnitts sieht sie. Der Status (`queued`/`working`/`applied`/`failed`) wird aus dem Lauf abgeleitet, nicht gespeichert. Importierte Guides haben keinen Lauf und sind nicht kommentierbar (`reason`). Seit 0.28.0 auch Crafting-Strategien (`S8.craft-…`, `GuideSectionInfo.recalculates`) und die Schlüssel-Helfer `stageSectionKey`, `slotSectionKey`, `craftTextSectionKey` (ein Server-Test hält sie gleich mit den Schlüsseln der Pipeline). Seit 0.29.0 auch Baustellen-Entscheidungen (`S5.gems`, `S6.notes`, `S7.gear-<tier>`); `GuideSectionInfo.recalculates` wurde zu `effect` (`rewrite` = nur der Abschnitt, `remeasure` = Crafting neu gemessen, `rebuild` = Neuberechnung ab der Stufe, alles Abhängige wird verworfen und neu erzeugt), `GuideCommentsView.revisions` zählt die früheren Fassungen (`GET /api/guides/:id/view?revision=n` für den Vorher-Nachher-Vergleich). Seit 0.30.0 auch der Passive Tree (`S5.steer`): Der Kommentar wird zu Knoten-Vorgaben für den Optimierer.
 
@@ -117,7 +118,7 @@ Pipeline es nicht ableiten konnte; Prüfer melden das dann sichtbar, statt zu ra
 Befüllen muss es die Daten-Pipeline aus den Spieldaten oder PoB, nie aus dem
 Gedächtnis.
 
-### Patch-Hinweis (`GamePatchNotice`, seit 0.32.0)
+### Patch-Hinweis (`GamePatchNotice`, seit 0.33.0)
 
 Der stündliche Patch-Watcher (CI) veröffentlicht, welchen Spielpatch der
 Update-Server ankündigt und ob es dafür schon ein Daten-Release gibt
@@ -151,6 +152,12 @@ welcher Knoten nicht mitgerechnet ist. Ältere gespeicherte Ergebnisse haben das
 Feld nicht. `calc.validate` (Gate G2) prüft einen Build-Zustand ohne Profil:
 lädt und rechnet er, PoB-Hinweise als `pob_warning`, nicht gerechnete Zeilen
 mit Quelle; `ok` heißt weder Befund noch nicht gerechnete Zeile.
+
+`build.export` nimmt seit 0.32.0 optional `profile`, `overrides` und `mainSkill`:
+Der Worker schreibt sie wie bei `calc.stats` in den Config-Tab und den Hauptskill
+des exportierten Builds, damit PoB beim Öffnen dieselben Zahlen zeigt wie das
+Ergebnis mit diesem Profil (PoB-Code je Guide-Stufe). Ohne `profile` bleibt der
+Export genau der gespeicherte Zustand (gleicher `inputHash`).
 
 ## Befehle
 

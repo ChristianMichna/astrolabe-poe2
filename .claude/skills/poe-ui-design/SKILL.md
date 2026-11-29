@@ -30,7 +30,8 @@ Astrolabium. Neue Bausteine folgen dieser Richtung, nicht generischem Dark-Fanta
 | Seltenheit | Konventionsfarben: Normal weiß, Magisch blau, Selten gelb, Unique orange (sofort lesbar für Spieler) |
 | Herkunft | eigene dezente Farbe für „PoB x.y.z", „Marktpreis", „berechnet" |
 | Schrift | Marcellus SC für Überschriften, Alegreya Sans für Text, IBM Plex Mono für Messwerte und Kicker (alle OFL) |
-| Abstände | feste Skala (4/8/12/16/24/32/48) |
+| Abstände | feste Skala (4/8/12/16/24/32/48 px bei Basisgröße), als `rem`; die Wurzelgröße `--ef-root-size` wächst ab 1920 px Fensterbreite mit, damit 27"/32"-Monitore lesbar bleiben |
+| Lesebreite | Fließtext höchstens `--ef-measure` breit; freie Breite für eine zweite Spalte nutzen, nicht für längere Zeilen |
 
 ## Bausteine
 

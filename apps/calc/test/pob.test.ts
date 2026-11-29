@@ -1,8 +1,10 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkGoldenBuilds } from "../src/golden.ts";
 import type { CalcPool } from "../src/index.ts";
 import { CalcServiceError, encodeBuildCode } from "../src/index.ts";
-import { golden, havePob, repoRoot, startPobPool } from "./pob-setup.ts";
+import { golden, havePob, install, repoRoot, startPobPool } from "./pob-setup.ts";
 
 describe.skipIf(!havePob)("calc pool with headless Path of Building", () => {
   let pool: CalcPool;
@@ -124,6 +126,78 @@ describe.skipIf(!havePob)("calc pool with headless Path of Building", () => {
     await expect(
       pool.request("calc.stats", { handle, profile: "as-saved", mainSkill: "No Such Skill Group" }),
     ).rejects.toMatchObject({ kind: "invalid_params" });
+    await pool.request("build.release", { handle });
+  });
+
+  it("names the item slot or passive behind each unsupported line", async () => {
+    const xml = await golden("pobb-ljOBlCON5WGB");
+    const { handle } = await pool.request("build.load", { format: "xml", payload: xml });
+    const res = await pool.request("calc.stats", { handle, profile: "as-saved" });
+    expect(res.unsupportedModSources).toBeDefined();
+    const sourced = res.unsupportedModSources ?? [];
+    expect(sourced.map((m) => m.line)).toEqual(res.unsupportedMods);
+    for (const m of sourced) expect(m.sources.length).toBeGreaterThan(0);
+    // This golden build has unsupported lines, so the gate does not pass.
+    expect(sourced.length).toBeGreaterThan(0);
+    const kinds = new Set(sourced.flatMap((m) => m.sources.map((s) => s.kind)));
+    expect(kinds.size).toBeGreaterThan(0);
+    const validated = await pool.request("calc.validate", { handle });
+    expect(validated.unsupportedMods).toEqual(sourced);
+    expect(validated.ok).toBe(false);
+    for (const f of validated.findings) expect(["pob_warning", "calc_notice"]).toContain(f.code);
+    await pool.request("build.release", { handle });
+  });
+
+  it("names socketed jewels as the source of their unsupported line", async () => {
+    const xml = await golden("pobb-ljOBlCON5WGB");
+    // A sentence PoB cannot parse, so it is reported as not calculated. Not a game fact.
+    const line = "Astrolabe test line that Path of Building cannot parse";
+    // The jewel base is read from PoB's own data, not written from memory.
+    const bases = await readFile(join(install.srcDir, "Data", "Bases", "jewel.lua"), "utf8");
+    const base = /itemBases\["([^"]+)"\]/.exec(bases)?.[1];
+    expect(base).toBeDefined();
+    const jewel = `Rarity: Magic\nTest Jewel\n${base ?? ""}\nLevelReq: 1\nImplicits: 0\n${line}`;
+    const { handle } = await pool.request("build.load", { format: "xml", payload: xml });
+    const before = await pool.request("calc.stats", { handle, profile: "as-saved" });
+    expect(before.unsupportedMods).not.toContain(line);
+    // The golden build has allocated jewel sockets named "Jewel <nodeId>".
+    const sockets = [...xml.matchAll(/<SocketIdURL name="(Jewel \d+)"/g)].map((m) => m[1] ?? "");
+    expect(sockets.length).toBeGreaterThanOrEqual(2);
+    const [first = "", second = ""] = sockets;
+    const one = await pool.request("build.applyPatch", {
+      handle,
+      ops: [{ op: "setItem", slot: first, itemText: jewel }] as never,
+    });
+    const res = await pool.request("calc.stats", { handle: one.handle, profile: "as-saved" });
+    expect(res.unsupportedMods).toContain(line);
+    expect(res.unsupportedModSources?.find((m) => m.line === line)?.sources).toEqual([
+      { kind: "item", slot: first },
+    ]);
+    const validated = await pool.request("calc.validate", { handle: one.handle });
+    expect(validated.unsupportedMods).toEqual(res.unsupportedModSources);
+    // The same line on a second jewel lists both sockets once each, in a stable order.
+    const two = await pool.request("build.applyPatch", {
+      handle: one.handle,
+      ops: [{ op: "setItem", slot: second, itemText: jewel }] as never,
+    });
+    const both = await pool.request("calc.stats", { handle: two.handle, profile: "as-saved" });
+    const sources = both.unsupportedModSources?.find((m) => m.line === line)?.sources ?? [];
+    expect(sources).toEqual(
+      [first, second].sort().map((slot) => ({ kind: "item" as const, slot })),
+    );
+    // Without its socket passive a jewel does nothing, so its line is neither reported nor sourced.
+    const unsocketed = await pool.request("build.applyPatch", {
+      handle: one.handle,
+      ops: [{ op: "deallocateNodes", nodeIds: [first.replace("Jewel ", "")] }] as never,
+    });
+    const gone = await pool.request("calc.stats", {
+      handle: unsocketed.handle,
+      profile: "as-saved",
+    });
+    expect(gone.unsupportedMods).not.toContain(line);
+    expect(gone.unsupportedModSources?.map((m) => m.line)).not.toContain(line);
+    const goneValidated = await pool.request("calc.validate", { handle: unsocketed.handle });
+    expect(goneValidated.unsupportedMods.map((m) => m.line)).not.toContain(line);
     await pool.request("build.release", { handle });
   });
 

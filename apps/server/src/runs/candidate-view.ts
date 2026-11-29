@@ -1,6 +1,13 @@
 import { FORGE_PIPELINE_ID, S3_KEY, S4_KEY } from "@astrolabe/agents";
-import type { CandidateComparisonView } from "@astrolabe/contracts/build";
-import { ArchetypeCandidate, ArchetypeEvaluation } from "@astrolabe/contracts/build";
+import {
+  ArchetypeCandidate,
+  ArchetypeEvaluation,
+  CandidateComparisonView,
+  type CandidateUnresolved,
+  unresolvedCalc,
+  unresolvedRef,
+  unresolvedSelection,
+} from "@astrolabe/contracts/build";
 import { CalcResult } from "@astrolabe/contracts/calc";
 import { CalcId } from "@astrolabe/contracts/common";
 import { collectCalcIds } from "@astrolabe/contracts/guide";
@@ -22,10 +29,10 @@ const pocS3Key = (candidateKeys: readonly string[]): string =>
   `S3.evaluate:${candidateKeys.join(",")}`;
 const Selection = z.object({ candidateKey: z.string().min(1) });
 
-function parseStored<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
+function parseStored<T>(schema: z.ZodType<T>, value: unknown, key: string, what: string): T {
   const parsed = schema.safeParse(value);
   if (parsed.success) return parsed.data;
-  throw new ForgeError("invalid_request", `Stored ${what} of the run is not valid.`, {
+  throw new ForgeError("invalid_request", `Stored ${what} (${key}) of the run is not valid.`, {
     cause: parsed.error,
   });
 }
@@ -35,7 +42,9 @@ function parseStored<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
  * the measured numbers. Works for the stored results of both pipelines. A name or result that is
  * not available stays absent and is listed in `unresolved`; a run of another data release gets no
  * names (an id can mean something else there). The pick is only reported when it names a
- * listed candidate.
+ * listed candidate; a stored S4 pick of another candidate is listed as `selection:<key>`.
+ * A stored S2/S3/S4 result that is not valid, or results that do not fit together, fail the
+ * whole view with `invalid_request` naming the result key; nothing is dropped.
  */
 export async function buildCandidateView(
   run: RunRecord,
@@ -48,7 +57,7 @@ export async function buildCandidateView(
       return index === undefined ? [] : [{ index: Number(index), key, value: stored.value }];
     })
     .sort((a, b) => a.index - b.index)
-    .map((c) => parseStored(ArchetypeCandidate, c.value, `candidate ${c.key}`));
+    .map((c) => parseStored(ArchetypeCandidate, c.value, c.key, "candidate"));
 
   // Only the measurement of exactly these candidates counts; one of an earlier candidate set is
   // never shown as the current one.
@@ -61,6 +70,7 @@ export async function buildCandidateView(
       : parseStored(
           z.array(ArchetypeEvaluation),
           run.results[evaluationKey]?.value,
+          evaluationKey,
           "candidate measurements",
         );
 
@@ -78,19 +88,19 @@ export async function buildCandidateView(
             .filter((i) => i.kind === "chooseVariant")
             .map((i) => i.candidateKey)
             .at(-1)
-      : parseStored(Selection, selection.value, "selection").candidateKey;
+      : parseStored(Selection, selection.value, S4_KEY, "selection").candidateKey;
   const chosenKey = picked !== undefined && listed.has(picked) ? picked : undefined;
 
   const current = run.request.dataReleaseId === catalog.dataReleaseId;
-  const unresolved = new Set<string>();
+  const unresolved = new Set<CandidateUnresolved>();
   // A stored S4 pick of a candidate that is not listed is a data problem and shown as one; an
   // intervention of an earlier candidate set (after a rewind) is simply not the current pick.
   if (selection !== undefined && picked !== undefined && chosenKey === undefined) {
-    unresolved.add(`selection:${picked}`);
+    unresolved.add(unresolvedSelection(picked));
   }
   const names: Record<string, string> = {};
   for (const ref of collectGuideRefs({ candidates, evaluations })) {
-    const key = `${ref.kind}:${ref.id}`;
+    const key = unresolvedRef(ref.kind, ref.id);
     if (key in names || unresolved.has(key)) continue;
     const name = current ? refName(catalog, ref.kind, ref.id) : undefined;
     if (name === undefined) unresolved.add(key);
@@ -119,10 +129,12 @@ export async function buildCandidateView(
       valid.data.dataReleaseId === run.request.dataReleaseId
     )
       results[raw] = valid.data;
-    else unresolved.add(`calc:${raw}`);
+    else unresolved.add(unresolvedCalc(raw));
   }
 
-  return {
+  // The stored results can each be valid and still not fit together (e.g. a measurement of a
+  // candidate that is no longer listed); that is shown as a damaged run, never trimmed.
+  const view = CandidateComparisonView.safeParse({
     runId: run.runId,
     catalogReleaseId: catalog.dataReleaseId,
     current,
@@ -132,5 +144,13 @@ export async function buildCandidateView(
     names,
     results,
     unresolved: [...unresolved],
-  };
+  });
+  if (view.success) return view.data;
+  throw new ForgeError(
+    "invalid_request",
+    `Stored candidate results of run ${run.runId} do not fit together: ${view.error.issues
+      .map((i) => `${i.path.join(".") || "view"}: ${i.message}`)
+      .join("; ")}`,
+    { cause: view.error },
+  );
 }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CandidateComparisonView } from "../src/index.js";
+import {
+  CandidateComparisonView,
+  CandidateUnresolved,
+  parseCandidateUnresolved,
+  unresolvedCalc,
+  unresolvedRef,
+  unresolvedSelection,
+} from "../src/index.js";
 
 const text = (t: string) => [{ type: "text", text: t }];
 const candidate = (key: string) => ({
@@ -93,6 +100,43 @@ describe("CandidateComparisonView", () => {
   it("rejects a missing result unless it is listed as unresolved", () => {
     expect(ok({ ...base, results: {} })).toBe(false);
     expect(ok({ ...base, results: {}, unresolved: ["calc:calc-1"] })).toBe(true);
+  });
+  it("accepts the typed unresolved entries and rejects other ones", () => {
+    expect(
+      CandidateComparisonView.safeParse({
+        ...base,
+        results: {},
+        unresolved: ["gem:Fixture/Gems/Main", "calc:calc-1", "selection:zz"],
+      }).error?.issues,
+    ).toBeUndefined();
+    expect(ok({ ...base, unresolved: ["unknownKind:x"] })).toBe(false);
+    expect(ok({ ...base, unresolved: ["gem:"] })).toBe(false);
+    expect(ok({ ...base, unresolved: ["selection:"] })).toBe(false);
+    expect(ok({ ...base, unresolved: ["no-prefix"] })).toBe(false);
+  });
+  it("rejects repeated unresolved entries", () => {
+    expect(ok({ ...base, unresolved: ["gem:x", "gem:x"] })).toBe(false);
+  });
+  it("rejects an unresolved selection of a listed candidate, a second one or one with a pick", () => {
+    expect(ok({ ...base, unresolved: ["selection:c1"] })).toBe(false);
+    expect(ok({ ...base, unresolved: ["selection:zz", "selection:yy"] })).toBe(false);
+    expect(ok({ ...base, chosenKey: "c1", unresolved: ["selection:zz"] })).toBe(false);
+  });
+  it("splits unresolved entries into what they stand for", () => {
+    expect(parseCandidateUnresolved(unresolvedSelection("S2:odd"))).toEqual({
+      kind: "selection",
+      candidateKey: "S2:odd",
+    });
+    expect(parseCandidateUnresolved(unresolvedCalc("calc-1"))).toEqual({
+      kind: "calc",
+      calcId: "calc-1",
+    });
+    expect(parseCandidateUnresolved(unresolvedRef("gem", "Fixture/Gems/Main"))).toEqual({
+      kind: "ref",
+      entityKind: "gem",
+      id: "Fixture/Gems/Main",
+    });
+    expect(CandidateUnresolved.safeParse(unresolvedSelection("zz")).success).toBe(true);
   });
   it("rejects empty ids and empty display names", () => {
     expect(ok({ ...base, runId: "" })).toBe(false);

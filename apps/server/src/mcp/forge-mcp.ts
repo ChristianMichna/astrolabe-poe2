@@ -8,7 +8,7 @@ import {
   EntityRef,
   type JsonValue,
 } from "@astrolabe/contracts/common";
-import { CraftTools, EconomyTools, GuideTools } from "@astrolabe/contracts";
+import { CraftTools, EconomyTools, GuideTools, SynergyTools } from "@astrolabe/contracts";
 import { ForgeTools, RunId, SessionCode } from "@astrolabe/contracts/forge";
 import { entityFindings, stateEntities } from "../engine/checks.js";
 import { ForgeError } from "../engine/errors.js";
@@ -18,6 +18,7 @@ import type { CatalogPort } from "../ports/catalog.js";
 import type { Logger } from "../logger.js";
 import type { GuideRevalidatePort } from "../tools/guide-revalidate.js";
 import type { CraftPort, EconomyPort } from "../tools/craft-economy.js";
+import type { SynergyService } from "../synergy/synergy-service.js";
 
 /** Name of the MCP server as Claude shows it. */
 export const MCP_SERVER_NAME = "astrolabe";
@@ -55,6 +56,11 @@ export interface ForgeMcpDeps {
   economy?: EconomyPort;
   /** guide.revalidate (F-19); the tool exists only when this is set. */
   guideRevalidate?: GuideRevalidatePort;
+  /**
+   * synergy.lookup (ADR-0008); the tool exists only when this is set. A release without a usable
+   * mechanics index still gets the tool: it answers with the reason instead of an empty list.
+   */
+  synergy?: SynergyService;
 }
 
 /** Builds a fresh MCP server (one per HTTP request in stateless mode). */
@@ -161,7 +167,7 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
     "calc_evaluate",
     {
       description:
-        "Calculate a build state with the engine and return stats per calc profile. Use the returned calcId and stat names as calc references. Pass the runId so the calculation uses the player's calc settings of that run; results without it cannot be referenced in a run's text. Costs engine time; compare a few variants, not dozens.",
+        "Calculate a build state with the engine and return stats per calc profile. Use the returned calcId and stat names as calc references. Pass the runId so the calculation uses the player's calc settings of that run; results without it cannot be referenced in a run's text. Lines in unsupportedMods are not calculated by the engine; unsupportedModSources names the item slot or passive node carrying each. Do not rely on them, do not give them numbers, and prefer choices that avoid them. Costs engine time; compare a few variants, not dozens.",
       inputSchema: z.object({ state: BuildState, runId: RunId.optional() }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -193,6 +199,11 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
               stats: result.stats,
               warnings: result.warnings,
               unsupportedMods: result.unsupportedMods,
+              // Where each line comes from (item slot or passive node id). Absent only when the
+              // engine did not record sources; it is then absent for Claude too, never invented.
+              ...(result.unsupportedModSources === undefined
+                ? {}
+                : { unsupportedModSources: result.unsupportedModSources }),
             };
           }),
         );
@@ -200,7 +211,18 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
       }),
   );
 
-  const { craft, economy, guideRevalidate } = deps;
+  const { craft, economy, guideRevalidate, synergy } = deps;
+  if (synergy !== undefined) {
+    server.registerTool(
+      mcpToolName("synergy.lookup"),
+      {
+        description: SynergyTools["synergy.lookup"].description,
+        inputSchema: SynergyTools["synergy.lookup"].input,
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      },
+      (input) => run(() => synergy.lookup(input)),
+    );
+  }
   if (guideRevalidate !== undefined) {
     server.registerTool(
       mcpToolName("guide.revalidate"),

@@ -8,11 +8,11 @@ Holt neue Daten-Releases (F-01) von GitHub Releases in den Ordner `releasesDir` 
   werden übersprungen. Schlägt die Anfrage fehl, ist das ein Fehler, nie eine leere Liste.
 - `pickNewRelease`: das neueste Release, das neuer ist als alles Installierte; Pre-Releases nur mit `includePrereleases`.
 - `installRelease`: Download mit Größengrenze, SHA-256 gegen die veröffentlichte Prüfsumme, Entpacken nur von
-  Dateien und Ordnern (keine Links), Manifest gegen den Vertrag, Release-ID und Shard-Hashes prüfen, dann ein
+  Dateien und Ordnern (keine Links), Manifest gegen den Vertrag, Release-ID sowie Shard- und Index-Hashes (`indexes`, z. B. Mechanik-Index) prüfen, dann ein
   atomares `rename` nach `<releasesDir>/<Release-ID>`. Ein installiertes Release wird nie überschrieben;
   bei einem Fehler bleibt nichts zurück.
 - `installedReleaseIds`, `removeLeftovers`: Bestand lesen und Reste unterbrochener Installationen entfernen.
-- `fetchPatchNotice`: liest den Patch-Hinweis (`GamePatchNotice`, contracts 0.32.0), den der stündliche
+- `fetchPatchNotice`: liest den Patch-Hinweis (`GamePatchNotice`, contracts 0.33.0), den der stündliche
   Patch-Watcher als Asset eines festen Pre-Releases veröffentlicht (Tag und Dateiname aus der Konfig). Nur ein
   fehlendes Release ergibt `none`; fehlendes Asset, fremde Adresse, Größe, JSON und Vertrag sind Fehler.
 - `patchVerdictOf`: reiner Vergleich von Hinweis und Daten-Release der App: `current`, `behind` (Grund

@@ -1,18 +1,29 @@
 # Publishes a data release (F-01): builds the catalog like data-snapshot.yml and
-# attaches it to a GitHub release of this repository. Started by hand from main;
+# attaches it to a GitHub release of this repository. Published only when started by hand from main;
 # the release is a pre-release unless `prerelease` is switched off. Release id
 # poe2-<game version>+r<revision> (contract); the tag and file names use
 # "-" instead of "+".
 # Two jobs: the build runs third-party tools and has read access only; the
 # publish job has write access and runs nothing but the GitHub CLI.
+#
+# Rehearsal for Day 0 (docs/day0-runbook.md): every night, and by hand with
+# `dry-run`, the build job runs end to end against the patch the update server
+# announces now, diffs against the newest published data release and stops
+# before publishing. A red rehearsal means the release-day run would fail too
+# (game data layout, dat schema, PoB data), while there is still time to fix it.
+# Like a real run, a rehearsal only runs from main; started from another branch
+# the build job is skipped.
 name: Data release
 
 on:
+  schedule:
+    - cron: "41 3 * * *"
   workflow_dispatch:
     inputs:
       game-version:
-        description: "Game version, must equal the patch the game-data step reads, e.g. 0.5.5.10"
-        required: true
+        description: "Game version, must equal the patch the game-data step reads, e.g. 0.5.5.10 (needed to publish; dry run: empty = the patch announced now)"
+        required: false
+        default: ""
       revision:
         description: "Pipeline revision for this game version (whole number, no leading zero)"
         required: true
@@ -25,12 +36,17 @@ on:
         description: "Mark the GitHub release as a pre-release"
         type: boolean
         default: true
+      dry-run:
+        description: "Rehearsal: build and diff everything, publish nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: data-release-${{ inputs.game-version }}-${{ inputs.revision }}
+  # a rehearsal never shares a group with a real run, so it cannot displace a waiting release
+  group: data-release-${{ (github.event_name == 'schedule' || inputs.dry-run) && 'rehearsal' || format('{0}-{1}', inputs.game-version, inputs.revision) }}
   cancel-in-progress: false
 
 jobs:
@@ -40,8 +56,9 @@ jobs:
     timeout-minutes: 25
     env:
       GAME_VERSION: ${{ inputs.game-version }}
-      REVISION: ${{ inputs.revision }}
+      REVISION: ${{ inputs.revision || '1' }}
       PREVIOUS_TAG: ${{ inputs.previous-tag }}
+      DRY_RUN: ${{ (github.event_name == 'schedule' || inputs.dry-run) && 'true' || 'false' }}
       # the integration test must not be skipped here
       REQUIRE_POB: "1"
     steps:
@@ -50,13 +67,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Rehearsal: nothing is published." | tee -a "$GITHUB_STEP_SUMMARY"
+            [ -z "$GAME_VERSION" ] && exit 0
+          fi
           [[ "$GAME_VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "game-version '$GAME_VERSION' is not a version" >&2; exit 1; }
           [[ "$REVISION" =~ ^[1-9][0-9]*$ ]] || { echo "revision '$REVISION' is not a whole number without leading zero" >&2; exit 1; }
           tag="data-poe2-${GAME_VERSION}-r${REVISION}"
           status=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" -i 2>&1 | head -n1 || true)
           if [[ "$status" != *"404"* ]]; then
-            echo "tag $tag exists or could not be checked ($status); data releases are immutable" >&2
-            exit 1
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::notice::Tag $tag exists; fine for a rehearsal."
+            else
+              echo "tag $tag exists or could not be checked ($status); data releases are immutable" >&2
+              exit 1
+            fi
           fi
 
       - uses: actions/checkout@v5
@@ -75,9 +100,35 @@ jobs:
       - name: Pipeline tests against the real PoB
         run: pnpm exec turbo run test --filter=@astrolabe/data-pipeline
 
-      - name: Build pipeline and snapshot
+      - run: pnpm exec turbo run build --filter=@astrolabe/data-pipeline
+
+      - name: Rehearsal - game version and previous release from what is out now
+        if: env.DRY_RUN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          pnpm exec turbo run build --filter=@astrolabe/data-pipeline
+          set -euo pipefail
+          if [ -z "$GAME_VERSION" ]; then
+            version=$(node --input-type=module -e '
+              import { loadGameDataConfig } from "./apps/data-pipeline/dist/gamedata/config.js";
+              import { queryPatchServer } from "./apps/data-pipeline/dist/gamedata/patch.js";
+              const config = await loadGameDataConfig("config/data-pipeline/game-data.json");
+              console.log((await queryPatchServer(config.patchServer)).version);')
+            [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "update server announced '$version'" >&2; exit 1; }
+            echo "GAME_VERSION=$version" >> "$GITHUB_ENV"
+          fi
+          if [ -z "$PREVIOUS_TAG" ]; then
+            # An API failure fails the rehearsal; only "no data release yet" goes on without a diff.
+            tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName')
+            newest=$(printf '%s\n' "$tags" | grep -E '^data-poe2-[0-9]+(\.[0-9]+){1,3}-r[1-9][0-9]*$' | sort -V | tail -n 1 || true)
+            if [ -z "$newest" ]; then
+              echo "::notice::No published data release yet; the rehearsal runs without a diff."
+            fi
+            echo "PREVIOUS_TAG=$newest" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build snapshot
+        run: |
           node apps/data-pipeline/dist/cli.js snapshot \
             --game-version "$GAME_VERSION" --revision "$REVISION" --out data-snapshots/current
 
@@ -161,6 +212,8 @@ jobs:
 
   publish:
     needs: build
+    # a rehearsal (nightly or dry-run) never publishes
+    if: github.event_name != 'schedule' && !inputs.dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

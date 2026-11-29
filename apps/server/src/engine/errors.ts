@@ -14,6 +14,8 @@ export type ForgeErrorCode =
   | "invalid_request"
   | "economy_failed"
   | "calc_unavailable"
+  /** No mechanics index or no candidate generation (ADR-0008); the message says which. */
+  | "synergy_unavailable"
   | GuideRevalidateErrorCode;
 
 /** Expected failure of a forge operation (bad input or state), not a bug. */

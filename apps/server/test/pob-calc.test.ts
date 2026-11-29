@@ -35,6 +35,8 @@ function fakePool(
           return answer({ handle: `h${++handles}`, warnings: options.patchWarnings ?? [] });
         case "build.release":
           return answer({});
+        case "build.export":
+          return answer({ payload: `code-of-${(params as { handle: string }).handle}` });
         case "calc.stats": {
           if (options.failStats) throw Object.assign(new Error("boom"), { kind: "calc_failed" });
           const result: CalcResult = {
@@ -162,5 +164,53 @@ describe("PobCalc", () => {
     await calc.close();
     expect(calls.at(-1)?.method).toBe("build.release");
     await expect(calc.calculate({ state: base, profiles: ["as-saved"] })).rejects.toThrow(/closed/);
+  });
+
+  it("exports the PoB code of exactly the wanted state and releases the patched handle", async () => {
+    const { pool, calls } = fakePool();
+    const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+    const { code, calcId } = await calc.exportCode(wanted);
+    expect(calcId).toBeUndefined();
+    const exported = calls.find((c) => c.method === "build.export");
+    expect(exported?.params).toEqual({ handle: "h2", format: "code" });
+    expect(code).toBe("code-of-h2");
+    expect(calls.map((c) => c.method)).toEqual([
+      "build.load",
+      "build.applyPatch",
+      "build.export",
+      "build.release",
+    ]);
+  });
+
+  it("refuses to export a state PoB did not apply as planned", async () => {
+    const { pool, calls } = fakePool({ patchWarnings: ["item dropped"] });
+    const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+    await expect(calc.exportCode(wanted)).rejects.toThrow(/did not apply the patch/);
+    expect(calls.some((c) => c.method === "build.export")).toBe(false);
+  });
+
+  it("passes the result's profile, overrides and main skill to the export", async () => {
+    const { pool, calls } = fakePool();
+    const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+    const { calcId } = await calc.exportCode(wanted, {
+      profile: "mapping",
+      overrides: {},
+      mainSkill: "Group",
+    });
+    const exported = calls.find((c) => c.method === "build.export");
+    // PoB calculates the exported build with the same settings to compare with the stored result.
+    expect(calls.find((c) => c.method === "calc.stats")?.params).toEqual({
+      handle: "h2",
+      profile: "mapping",
+      mainSkill: "Group",
+    });
+    expect(calcId).toBe("calc-h2");
+    // Empty overrides are the profile alone and are not sent.
+    expect(exported?.params).toEqual({
+      handle: "h2",
+      format: "code",
+      profile: "mapping",
+      mainSkill: "Group",
+    });
   });
 });

@@ -1,0 +1,15 @@
+{
+  "id": "critic-unbacked-quantity",
+  "kind": "critic",
+  "description": "A quantity in words without a calc reference.",
+  "section": "mechanics",
+  "content": {
+    "explanation": [
+      {
+        "type": "text",
+        "text": "<SupportGem> doubles your damage and is by far the strongest support for <MainSkill>."
+      }
+    ]
+  },
+  "expectedKinds": ["unbacked-quantity"]
+}

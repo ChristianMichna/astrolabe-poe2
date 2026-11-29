@@ -1,0 +1,61 @@
+{
+  "id": "atlas-generic",
+  "kind": "quality",
+  "description": "Endgame advice without phases or build ties.",
+  "section": "atlas",
+  "content": {
+    "strategy": [
+      {
+        "type": "text",
+        "text": "Run maps, do the endgame content and progress the atlas as you like."
+      }
+    ],
+    "phases": [
+      {
+        "title": "Mapping",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Do maps."
+          }
+        ]
+      },
+      {
+        "title": "Bossing",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Kill bosses."
+          }
+        ]
+      },
+      {
+        "title": "Farming",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Farm currency."
+          }
+        ]
+      }
+    ],
+    "waystoneTips": [
+      [
+        {
+          "type": "text",
+          "text": "Avoid dangerous modifiers."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Run what feels good."
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "atlas-concrete": false,
+    "atlas-build-specific": false
+  }
+}

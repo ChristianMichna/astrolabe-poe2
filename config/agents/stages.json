@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-3",
+  "promptVersion": "forge-prompts-4",
   "supportGemKinds": ["Support"],
   "minion": {
     "$comment": "Builds whose main skill is a gem of one of these kinds (gem kind of the data release) measure their damage with PoB's minion outputs (the player's own DPS is 0 for them). The names on the left are the stats named in the objectives and in s10.stats.dps; each is replaced by the one on the right. Replaced for the tree searches (S3, S5, S6), the gear objective (S7) and the damage gate (G5).",
@@ -57,6 +57,13 @@
       },
       "floors": {},
       "floorsFromMetrics": {}
+    },
+    "respec": {
+      "$comment": "Stages extend the previous one; a respec needs a big gain on the metric (minGainRatio 1 = double; the campaign needs much more than the endgame). Product owner (27.11.2026): few respecs, especially in the campaign, unless the boost clearly speeds it up. maxRespecs 0 until the respec cost can be measured (gate G6 demands it for every respec).",
+      "maxRespecs": 0,
+      "maxRefund": 8,
+      "metric": "CombinedDPS",
+      "minGainRatio": { "campaign": 3, "endgame": 1 }
     }
   },
   "s7": {

@@ -71,8 +71,55 @@ class ReportTest(unittest.TestCase):
     def test_lists_every_outcome(self):
         text = gb.report([gb.Outcome("x", "ok"), gb.Outcome("y", "regression", diffs=[gb.Diff("Life", 10.0, 9.0)])],
                          "0.0", "ref")
-        self.assertIn("| x | ✅ |", text)
+        self.assertIn("| x | ? | ✅ |", text)
         self.assertIn("Life 9 statt 10", text)
+
+    def test_counts_builds_by_origin(self):
+        outcomes = [gb.Outcome("a", "ok", origin="gui"), gb.Outcome("b", "ok", origin="synthetic")]
+        outcomes += [gb.Outcome(f"h{i}", "ok", origin="headless-export") for i in range(3)]
+        text = gb.report(outcomes, "0.0", "ref")
+        self.assertIn("5 Builds (1 GUI-Referenz, 1 synthetisch, 3 headless-export), 5 unverändert", text)
+        self.assertIn("| h0 | headless-export | ✅ |", text)
+
+    def test_origin_summary_lists_only_present_and_unknown(self):
+        self.assertEqual(gb.origin_summary(["headless-export", "headless-export"]), "2 headless-export")
+        self.assertEqual(gb.origin_summary(["gui", "other"]), "1 GUI-Referenz, 1 ohne Herkunft")
+
+
+class BumpReportTest(unittest.TestCase):
+    def test_changes_only_for_moved_values(self):
+        changes = gb.bump_changes({"Life": 110.0, "Mana": 50.0}, {"Life": 100.0, "Mana": 50.0}, ["Life", "Mana"], TOL)
+        self.assertEqual([(c.stat, c.before, c.after) for c in changes], [("Life", 100.0, 110.0)])
+
+    def test_missing_value_after_bump_is_a_change(self):
+        changes = gb.bump_changes({}, {"Life": 100.0}, ["Life"], TOL)
+        self.assertEqual([(c.stat, c.before, c.after) for c in changes], [("Life", 100.0, None)])
+
+    def test_percent_never_invents_zero(self):
+        self.assertEqual(gb.pct(100.0, 110.0), "+10.00 %")
+        self.assertEqual(gb.pct(None, 5.0), "–")
+        self.assertEqual(gb.pct(0.0, 5.0), "neu")
+        self.assertEqual(gb.pct(0.0, 0.0), "0 %")
+
+    def test_report_lists_changes_and_failures(self):
+        rows = [
+            gb.BumpRow("a", "same", origin="gui"),
+            gb.BumpRow("b", "changed", changes=[gb.Change("Life", 100.0, 110.0)], origin="headless-export"),
+            gb.BumpRow("c", "error", "boom", origin="headless-export"),
+        ]
+        text = gb.bump_report(rows, ["old"], "new", "0.24.0")
+        self.assertIn("3 Builds (1 GUI-Referenz, 2 headless-export): 1 unverändert, 1 mit geänderten Werten, 1 nicht gerechnet.", text)
+        self.assertIn("| b | Life | 100 | 110 | +10.00 % |", text)
+        self.assertIn("| c | ❌ Fehler | | | `boom` |", text)
+        self.assertIn("`old`", text)
+
+    def test_tool_output_is_inert_in_the_table(self):
+        self.assertEqual(gb.code_span("x | @someone `y`\n z"), "`x / @someone 'y' z`")
+        self.assertEqual(gb.code_span(""), "")
+
+    def test_report_without_changes_has_no_table(self):
+        text = gb.bump_report([gb.BumpRow("a", "same")], ["old"], "new", "0.24.0")
+        self.assertNotIn("| Build |", text)
 
 
 class BumpReportTest(unittest.TestCase):

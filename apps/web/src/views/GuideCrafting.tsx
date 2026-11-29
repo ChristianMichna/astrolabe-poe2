@@ -117,95 +117,127 @@ function Plan({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
       title={plan.slot}
       kicker={plan.tier === undefined ? "Crafting plan" : `Crafting plan · ${plan.tier}`}
     >
-      {missingReasons(plan).length === 0 ? null : (
-        <Callout tone="info" title="Some numbers are not available">
-          <p>These are left out rather than estimated:</p>
-          <ul>
-            {missingReasons(plan).map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        </Callout>
-      )}
-      {plan.guide === undefined ? null : (
-        <>
-          <p>
-            <RichTextView text={plan.guide.overview} view={view} />
-          </p>
-          <Bullets title="Tips" items={plan.guide.tips} view={view} />
-          <Bullets title="Pitfalls" items={plan.guide.pitfalls} view={view} />
-        </>
-      )}
-      {tinyChance(plan) ? (
-        <p>
-          Chance of the whole plan: below 0.1% per attempt (measured, shown as a bound so that it is
-          not read as zero).
-        </p>
-      ) : null}
-      <StatGrid>
-        {tinyChance(plan) ? null : (
-          <Cell
-            label="Chance of the whole plan (%)"
-            format="decimal1"
-            state={planState(plan.successChance, 100)}
-            emphasis
-          />
-        )}
-        <Cell
-          label="Expected attempts"
-          format="decimal1"
-          state={planState(plan.expectedAttempts)}
-          emphasis
-        />
-      </StatGrid>
-      <ol className="craft-flow">
-        <li className="craft-step craft-step--start">
-          <div className="craft-step__card">
-            <p className="craft-step__order">Start</p>
-            <h3>{base ?? plan.start.baseItemId}</h3>
-            <p>Item level {plan.start.itemLevel}</p>
-            <StatGrid>
+      {/* Wide windows: the explanation beside the flow of steps it explains. */}
+      <div className="craft-plan">
+        <div className="craft-plan__text guide-prose">
+          {missingReasons(plan).length === 0 ? null : (
+            <Callout tone="info" title="Some numbers are not available">
+              <p>These are left out rather than estimated:</p>
+              <ul>
+                {missingReasons(plan).map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </Callout>
+          )}
+          {plan.guide === undefined ? null : (
+            <>
+              <p>
+                <RichTextView text={plan.guide.overview} view={view} />
+              </p>
+              <Bullets title="Tips" items={plan.guide.tips} view={view} />
+              <Bullets title="Pitfalls" items={plan.guide.pitfalls} view={view} />
+            </>
+          )}
+        </div>
+        <div className="craft-plan__flow">
+          {tinyChance(plan) ? (
+            <p>
+              Chance of the whole plan: below 0.1% per attempt (measured, shown as a bound so that
+              it is not read as zero).
+            </p>
+          ) : null}
+          <StatGrid>
+            {tinyChance(plan) ? null : (
               <Cell
-                label={priceLabel(plan.start.cost, view)}
+                label="Chance of the whole plan (%)"
                 format="decimal1"
-                state={priceState(plan.start.cost)}
+                state={planState(plan.successChance, 100)}
+                emphasis
               />
-            </StatGrid>
-          </div>
-        </li>
-        {[...plan.steps]
-          .sort((a, b) => a.order - b.order)
-          .map((step) => (
-            <StepNode key={`${step.order}-${step.actionIds.join("+")}`} step={step} view={view} />
-          ))}
-      </ol>
-      <StatGrid>
-        <Cell
-          label={`Expected total · ${priceLabel(plan.expectedTotal, view)}`}
-          emphasis
-          format="decimal1"
-          state={priceState(plan.expectedTotal)}
-        />
-      </StatGrid>
-      {plan.fallback === undefined ? null : (
-        <p>
-          <strong>If it does not work out: </strong>
-          <RichTextView text={plan.fallback} view={view} />
-        </p>
-      )}
+            )}
+            <Cell
+              label="Expected attempts"
+              format="decimal1"
+              state={planState(plan.expectedAttempts)}
+              emphasis
+            />
+          </StatGrid>
+          <ol className="craft-flow">
+            <li className="craft-step craft-step--start">
+              <div className="craft-step__card">
+                <p className="craft-step__order">Start</p>
+                <h3>{base ?? plan.start.baseItemId}</h3>
+                <p>Item level {plan.start.itemLevel}</p>
+                <StatGrid>
+                  <Cell
+                    label={priceLabel(plan.start.cost, view)}
+                    format="decimal1"
+                    state={priceState(plan.start.cost)}
+                  />
+                </StatGrid>
+              </div>
+            </li>
+            {[...plan.steps]
+              .sort((a, b) => a.order - b.order)
+              .map((step) => (
+                <StepNode
+                  key={`${step.order}-${step.actionIds.join("+")}`}
+                  step={step}
+                  view={view}
+                />
+              ))}
+          </ol>
+          <StatGrid>
+            <Cell
+              label={`Expected total · ${priceLabel(plan.expectedTotal, view)}`}
+              emphasis
+              format="decimal1"
+              state={priceState(plan.expectedTotal)}
+            />
+          </StatGrid>
+          {plan.fallback === undefined ? null : (
+            <p className="guide-next">
+              <strong>If it does not work out: </strong>
+              <RichTextView text={plan.fallback} view={view} />
+            </p>
+          )}
+        </div>
+      </div>
       <SectionComments sectionKey={craftTextSectionKey(plan.key)} label={`${plan.slot} text`} />
       <SectionComments sectionKey={plan.key} label={`${plan.slot} strategy`} />
     </Panel>
   );
 }
 
-export function CraftingSection({ view }: { view: GuideView }) {
+/**
+ * `tier`: the budget of the picked stage. Its plans are shown open; plans of other budgets are
+ * folded, so the page does not show a plan the reader cannot use yet as if it were the current one.
+ */
+export function CraftingSection({ view, tier }: { view: GuideView; tier?: string | undefined }) {
   if (view.guide.crafting.length === 0) return null;
+  const current = view.guide.crafting.filter(
+    (p) => tier === undefined || p.tier === undefined || p.tier === tier,
+  );
+  const others = view.guide.crafting.filter((p) => !current.includes(p));
   return (
     <>
-      {view.guide.crafting.map((plan) => (
+      {current.map((plan) => (
         <Plan key={plan.key} plan={plan} view={view} />
       ))}
+      {others.length === 0 ? null : (
+        <Panel title="Crafting" kicker="Other budgets" variant="recessed">
+          <details className="craft-other">
+            <summary>
+              {others.length === 1 ? "1 crafting plan" : `${others.length} crafting plans`} for
+              another budget ({[...new Set(others.map((p) => p.tier))].join(", ")})
+            </summary>
+            {others.map((plan) => (
+              <Plan key={plan.key} plan={plan} view={view} />
+            ))}
+          </details>
+        </Panel>
+      )}
     </>
   );
 }

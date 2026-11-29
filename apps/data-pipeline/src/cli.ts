@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -20,6 +21,7 @@ import { pobInstallFromHome } from "./pob/extract.ts";
 import { loadNormalizeConfig } from "./normalize/catalog.ts";
 import { resolveModStats } from "./normalize/mod-stats.ts";
 import { buildCatalog } from "./normalize/release.ts";
+import { loadMechanicsConfig } from "./normalize/mechanics.ts";
 import { StatMatcher } from "./normalize/stat-matcher.ts";
 import {
   bumpPin,
@@ -46,6 +48,7 @@ const USAGE = `astrolabe-data <command>
       Map every mod's display lines to stat ids and report what stays unresolved.
 
   catalog <snapshotDir> --out <dir> [--config config/data-pipeline/normalize.json]
+           [--mechanics config/data-pipeline/mechanics.json | --no-mechanics]
           [--game-data <dir>] [--item-art <dir>]
       Normalise a snapshot to the catalog contract, validate it and write the
       release files (manifest.json, one shard per kind, findings.json).
@@ -157,6 +160,8 @@ async function main(argv: string[]): Promise<void> {
       options: {
         out: { type: "string" },
         config: { type: "string", default: "config/data-pipeline/normalize.json" },
+        mechanics: { type: "string", default: "config/data-pipeline/mechanics.json" },
+        "no-mechanics": { type: "boolean", default: false },
         "game-data": { type: "string" },
         "item-art": { type: "string" },
       },
@@ -176,6 +181,9 @@ async function main(argv: string[]): Promise<void> {
       {
         ...(gameData === undefined ? {} : { gameDataDir: resolve(gameData) }),
         ...(itemArt === undefined ? {} : { itemArtDir: resolve(itemArt) }),
+        ...(values["no-mechanics"]
+          ? {}
+          : { mechanics: await mechanicsConfigFrom(resolve(values.mechanics)) }),
       },
     );
     console.warn(
@@ -186,6 +194,12 @@ async function main(argv: string[]): Promise<void> {
       console.warn(`  unresolved ${kind} lines: ${parts.join(", ")}`);
     }
     for (const s of manifest.shards) console.warn(`  ${s.kind}: ${String(s.count)}`);
+    const m = summary.mechanics;
+    if (m === undefined) console.warn("  mechanics index: skipped (--no-mechanics)");
+    else
+      console.warn(
+        `  mechanics: ${String(m.entities.uniqueItem + m.entities.passiveNode + m.entities.mod)} entities, lines ${String(m.lines.full)} full / ${String(m.lines.partial)} partial / ${String(m.lines.none)} none, ${String(m.keys)} keys`,
+      );
     return;
   }
   if (command === "gamedata") {
@@ -388,3 +402,11 @@ main(process.argv.slice(2)).catch((err: unknown) => {
   console.error(err);
   process.exit(1);
 });
+
+/** The mechanics config with the hash of its file, for the release's source hashes. */
+async function mechanicsConfigFrom(
+  path: string,
+): Promise<{ config: Awaited<ReturnType<typeof loadMechanicsConfig>>["config"]; sha256: string }> {
+  const { config, text } = await loadMechanicsConfig(path);
+  return { config, sha256: createHash("sha256").update(text).digest("hex") };
+}

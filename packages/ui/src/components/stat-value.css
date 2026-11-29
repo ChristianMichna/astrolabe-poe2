@@ -4,7 +4,7 @@
  */
 .ef-stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(10.625rem, 1fr));
   gap: 0;
   margin: 0;
   border-top: var(--ef-hairline) solid var(--ef-color-line);

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { ProgressionStage } from "@astrolabe/contracts/build";
 import { GearPaperDoll } from "./GearPaperDoll";
 import { rarityOf, toItemView } from "../guide/gear-item";
 import { ItemTooltip, Panel, Tabs } from "@astrolabe/ui";
@@ -12,9 +13,13 @@ import {
   type GuideView,
 } from "@astrolabe/contracts/guide";
 import { SectionComments } from "./SectionComments";
+import { GearMatrix } from "./GearMatrix";
+import { stageSpan, stagesOfTier } from "../guide/stage-budget";
 
 /*
- * The gear plan of a guide: one tab per budget tier, one card per slot. Names and modifier texts
+ * The gear plan of a guide: one tab per budget tier, one card per slot. The tier follows the stage
+ * picker of the page (`stageTier`); the reader can still look at another tier, until the stage
+ * changes again. Names and modifier texts
  * come from the server's catalog (`GuideView.gear`); an item the catalog does not know is shown
  * as unavailable, never as its id dressed up as a name.
  */
@@ -48,7 +53,7 @@ function Slot({ entry, view }: { entry: GuideGearEntry; view: GuideView }) {
         </>
       )}
       {plan?.guide === undefined ? null : (
-        <div className="gear-slot__notes">
+        <div className="gear-slot__notes guide-prose">
           <p>
             <RichTextView text={plan.guide.why} view={view} />
           </p>
@@ -110,9 +115,31 @@ function Slot({ entry, view }: { entry: GuideGearEntry; view: GuideView }) {
   );
 }
 
-export function GearSection({ view }: { view: GuideView }) {
+export function GearSection({
+  view,
+  stages,
+  stageKey,
+  stageTier,
+}: {
+  view: GuideView;
+  stages: readonly ProgressionStage[];
+  stageKey: string;
+  /** The budget tier of the picked stage; undefined when the guide does not tie them. */
+  stageTier: string | undefined;
+}) {
   const tiers = [...new Set(view.gear.map((g) => g.budgetTier))];
-  const [tier, setTier] = useState(tiers[0] ?? "");
+  // A tier the reader picked by hand holds until another stage is picked (then it is dropped,
+  // so going back to the stage shows its own budget again).
+  const [picked, setPicked] = useState<string | null>(null);
+  const [pickedAt, setPickedAt] = useState(stageKey);
+  // Only a guide that ties budgets to stages moves the gear with the stage.
+  if (pickedAt !== stageKey && stageTier !== undefined) {
+    setPickedAt(stageKey);
+    setPicked(null);
+  }
+  const gearRef = useRef<HTMLDivElement>(null);
+  const tier =
+    picked ?? (stageTier !== undefined && tiers.includes(stageTier) ? stageTier : (tiers[0] ?? ""));
   if (tiers.length === 0) return null;
   if (!view.current) {
     return (
@@ -124,32 +151,75 @@ export function GearSection({ view }: { view: GuideView }) {
       </Panel>
     );
   }
+  const stage = stages.find((s) => s.key === stageKey);
   return (
     <Panel title="Gear" kicker="By budget">
-      <Tabs
-        label="Budget tier"
-        value={tier}
-        onChange={setTier}
-        items={tiers.map((id) => ({
-          id,
-          label: id,
-          content: (
+      {stage === undefined || stageTier === undefined ? null : (
+        <p className="gear-stage-note" aria-live="polite">
+          {tier === stageTier ? (
             <>
-              {view.guide.gear.tiers.find((t) => t.budgetTier === id)?.description ===
-              undefined ? null : (
-                <p>
-                  <RichTextView
-                    text={view.guide.gear.tiers.find((t) => t.budgetTier === id)?.description ?? []}
-                    view={view}
-                  />
-                </p>
-              )}
-              <TierGear entries={view.gear.filter((g) => g.budgetTier === id)} view={view} />
-              <SectionComments sectionKey={gearTierSectionKey(id)} label={`${id} gear choice`} />
+              Showing the <strong>{tier}</strong> budget, the one for {stage.label}.
             </>
-          ),
-        }))}
-      />
+          ) : (
+            <>
+              Showing the <strong>{tier}</strong> budget; {stage.label} uses{" "}
+              <button
+                type="button"
+                className="gear-stage-note__back"
+                aria-label={`Show the ${stageTier} budget of ${stage.label}`}
+                onClick={() => {
+                  setPicked(null);
+                  // The button goes away with the note; focus moves to the tab now shown.
+                  requestAnimationFrame(() =>
+                    gearRef.current
+                      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+                      ?.focus(),
+                  );
+                }}
+              >
+                {stageTier}
+              </button>
+              .
+            </>
+          )}
+        </p>
+      )}
+      <div ref={gearRef}>
+        <Tabs
+          label="Budget tier"
+          value={tier}
+          onChange={setPicked}
+          items={tiers.map((id) => {
+            const span = stageSpan(stagesOfTier(id, stages, view));
+            const description = view.guide.gear.tiers.find((t) => t.budgetTier === id)?.description;
+            return {
+              id,
+              label: id,
+              ...(span === undefined ? {} : { hint: span }),
+              content: (
+                <>
+                  {description === undefined ? null : (
+                    <p className="gear-tier__description">
+                      <RichTextView text={description} view={view} />
+                    </p>
+                  )}
+                  <TierGear entries={view.gear.filter((g) => g.budgetTier === id)} view={view} />
+                  <SectionComments
+                    sectionKey={gearTierSectionKey(id)}
+                    label={`${id} gear choice`}
+                  />
+                </>
+              ),
+            };
+          })}
+        />
+      </div>
+      {view.guide.gear.tiers.every((t) => t.slots.length === 0) ? null : (
+        <details className="gear-compare">
+          <summary>All slots by budget tier</summary>
+          <GearMatrix view={view} />
+        </details>
+      )}
     </Panel>
   );
 }
@@ -158,7 +228,7 @@ function TierGear({ entries, view }: { entries: readonly GuideGearEntry[]; view:
   const [picked, setPicked] = useState<string | null>(null);
   const current = entries.find((e) => e.slot === picked) ?? entries[0];
   return (
-    <>
+    <div className="gear-tier">
       <GearPaperDoll
         entries={entries}
         view={view}
@@ -166,6 +236,6 @@ function TierGear({ entries, view }: { entries: readonly GuideGearEntry[]; view:
         onSelect={setPicked}
       />
       {current === undefined ? null : <Slot key={current.slot} entry={current} view={view} />}
-    </>
+    </div>
   );
 }

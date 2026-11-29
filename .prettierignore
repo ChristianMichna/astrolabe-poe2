@@ -16,3 +16,5 @@ apps/web/src/fixtures/passive-tree.json
 apps/mcp-bridge/server/
 apps/desktop/e2e/fixtures/
 evals/reference-builds/*.json
+# Generated cut-out of a data release (scripts/make-catalog-fixture.mjs), kept compact.
+evals/guides/fixtures/

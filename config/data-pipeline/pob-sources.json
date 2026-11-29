@@ -58,6 +58,24 @@
       ]
     },
     { "kind": "uniques", "sources": [{ "loader": "uniqueDB" }] },
-    { "kind": "passiveTree", "sources": [{ "loader": "tree", "treeVersion": "latest" }] }
+    { "kind": "passiveTree", "sources": [{ "loader": "tree", "treeVersion": "latest" }] },
+    { "kind": "uniqueModifiers", "sources": [{ "loader": "uniqueModifiers" }] },
+    {
+      "kind": "passiveModifiers",
+      "sources": [{ "loader": "treeModifiers", "treeVersion": "latest" }]
+    },
+    {
+      "kind": "modModifiers",
+      "sources": [
+        { "loader": "modModifiers", "file": "Data/ModItem.lua" },
+        { "loader": "modModifiers", "file": "Data/ModFlask.lua" },
+        { "loader": "modModifiers", "file": "Data/ModCharm.lua" },
+        { "loader": "modModifiers", "file": "Data/ModJewel.lua" },
+        { "loader": "modModifiers", "file": "Data/ModCorrupted.lua" },
+        { "loader": "modModifiers", "file": "Data/ModItemExclusive.lua" },
+        { "loader": "modModifiers", "file": "Data/ModVeiled.lua" },
+        { "loader": "modModifiers", "file": "Data/ModIncursionLimb.lua" }
+      ]
+    }
   ]
 }

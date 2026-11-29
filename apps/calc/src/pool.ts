@@ -261,6 +261,12 @@ export class CalcPool {
           worker.call("calc.stats", { ...p, handle: wh }, this.opts.config.requestTimeoutMs),
         );
       }
+      case "calc.validate": {
+        const p = params as CalcParams<"calc.validate">;
+        return this.withBuild(p.handle, (worker, wh) =>
+          worker.call("calc.validate", { handle: wh }, this.opts.config.requestTimeoutMs),
+        );
+      }
       case "calc.evalBatch":
         return this.evalBatch(params as CalcParams<"calc.evalBatch">);
       case "calc.nodePower":
@@ -291,8 +297,18 @@ export class CalcPool {
   }
 
   private async exportBuild(p: CalcParams<"build.export">): Promise<unknown> {
+    // The profile, overrides and main skill go to the worker, which writes them into the build.
+    const settings = {
+      ...(p.profile === undefined ? {} : { profile: p.profile }),
+      ...(p.overrides === undefined ? {} : { overrides: p.overrides }),
+      ...(p.mainSkill === undefined ? {} : { mainSkill: p.mainSkill }),
+    };
     const raw = await this.withBuild(p.handle, (worker, wh) =>
-      worker.call("build.export", { handle: wh, format: "xml" }, this.opts.config.requestTimeoutMs),
+      worker.call(
+        "build.export",
+        { ...settings, handle: wh, format: "xml" },
+        this.opts.config.requestTimeoutMs,
+      ),
     );
     const res = workerResult("build.export", raw);
     return p.format === "code" ? { payload: encodeBuildCode(res.payload) } : res;

@@ -14,3 +14,7 @@ export { createForgeMcpServer, mcpToolName, MCP_SERVER_NAME } from "./mcp/forge-
 export { startServer, DEFAULT_PORT, type StartOptions } from "./start.js";
 export { createStderrLogger, type Logger } from "./logger.js";
 export { defaultTokenFile, loadOrCreateAccessToken } from "./access-token.js";
+// Building blocks for scripts that need a stage's build in PoB without the server (e.g. the golden corpus).
+export { PobCalc, type CalcRequester, type PobExportSettings } from "./calc/pob-calc.js";
+export { ClassBaseBuilds } from "./calc/base-builds.js";
+export { createItemRenderer } from "./calc/item-text.js";
