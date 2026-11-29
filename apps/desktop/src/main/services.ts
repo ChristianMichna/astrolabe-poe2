@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
+import { guideReleaseIdsOf } from "./guide-recheck.js";
 import { pobInstallFromHome, startCalcPool } from "@astrolabe/calc";
 import {
   createStderrLogger,
@@ -29,6 +30,8 @@ export interface Services {
   readonly calcEngine: "fake" | "pob" | "none";
   readonly catalogOnlyReason?: string;
   readonly dataReleaseId: string;
+  /** Data releases the stored guides were built with (each once); unreadable guides are left out. */
+  guideReleaseIds(): string[];
   stop(): Promise<void>;
 }
 
@@ -216,6 +219,7 @@ export async function startServices(options: StartServicesOptions): Promise<Serv
       ? {}
       : { catalogOnlyReason: health.catalogOnlyReason }),
     dataReleaseId: health.dataReleaseId,
+    guideReleaseIds: () => guideReleaseIdsOf(started.store),
     stop: () => started.app.close(),
   };
 }

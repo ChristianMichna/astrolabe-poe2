@@ -47,6 +47,8 @@ export const DesktopConfig = z.object({
     checkIntervalHours: z.number().positive().max(MAX_INTERVAL_HOURS),
     /** A hung request ends as an error after this long (list) or this long for a whole install. */
     listTimeoutSeconds: z.int().positive(),
+    /** GitHub's release list is read in pages of 100, at most this many (older data releases). */
+    maxReleasePages: z.int().positive(),
     installTimeoutMinutes: z.int().positive(),
     /** Hosts a download may be redirected to (https only). */
     allowedRedirectHosts: z.array(z.string().min(1)).min(1),
@@ -57,6 +59,18 @@ export const DesktopConfig = z.object({
     maxEntries: z.int().positive(),
     /** Temporary folders of interrupted installs older than this are removed at start. */
     leftoverMinAgeMinutes: z.int().nonnegative(),
+    /**
+     * After installing the releases of stored guides, the guides are checked again (F-19): each
+     * request to the local server ends after `requestTimeoutSeconds`; a check that already runs
+     * is waited for up to `waitMinutes`, asking every `pollSeconds`.
+     */
+    guideRecheck: z
+      .object({
+        requestTimeoutSeconds: z.int().positive(),
+        waitMinutes: z.int().positive(),
+        pollSeconds: z.int().positive(),
+      })
+      .strict(),
     /**
      * Notice of the patch watcher (contract GamePatchNotice): same tag and file as
      * config/data-pipeline/watch.json. Checked at the same interval as the data releases.

@@ -269,6 +269,96 @@ describe("data sync", () => {
     for (const s of [same, stable, slow]) s.controller.stop();
   });
 
+  it("installs the chain from a stored guide's release up to the running one, quietly", async () => {
+    const errors: unknown[] = [];
+    const done: string[][] = [];
+    const { controller, states, installs } = sync({
+      list: async () => [
+        remote("poe2-0.5.5.10+r10"),
+        remote("poe2-0.5.5.10+r11"),
+        remote("poe2-0.5.5.10+r12"),
+        remote("poe2-0.5.5.10+r13"),
+        remote("poe2-0.5.5.10+r14"),
+      ],
+      knownIds: async () => ["poe2-0.5.5.10+r14"],
+      // a guide of r11, one of the running release, one newer and one GitHub does not offer
+      neededIds: async () => [
+        "poe2-0.5.5.10+r11",
+        "poe2-0.5.5.10+r14",
+        "poe2-0.5.5.10+r20",
+        "poe2-0.5.5.10+r3",
+      ],
+      // r12 is already downloaded; the bundled release is not readable for the server
+      readable: async () => ({ runningId: "poe2-0.5.5.10+r14", ids: ["poe2-0.5.5.10+r12"] }),
+      onNeededInstalled: (ids) => done.push(ids),
+      onError: (error) => errors.push(error),
+    });
+    expect((await controller.check()).result).toBe("up-to-date");
+    // r3 starts no chain (not offered); from r11 up to r14 everything the server cannot read
+    expect(installs).toEqual(["poe2-0.5.5.10+r11", "poe2-0.5.5.10+r13"]);
+    expect(done).toEqual([["poe2-0.5.5.10+r11", "poe2-0.5.5.10+r13"]]);
+    // never offered as the release to restart with
+    expect(states).toEqual(["checking", "idle"]);
+    expect(errors.map(String)).toEqual([
+      expect.stringMatching(/poe2-0\.5\.5\.10\+r3 of a stored guide is not in the list/),
+    ]);
+    controller.stop();
+  });
+
+  it("installs needed releases after a new release; a failed one never fails the check", async () => {
+    const done: string[][] = [];
+    const errors: unknown[] = [];
+    const { controller, installs } = sync({
+      list: async () => [remote("poe2-1.0.0+r1"), remote("poe2-0.5.5.10+r11")],
+      neededIds: async () => ["poe2-0.5.5.10+r11"],
+      readable: async () => ({ runningId: "poe2-0.5.5.10+r12", ids: [] }),
+      onNeededInstalled: (ids) => done.push(ids),
+    });
+    expect((await controller.check()).result).toBe("installed");
+    expect(installs).toEqual(["poe2-1.0.0+r1", "poe2-0.5.5.10+r11"]);
+    expect(done).toEqual([["poe2-0.5.5.10+r11"]]);
+    controller.stop();
+    const failing = sync({
+      list: async () => [remote("poe2-0.5.5.10+r10"), remote("poe2-0.5.5.10+r11")],
+      knownIds: async () => ["poe2-0.5.5.10+r12"],
+      neededIds: async () => ["poe2-0.5.5.10+r10"],
+      readable: async () => ({ runningId: "poe2-0.5.5.10+r12", ids: [] }),
+      install: async (r) => {
+        if (r.id.endsWith("r10")) throw new Error("checksum mismatch");
+        return { id: r.id };
+      },
+      onNeededInstalled: (ids) => done.push(ids),
+      onError: (error) => errors.push(error),
+    });
+    expect((await failing.controller.check()).result).toBe("up-to-date");
+    expect(failing.states).toEqual(["checking", "idle"]);
+    expect(done.at(-1)).toEqual(["poe2-0.5.5.10+r11"]);
+    const error = errors[0] as Error;
+    expect(error.message).toMatch(
+      /poe2-0\.5\.5\.10\+r10 for a stored guide could not be installed/,
+    );
+    expect(String((error.cause as Error).message)).toBe("checksum mismatch");
+    failing.controller.stop();
+  });
+
+  it("reports a failed lookup of the readable releases without failing the check", async () => {
+    const errors: unknown[] = [];
+    const { controller, states, installs } = sync({
+      list: async () => [remote("poe2-0.5.5.10+r11")],
+      knownIds: async () => ["poe2-0.5.5.10+r12"],
+      neededIds: async () => ["poe2-0.5.5.10+r11"],
+      readable: async () => {
+        throw new Error("The local server is not running");
+      },
+      onError: (error) => errors.push(error),
+    });
+    expect((await controller.check()).result).toBe("up-to-date");
+    expect(installs).toEqual([]);
+    expect(states).toEqual(["checking", "idle"]);
+    expect((errors[0] as Error).message).toMatch(/could not be looked up/);
+    controller.stop();
+  });
+
   it("keeps a waiting release on show when a later check fails or hangs", async () => {
     let fail = false;
     const { controller, states } = sync({

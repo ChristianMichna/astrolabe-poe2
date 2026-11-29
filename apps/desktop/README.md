@@ -15,7 +15,7 @@ Der Kern (`contracts`, `server`, `calc`, `ui`) kennt Electron nicht.
 | `src/main/ipc-handlers.ts` | Aktionen des Fensters („Plan with Claude", Befehl kopieren, Erweiterung, Update) |
 | `src/main/services.ts` | startet `startServer` und prüft den Health-Check |
 | `src/main/resources.ts` | Ordnerlayout (installiert / Entwicklung), Wahl des Daten-Release |
-| `src/main/data-sync.ts` | sucht neue Daten-Releases (GitHub Releases), installiert sie über `@astrolabe/release-sync` nach `<userData>/data-releases/<Release-ID>/`; neu geladene Daten gelten nach einem Neustart |
+| `src/main/data-sync.ts` | sucht neue Daten-Releases (GitHub Releases), installiert sie über `@astrolabe/release-sync` nach `<userData>/data-releases/<Release-ID>/`; neu geladene Daten gelten nach einem Neustart. Lädt außerdem die Release-Kette nach, die die Patch-Prüfung älterer Guides liest: alle angebotenen Releases vom ältesten Guide-Release bis vor das laufende, soweit der Server sie nicht schon lesen kann (`planNeededReleases`; das mitgelieferte zählt nicht, sobald ein neueres läuft). Neuere Guide-Releases werden nie geladen, sie würden sonst beim nächsten Start zum laufenden Release. Fehler beim Nachladen gehen einzeln mit Ursache ins Log und ändern den Datenstatus nicht. Danach wartet `src/main/guide-recheck.ts`, bis keine Prüfung mehr läuft (`dataSync.guideRecheck` in `config/desktop/desktop.json`), und stößt die Patch-Prüfung neu an, damit ältere Guides mit den aktuellen Daten angezeigt werden (F-19) |
 | `src/main/updater.ts` | `electron-updater` → Status; Installation erst nach fertigem Download |
 | `src/preload.ts`, `src/shared/bridge.ts` | schmale Brücke `window.astrolabe` (Vertrag in `bridge.ts`) |
 | `electron-builder.yml`, `scripts/` | Installer |
