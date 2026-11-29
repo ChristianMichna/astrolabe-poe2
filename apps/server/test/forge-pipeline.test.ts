@@ -539,6 +539,57 @@ describe("forge pipeline (agents)", () => {
       }
     });
 
+    it("counts the hard cap from the job start, not from the first report", async () => {
+      vi.useFakeTimers();
+      try {
+        let progress: () => void = () => undefined;
+        const engine = setup(
+          jobPipeline((report) => {
+            progress = report ?? progress;
+            return new Promise(() => undefined);
+          }),
+        );
+        const { runId, sessionCode } = await engine.createRun(REQUEST, "job");
+        await engine.attach(sessionCode);
+        const late = CONFIG.jobTimeoutMinutes - 30;
+        await vi.advanceTimersByTimeAsync(late * 60_000);
+        const step = CONFIG.jobIdleTimeoutMinutes - 1;
+        for (let spent = late; spent <= CONFIG.jobMaxMinutes + step; spent += step) {
+          progress();
+          await vi.advanceTimersByTimeAsync(step * 60_000);
+        }
+        expect(await engine.next(runId)).toMatchObject({
+          kind: "failed",
+          error: { message: expect.stringContaining(`${String(CONFIG.jobMaxMinutes)} minutes`) },
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("leaves no timers behind when a dropped job keeps reporting", async () => {
+      vi.useFakeTimers();
+      try {
+        let progress: () => void = () => undefined;
+        const engine = setup(
+          jobPipeline((report) => {
+            progress = report ?? progress;
+            return new Promise(() => undefined);
+          }),
+        );
+        const { runId, sessionCode } = await engine.createRun(REQUEST, "job");
+        await engine.attach(sessionCode);
+        await vi.advanceTimersByTimeAsync((CONFIG.jobTimeoutMinutes + 1) * 60_000);
+        expect(await engine.next(runId)).toMatchObject({ kind: "failed" });
+        const before = vi.getTimerCount();
+        progress();
+        progress();
+        expect(vi.getTimerCount()).toBe(before);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("fails the run when the job throws synchronously", async () => {
       const engine = setup(
         jobPipeline(() => {

@@ -904,6 +904,8 @@ export class ForgeEngine {
     let timer: NodeJS.Timeout | undefined;
     let idleTimer: NodeJS.Timeout | undefined;
     let reporting = false;
+    let settled = false;
+    const startedAt = Date.now();
     let fail: (error: Error) => void = () => undefined;
     const limit = new Promise<never>((_, reject) => {
       fail = reject;
@@ -913,7 +915,10 @@ export class ForgeEngine {
         clearTimeout(previous);
         this.jobTimers.delete(previous);
       }
-      const next = setTimeout(() => fail(new Error(message)), minutes * 60_000);
+      const next: NodeJS.Timeout = setTimeout(() => {
+        this.jobTimers.delete(next);
+        fail(new Error(message));
+      }, minutes * 60_000);
       next.unref();
       this.jobTimers.add(next);
       return next;
@@ -925,11 +930,15 @@ export class ForgeEngine {
       `it did not finish within ${String(jobTimeoutMinutes)} minutes; ${resumeHint}`,
     );
     ctx.progress = () => {
+      // The search cannot be aborted, so a dropped job keeps reporting; it must not re-arm timers.
+      if (settled) return;
       if (!reporting) {
         reporting = true;
+        // The cap counts from the start of the job, not from the first report.
+        const remaining = Math.max(jobMaxMinutes - (Date.now() - startedAt) / 60_000, 0);
         timer = arm(
           timer,
-          jobMaxMinutes,
+          remaining,
           `it did not finish within ${String(jobMaxMinutes)} minutes; ${resumeHint}`,
         );
       }
@@ -967,6 +976,7 @@ export class ForgeEngine {
         this.options.logger?.error("could not store a background job result", { runId, error });
       })
       .finally(() => {
+        settled = true;
         for (const t of [timer, idleTimer]) {
           if (t === undefined) continue;
           clearTimeout(t);
