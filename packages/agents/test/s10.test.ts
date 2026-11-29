@@ -581,6 +581,51 @@ describe("S10 measured gates", () => {
     expect(seen[0]).toHaveLength(1);
   });
 
+  it("leaves out gear the stage's level cannot wear when measuring a campaign stage (G3)", async () => {
+    const items = async (level: number) => {
+      const seen: unknown[] = [];
+      const base = withStats({ ...good }) as never as {
+        calc: object;
+        catalog: { get: (r: { id: string; kind?: string }) => unknown };
+      };
+      const get = base.catalog.get;
+      const c = {
+        ...(base as object),
+        catalog: {
+          ...base.catalog,
+          get: (r: { id: string; kind?: string }) =>
+            r.kind === "uniqueItem"
+              ? { entity: { id: r.id, name: "U", baseItemId: "BASE", mods: [] } }
+              : r.kind === "baseItem"
+                ? {
+                    entity: {
+                      id: r.id,
+                      name: "Base",
+                      itemClass: "c",
+                      tags: [],
+                      requirements: { level: 60, attributes: {} },
+                      implicitModIds: [],
+                      properties: {},
+                    },
+                  }
+                : get(r),
+        },
+        calc: {
+          ...base.calc,
+          calculate: (input: { state: { items: unknown[] } }) => {
+            seen.push(input.state.items);
+            return Promise.resolve({ mapping: { status: "ok", calcId: "g" } });
+          },
+        },
+      } as never as PipelineContext;
+      await runGates(c, stageAt(level, "campaign"), cfg as never);
+      return seen[0];
+    };
+    // the first gear tier asks for level 60: an act at level 5 does not wear it, level 70 does
+    expect(await items(5)).toHaveLength(0);
+    expect(await items(70)).toHaveLength(1);
+  });
+
   it("counts a campaign stage's EHP and damage with the first gear tier worn (G4, G5)", async () => {
     const run = async (geared: Record<string, number>) => {
       const c = {

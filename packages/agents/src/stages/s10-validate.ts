@@ -11,7 +11,14 @@ import {
   type TargetBuild,
   TaskType,
 } from "@astrolabe/contracts/build";
-import { Ascendancy, CharacterClass, Gem, PassiveNode } from "@astrolabe/contracts/catalog";
+import {
+  Ascendancy,
+  BaseItem,
+  CharacterClass,
+  Gem,
+  PassiveNode,
+  UniqueItem,
+} from "@astrolabe/contracts/catalog";
 import type { StatMap, UnsupportedMod } from "@astrolabe/contracts/calc";
 import { GuideDocument, ResearchSection } from "@astrolabe/contracts/guide";
 import type { CalcId, EntityRef, JsonValue } from "@astrolabe/contracts/common";
@@ -534,7 +541,8 @@ interface Subject {
   /**
    * Campaign stages only: the stage measured wearing the first gear tier. Attribute requirements
    * are checked against it, because the stage wears at most the placeholder weapon (the gear of the early
-   * tiers may grant the attributes the passive tree does not).
+   * tiers may grant the attributes the passive tree does not). Items the stage's level cannot
+   * wear are left out, so an early act is not held to the attributes of level-65 gear.
    */
   gearedStats?: StatMap;
   /** True when the measurement with gear was made but gave no result for the profile. */
@@ -558,6 +566,27 @@ function sourcesOf(
 ): string {
   const sources = sourced?.find((m) => m.line === line)?.sources ?? [];
   return sources.length === 0 ? "" : ` (from ${describeUnsupportedSources(ctx.catalog, sources)})`;
+}
+
+/**
+ * Whether a character of this level may wear the item: the level requirement of its base item
+ * (catalog) is not above the level. An item whose base is unknown counts as wearable, so the
+ * check never hides a gear problem; the catalog gate reports unknown ids.
+ */
+function wearable(
+  ctx: PipelineContext,
+  item: GuideDraft["gear"]["tiers"][number]["slots"][number]["target"],
+  level: number,
+): boolean {
+  const unique =
+    item.kind === "unique"
+      ? UniqueItem.safeParse(ctx.catalog.get({ kind: "uniqueItem", id: item.uniqueId })?.entity)
+      : undefined;
+  const baseId = item.kind === "crafted" ? item.baseItemId : unique?.data?.baseItemId;
+  if (baseId === undefined) return true;
+  const base = BaseItem.safeParse(ctx.catalog.get({ kind: "baseItem", id: baseId })?.entity);
+  const required = base.success ? base.data.requirements.level : undefined;
+  return required === undefined || required <= level;
 }
 
 /**
@@ -595,7 +624,9 @@ async function stageStats(
       const outcomes = await ctx.calc.calculate({
         state: {
           ...stage.state,
-          items: firstTier.slots.map((slot) => ({ slot: slot.slot, item: slot.target })),
+          items: firstTier.slots
+            .filter((slot) => wearable(ctx, slot.target, stage.state.level))
+            .map((slot) => ({ slot: slot.slot, item: slot.target })),
         },
         profiles: [profile],
         overrides: ctx.run.request.calcOverrides,
