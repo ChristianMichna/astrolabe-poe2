@@ -112,6 +112,175 @@ describe.skipIf(!havePob)("tree candidates on the fast path with a real build", 
   }, 300_000);
 });
 
+describe.skipIf(!havePob)("a path of several passives in one patch", () => {
+  /*
+   * PoB allocates a path of nodes with one AllocNode call (one tree rebuild) when the nodes are
+   * exactly its own path to the last one. The result must be the state of allocating them one by
+   * one: same nodes in the saved build, same numbers in every stat.
+   */
+  it("gives the state of allocating the nodes one by one", async () => {
+    const xml = await golden("pobb-ljOBlCON5WGB");
+    const main = readBuild(xml).nodes;
+    const events: PoolEvent[] = [];
+    const pool = await startPobPool(1, (e) => events.push(e));
+    try {
+      const handle = (await pool.request("build.load", { format: "xml", payload: xml })).handle;
+      const metrics = Object.keys(
+        (await pool.request("calc.stats", { handle, profile: "as-saved" })).stats,
+      );
+      const exportedNodes = async (h: BuildHandle): Promise<string[]> =>
+        readBuild((await pool.request("build.export", { handle: h, format: "xml" })).payload)
+          .nodes.slice()
+          .sort();
+      const dealloc = (ids: string[]): PatchOp => ({
+        op: "deallocateNodes",
+        nodeIds: ids as never,
+      });
+      const alloc = (ids: string[]): PatchOp => ({ op: "allocateNodes", nodeIds: ids as never });
+      const batch = async (candidates: { key: string; ops: PatchOp[] }[]) => {
+        const before = events.length;
+        const res = await pool.request("calc.evalBatch", {
+          handle,
+          profile: "as-saved",
+          metrics,
+          candidates,
+        });
+        const timed = events
+          .slice(before)
+          .filter(
+            (e): e is Extract<PoolEvent, { type: "batch-timed" }> => e.type === "batch-timed",
+          );
+        return { res, pathsAtOnce: timed.reduce((n, e) => n + e.pathsAtOnce, 0) };
+      };
+      const permutations = (list: string[]): string[][] =>
+        list.length <= 1
+          ? [list]
+          : list.flatMap((x, i) =>
+              permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [x, ...rest]),
+            );
+      let checked = 0;
+      for (const root of main) {
+        if (checked >= 2) break;
+        // the nodes that hang on `root`: deallocating it removes them all
+        const without = await pool.request("build.applyPatch", { handle, ops: [dealloc([root])] });
+        const left = new Set(await exportedNodes(without.handle));
+        await pool.request("build.release", { handle: without.handle });
+        const hanging = main.filter((n) => !left.has(n));
+        if (hanging.length < 2 || hanging.length > 4) continue;
+        const rest = hanging.filter((n) => n !== root);
+        // one patch with the farthest node last: try each as last, keep those PoB takes as one path
+        for (const last of rest) {
+          const order = [root, ...rest.filter((n) => n !== last), last];
+          const atOnce = await batch([{ key: "at-once", ops: [dealloc([root]), alloc(order)] }]);
+          if (atOnce.pathsAtOnce === 0) continue;
+          const [one] = atOnce.res.results;
+          expect(one?.ok).toBe(true);
+          // node by node in every order that starts at the root: one of them is the same state
+          const orders = permutations(rest).map((p) => [root, ...p]);
+          const byNode = await batch(
+            orders.map((o, i) => ({
+              key: `by-node-${String(i)}`,
+              ops: [dealloc([root]), ...o.map((n) => alloc([n]))],
+            })),
+          );
+          expect(byNode.pathsAtOnce).toBe(0);
+          const patched = await pool.request("build.applyPatch", {
+            handle,
+            ops: [dealloc([root]), alloc(order)],
+          });
+          const atOnceNodes = await exportedNodes(patched.handle);
+          await pool.request("build.release", { handle: patched.handle });
+          const same = byNode.res.results.filter(
+            (r) => r.ok && one?.ok && metrics.every((m) => r.deltas[m] === one.deltas[m]),
+          );
+          expect(same.length, `root ${root}, order ${order.join(",")}`).toBeGreaterThan(0);
+          for (const r of same) {
+            const o = orders[Number(r.key.slice("by-node-".length))] ?? [];
+            const seq = await pool.request("build.applyPatch", {
+              handle,
+              ops: [dealloc([root]), ...o.map((n) => alloc([n]))],
+            });
+            expect(await exportedNodes(seq.handle)).toEqual(atOnceNodes);
+            await pool.request("build.release", { handle: seq.handle });
+          }
+          checked += 1;
+          break;
+        }
+      }
+      // the golden build has such paths; a test that checks none proves nothing
+      expect(checked).toBeGreaterThan(0);
+
+      // A chain of hanging nodes, listed far end first, and a far node alone.
+      let chain: { root: string; hanging: string[] } | undefined;
+      for (const root of main) {
+        const without = await pool.request("build.applyPatch", { handle, ops: [dealloc([root])] });
+        const left = new Set(await exportedNodes(without.handle));
+        await pool.request("build.release", { handle: without.handle });
+        const hanging = main.filter((n) => !left.has(n));
+        if (hanging.length >= 3) {
+          chain = { root, hanging };
+          break;
+        }
+      }
+      expect(chain).toBeDefined();
+      if (chain === undefined) return;
+      const all = [...main].sort();
+      // every order of the same nodes gives exactly these nodes, without a warning
+      const reversed = await pool.request("build.applyPatch", {
+        handle,
+        ops: [dealloc([chain.root]), alloc([...chain.hanging].reverse())],
+      });
+      expect(reversed.warnings).toEqual([]);
+      expect(await exportedNodes(reversed.handle)).toEqual(all);
+      await pool.request("build.release", { handle: reversed.handle });
+      // a node that does not hang on the tree through the patch gets PoB's own path: a warning,
+      // and as a candidate no numbers (they would belong to a bigger tree)
+      const lone = chain.hanging.filter((n) => n !== chain.root);
+      const far: PatchOp[] = [dealloc([chain.root]), alloc(lone)];
+      const farPatch = await pool.request("build.applyPatch", { handle, ops: far });
+      expect(farPatch.warnings.join(" ")).toMatch(/differs from the patch/);
+      await pool.request("build.release", { handle: farPatch.handle });
+      // a deallocation that drops a node the patch allocates is caught the same way
+      const dropped: PatchOp[] = [alloc(lone.slice(-1)), dealloc([chain.root])];
+      const droppedPatch = await pool.request("build.applyPatch", { handle, ops: dropped });
+      expect(droppedPatch.warnings.join(" ")).toMatch(/differs from the patch/);
+      await pool.request("build.release", { handle: droppedPatch.handle });
+      // documented: deallocating a node drops what hangs on it; nothing asked for it to stay
+      const plain: PatchOp[] = [dealloc([chain.root])];
+      for (const fastTreeEval of [true, false]) {
+        const other = fastTreeEval ? pool : await startPobPool(1, undefined, { fastTreeEval });
+        try {
+          const h = fastTreeEval
+            ? handle
+            : (await other.request("build.load", { format: "xml", payload: xml })).handle;
+          const res = await other.request("calc.evalBatch", {
+            handle: h,
+            profile: "as-saved",
+            metrics: ["Life"],
+            candidates: [
+              { key: "far", ops: far },
+              { key: "dropped", ops: dropped },
+              { key: "plain", ops: plain },
+            ],
+          });
+          for (const r of res.results) {
+            if (r.key === "plain") {
+              expect(r.ok, `plain fast=${String(fastTreeEval)}`).toBe(true);
+            } else {
+              expect(r.ok, `${r.key} fast=${String(fastTreeEval)}`).toBe(false);
+              if (!r.ok) expect(r.error.detail ?? "").toMatch(/differs from the patch/);
+            }
+          }
+        } finally {
+          if (!fastTreeEval) await other.close();
+        }
+      }
+    } finally {
+      await pool.close();
+    }
+  }, 600_000);
+});
+
 describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () => {
   let pool: CalcPool;
   const events: PoolEvent[] = [];
