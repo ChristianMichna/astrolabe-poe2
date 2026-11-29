@@ -23,6 +23,8 @@ export class Evaluations {
     readonly metrics: readonly string[],
     private readonly maxEvaluations: number,
     private readonly signal?: AbortSignal,
+    /** Called after every batch the engine answered; a long search reports that it is alive. */
+    private readonly onProgress?: (evaluations: number) => void,
   ) {}
 
   get evaluations(): number {
@@ -67,6 +69,7 @@ export class Evaluations {
           `Evaluator returned ${outcomes.length} outcomes for ${misses.length} states`,
         );
       }
+      this.onProgress?.(this.used);
       for (const [key, index] of missIndex) {
         const outcome = this.check(outcomes[index] as EvalOutcome);
         if (outcome.ok || !TRANSIENT_KINDS.has(outcome.error.kind)) this.cache.set(key, outcome);

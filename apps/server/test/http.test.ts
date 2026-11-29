@@ -191,6 +191,16 @@ describe("local HTTP server", () => {
 
     const view = await fetch(`${base}/api/runs/${runId}`, { headers: auth });
     expect(((await view.json()) as { results: object }).results).toHaveProperty(["S2.candidate-1"]);
+
+    const timing = await fetch(`${base}/api/runs/${runId}/timing`, { headers: auth });
+    expect(timing.status).toBe(200);
+    const body = (await timing.json()) as { runId: string; tasks: { task: string }[] };
+    expect(body.runId).toBe(runId);
+    expect(body.tasks.length).toBeGreaterThan(0);
+    const missing = await fetch(`${base}/api/runs/00000000-0000-4000-8000-0000000000ff/timing`, {
+      headers: auth,
+    });
+    expect(missing.status).toBe(404);
   });
 
   it("refuses foreign origins and hosts (DNS rebinding / cross-site)", async () => {

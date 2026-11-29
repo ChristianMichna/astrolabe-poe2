@@ -274,6 +274,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       budget: settings.passivePoints,
       objective: this.objectiveFor(settings.objective, profile.mainSkillId),
       calcProfile: settings.calcProfiles[0] as CalcProfileId,
+      ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
     });
     const skeleton = BuildState.parse({
       ...withWeapon,
@@ -307,6 +308,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       objective: this.objectiveFor(settings.objective, input.profile.mainSkillId),
       calcProfile: settings.calcProfiles[0] as CalcProfileId,
       ...(input.steer === undefined ? {} : { steer: input.steer }),
+      ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
     };
     const result = await this.optimizeMainTree(start, job, settings);
     // Checked before the ascendancy search, which would spend a whole search on a failed target.
@@ -328,6 +330,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
               profile: input.profile,
               objective: this.objectiveFor(settings.objective, input.profile.mainSkillId),
               calcProfile: settings.calcProfiles[0] as CalcProfileId,
+              ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
             },
           );
     const state = BuildState.parse({ ...start, tree: { allocated, ascendancy } });
@@ -389,6 +392,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         }),
         config: this.options.optimizerConfig,
         priorityNodeIds: input.profile.relevantNodes.filter((id) => graph.has(id)),
+        ...(input.onProgress === undefined ? {} : { onProgress: () => input.onProgress?.() }),
       }),
     );
     if (result.failedEvaluationCount > 0) {
@@ -563,6 +567,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       calcProfile: CalcProfileId;
       /** The player's comment on the tree, as node constraints. */
       steer?: TargetRequest["steer"];
+      /** Reports that the search is alive after every batch of calculations. */
+      onProgress?: () => void;
     },
     /** Nodes the search must not take besides the player's exclusions. */
     avoided: readonly PassiveNodeId[] = [],
@@ -613,6 +619,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         priorityNodeIds: [...steered, ...job.profile.relevantNodes].filter((id) => graph.has(id)),
         ...(required.length === 0 ? {} : { requiredNodeIds: required }),
         forbiddenNodeIds: excluded.filter((id) => graph.has(id)),
+        ...(job.onProgress === undefined ? {} : { onProgress: () => job.onProgress?.() }),
       }),
     );
     this.logSearch("main tree", job.candidateKey, result, startedAt, avoided.length);
@@ -647,6 +654,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         floorsFromMetrics?: Record<string, string>;
       };
       calcProfile: CalcProfileId;
+      onProgress?: () => void;
     },
   ): Promise<PassiveNodeId[]> {
     const entry = this.options.catalog.get({ kind: "ascendancy", id: ascendancyId });
@@ -691,6 +699,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           config: this.options.optimizerConfig,
           priorityNodeIds: job.profile.relevantNodes.filter((id) => graph.has(id)),
           forbiddenNodeIds: [...banned].filter((id) => graph.has(id)),
+          ...(job.onProgress === undefined ? {} : { onProgress: () => job.onProgress?.() }),
         }),
       );
       this.logSearch("ascendancy", ascendancyId, result, startedAt, round);
