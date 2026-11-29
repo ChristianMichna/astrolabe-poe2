@@ -116,6 +116,15 @@ function installSilently(installer: string): string {
 }
 
 /** The last lines of a log in the output folder, for an error message. */
+/** Diagnostics for an error message; a failing lookup must not hide the original error. */
+function diagnose(lookup: () => string): string {
+  try {
+    return lookup();
+  } catch (error) {
+    return `(lookup failed: ${error instanceof Error ? error.message : String(error)})`;
+  }
+}
+
 function tail(file: string, lines = 40): string {
   if (!existsSync(file)) return "(no log)";
   const text = readFileSync(file, "utf8").trimEnd();
@@ -148,8 +157,13 @@ async function launch(installDir: string, logName: string): Promise<Page> {
     child.once("error", (error) =>
       reject(new Error(`Astrolabe.exe did not start: ${error.message}`, { cause: error })),
     );
-    child.once("exit", (code) =>
-      reject(new Error(`Astrolabe.exe ended with ${code} before the DevTools port opened`)),
+    // "close" fires once stdout/stderr are drained, so the log holds the app's last lines.
+    child.once("close", (code, signal) =>
+      reject(
+        new Error(
+          `Astrolabe.exe ended (code ${code}, signal ${signal}) before the DevTools port opened`,
+        ),
+      ),
     );
   });
   // Only the race below reads the rejection; a later end (stopApp) must not become unhandled.
@@ -162,8 +176,12 @@ async function launch(installDir: string, logName: string): Promise<Page> {
   } catch (error) {
     port.catch(() => undefined);
     const message = error instanceof Error ? error.message : String(error);
+    // Flush the log before reading it; unpipe first so a still running app cannot write after end.
+    child.stdout.unpipe(log);
+    child.stderr.unpipe(log);
+    await new Promise<void>((resolve) => log.end(resolve));
     throw new Error(
-      `${message}; Astrolabe.exe running: ${processesOf("Astrolabe.exe").join(", ") || "none"}; ` +
+      `${message}; Astrolabe.exe running: ${diagnose(() => processesOf("Astrolabe.exe").join(", ") || "none")}; ` +
         `${logName} (last lines):\n${tail(logFile)}`,
       { cause: error },
     );
@@ -285,7 +303,7 @@ async function main(): Promise<void> {
       processesOf(INSTALLER_IMAGE).length === 0 ? true : undefined,
     ).catch((error: unknown) => {
       throw new Error(
-        `${error instanceof Error ? error.message : String(error)}; still running: ${processesOf(INSTALLER_IMAGE).join(", ")}`,
+        `${error instanceof Error ? error.message : String(error)}; still running: ${diagnose(() => processesOf(INSTALLER_IMAGE).join(", "))}`,
         { cause: error },
       );
     });
@@ -299,7 +317,7 @@ async function main(): Promise<void> {
       astrolabeProcesses().length === 0 ? true : undefined,
     ).catch((error: unknown) => {
       throw new Error(
-        `${error instanceof Error ? error.message : String(error)}; still running: ${astrolabeProcesses().join(", ")}`,
+        `${error instanceof Error ? error.message : String(error)}; still running: ${diagnose(() => astrolabeProcesses().join(", "))}`,
         { cause: error },
       );
     });
