@@ -85,6 +85,11 @@ export const StageConfig = z
          */
         unsupportedMods: z.enum(["avoid", "accept"]).default("avoid"),
         unsupportedMaxRounds: z.number().int().positive().default(4),
+        /**
+         * Refine rounds of the repeat searches after banning nodes (they start from the earlier tree,
+         * which is already refined). Absent = the optimizer's full `maxRefineRounds`.
+         */
+        warmRefineRounds: z.number().int().nonnegative().optional(),
       })
       .optional(),
     /**

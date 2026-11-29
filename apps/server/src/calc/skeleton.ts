@@ -79,6 +79,11 @@ export interface TargetSettings {
   unsupportedMods?: "avoid" | "accept";
   /** See `s5.unsupportedMaxRounds`; searches that may repeat after banning nodes. */
   unsupportedMaxRounds?: number;
+  /**
+   * See `s5.warmRefineRounds`: refine rounds of the searches that continue from an earlier tree
+   * (the repeat rounds after banning nodes). Absent = the full `maxRefineRounds`.
+   */
+  warmRefineRounds?: number;
 }
 
 export interface PobSkeletonOptions {
@@ -479,7 +484,13 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     let previous: readonly PassiveNodeId[] = [];
     for (let round = 0; ; round += 1) {
       // Later rounds continue from the previous tree minus the banned nodes (and what hung on them).
-      const result = await this.optimizeFrom(start, job, [...banned], previous);
+      const result = await this.optimizeFrom(
+        start,
+        job,
+        [...banned],
+        previous,
+        settings.warmRefineRounds,
+      );
       if (!avoid) return result;
       if (!result.feasible) {
         if (banned.size === 0) return result;
@@ -563,6 +574,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
      * The optimizer measures this tree as its base, so score scales come from it in later rounds.
      */
     warmStart: readonly PassiveNodeId[] = [],
+    /** Refine rounds when `warmStart` is not empty; the configured maximum applies without it. */
+    warmRefineRounds?: number,
   ): Promise<TreeOptimizeResult> {
     const graph = this.graphFor(job.classId);
     const excluded = [
@@ -601,7 +614,16 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           baseAllocated: [],
           overrides: job.request.calcOverrides,
         }),
-        config: this.options.optimizerConfig,
+        config:
+          warmStart.length > 0 && warmRefineRounds !== undefined
+            ? {
+                ...this.options.optimizerConfig,
+                maxRefineRounds: Math.min(
+                  this.options.optimizerConfig.maxRefineRounds,
+                  warmRefineRounds,
+                ),
+              }
+            : this.options.optimizerConfig,
         priorityNodeIds: [...steered, ...job.profile.relevantNodes].filter((id) => graph.has(id)),
         ...(required.length === 0 ? {} : { requiredNodeIds: required }),
         forbiddenNodeIds: excluded.filter((id) => graph.has(id)),
