@@ -597,6 +597,30 @@ describe("PobSkeleton", () => {
       expect(measured).toEqual([[], ["FixAsc1", "FixAsc2"]]);
     });
 
+    it("fails visibly when no stage reaches the target level of an ascendancy", async () => {
+      const withAscendancy = {
+        ...(target as object),
+        state: BuildState.parse({
+          ...(target as { state: object }).state,
+          tree: { allocated: [{ nodeId: "FixN1" }, { nodeId: "FixN2" }], ascendancy: ["FixAsc1"] },
+        }),
+      } as never;
+      const { skeleton } = setup(
+        {},
+        wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+      );
+      await expect(
+        skeleton.optimizeProgression({
+          ...input,
+          target: withAscendancy,
+          stages: [
+            { key: "early", budget: 1, level: 10 },
+            { key: "late", budget: 2, level: 19 },
+          ],
+        }),
+      ).rejects.toThrow(/target level/);
+    });
+
     it("hands the respec rule and the stages that may respec to the optimiser", async () => {
       const respec = { maxRespecs: 1, maxRefund: 4, metric: "CombinedDPS" };
       const { skeleton, optimizeStages } = setup(
