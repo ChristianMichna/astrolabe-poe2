@@ -87,6 +87,8 @@ describe("formatNumber", () => {
     expect(formatNumber(1.5, "decimal1")).toBe("1.5");
     expect(formatNumber(75, "percent")).toBe("75%");
     expect(formatNumber(1.5, "multiplier")).toBe("×1.50");
+    expect(formatNumber(0.000625, "ratio")).toBe("0.000625");
+    expect(formatNumber(1234.5, "ratio")).toBe("1,230");
   });
 
   it("refuses non-finite values instead of showing a placeholder", () => {

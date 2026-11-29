@@ -6,7 +6,12 @@ import type {
   TargetBuild,
 } from "@astrolabe/contracts/build";
 import type { BaseItemId } from "@astrolabe/contracts/common";
-import type { BuildState, CalcOutcome, RespecSkipReason } from "@astrolabe/contracts/build";
+import type {
+  BuildState,
+  CalcOutcome,
+  ItemSpec,
+  RespecSkipReason,
+} from "@astrolabe/contracts/build";
 import type {
   CraftSimRequest,
   CraftSimResult,
@@ -177,6 +182,41 @@ export interface PricePort {
     freshness: "fresh" | "stale";
     prices: ItemPrice[];
   }>;
+}
+
+/** Input of an item-power screen: whole items for one slot of one build. */
+export interface ItemPowerRequest {
+  state: BuildState;
+  profile: CalcProfileId;
+  /** The player's overrides of the calc profile; they win over `state.config`. */
+  overrides?: ConfigOverrides;
+  /** PoB output names the deltas are measured for. */
+  metrics: readonly string[];
+  /** PoB slot name. */
+  slot: string;
+  /** Items to put into the slot one by one; keys are unique. */
+  candidates: readonly { key: string; item: ItemSpec }[];
+}
+
+/** One candidate's screen: deltas against the build, or why PoB could not value it. */
+export type ItemPowerScreenEntry =
+  | { key: string; ok: true; deltas: Record<string, number>; unsupportedLines: readonly string[] }
+  | { key: string; ok: false; error: { kind: string; detail?: string } };
+
+export interface ItemPowerScreen {
+  /** PoB outputs of the build itself (the deltas are measured against it). */
+  baseStats: Record<string, number>;
+  /** One entry per candidate, in request order. */
+  entries: readonly ItemPowerScreenEntry[];
+}
+
+/**
+ * `calc.itemPower` for S7 (F-04): what a whole item is worth in one slot, one cheap batch per slot.
+ * It only screens: its candidate calcIds have no stored result, so a number that reaches the
+ * guide comes from a full calculation (`CalcPort.calculate`). Present with PoB and calc-fake.
+ */
+export interface ItemPowerPort {
+  screen(input: ItemPowerRequest): Promise<ItemPowerScreen>;
 }
 
 /** Crafting simulation for S8; absent without a loaded catalog with crafting rules. */

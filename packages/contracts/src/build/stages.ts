@@ -211,6 +211,135 @@ export const GearSlotPlan = z.object({
 });
 export type GearSlotPlan = z.infer<typeof GearSlotPlan>;
 
+/**
+ * Deltas of PoB outputs (output name → candidate minus current). Derived from two full PoB
+ * calculations, the tier's build and the build with the candidate, both named with their calcId
+ * in `source.inputs` (at least two `pob` inputs). Candidate calcIds of `calc.itemPower` have no
+ * stored result and are never a source here (see the calc RPC note on candidate calcIds).
+ */
+export const MeasuredDeltas = measuredFrom(z.record(z.string().min(1), z.number()), [
+  DerivedSource,
+]).superRefine((d, ctx) => {
+  if (d.status !== "ok") return;
+  if (d.source.inputs.filter((i) => i.kind === "pob").length < 2) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["source", "inputs"],
+      message: "deltas are derived from two full PoB calculations (two pob inputs)",
+    });
+  }
+});
+
+/**
+ * What a next upgrade puts into the build. `item`: the item another tier of the same plan wears
+ * in `slot` (`fromTier`), so the candidate is S7 output and every id in it was checked against
+ * the catalog there. `with`: slots that depend on `slot` in the data release (`dependsOnSlot`,
+ * e.g. the off-hand of a weapon) and change together with it; an absent `item` leaves that slot
+ * empty. Without its own `item` the next tier leaves `slot` empty: such an entry is listed with
+ * the reason and never measured. Further kinds (a single mod line) may follow.
+ */
+export const UpgradeCandidate = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("item"),
+    item: ItemSpec.optional(),
+    fromTier: BudgetTierId,
+    with: z.array(z.object({ slot: z.string().min(1), item: ItemSpec.optional() })).default([]),
+  }),
+]);
+export type UpgradeCandidate = z.infer<typeof UpgradeCandidate>;
+
+/** One entry of "what to improve next" in a tier (S7). */
+export const NextUpgrade = z
+  .object({
+    slot: z.string().min(1),
+    candidate: UpgradeCandidate,
+    /** What the candidate changes in the tier's build, per metric, measured by PoB with a calcId. */
+    deltas: MeasuredDeltas,
+    /** Lines of the candidate PoB does not (or only partly) calculate; the deltas leave them out. */
+    unsupportedLines: z.array(z.string().min(1)).default([]),
+    /** The deltas weighted with the tier's weights from config (derived). */
+    gain: MeasuredRatio,
+    /**
+     * True when the measured gain is zero or negative: the candidate does not improve the tier.
+     * Such entries come after every upgrade and have no gain per cost.
+     */
+    notAnUpgrade: z.boolean().default(false),
+    /** Price of the candidate (all items it puts in): market, derived, or uncalibrated. */
+    price: MeasuredPrice,
+    /**
+     * `gain` divided by `price`; `ok` only with a positive measured gain and a positive measured
+     * price that passes the configured minimum price and confidence, else uncalibrated with why.
+     */
+    gainPerCost: MeasuredRatio,
+  })
+  .superRefine((u, ctx) => {
+    if (u.gain.status === "ok" && u.deltas.status !== "ok") {
+      ctx.addIssue({ code: "custom", path: ["gain"], message: "a gain needs measured deltas" });
+    }
+    if (u.candidate.item === undefined && u.deltas.status === "ok") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["deltas"],
+        message: "a candidate that leaves its slot empty is not measured",
+      });
+    }
+    const positive = u.gain.status === "ok" && u.gain.value > 0;
+    if (u.notAnUpgrade !== (u.gain.status === "ok" && !positive)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["notAnUpgrade"],
+        message: "notAnUpgrade is true exactly when the measured gain is zero or negative",
+      });
+    }
+    if (
+      u.gainPerCost.status === "ok" &&
+      (!positive || u.price.status !== "ok" || u.price.value.amount <= 0)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["gainPerCost"],
+        message: "a gain per cost needs a positive measured gain and a positive measured price",
+      });
+    }
+  });
+export type NextUpgrade = z.infer<typeof NextUpgrade>;
+
+/**
+ * The ordered "what to improve next" list of a tier. Order: upgrades (positive gain) with a gain
+ * per cost (largest first), then upgrades without a usable price (largest gain first), then
+ * entries that do not improve the tier (`notAnUpgrade`, largest gain first), then entries PoB
+ * could not measure. `unavailable` says why there is no list (no higher tier to take items from,
+ * no item-power engine, no weights in config); it is never an empty `ok` list in disguise.
+ */
+export const NextUpgrades = z.discriminatedUnion("status", [
+  z
+    .object({
+      status: z.literal("ok"),
+      calcProfile: CalcProfileId,
+      /** The PoB outputs measured, in config order; the weights are named in each gain's source. */
+      metrics: z.array(z.string().min(1)).min(1),
+      entries: z.array(NextUpgrade).min(1),
+      /** Candidates the screen ranked below the configured number of entries, not measured. */
+      notMeasured: z.int().nonnegative().optional(),
+    })
+    .superRefine((l, ctx) => {
+      l.entries.forEach((e, i) => {
+        if (e.deltas.status !== "ok") return;
+        const value = e.deltas.value;
+        const missing = l.metrics.filter((m) => !Object.hasOwn(value, m));
+        if (missing.length > 0) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["entries", i, "deltas", "value"],
+            message: `deltas lack metrics: ${missing.join(", ")}`,
+          });
+        }
+      });
+    }),
+  z.object({ status: z.literal("unavailable"), reason: z.string().min(1) }),
+]);
+export type NextUpgrades = z.infer<typeof NextUpgrades>;
+
 /** S7: slot tables per budget tier with upgrade order. */
 export const GearPlan = z.object({
   tiers: z
@@ -227,6 +356,8 @@ export const GearPlan = z.object({
          * no gear. Empty for plans written before this field existed.
          */
         calcs: z.record(CalcProfileId, CalcOutcome).default({}),
+        /** "What to improve next" in this tier (contracts 0.37.0); absent in older plans. */
+        nextUpgrades: NextUpgrades.optional(),
       }),
     )
     .min(1),

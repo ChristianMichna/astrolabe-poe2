@@ -1479,6 +1479,43 @@ code {
   max-width: var(--ef-measure);
 }
 
+/* "What to improve next" of a tier: numbered entries, each a ledger of measured numbers. */
+.gear-next {
+  margin-top: var(--ef-space-6);
+  padding-top: var(--ef-space-4);
+  border-top: var(--ef-hairline) solid var(--ef-color-line);
+  max-width: var(--ef-measure);
+}
+
+.gear-next__list {
+  display: grid;
+  gap: var(--ef-space-4);
+  margin: 0;
+  padding-left: var(--ef-space-6);
+}
+
+.gear-next__head {
+  margin: 0 0 var(--ef-space-2);
+}
+
+.gear-next__slot {
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--ef-tracking-caps);
+  color: var(--ef-color-verdigris);
+}
+
+.gear-next__from,
+.gear-next__with,
+.gear-next__more {
+  color: var(--ef-color-text-muted);
+}
+
+.gear-next__with {
+  margin: 0 0 var(--ef-space-2);
+}
+
 .gear-stage-note {
   margin: 0 0 var(--ef-space-3);
   color: var(--ef-color-text-muted);

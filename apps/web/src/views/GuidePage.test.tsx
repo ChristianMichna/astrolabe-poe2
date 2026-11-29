@@ -752,6 +752,35 @@ describe("one stage picker for the whole guide", () => {
     );
   });
 
+  it("shows the tier's list of what to improve next in its budget tab", async () => {
+    const base = twoStageGuide();
+    const [tierA, tierB] = base.guide.gear.tiers;
+    if (tierA === undefined || tierB === undefined) throw new Error("fixture changed");
+    const guide = {
+      ...base.guide,
+      gear: {
+        tiers: [
+          {
+            ...tierA,
+            nextUpgrades: {
+              status: "unavailable" as const,
+              reason: "Fixture: the list could not be made.",
+            },
+          },
+          tierB,
+        ],
+      },
+    };
+    vi.stubGlobal("fetch", () => json({ ...base, guide }));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    const section = await screen.findByRole("region", { name: "What to improve next" });
+    expect(within(section).getByText("Fixture: the list could not be made.")).toBeTruthy();
+    // tier-b was written without a list: nothing is shown for it
+    fireEvent.click(screen.getByRole("tab", { name: /tier-b/ }));
+    expect(screen.queryByRole("region", { name: "What to improve next" })).toBeNull();
+  });
+
   it("shows the crafting plans of the stage's budget and folds the others", async () => {
     const base = twoStageGuide();
     const plan = base.guide.crafting[0];

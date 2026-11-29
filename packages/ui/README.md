@@ -89,7 +89,8 @@ Anzeigefeld sind Anzahlen von Knoten, keine Spielwerte.
 
 Komponenten erfinden keine Zahlen. `StatValue` bekommt einen `ValueState`;
 es gibt keinen Ersatzwert: Laden, Fehler und „unkalibriert" sind sichtbare
-Zustände, nie `0`. `formatNumber` formatiert nur (en-US, die App ist komplett englisch) und wirft bei
+Zustände, nie `0`. `formatNumber` formatiert nur (en-US, die App ist komplett englisch; `ratio` mit drei
+signifikanten Stellen, damit ein kleines Verhältnis wie Gewinn pro Divine nie als 0 erscheint) und wirft bei
 `NaN`/`Infinity`. `ProvenanceView` ist ein UI-Modell und wird aus dem
 `Sourced<T>`-Vertrag in `packages/contracts` abgebildet, sobald dieser
 vorliegt. Die Art `sample` kennzeichnet Fantasiewerte aus Fixtures

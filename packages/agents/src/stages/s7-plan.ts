@@ -9,6 +9,7 @@ import type { ItemPrice, PricedItemRef } from "@astrolabe/contracts";
 import type { CalcId, JsonValue, PrimarySource } from "@astrolabe/contracts/common";
 import type { PipelineContext, PlanStep } from "../pipeline.js";
 import { GearChoice, gearKey, geared, type S7Config } from "./s7-gear.js";
+import { type MeasuredTier, nextUpgradesOf, weightsKey } from "./s7-next-upgrades.js";
 
 type PobSource = Extract<PrimarySource, { kind: "pob" }>;
 
@@ -40,14 +41,6 @@ function uncalibratedRareReason(acquisition: Acquisition): string {
 }
 
 const refKey = (r: PricedItemRef): string => `${r.kind}:${r.id}`;
-
-/** Stable text of the weights, so the formula version changes when they do. */
-function weightsKey(weights: Record<string, number>): string {
-  return Object.entries(weights)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}=${v}`)
-    .join(",");
-}
 
 /** S7 part 2: prices and the upgrade order of every tier, measured with PoB and the economy. */
 export function planJob(
@@ -161,8 +154,11 @@ export function planJob(
         new Set([slot, ...s7.slots.filter((s) => s.dependsOnSlot === slot).map((s) => s.id)]);
 
       const out: Tier[] = [];
+      const measuredTiers: MeasuredTier[] = [];
       for (const { tier, choice } of choices) {
-        const withAll = await measure(geared(target.state, choice));
+        const tierState = geared(target.state, choice);
+        const withAll = await measure(tierState);
+        measuredTiers.push({ id: tier.id, choice, state: tierState, measured: withAll });
         const slots: Tier["slots"] = [];
         const upgrades: { slot: string; ratio: Ratio; sort: number }[] = [];
         for (const entry of choice.slots) {
@@ -256,7 +252,22 @@ export function planJob(
             .map((u) => ({ slot: u.slot, gainPerCost: u.ratio })),
         });
       }
-      const plan = GearPlan.safeParse({ tiers: out });
+      // "What to improve next": the next tier's items, screened and measured per tier (F-04).
+      const withNext: Tier[] = [];
+      for (const [index, tier] of out.entries()) {
+        const nextUpgrades = await nextUpgradesOf({
+          tiers: measuredTiers,
+          index,
+          config: s7.nextUpgrades,
+          slots: s7.slots,
+          profile,
+          itemPower: runCtx.itemPower,
+          measure,
+          priceOf,
+        });
+        withNext.push({ ...tier, nextUpgrades });
+      }
+      const plan = GearPlan.safeParse({ tiers: withNext });
       if (!plan.success) {
         throw new Error("The gear plan is not valid", { cause: plan.error });
       }

@@ -183,4 +183,132 @@ describe("guideToMarkdown", () => {
       "**Respec:** none, this stage only adds points to the previous tree. Respec check could not be calculated for this stage (Path of Building could not calculate the re-pick).",
     ]);
   });
+
+  it("lists what to improve next per tier, with uncalibrated prices said as such", () => {
+    const derived = { kind: "derived", formula: "f", formulaVersion: "1", inputs: [] };
+    const uncal = { status: "uncalibrated", reason: "no market price" };
+    const slot = {
+      slot: "Helmet",
+      priority: "core",
+      acquisition: "trade",
+      target: { kind: "unique", uniqueId: "U1" },
+      cost: uncal,
+    };
+    const withNext = {
+      ...guide,
+      gear: {
+        tiers: [
+          {
+            budgetTier: "start",
+            slots: [slot],
+            nextUpgrades: {
+              status: "ok",
+              calcProfile: "mapping",
+              metrics: ["CombinedDPS", "TotalEHP"],
+              entries: [
+                {
+                  slot: "Helmet",
+                  candidate: {
+                    kind: "item",
+                    item: { kind: "unique", uniqueId: "U2" },
+                    fromTier: "mid",
+                    with: [{ slot: "Off Hand" }],
+                  },
+                  deltas: {
+                    status: "ok",
+                    value: { CombinedDPS: 1500, TotalEHP: -20 },
+                    source: derived,
+                  },
+                  unsupportedLines: [],
+                  gain: { status: "ok", value: 0.25, source: derived },
+                  price: {
+                    status: "ok",
+                    value: { amount: 400, currencyItemId: "Cur" },
+                    source: derived,
+                  },
+                  gainPerCost: { status: "ok", value: 0.000625, source: derived },
+                },
+                {
+                  slot: "Boots",
+                  candidate: {
+                    kind: "item",
+                    item: { kind: "unique", uniqueId: "U3" },
+                    fromTier: "mid",
+                    with: [],
+                  },
+                  deltas: {
+                    status: "ok",
+                    value: { CombinedDPS: 10, TotalEHP: 0.004 },
+                    source: derived,
+                  },
+                  unsupportedLines: ["Some line"],
+                  gain: { status: "ok", value: 0.1, source: derived },
+                  price: uncal,
+                  gainPerCost: { status: "uncalibrated", reason: "needs a price" },
+                },
+                {
+                  slot: "Belt",
+                  candidate: {
+                    kind: "item",
+                    item: { kind: "unique", uniqueId: "U4" },
+                    fromTier: "mid",
+                    with: [],
+                  },
+                  deltas: {
+                    status: "ok",
+                    value: { CombinedDPS: -3, TotalEHP: 0 },
+                    source: derived,
+                  },
+                  unsupportedLines: [],
+                  gain: { status: "ok", value: -0.01, source: derived },
+                  notAnUpgrade: true,
+                  price: uncal,
+                  gainPerCost: { status: "uncalibrated", reason: "not an upgrade" },
+                },
+                {
+                  slot: "Weapon",
+                  candidate: { kind: "item", fromTier: "mid", with: [{ slot: "Off Hand" }] },
+                  deltas: { status: "uncalibrated", reason: "mid leaves Weapon empty" },
+                  unsupportedLines: [],
+                  gain: { status: "uncalibrated", reason: "mid leaves Weapon empty" },
+                  notAnUpgrade: false,
+                  price: uncal,
+                  gainPerCost: { status: "uncalibrated", reason: "mid leaves Weapon empty" },
+                },
+              ],
+              notMeasured: 2,
+            },
+          },
+          {
+            budgetTier: "mid",
+            slots: [slot],
+            nextUpgrades: { status: "unavailable", reason: "This is the highest budget tier." },
+          },
+        ],
+      },
+    } as never as PublishedGuide;
+    const md = guideToMarkdown(withNext, {
+      entityName: (r) => `Name of ${r.id}`,
+      statValue: () => 1,
+    });
+    expect(md).toContain("**What to improve next**");
+    expect(md).toContain(
+      "1. **Helmet**: Name of U2 together with Off Hand left empty (from mid); gain per cost 0.000625; gain 0.25; change CombinedDPS +1,500, TotalEHP -20; cost 400 Name of Cur",
+    );
+    expect(md).toContain(
+      "2. **Boots**: Name of U3 (from mid); gain per cost uncalibrated (needs a price); gain 0.1; change CombinedDPS +10, TotalEHP +0.004; cost uncalibrated (no market price); not calculated by Path of Building: Some line",
+    );
+    expect(md).toContain(
+      "3. **Belt**: Name of U4 (from mid), not an upgrade for this tier; gain per cost uncalibrated (not an upgrade); gain -0.01; change CombinedDPS -3, TotalEHP 0;",
+    );
+    expect(md).toContain(
+      "4. **Weapon**: left empty together with Off Hand left empty (from mid); gain per cost uncalibrated (mid leaves Weapon empty);",
+    );
+    expect(md).toContain("2 more candidate(s) ranked lower in the screen and were not measured.");
+    expect(md).toContain("No list for this tier: This is the highest budget tier.");
+    // a guide written before the list existed has no such heading
+    expect(guideToMarkdown(guide, { entityName: () => "n", statValue: () => 1 })).not.toContain(
+      "improve next",
+    );
+  });
 });

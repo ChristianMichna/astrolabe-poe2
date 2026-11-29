@@ -14,6 +14,7 @@ import {
 } from "@astrolabe/contracts/guide";
 import { SectionComments } from "./SectionComments";
 import { GearMatrix } from "./GearMatrix";
+import { GearNextUpgrades } from "./GearNextUpgrades";
 import { stageSpan, stagesOfTier } from "../guide/stage-budget";
 
 /*
@@ -191,7 +192,8 @@ export function GearSection({
           onChange={setPicked}
           items={tiers.map((id) => {
             const span = stageSpan(stagesOfTier(id, stages, view));
-            const description = view.guide.gear.tiers.find((t) => t.budgetTier === id)?.description;
+            const plan = view.guide.gear.tiers.find((t) => t.budgetTier === id);
+            const description = plan?.description;
             return {
               id,
               label: id,
@@ -204,6 +206,7 @@ export function GearSection({
                     </p>
                   )}
                   <TierGear entries={view.gear.filter((g) => g.budgetTier === id)} view={view} />
+                  <GearNextUpgrades list={plan?.nextUpgrades} view={view} />
                   <SectionComments
                     sectionKey={gearTierSectionKey(id)}
                     label={`${id} gear choice`}

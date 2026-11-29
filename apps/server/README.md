@@ -532,6 +532,13 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
   `config/synergy/candidates.json`) baut der Server die Quelle aus `packages/synergy`. Passen mehr
   Kandidaten als `maxCandidates`, antwortet das Tool mit `invalid_request` und der Bitte, den
   Filter einzuschränken. Andere Fehler der Quelle bleiben interne Fehler.
+- **Item-Power für S7** (`ItemPowerPort` aus `packages/agents`, `src/calc/item-power.ts`):
+  `ItemPowerService` rendert die Kandidaten-Items mit dem Item-Renderer, lädt den Build einmal
+  (`PobCalc.withBuild`) und misst alle Kandidaten eines Slots mit `measureItemPower`
+  (`packages/calc-client`). Mit calc-fake antwortet `ItemPowerFake` (Fantasiewerte `fake.*`),
+  im Katalog-Modus fehlt der Port (die Liste ist dann `unavailable`). Die Overrides des
+  Spielers gehen wie bei `calculate` mit (`ForgeEngine.buildContext`). Ein Renderfehler oder
+  eine unpassende Antwort wirft; S7 meldet das je Slot als `item_power_failed`, nie als 0.
 - **Synergie-Messung in S7** (`SynergyPort` aus `packages/agents`): Mit
   `synergyDiscoveryConfigPath` (`--synergy-discovery-config`, Standard
   `config/synergy/discovery.json`, vor jedem Schreiben gelesen) bekommt der Lauf den Port. Urteile

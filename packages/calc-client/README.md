@@ -38,7 +38,8 @@ const { handle } = await pool.request("build.applyPatch", { handle: base, ops })
 
 ## `measureItemPower(calc, request)` und `rankItemPower(report, metric)`
 
-Gear-Prioritäten aus `calc.itemPower` (Vertrag seit contracts 0.36.0):
+Gear-Prioritäten aus `calc.itemPower` (Vertrag seit contracts 0.36.0; genutzt vom
+`ItemPowerService` in apps/server für die S7-Liste „was als Nächstes verbessern“):
 `measureItemPower` schickt die Kandidaten (Mod-Zeilen oder ganze Items für einen
 Slot) an den Calc-Service und gibt je Kandidat das Ergebnis samt Kandidat zurück.
 Fehlgeschlagene Kandidaten bleiben als Fehler im Bericht. Passt die Antwort nicht

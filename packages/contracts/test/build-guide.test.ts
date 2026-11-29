@@ -7,6 +7,8 @@ import {
   GuideDocument,
   GuideFile,
   ItemSpec,
+  NextUpgrade,
+  NextUpgrades,
   ProgressionStage,
   PublishedGuide,
   ResearchFinding,
@@ -294,6 +296,143 @@ describe("number provenance in plans", () => {
     expect(CraftingPlan.safeParse(fromMarket).success).toBe(false);
     const negative = { ...plan, expectedAttempts: { status: "ok", value: -1, source: derived } };
     expect(CraftingPlan.safeParse(negative).success).toBe(false);
+  });
+});
+
+describe("next upgrades of a gear tier (S7)", () => {
+  const pobInput = (calcId: string) => ({ ...pob, calcId });
+  const derived = (formula: string, inputs: unknown[]) => ({
+    kind: "derived",
+    formula,
+    formulaVersion: "1",
+    inputs,
+  });
+  const twoCalcs = [pobInput("calc-tier"), pobInput("calc-candidate")];
+  const upgrade = {
+    slot: "FixtureSlot",
+    candidate: { kind: "item", item: state.items[0]?.item, fromTier: "tier-b" },
+    deltas: {
+      status: "ok",
+      value: { FixtureStatA: 12 },
+      source: derived("gear.upgrade-delta", twoCalcs),
+    },
+    gain: { status: "ok", value: 0.1, source: derived("gear.upgrade-gain", twoCalcs) },
+    price,
+    gainPerCost: {
+      status: "ok",
+      value: 0.1,
+      source: derived("gear.upgrade-gain-per-cost", [...twoCalcs, market]),
+    },
+  };
+  const tierWith = (nextUpgrades: unknown) => {
+    const g = structuredClone(guide);
+    const tier = g.gear.tiers[0];
+    if (!tier) throw new Error("fixture changed");
+    (tier as { nextUpgrades?: unknown }).nextUpgrades = nextUpgrades;
+    return g;
+  };
+
+  it("accepts an ordered list whose numbers come from PoB, the market or are derived", () => {
+    const list = {
+      status: "ok",
+      calcProfile: "fixture-profile",
+      metrics: ["FixtureStatA"],
+      entries: [upgrade],
+    };
+    expect(GuideDocument.safeParse(tierWith(list)).error).toBeUndefined();
+    expect(NextUpgrades.safeParse(list).error).toBeUndefined();
+    // plans written before 0.37.0 have no list
+    expect(GuideDocument.safeParse(guide).error).toBeUndefined();
+  });
+
+  it("says why a tier has no list instead of an empty one", () => {
+    const empty = { status: "ok", calcProfile: "fixture-profile", metrics: ["A"], entries: [] };
+    expect(NextUpgrades.safeParse(empty).success).toBe(false);
+    const why = { status: "unavailable", reason: "This is the highest budget tier of the run." };
+    expect(GuideDocument.safeParse(tierWith(why)).error).toBeUndefined();
+  });
+
+  it("allows a gain per cost only with a measured gain and a positive measured price", () => {
+    expect(NextUpgrade.safeParse({ ...upgrade, price: uncal }).success).toBe(false);
+    const free = { ...price, value: { ...price.value, amount: 0 } };
+    expect(NextUpgrade.safeParse({ ...upgrade, price: free }).success).toBe(false);
+    expect(NextUpgrade.safeParse({ ...upgrade, gain: uncal }).success).toBe(false);
+    const priceless = { ...upgrade, price: uncal, gainPerCost: uncal };
+    expect(NextUpgrade.safeParse(priceless).error).toBeUndefined();
+  });
+
+  it("never takes deltas or prices from a source that cannot produce them", () => {
+    const pobDeltas = { ...upgrade.deltas, source: pobInput("calc-candidate") };
+    expect(NextUpgrade.safeParse({ ...upgrade, deltas: pobDeltas }).success).toBe(false);
+    expect(NextUpgrade.safeParse({ ...upgrade, price: { ...price, source: pob } }).success).toBe(
+      false,
+    );
+    const failed = { status: "failed", error: { code: "calc_failed", message: "no result" } };
+    expect(NextUpgrade.safeParse({ ...upgrade, deltas: failed, gainPerCost: uncal }).success).toBe(
+      false,
+    ); // a gain without deltas
+    expect(
+      NextUpgrade.safeParse({ ...upgrade, deltas: failed, gain: failed, gainPerCost: failed })
+        .error,
+    ).toBeUndefined();
+  });
+
+  it("derives deltas from two PoB calculations and covers every metric of the list", () => {
+    const oneCalc = {
+      ...upgrade.deltas,
+      source: derived("gear.upgrade-delta", [pobInput("calc-candidate"), market]),
+    };
+    expect(NextUpgrade.safeParse({ ...upgrade, deltas: oneCalc }).success).toBe(false);
+    const list = (metrics: string[]) => ({
+      status: "ok",
+      calcProfile: "fixture-profile",
+      metrics,
+      entries: [upgrade],
+    });
+    expect(NextUpgrades.safeParse(list(["FixtureStatA"])).error).toBeUndefined();
+    expect(NextUpgrades.safeParse(list(["FixtureStatA", "FixtureStatB"])).success).toBe(false);
+    // a failed entry has no deltas to check, and the count of unmeasured candidates is optional
+    const failed = { status: "failed", error: { code: "calc_failed", message: "no result" } };
+    const failing = { ...upgrade, deltas: failed, gain: failed, gainPerCost: failed };
+    const withCount = { ...list(["FixtureStatB"]), entries: [failing], notMeasured: 3 };
+    expect(NextUpgrades.safeParse(withCount).error).toBeUndefined();
+    expect(NextUpgrades.safeParse({ ...withCount, notMeasured: -1 }).success).toBe(false);
+  });
+
+  it("flags a gain of zero or less as not an upgrade, without a gain per cost", () => {
+    const gainOf = (value: number) => ({ ...upgrade.gain, value });
+    const flat = { ...upgrade, gain: gainOf(0), gainPerCost: uncal };
+    expect(NextUpgrade.safeParse(flat).success).toBe(false); // flag missing
+    expect(NextUpgrade.safeParse({ ...flat, notAnUpgrade: true }).error).toBeUndefined();
+    const worse = { ...upgrade, gain: gainOf(-0.1), notAnUpgrade: true };
+    expect(NextUpgrade.safeParse(worse).success).toBe(false); // a ratio of a loss
+    expect(NextUpgrade.safeParse({ ...upgrade, notAnUpgrade: true }).success).toBe(false);
+  });
+
+  it("names dependent slots that change together with the candidate's slot", () => {
+    const candidate = {
+      ...upgrade.candidate,
+      with: [{ slot: "FixtureOffHand" }, { slot: "FixtureOther", item: state.items[0]?.item }],
+    };
+    const parsed = NextUpgrade.parse({ ...upgrade, candidate });
+    expect(parsed.candidate.with.map((w) => [w.slot, w.item === undefined])).toEqual([
+      ["FixtureOffHand", true],
+      ["FixtureOther", false],
+    ]);
+    expect(NextUpgrade.parse(upgrade).candidate.with).toEqual([]);
+    // a slot the next tier leaves empty is listed with a reason, never with measured deltas
+    const emptied = { ...upgrade.candidate, item: undefined, with: [{ slot: "FixtureOffHand" }] };
+    expect(NextUpgrade.safeParse({ ...upgrade, candidate: emptied }).success).toBe(false);
+    const why = { status: "uncalibrated", reason: "The next tier leaves FixtureSlot empty." };
+    const listed = {
+      ...upgrade,
+      candidate: emptied,
+      deltas: why,
+      gain: why,
+      price: uncal,
+      gainPerCost: why,
+    };
+    expect(NextUpgrade.safeParse(listed).error).toBeUndefined();
   });
 });
 
