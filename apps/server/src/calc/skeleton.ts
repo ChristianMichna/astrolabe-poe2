@@ -32,12 +32,12 @@ import {
 import {
   ArchetypeEvaluation,
   BuildState,
-  ProgressionStage,
+  checkRespecDeclined,
+  RespecDeclined,
   type BuildRequest,
   type CalcOutcome,
   type EquippedItem,
   type PriorityConfig,
-  type RespecDeclined,
 } from "@astrolabe/contracts/build";
 import type {
   Ascendancy,
@@ -698,7 +698,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         calcs,
       };
       if (respecDeclined !== undefined) {
-        checkDeclinedRespec(tree, level);
+        checkDeclinedRespec(tree);
         declinedMeasurements += Object.keys(respecDeclined.alternative.calcs).length;
         this.warnOnGainMismatch(stage.key, respecDeclined, stageInput?.respecMinGainRatio);
       }
@@ -1356,24 +1356,30 @@ function sameGemLevels(a: BuildState, b: BuildState): boolean {
 }
 
 /**
- * Checks a stage with a declined respec against the contract's rules for `ProgressionStage`
- * (profiles, gain inputs, refunds, exclusions), so a contradiction fails this job instead of the
- * later plan step. Label, kind and texts of the stage come later (config, S6 notes); the check
- * fills them with markers that are never stored.
+ * Checks a stage with a declined respec against the contract's rules (`RespecDeclined` itself and
+ * `checkRespecDeclined`: profiles, gain inputs, refunds, exclusions), so a contradiction fails this
+ * job instead of the later plan step.
  */
-function checkDeclinedRespec(tree: ProgressionStageTree, level: number): void {
-  const parsed = ProgressionStage.safeParse({
-    ...tree,
-    order: 0,
-    label: tree.key,
-    kind: "endgame",
-    levelRange: [level, level],
-    tasks: [[{ type: "text", text: "contract check" }]],
-  });
+function checkDeclinedRespec(tree: ProgressionStageTree): void {
+  if (tree.respecDeclined === undefined) return;
+  const parsed = RespecDeclined.safeParse(tree.respecDeclined);
   if (!parsed.success) {
     throw new Error(
       `The declined respec of stage ${tree.key} does not satisfy the contract: ${parsed.error.message}`,
       { cause: parsed.error },
+    );
+  }
+  const issues = checkRespecDeclined(parsed.data, {
+    calcs: tree.calcs,
+    allocated: tree.state.tree.allocated.map((n) => n.nodeId),
+    respecSkipped: tree.respecSkipped,
+    respecs: tree.respecs,
+  });
+  if (issues.length > 0) {
+    const detail = issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    throw new Error(
+      `The declined respec of stage ${tree.key} does not satisfy the contract: ${detail}`,
+      { cause: issues },
     );
   }
 }
