@@ -22,7 +22,7 @@ function task(step: ForgeStep) {
 }
 
 describe("a gate returns one guide section", () => {
-  it("redoes only that section and keeps the later ones", async () => {
+  it("redoes every returned section, each with its own findings", async () => {
     let reports = 0;
     const pipeline: Pipeline = {
       id: "section-return",
@@ -55,7 +55,7 @@ describe("a gate returns one guide section", () => {
           return {
             kind: "return",
             stage: "S9.summary",
-            findings: [finding],
+            findings: [finding, { ...finding, code: "other", returnTo: "S9.faq" }],
             maxReturns: 2,
             summary: "x",
           };
@@ -79,13 +79,83 @@ describe("a gate returns one guide section", () => {
     t = task(out.next);
     out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "faq" } });
     if (out.result !== "accepted") throw new Error("rejected");
-    // The gates returned S9.summary: only that section is asked again, with the finding.
+    // The gates returned both sections: each is asked again, with the findings that name it.
     t = task(out.next);
     expect(t.type).toBe("S9.summary");
     expect(t.findings).toEqual([expect.objectContaining({ code: "critic_issue" })]);
     out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "s2" } });
+    if (out.result !== "accepted") throw new Error("rejected");
+    t = task(out.next);
+    expect(t.type).toBe("S9.faq");
+    expect(t.findings).toEqual([expect.objectContaining({ code: "other" })]);
+    out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "faq2" } });
     expect(out).toMatchObject({ result: "accepted", next: { kind: "done" } });
-    // Validation ran again; the faq was asked only once.
+    // Validation ran again.
     expect(reports).toBe(2);
+  });
+
+  it("counts the returns of each part, so pairing parts does not stretch the budget", async () => {
+    let reports = 0;
+    const pipeline: Pipeline = {
+      id: "section-budget",
+      plan: (ctx) => {
+        for (const key of ["S9.summary", "S9.faq"]) {
+          if (ctx.result(key) === undefined) {
+            return {
+              kind: "task",
+              spec: defineTask<{ text: string }>({
+                key,
+                type: key,
+                instructions: `Write ${key}.`,
+                promptVersion: "t",
+                context: {},
+                schema: z.object({ text: z.string() }),
+                allowedTools: [],
+              }),
+            };
+          }
+        }
+        if (ctx.result("S10.report") === undefined) {
+          return {
+            kind: "server",
+            key: "S10.report",
+            type: "S10",
+            run: async () => ({ n: ++reports }),
+          };
+        }
+        // Returns faq alone every time; maxReturns is 2.
+        return {
+          kind: "return",
+          stage: "S9.faq",
+          findings: [{ ...finding, returnTo: "S9.faq" }],
+          maxReturns: 2,
+          summary: "x",
+        };
+      },
+    };
+    const store = new RunStore(":memory:");
+    const engine = new ForgeEngine({
+      store,
+      catalog: fixtureCatalog(),
+      calc: new PersistedCalc(new CalcFake({ dataReleaseId: RELEASE }), store),
+      config: CONFIG,
+      pipelines: [pipeline],
+      calcProfiles: CONFIG.pipelines.poc.calcProfiles,
+    });
+    const { runId, sessionCode } = await engine.createRun(REQUEST, "section-budget");
+    let step = (await engine.attach(sessionCode)).next;
+    for (let i = 0; i < 10 && step.kind === "task"; i++) {
+      const out = await engine.submit({
+        runId,
+        taskId: step.task.taskId,
+        attempt: 1,
+        payload: { text: "t" },
+      });
+      if (out.result !== "accepted") throw new Error("rejected");
+      step = out.next;
+    }
+    // faq was written once and returned twice; the third return fails the run visibly.
+    expect(step).toMatchObject({ kind: "failed", error: { code: "returns_exhausted" } });
+    expect(reports).toBe(3);
   });
 });

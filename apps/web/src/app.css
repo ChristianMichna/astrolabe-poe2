@@ -835,6 +835,11 @@ code {
   color: var(--ef-color-text-muted);
   font-size: var(--ef-text-sm);
 }
+.stage-respec__list {
+  display: grid;
+  gap: var(--ef-space-1);
+  padding-left: var(--ef-space-5);
+}
 .guide-unresolved {
   border-bottom: 1px dashed var(--ef-color-warning);
 }
