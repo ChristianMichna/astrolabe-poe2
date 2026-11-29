@@ -429,6 +429,15 @@ local function collectUnsupported()
 			entry.sources[#entry.sources + 1] = source
 		end
 	end
+	-- Only items that PoB's own calculation applies count: its environment lists them by slot
+	-- (itemList; flasks and charms in their own tables). That leaves out what PoB skips: the
+	-- inactive weapon set, Ring 3 without its extra slot, a jewel in a socket whose passive is not
+	-- allocated or whose parent item has too few sockets, and a jewel over its limit.
+	local env = build.calcsTab and build.calcsTab.mainEnv
+	if not env or not env.player or not env.player.itemList then
+		fail("calc_failed", "Path of Building has no calculation environment to read the applied items from")
+	end
+	local useSecondSet = build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.useSecondWeaponSet
 	for slotName, slot in pairs(build.itemsTab.slots or {}) do
 		local itemId = slot.selItemId
 		if slot.nodeId then
@@ -438,10 +447,13 @@ local function collectUnsupported()
 			end
 		end
 		local item = itemId and itemId ~= 0 and build.itemsTab.items[itemId]
-		-- A jewel only counts in a socket whose passive is allocated, like PoB's own calculation
-		-- (PassiveSpec getItemForGrantedPassiveSlot); the slot name is "Jewel <nodeId>".
-		local active = not slot.nodeId or (build.spec and build.spec.allocNodes and build.spec.allocNodes[slot.nodeId])
-		if item and active then
+		-- With the second weapon set active, PoB lists its swap slots under the main slot names.
+		local listedAs = tostring(slotName)
+		if slot.weaponSet == 2 and useSecondSet then
+			listedAs = listedAs:gsub(" Swap", "")
+		end
+		local applied = item and (env.player.itemList[listedAs] == item or env.flasks[item] or env.charms[item])
+		if applied then
 			for _, listName in ipairs(MOD_LINE_LISTS) do
 				for _, modLine in ipairs(item[listName] or {}) do
 					if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
