@@ -383,7 +383,13 @@ describe("guide page", () => {
       ...view.results["calc-1"],
       unsupportedMods: ["Fixture item line", "Fixture passive line"],
       unsupportedModSources: [
-        { line: "Fixture item line", sources: [{ kind: "item", slot: "FixtureSlot" }] },
+        {
+          line: "Fixture item line",
+          sources: [
+            { kind: "item", slot: "FixtureSlot" },
+            { kind: "item", slot: "Jewel 7" },
+          ],
+        },
         {
           line: "Fixture passive line",
           sources: [
@@ -403,7 +409,11 @@ describe("guide page", () => {
       json({
         ...view,
         guide,
-        names: { ...view.names, "passiveNode:101": "Fixture Passive Name" },
+        names: {
+          ...view.names,
+          "passiveNode:101": "Fixture Passive Name",
+          "uniqueItem:Fixture Unique": "Fixture Unique Name",
+        },
         results: { "calc-1": sourced, "calc-old": old },
       }),
     );
@@ -411,8 +421,9 @@ describe("guide page", () => {
     render(<App />);
     expect(await screen.findByText("Not calculated")).toBeTruthy();
     expect(screen.getByText(/numbers of this stage leave\s+them out/)).toBeTruthy();
+    // An equipped item is named by its catalog name with its slot; a slot without an item stays a slot.
     expect(screen.getByText("Fixture item line").parentElement?.textContent).toContain(
-      "from item in FixtureSlot",
+      "from item Fixture Unique Name (FixtureSlot), item in Jewel 7",
     );
     const passive = screen.getByText("Fixture passive line").parentElement?.textContent;
     expect(passive).toContain("from passive Fixture Passive Name");

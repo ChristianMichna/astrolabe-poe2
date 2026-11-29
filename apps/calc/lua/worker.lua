@@ -449,8 +449,9 @@ local function collectUnsupported()
 		local applied = false
 		if item and (not slot.weaponSet or slot.weaponSet == activeSet) then
 			applied = env.player.itemList[listedAs] == item or env.flasks[item] or env.charms[item]
-			-- Necromantic Talisman moves the amulet's mods to the minions and takes it out of itemList;
-			-- the mods still apply, so their lines count. A weapon replaced by Energy Blade is not
+			-- With the Necromantic Talisman keystone PoB takes the amulet out of itemList after the setup
+			-- (CalcPerform) and applies its mods to the minions instead; the mods still apply, so their
+			-- lines count. A weapon replaced by Energy Blade is not
 			-- applied by PoB (a generated item takes its place), so it does not count.
 			if not applied and env.talismanModList and slot.slotName == "Amulet" and item.type == "Amulet" then
 				applied = true
