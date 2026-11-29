@@ -409,6 +409,35 @@ end
 
 local MOD_LINE_LISTS = { "buffModLines", "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
 
+-- PoB's ModParser (jewelOtherFuncs, "Time-Lost Jewels") reads "<Small|Notable> Passive Skills
+-- in Radius also grant <mod>" as a jewel function: the line itself parses, so PoB does not mark
+-- it red (no modLine.extra). The inner <mod> is parsed again only when the function runs on a
+-- passive in radius, and PoB silently adds nothing when that fails. Same key and capture as PoB
+-- (its jewel function keys are matched lower-cased).
+local RADIUS_GRANT_PATTERN = "^(%w+) passive skills in radius also grant (.*)$"
+
+-- True when PoB does not (or only partly) calculate an item's mod line: PoB marks it itself
+-- (modLine.extra), or it is a radius line whose granted mod PoB's parser cannot read.
+local function modLineUnsupported(item, modLine)
+	if item.CheckModLineVariant and not item:CheckModLineVariant(modLine) then
+		return false
+	end
+	if modLine.extra then
+		return true
+	end
+	if type(modLine.line) ~= "string" then
+		return false
+	end
+	-- Values do not decide whether PoB can read the line; the top of each range "(a-b)" is enough.
+	local line = modLine.line:gsub("\n", " "):gsub("%((%-?%d+%.?%d*)%-(%-?%d+%.?%d*)%)", "%2")
+	local _, granted = line:lower():match(RADIUS_GRANT_PATTERN)
+	if not granted then
+		return false
+	end
+	local list, extra = modLib.parseMod(granted)
+	return extra ~= nil or not list or not list[1]
+end
+
 -- Lines PoB does not (or only partly) calculate: the sorted lines, and the
 -- same lines each with every item slot or passive that carries them.
 local function collectUnsupported()
@@ -460,7 +489,7 @@ local function collectUnsupported()
 		if applied then
 			for _, listName in ipairs(MOD_LINE_LISTS) do
 				for _, modLine in ipairs(item[listName] or {}) do
-					if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
+					if modLineUnsupported(item, modLine) then
 						add(modLine.line, { kind = "item", slot = tostring(slotName) })
 					end
 				end
@@ -978,7 +1007,7 @@ local function unsupportedItemLines(item)
 	local out = {}
 	for _, listName in ipairs(MOD_LINE_LISTS) do
 		for _, modLine in ipairs(item[listName] or {}) do
-			if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
+			if modLineUnsupported(item, modLine) then
 				out[#out + 1] = modLine.line
 			end
 		end
@@ -1036,7 +1065,7 @@ itemCandidate.mod = function(candidate, slotName)
 	end
 	-- A line PoB does not calculate, or one whose variant tag does not apply to the item, would
 	-- give a delta of zero; it fails instead.
-	if added.extra or not item:CheckModLineVariant(added) then
+	if not item:CheckModLineVariant(added) or modLineUnsupported(item, added) then
 		fail("calc_failed", "Path of Building does not calculate this mod line", tostring(added.line))
 	end
 	return { itemText = item:BuildRaw(), unsupportedLines = setmetatable({}, { __jsontype = "array" }) }

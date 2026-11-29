@@ -119,6 +119,11 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
   die Katalog-Id des `PassiveNode`). Der Worker kennt keine Katalognamen: Den
   Socket benennt der Verbraucher über den Katalog (`calc_evaluate` in
   `apps/server`: „the jewel in socket <Name>“).
+  Radius-Jewels: Eine Zeile „… Passive Skills in Radius also grant <Mod>“ markiert PoB nie
+  rot, liest `<Mod>` aber erst beim Anwenden auf Passives im Radius und lässt ihn still weg,
+  wenn sein Parser ihn nicht versteht. Der Worker prüft den gewährten Mod deshalb selbst mit
+  PoBs Parser und meldet solche Zeilen (auch in `calc.itemPower`); was PoB im Radius rechnet,
+  bleibt ungemeldet. Test: `test/radius-jewel.pob.test.ts`.
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.
