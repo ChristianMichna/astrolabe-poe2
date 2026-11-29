@@ -219,6 +219,16 @@ describe("stages", () => {
     expect(ProgressionStage.safeParse({ ...stage, tasks: [] }).success).toBe(false);
   });
 
+  it("a stage may say that its respec check could not be calculated", () => {
+    expect(ProgressionStage.parse(stage).respecSkipped).toBeUndefined();
+    for (const reason of ["evaluation_failed", "evaluation_budget"] as const) {
+      expect(ProgressionStage.parse({ ...stage, respecSkipped: reason }).respecSkipped).toBe(
+        reason,
+      );
+    }
+    expect(ProgressionStage.safeParse({ ...stage, respecSkipped: "unknown" }).success).toBe(false);
+  });
+
   it("a crafting plan may name the gear tier it belongs to", () => {
     expect(CraftingPlan.safeParse({ ...crafting, tier: "mid" }).error).toBeUndefined();
     expect(CraftingPlan.safeParse({ ...crafting, tier: "" }).success).toBe(false);

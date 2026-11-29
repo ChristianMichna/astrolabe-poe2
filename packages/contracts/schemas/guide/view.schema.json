@@ -2654,6 +2654,13 @@
                       }
                     ]
                   },
+                  "respecSkipped": {
+                    "type": "string",
+                    "enum": [
+                      "evaluation_failed",
+                      "evaluation_budget"
+                    ]
+                  },
                   "tasks": {
                     "minItems": 1,
                     "type": "array",
