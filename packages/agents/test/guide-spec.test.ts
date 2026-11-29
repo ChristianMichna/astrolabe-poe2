@@ -50,9 +50,11 @@ describe("guide specification", () => {
       "depth",
       "endgame-first",
       "numbers-by-reference",
+      "entity-mentions",
       "summary",
       "citations",
     ]);
+    expect(ids("S7.gear-endgame")).toContain("entity-mentions");
     expect(ids("S9.slot-start-helmet")).toContain("slot");
     expect(ids("S9.slot-start-helmet")).not.toContain("summary");
     expect(ids("S1.profile")).toEqual([]);

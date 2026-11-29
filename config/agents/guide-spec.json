@@ -1,6 +1,6 @@
 {
   "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026); counts live in guide-rubric.json, never here.",
-  "version": "guide-spec-2",
+  "version": "guide-spec-3",
   "items": [
     {
       "id": "depth",
@@ -31,6 +31,12 @@
       "title": "Gear is shown as items",
       "appliesTo": ["S7.*", "S9.slot-*"],
       "text": "The app draws the gear as item cards placed on a character and shows the full item on hover, so every slot names one concrete item (a unique, or a rare with a base and the wanted modifiers). Advice per slot says what to look for in order of priority, where to get it, which alternatives are acceptable and when to upgrade."
+    },
+    {
+      "id": "entity-mentions",
+      "title": "Every named entity is a reference",
+      "appliesTo": ["S9.*", "S6.notes", "S7.*", "S8.*"],
+      "text": "Name every gem, item base, unique, passive or ascendancy node, ascendancy, modifier and crafting action as an entity segment with its catalog id, in running text as much as in lists. The app shows the reader the full card on hover, as community guides do: an item with its base values and modifiers, a gem with its level and requirements, a passive with its lines. A name typed as plain text gets no card and cannot be checked against the catalog."
     },
     {
       "id": "summary",
