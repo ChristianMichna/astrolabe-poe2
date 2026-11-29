@@ -252,6 +252,37 @@ describe("guide list", () => {
     );
   });
 
+  it("keeps a guide of an older release in the list when its patch check confirmed it", async () => {
+    vi.stubGlobal("fetch", () =>
+      json({
+        guides: [
+          {
+            guideId: GUIDE_ID,
+            dataReleaseId: publishedGuide.metadata.dataReleaseId,
+            generatedAt: "2026-11-27T10:00:00Z",
+            ascendancyId: "fixture_asc",
+            ascendancyName: "Fixture Ascendancy",
+            mainSkillId: "Fixture/Gems/Main",
+            current: false,
+            carriedOver: {
+              fromReleaseId: publishedGuide.metadata.dataReleaseId,
+              verdict: "unaffected",
+              checkedAt: "2026-11-29T10:00:00Z",
+            },
+            origin: "imported",
+            mode: { hardcore: false, ssf: false },
+          },
+        ],
+        archived: [],
+      }),
+    );
+    window.location.hash = "#/guide";
+    render(<App />);
+    expect(await screen.findByText("Checked for the current patch")).toBeTruthy();
+    expect(screen.queryByText("Older game data")).toBeNull();
+    expect(screen.queryByText("No guide on the current game data")).toBeNull();
+  });
+
   it("shows the server's error", async () => {
     vi.stubGlobal("fetch", () =>
       json(

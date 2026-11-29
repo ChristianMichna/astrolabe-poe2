@@ -30,7 +30,7 @@ import {
 import { guideToBuildFile, guideToMarkdown } from "@astrolabe/exporters";
 import { buildCommentsView } from "../guides/comments.js";
 import type { RunRecord } from "../engine/run-record.js";
-import { buildGuideView } from "../guides/guide-view.js";
+import { buildGuideView, carryOverOf } from "../guides/guide-view.js";
 import { withCatalogIds } from "../tree-icons/catalog-ids.js";
 import type { BuiltIconAtlas } from "../tree-icons/atlas.js";
 import type { TreeIconSource } from "../tree-icons/source.js";
@@ -233,6 +233,10 @@ export function createApp(options: AppOptions): FastifyInstance {
     }
     const find = options.findGuide;
     const originOf = options.guideOrigin;
+    // The same stored checks that carry a guide over in its view decide it for the list.
+    const checks = new Map(
+      (options.guideSweep?.view().guides ?? []).map((c) => [c.guideId, c.outcome]),
+    );
     const guides = options.listGuideIds().map((guideId): GuideListView["guides"][number] => {
       try {
         const guide = PublishedGuide.safeParse(find(guideId));
@@ -243,6 +247,12 @@ export function createApp(options: AppOptions): FastifyInstance {
           id: summary.ascendancyId,
         })?.name;
         const mainSkillName = options.catalog.get({ kind: "gem", id: summary.mainSkillId })?.name;
+        const current = metadata.dataReleaseId === options.catalog.dataReleaseId;
+        const carriedOver = carryOverOf(
+          guide.data,
+          options.catalog.dataReleaseId,
+          checks.get(guideId),
+        );
         return {
           guideId,
           dataReleaseId: metadata.dataReleaseId,
@@ -251,7 +261,8 @@ export function createApp(options: AppOptions): FastifyInstance {
           ...(ascendancyName === undefined ? {} : { ascendancyName }),
           mainSkillId: summary.mainSkillId,
           ...(mainSkillName === undefined ? {} : { mainSkillName }),
-          current: metadata.dataReleaseId === options.catalog.dataReleaseId,
+          current,
+          ...(carriedOver === undefined ? {} : { carriedOver }),
           origin: originOf(guideId),
           mode: { hardcore: guide.data.request.mode.hardcore, ssf: guide.data.request.mode.ssf },
         };

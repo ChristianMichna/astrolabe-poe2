@@ -16,6 +16,16 @@ export function buildKeyOf(item: GuideListItem): string {
   ]);
 }
 
+/** Counts for the main part: built with the running release, or confirmed for it by a patch check. */
+function isUsable(item: GuideListItem): boolean {
+  return item.current || item.carriedOver !== undefined;
+}
+
+/** Built with the running release beats confirmed by a patch check beats neither. */
+function tier(item: GuideListItem): number {
+  return item.current ? 2 : item.carriedOver === undefined ? 0 : 1;
+}
+
 /** Newer first; the same time keeps the order the store listed them in. */
 function byNewest(a: GuideListItem, b: GuideListItem): number {
   return Date.parse(b.generatedAt) - Date.parse(a.generatedAt);
@@ -25,7 +35,7 @@ function byNewest(a: GuideListItem, b: GuideListItem): number {
  * Arranges the stored guides for the list (the origin does not rank: a guide file of a later
  * time replaces an older guide of a run, and the other way round, because only the build, the
  * game data and the time say which copy is the current one): one guide per build in the main part (the newest one
- * on the current game data), everything else in `archived`. A guide that could not be read stays
+ * on the current game data or confirmed for it), everything else in `archived`. A guide that could not be read stays
  * in the main part, after the readable ones, so a damaged guide is never hidden. Nothing is
  * dropped: every input appears exactly once in the answer.
  */
@@ -49,12 +59,10 @@ export function arrangeGuideList(
   const archived: ArchivedGuide[] = [];
   for (const group of groups.values()) {
     // Array.prototype.sort is stable: guides made at the same time keep their listed order.
-    const ranked = [...group].sort(
-      (a, b) => Number(b.current) - Number(a.current) || byNewest(a, b),
-    );
+    const ranked = [...group].sort((a, b) => tier(b) - tier(a) || byNewest(a, b));
     const [best, ...rest] = ranked;
     if (best === undefined) continue;
-    if (best.current) shown.push(best);
+    if (isUsable(best)) shown.push(best);
     else archived.push({ ...best, reason: "older-data" });
     // The others are copies of the same build; when nothing of it is current, the newest one
     // (itself archived as `older-data`) is the one they were replaced by.

@@ -81,14 +81,25 @@ function GuideListEntry({ item, staleBadge }: { item: GuideListItem; staleBadge:
   return (
     <a className="guide-list__link" href={`#/guide/${encodeURIComponent(item.guideId)}`}>
       <strong>{item.ascendancyName ?? item.ascendancyId}</strong>{" "}
-      {item.mainSkillName ?? item.mainSkillId}{" "}
-      {item.current || !staleBadge ? null : <Badge tone="warning">Older game data</Badge>}{" "}
+      {item.mainSkillName ?? item.mainSkillId} <ReleaseBadge item={item} show={staleBadge} />{" "}
       {item.mode.hardcore ? <Badge tone="neutral">Hardcore</Badge> : null}{" "}
       {item.mode.ssf ? <Badge tone="neutral">SSF</Badge> : null}{" "}
       {item.origin === "imported" ? <Badge tone="neutral">Imported file</Badge> : null}{" "}
       <span className="guide-list__date">{dateFormat.format(new Date(item.generatedAt))}</span>
     </a>
   );
+}
+
+/** Says how a guide of an older release stands: confirmed for the current patch, or not. */
+function ReleaseBadge({ item, show }: { item: GuideListItem; show: boolean }) {
+  if (item.current || !show) return null;
+  if (item.carriedOver?.verdict === "unaffected") {
+    return <Badge tone="success">Checked for the current patch</Badge>;
+  }
+  if (item.carriedOver?.verdict === "needs-recalc") {
+    return <Badge tone="warning">Needs recalculation</Badge>;
+  }
+  return <Badge tone="warning">Older game data</Badge>;
 }
 
 const ARCHIVE_REASON: Record<ArchivedGuide["reason"], string> = {
