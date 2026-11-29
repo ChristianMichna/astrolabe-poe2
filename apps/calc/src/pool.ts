@@ -37,7 +37,9 @@ export type PoolEvent =
   /** A fast-path chunk did not restore the tree exactly; its candidates were calculated the slow way. */
   | { type: "tree-drift"; candidates: number }
   /** A fast-path chunk failed (worker error or unreadable answer); calculated the slow way. */
-  | { type: "tree-fallback"; candidates: number; reason: string };
+  | { type: "tree-fallback"; candidates: number; reason: string }
+  /** A build drifted or failed on the fast path too often; its tree candidates now take the slow path. */
+  | { type: "tree-fast-disabled"; handle: string; failures: number };
 
 const TemplateResult = z.object({ payload: z.string().min(1) });
 
@@ -137,6 +139,8 @@ export class CalcPool {
   private readonly slots: Slot[] = [];
   private readonly waiters: Waiter[] = [];
   private readonly builds = new Map<string, StoredBuild>();
+  /** Fast-path chunks that drifted or failed, per build handle. */
+  private readonly fastFailures = new Map<string, number>();
   private nextHandle = 1;
   private closed = false;
   private readonly timers = new Set<NodeJS.Timeout>();
@@ -385,11 +389,14 @@ export class CalcPool {
     // is patched into its own build state.
     const fast: number[] = [];
     const slow: number[] = [];
+    const fastAllowed =
+      this.opts.config.fastTreeEval &&
+      (this.fastFailures.get(p.handle) ?? 0) < this.opts.config.fastTreeMaxFailures;
     for (const [i, candidate] of p.candidates.entries()) {
       const treeOnly = candidate.ops.every(
         (op) => op.op === "allocateNodes" || op.op === "deallocateNodes",
       );
-      (this.opts.config.fastTreeEval && treeOnly ? fast : slow).push(i);
+      (fastAllowed && treeOnly ? fast : slow).push(i);
     }
     const chunkSize = this.opts.config.fastTreeChunk;
     const jobs: (() => Promise<void>)[] = [];
@@ -571,6 +578,7 @@ export class CalcPool {
       // One failing chunk must not fail the batch, like a failing candidate on the slow path.
       if (this.closed || !(error instanceof CalcServiceError)) throw error;
       this.emit({ type: "tree-fallback", candidates: chosen.length, reason: error.message });
+      this.noteFastFailure(p.handle);
       return slowWay();
     }
     if (!parsed.success || parsed.data.results.length !== chosen.length) {
@@ -579,11 +587,13 @@ export class CalcPool {
         candidates: chosen.length,
         reason: parsed.success ? "wrong number of results" : parsed.error.message,
       });
+      this.noteFastFailure(p.handle);
       return slowWay();
     }
     if (parsed.data.drifted) {
       // The worker reloaded the build. Nothing from this chunk is used: calculate it the slow way.
       this.emit({ type: "tree-drift", candidates: chosen.length });
+      this.noteFastFailure(p.handle);
       return slowWay();
     }
     return parsed.data.results.map(
@@ -620,6 +630,15 @@ export class CalcPool {
         return [index, { key: candidate.key, ok: true, calcId: `calc-${id}` as CalcId, deltas }];
       },
     );
+  }
+
+  /** Counts a thrown-away fast chunk; past the limit the build stays on the slow path. */
+  private noteFastFailure(handle: string): void {
+    const failures = (this.fastFailures.get(handle) ?? 0) + 1;
+    this.fastFailures.set(handle, failures);
+    if (failures === this.opts.config.fastTreeMaxFailures) {
+      this.emit({ type: "tree-fast-disabled", handle, failures });
+    }
   }
 
   private async evalCandidate(
@@ -668,6 +687,7 @@ export class CalcPool {
   }
 
   private release(p: CalcParams<"build.release">): unknown {
+    this.fastFailures.delete(p.handle);
     if (!this.builds.delete(p.handle)) {
       throw new CalcServiceError("unknown_handle", "Unknown build handle", p.handle);
     }
