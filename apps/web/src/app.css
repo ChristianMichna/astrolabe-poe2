@@ -56,7 +56,11 @@
   padding: 0 var(--ef-space-7);
   background: color-mix(in srgb, var(--ef-color-ground) 88%, transparent);
   backdrop-filter: blur(0.5rem);
-  transition: height var(--ef-duration-fast) var(--ef-ease);
+}
+
+/* The full-screen tree lives inside .content's stacking context; bar and footer must not cover it. */
+.shell:has(.ef-tree--expanded) :is(.topbar, .footer) {
+  visibility: hidden;
 }
 
 .shell--condensed .topbar {
@@ -70,12 +74,6 @@
 
 .shell--condensed .brand__name {
   font-size: var(--ef-text-lg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .topbar {
-    transition: none;
-  }
 }
 
 .brand {
