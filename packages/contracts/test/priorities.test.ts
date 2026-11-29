@@ -60,9 +60,9 @@ describe("PriorityConfig", () => {
     expect(
       PriorityConfig.safeParse({ ...base, sliders: [{ ...slider, metrics: {} }] }).success,
     ).toBe(false);
-    expect(PriorityConfig.safeParse({ ...base, sliders: [{ ...slider, default: 0 }] }).success).toBe(
-      false,
-    );
+    expect(
+      PriorityConfig.safeParse({ ...base, sliders: [{ ...slider, default: 0 }] }).success,
+    ).toBe(false);
     expect(
       PriorityConfig.safeParse({ ...base, sliders: [{ ...slider, metrics: { CombinedDPS: 0 } }] })
         .success,

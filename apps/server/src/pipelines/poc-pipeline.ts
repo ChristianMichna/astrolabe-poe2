@@ -107,14 +107,16 @@ export function createPocPipeline(config: PocPipelineConfig): Pipeline {
 
   const requestContext = (ctx: PipelineContext): JsonValue => {
     const r = ctx.run.request;
-    const { pace, ...preferences } = r.preferences;
     return {
       dataReleaseId: r.dataReleaseId,
       skillIdea: r.skillIdea,
       mainSkillId: r.mainSkillId ?? null,
       mode: r.mode,
       budget: r.budget,
-      preferences: pace === undefined ? preferences : { ...preferences, pace },
+      // Shown like the forge pipeline does (`pace` is optional since the sliders replaced it).
+      ...(r.preferences === undefined
+        ? {}
+        : { preferences: JSON.parse(JSON.stringify(r.preferences)) as JsonValue }),
       notes: r.notes ?? null,
     };
   };

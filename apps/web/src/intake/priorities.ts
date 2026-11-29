@@ -16,9 +16,7 @@ export function defaultPriorities(config: PriorityConfig = PRIORITIES): Prioriti
  * Each slider's part of all positions, in percent (rounded), so the player sees the balance they
  * set. Undefined when every slider is at zero.
  */
-export function prioritySharesPercent(
-  priorities: Priorities,
-): Record<string, number> | undefined {
+export function prioritySharesPercent(priorities: Priorities): Record<string, number> | undefined {
   const total = Object.values(priorities).reduce((sum, v) => sum + v, 0);
   if (total <= 0) return undefined;
   return Object.fromEntries(

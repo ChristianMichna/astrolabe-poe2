@@ -46,7 +46,8 @@ export function requestWeights(
   config: Pick<StageConfig, "priorities">,
   request: Pick<BuildRequest, "preferences">,
 ): ObjectiveWeights | undefined {
-  return priorityWeights(config.priorities, request.preferences.priorities);
+  // Partial requests (tests, very old runs) may lack the field; that is "no positions".
+  return priorityWeights(config.priorities, request.preferences?.priorities ?? {});
 }
 
 /** An objective with the request's weights in place of the configured ones (floors stay). */

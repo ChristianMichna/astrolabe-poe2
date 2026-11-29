@@ -53,6 +53,24 @@ dann `FullDPS`/`CombinedDPS` in den Zielen der Baumsuche (S3, S5, S6, im Server)
 Schadens-Gate G5 (`src/minion-stats.ts`). Es gibt keine Ersatzrechnung: Fehlt der Wert in PoB, schlägt die Suche
 bzw. G5 sichtbar fehl. Das Tag `minion` taugt nicht als Kriterium, weil auch Fertigkeiten es tragen, die selbst Schaden machen.
 
+## Zielbuild-Slider (F-08)
+
+Der Spieler gewichtet im Formular, was das Zielbuild sein soll (`BuildRequest.preferences.priorities`,
+Slider-ID → 0–100). Welche Slider es gibt, steht in `config/agents/priorities.json` (`stages.json`
+`prioritiesFile`); jeder Slider gewichtet nur PoB-Ausgaben (Stand: `CombinedDPS`, `TotalEHP`,
+`SecondMinimalMaximumHitTaken`, `EffectiveMovementSpeedMod`, die Werte, die PoB selbst für seine
+Node-Power-Ansicht anbietet). `priorityWeights` (`src/priorities.ts`) macht daraus die Gewichte:
+Stellung × Metrik-Gewicht, summiert und durch die höchste Stellung geteilt, also zählen nur die
+Verhältnisse. Ein im Antrag fehlender Slider steht auf 0 (ein später ergänzter Slider ändert alte
+Läufe nicht); ein unbekannter Slider oder ein Antrag mit Stellungen ohne Slider-Konfiguration hält
+den Lauf am Start an (`invalid_priorities`). Ohne Stellungen gelten die Ziele aus `stages.json`
+unverändert; die Startstellungen der Slider ergeben genau diese Gewichte (Test).
+
+`withPriorityWeights` ersetzt die Gewichte der Baumsuche (S3, S5, S6 im Server, `PobSkeleton`) und
+von S7 (Gear-Ziel und jede Liste „What to improve next"); Untergrenzen, Calc-Profile und Gates
+bleiben, wie sie sind. Bei Minion-Builds übersetzt `withMinionStats` die Namen danach. Die Slider
+sind nie selbst eine Zahl im Guide; die KI sieht die Stellungen nur als Wunsch im Antrag.
+
 ## Regeln
 
 - Keine Zahlen im Text; Zahlen kommen per `calcRef`.

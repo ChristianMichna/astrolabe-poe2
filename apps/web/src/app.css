@@ -643,7 +643,7 @@ code {
   grid-template-columns: minmax(8rem, auto) minmax(8rem, 1fr) 3ch;
   grid-template-areas:
     "label range value"
-    "desc desc share";
+    "desc desc desc";
   align-items: center;
   gap: var(--ef-space-1) var(--ef-space-3);
   padding-top: var(--ef-space-2);
@@ -664,15 +664,6 @@ code {
   font-family: var(--ef-font-mono);
   text-align: right;
   color: var(--ef-color-verdigris-bright);
-}
-
-.priority__share {
-  grid-area: share;
-  justify-self: end;
-  font-family: var(--ef-font-mono);
-  font-size: var(--ef-text-2xs);
-  color: var(--ef-color-text-faint);
-  white-space: nowrap;
 }
 
 .priority__desc {

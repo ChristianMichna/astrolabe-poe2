@@ -342,7 +342,13 @@ describe("PobSkeleton", () => {
     const priorities = PriorityConfig.parse({
       version: "fixture-1",
       sliders: [
-        { id: "a", label: "A", description: "Raises FullDPS.", metrics: { FullDPS: 1 }, default: 100 },
+        {
+          id: "a",
+          label: "A",
+          description: "Raises FullDPS.",
+          metrics: { FullDPS: 1 },
+          default: 100,
+        },
         { id: "b", label: "B", description: "Raises FixEHP.", metrics: { FixEHP: 1 }, default: 0 },
       ],
     });

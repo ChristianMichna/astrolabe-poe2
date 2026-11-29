@@ -16,7 +16,13 @@ const config = PriorityConfig.parse({
   sliders: [
     { id: "a", label: "A", description: "Raises M1.", metrics: { M1: 1 }, default: 100 },
     { id: "b", label: "B", description: "Raises M2.", metrics: { M2: 1 }, default: 40 },
-    { id: "c", label: "C", description: "Raises M2 and M3.", metrics: { M2: 0.5, M3: 2 }, default: 0 },
+    {
+      id: "c",
+      label: "C",
+      description: "Raises M2 and M3.",
+      metrics: { M2: 0.5, M3: 2 },
+      default: 0,
+    },
   ],
 });
 

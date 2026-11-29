@@ -508,7 +508,11 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
             {
               request: input.request,
               profile: input.profile,
-              objective: this.objectiveFor(settings.objective, input.profile.mainSkillId, input.request),
+              objective: this.objectiveFor(
+                settings.objective,
+                input.profile.mainSkillId,
+                input.request,
+              ),
               calcProfile: settings.calcProfiles[0] as CalcProfileId,
               priority: candidatePassives(input.candidate),
               ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),

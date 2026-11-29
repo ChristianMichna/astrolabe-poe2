@@ -29,14 +29,16 @@ describe("priorities", () => {
 });
 
 describe("PrioritySliders", () => {
-  it("shows one labelled scale per slider with its description and share", () => {
+  it("shows one labelled scale per slider with its description, and the balance", () => {
     render(<PrioritySliders value={{ a: 60, b: 20 }} onChange={() => {}} config={config} />);
     const alpha = screen.getByRole("slider", { name: "Alpha" });
     expect(alpha).toHaveProperty("value", "60");
     expect(alpha.getAttribute("aria-valuetext")).toBe("60 of 100");
     expect(screen.getByText("Raises M2.")).toBeTruthy();
-    expect(screen.getByText("75% of the weight")).toBeTruthy();
-    expect(screen.getByText("25% of the weight")).toBeTruthy();
+    expect(screen.getByText("Alpha · 75%")).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "Balance of the weight: Alpha 75%, Beta 25%" }),
+    ).toBeTruthy();
   });
 
   it("reports a moved slider and resets to the defaults", () => {

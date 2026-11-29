@@ -32,7 +32,7 @@ export function PrioritySliders({
         Each slider weighs a number Path of Building measures. The passive tree search and the gear
         stage raise what you weigh most; only the balance between the sliders counts.
       </p>
-      <div className="priorities__balance" aria-hidden="true">
+      <div className="priorities__balance" role="img" aria-label={balanceLabel(config, shares)}>
         {config.sliders.map((s, i) => {
           const position = value[s.id] ?? 0;
           return position > 0 ? (
@@ -41,7 +41,7 @@ export function PrioritySliders({
               className={`priorities__segment priorities__segment--${i % 4}`}
               style={{ flexGrow: position }}
             >
-              {s.label}
+              {s.label} · {shares?.[s.id] ?? 0}%
             </span>
           ) : null;
         })}
@@ -72,9 +72,6 @@ export function PrioritySliders({
               <output className="priority__value" htmlFor={id}>
                 {position}
               </output>
-              <span className="priority__share">
-                {shares === undefined ? "–" : `${shares[s.id] ?? 0}% of the weight`}
-              </span>
               <p id={`${id}-desc`} className="priority__desc">
                 {s.description}
               </p>
@@ -94,4 +91,13 @@ export function PrioritySliders({
       </div>
     </fieldset>
   );
+}
+
+/** The balance bar as text for screen readers: each weighted slider with its share. */
+function balanceLabel(config: PriorityConfig, shares: Record<string, number> | undefined): string {
+  if (shares === undefined) return "Nothing is weighted";
+  const parts = config.sliders
+    .filter((s) => (shares[s.id] ?? 0) > 0)
+    .map((s) => `${s.label} ${shares[s.id] ?? 0}%`);
+  return `Balance of the weight: ${parts.join(", ")}`;
 }
