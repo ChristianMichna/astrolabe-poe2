@@ -252,8 +252,8 @@ describe("entity cards", () => {
       name: "Fixture Ascendancy",
       className: "Fixture Class",
       nodes: [
-        { name: "Fixture Notable", nodeKind: "notable" },
-        { name: "Fixture Small", nodeKind: "small" },
+        { id: "FixNode", name: "Fixture Notable", nodeKind: "notable" },
+        { id: "FixSmall", name: "Fixture Small", nodeKind: "small" },
       ],
     });
   });
@@ -350,6 +350,57 @@ describe("guide view hover cards", () => {
       kind: "gem",
       level: 5,
       levelFromGuide: true,
+    });
+  });
+
+  it("adds the cards of an ascendancy's nodes, so the ascendancy card can open them", async () => {
+    const { buildGuideView } = await import("../src/guides/guide-view.js");
+    const { guide } = await import("./guide-fixture.js");
+    const { PublishedGuide } = await import("@astrolabe/contracts/guide");
+    const published = PublishedGuide.parse({
+      ...guide,
+      validation: { gates: [], completenessScore: 100, scoringConfigVersion: "1", passed: true },
+    });
+    const node = (id: string, name: string) => ({
+      entity: {
+        id,
+        name,
+        kind: "notable",
+        stats: [{ text: `${name} line` }],
+        position: { groupId: "g", orbit: 0, orbitIndex: 0 },
+        connections: [],
+      },
+      name,
+    });
+    const known: Record<string, { entity: unknown; name: string }> = {
+      "ascendancy:fixture_asc": {
+        entity: {
+          id: "fixture_asc",
+          name: "Fixture Asc",
+          classId: "fixture_class",
+          nodeIds: ["FixA", "FixB"],
+        },
+        name: "Fixture Asc",
+      },
+      "passiveNode:FixA": node("FixA", "Fixture A"),
+      "passiveNode:FixB": node("FixB", "Fixture B"),
+    };
+    const view = await buildGuideView(
+      published,
+      {
+        dataReleaseId: published.metadata.dataReleaseId,
+        get: ({ kind, id }: { kind: string; id: string }) => known[`${kind}:${id}`],
+        list: () => [],
+      } as unknown as CatalogPort,
+      { getResult: () => Promise.resolve(undefined) } as never,
+    );
+    expect(view.entities["ascendancy:fixture_asc"]).toMatchObject({
+      nodes: [{ id: "FixA" }, { id: "FixB" }],
+    });
+    expect(view.names["passiveNode:FixA"]).toBe("Fixture A");
+    expect(view.entities["passiveNode:FixB"]).toMatchObject({
+      kind: "passiveNode",
+      lines: ["Fixture B line"],
     });
   });
 });
