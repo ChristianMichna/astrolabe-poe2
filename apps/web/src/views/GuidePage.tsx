@@ -28,6 +28,7 @@ import { loadGuideList, loadGuideView } from "../api/guides";
 import { RichTextView, nameOf } from "../guide/RichTextView";
 import { BuildFileExportButton } from "./BuildFileExport";
 import { StagePobCodeExport } from "./StagePobCode";
+import { MarkdownExportButton } from "./MarkdownExport";
 import { GuideFileExportButton, GuideImportButton } from "./GuideFile";
 import { CommentsBanner, GuideCommentsProvider, SectionComments } from "./SectionComments";
 import { RevisionDiffPanel } from "./RevisionDiffPanel";
@@ -158,6 +159,7 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
           actions={
             <>
               <BuildFileExportButton guideId={guideId} />
+              <MarkdownExportButton guideId={guideId} />
               <GuideFileExportButton guideId={guideId} />
             </>
           }
