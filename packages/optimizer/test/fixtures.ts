@@ -79,23 +79,41 @@ export class FakeEvaluator implements TreeEvaluator {
   calls = 0;
   evaluated = 0;
   nodePowerCalls = 0;
+  /** The candidate lists nodePower was asked about (undefined = full sweep). */
+  nodePowerCandidates: (readonly string[] | undefined)[] = [];
 
   constructor(
     readonly model: FakeModel,
     readonly options: { withNodePower?: boolean } = {},
   ) {
     if (options.withNodePower) {
-      this.nodePower = (base, _candidates, metrics) => this.power(base, metrics);
+      this.nodePower = (base, candidates, metrics) => this.power(base, candidates, metrics);
     }
   }
 
   nodePower?: TreeEvaluator["nodePower"];
 
-  private power(base: readonly string[], metrics: readonly string[]): Promise<NodePowerEntry[]> {
+  /** Like the calc pool: a candidate that is allocated, unknown or listed twice fails the call. */
+  private power(
+    base: readonly string[],
+    candidates: readonly string[] | undefined,
+    metrics: readonly string[],
+  ): Promise<NodePowerEntry[]> {
     this.nodePowerCalls++;
+    this.nodePowerCandidates.push(candidates);
+    const seen = new Set<string>();
+    for (const id of candidates ?? []) {
+      if (seen.has(id)) return Promise.reject(new Error(`Passive listed twice: ${id}`));
+      seen.add(id);
+      if (base.includes(id) || !(id in this.model.stats)) {
+        return Promise.reject(
+          new Error(`Passive is allocated, unknown or cannot be connected to the tree: ${id}`),
+        );
+      }
+    }
     const baseMetrics = fakeMetrics(this.model, base);
     const out: NodePowerEntry[] = [];
-    for (const id of Object.keys(this.model.stats)) {
+    for (const id of candidates ?? Object.keys(this.model.stats)) {
       if (base.includes(id)) continue;
       const m = fakeMetrics(this.model, [...base, id]);
       const deltas: Record<string, number> = {};
