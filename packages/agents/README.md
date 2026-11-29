@@ -78,3 +78,30 @@ erfülltes, ohne Ziffern) tragen; sie gehen mit der Aufgabe an das Modell. `qual
 `verdictProblems` sind dieselben im Lauf und offline (`tools/guide-critic.mjs`). Das Eval-Set des
 Critics (`evals/critic/`) wird mit `scoreCritic` gegen `config/agents/critic-eval.json` bewertet.
 Überblick: `docs/guide-critic/README.md`.
+
+## Synergie-Entdeckung (F-26, ADR-0008)
+
+`discoverSynergies` misst Synergie-Kandidaten (aus `packages/synergy`) mit PoB. Je Kandidat und
+Kalkprofil aus `config/synergy/discovery.json` rechnet es die Basis, die Basis mit jedem Mitglied
+einzeln und die Basis mit allen Mitgliedern; die Basis nur einmal je Profil. Ist ein Mitglied schon
+im Build, ist die Basis der Build ohne es. Das Ergebnis ist ein `SynergyMeasurement` mit
+Calc-Referenzen statt Zahlen:
+
+- `synergy`: zusammen besser als das beste Mitglied allein und als die Summe der Einzelgewinne,
+  jeweils um mehr als `minShare` der Basis (ein Nachteil allein darf negativ sein)
+- `additive`: nur besser als das beste Mitglied allein; `noGain`: sonst
+- `uncalibrated` mit Grund: Zeile ohne PoB-Wirkung oder Unterstützung noch unbekannt; teilweise
+  gerechnete Zeile ohne gemessenen Gewinn; Mitglied nicht platzierbar (Affix-Mods brauchen ein
+  gefertigtes Item, kommt später; Knoten einer anderen Ascendancy oder noch gesperrt; Slot, von
+  dem ein belegter Slot abhängt); kein freier Slot für beide; Kandidaten mit nur einem Mitglied
+  (Item-Bedingungen); Basis ohne positiven Wert
+- `failed` mit Code: PoB-Fehler, fehlendes Ergebnis oder Stat, Lücke im Katalog (`catalog_gap`)
+
+`createMemberPlacer` legt Uniques in einen Slot des Releases, der ihre Basis annimmt (Item-Klasse
+oder Partial-Base), zuerst in einen freien; Waffenset 2 und abhängige Slots sind nie Ziel. Knoten
+werden ohne Pfad und Punktebudget verteilt: gemessen wird, was der Knoten selbst bringt.
+Entfernt `remove` ein Mitglied, das schon im Build ist, bleiben davon abhängige Knoten und Slots
+(etwa eine Offhand) stehen; `baseline` meint dann den Build ohne dieses Mitglied, erkennbar an den
+Platzierungen der Messung.
+Kandidaten über `maxCandidates` kommen als `notMeasured` zurück. `statOf` bildet das Ziel auf den
+Stat des Builds ab (z. B. Minion-DPS).
