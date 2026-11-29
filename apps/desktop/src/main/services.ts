@@ -44,6 +44,8 @@ export interface StartServicesOptions {
   exampleGuidesDir?: string;
   /** Crafting simulator settings; enables craft_simulate. */
   craftConfigPath?: string;
+  /** Synergy candidate search settings; synergy_lookup returns candidates only with them. */
+  synergyConfigPath?: string;
   /** Market prices (poe.ninja); enables economy_price and crafting costs. Absent = no prices. */
   economy?: NonNullable<Parameters<typeof startServer>[0]["economy"]>;
   logger?: Logger;
@@ -163,6 +165,9 @@ export async function startServices(options: StartServicesOptions): Promise<Serv
       ...(options.craftConfigPath === undefined
         ? {}
         : { craftConfigPath: options.craftConfigPath }),
+      ...(options.synergyConfigPath === undefined
+        ? {}
+        : { synergyConfigPath: options.synergyConfigPath }),
       ...(options.economy === undefined ? {} : { economy: options.economy }),
       allowedOrigins: [],
       tokenFile,
