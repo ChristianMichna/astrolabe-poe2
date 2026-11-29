@@ -60,6 +60,16 @@ export class RunStore {
     return row === undefined ? undefined : parseRow(RunRecord, row["record"], `run ${runId}`);
   }
 
+  /** Runs with a background job marker: they were running a job when the app last stopped. */
+  listRunIdsWithJob(): string[] {
+    return this.db
+      .prepare(
+        "SELECT run_id FROM runs WHERE json_extract(record, '$.job') IS NOT NULL ORDER BY updated_at, rowid",
+      )
+      .all()
+      .map((row) => String(row["run_id"]));
+  }
+
   findBySessionCode(code: string): RunRecord | undefined {
     const row = this.db.prepare("SELECT record FROM runs WHERE session_code = ?").get(code);
     return row === undefined ? undefined : parseRow(RunRecord, row["record"], `code ${code}`);

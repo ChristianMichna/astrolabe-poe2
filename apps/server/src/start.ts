@@ -385,6 +385,16 @@ async function startWithStores(
   });
   // On failure the caller closes the stores (and startServer the pool).
   await app.listen({ host: LOOPBACK_HOST, port: options.port });
+  // Jobs that were running when the app last stopped (restart, update) continue by themselves.
+  // Not awaited: planning a run can take a moment, and the app must not wait for it to be usable.
+  void engine.resumeInterruptedJobs().then(
+    (resumed) => {
+      if (resumed.length > 0) options.logger.info("resumed background jobs", { runs: resumed });
+    },
+    (error: unknown) => {
+      options.logger.error("could not resume background jobs", { error });
+    },
+  );
   // Right after start: check the stored guides against the release the server runs with.
   if (sweeper !== undefined) {
     void sweeper.run().catch((error: unknown) => {

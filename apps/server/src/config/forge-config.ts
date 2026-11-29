@@ -33,6 +33,11 @@ export const ForgeConfig = z
     jobIdleTimeoutMinutes: z.int().positive(),
     /** Hard cap for a job that reports progress; slow searches on a shared pool may take hours. */
     jobMaxMinutes: z.int().positive(),
+    /**
+     * How often a background job may be started again after an interruption (restart, update,
+     * crash) before the run fails visibly; a job that brings the app down itself must not loop.
+     */
+    jobMaxResumes: z.int().nonnegative(),
     /** Failed forge.attach calls allowed per minute before attach is refused (guessing guard). */
     attachFailuresPerMinute: z.int().positive(),
     pipelines: z.object({ poc: PocPipelineConfig }),

@@ -22,6 +22,7 @@ const EVENT_TYPES = [
   "ask_user",
   "feedback.queued",
   "guide.ready",
+  "job.state",
 ] as const;
 
 /**

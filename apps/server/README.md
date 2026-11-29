@@ -195,14 +195,35 @@ Der `PlanStep` `job` startet rechenintensive Arbeit (S3: Skelett-Builds mit
 Baum-Optimierung in PoB) außerhalb des Run-Locks. `forge_next` antwortet bis
 zum Ende mit "wait" (Long-Poll wie beim Warten auf den Nutzer); das Ergebnis
 wird danach wie ein Server-Schritt gespeichert, ein Fehler beendet den Lauf mit
-`job_failed`. Ein Job ohne Gedächtnis im Record startet nach einem Neustart
-beim nächsten `forge_next` neu; ein `redoStage` während des Laufs verwirft die
-Antwort des alten Jobs. Ein Job, der länger als `jobTimeoutMinutes` (`config/forge/forge.json`) läuft, beendet den Lauf mit `job_failed`; die späte Antwort wird verworfen, ein Abbruch der Rechnung selbst gibt es noch nicht. Meldet ein Job Fortschritt (die Baumsuchen S3/S5/S6 melden nach jedem Auswertungs-Batch über `ctx.progress`, der Optimizer über `onProgress`), gilt stattdessen die Leerlauffrist `jobIdleTimeoutMinutes` und die Obergrenze `jobMaxMinutes`, gerechnet ab Jobstart. Lange Messungen zwischen den Batches zählen als Leerlauf. Beim Beenden des Servers (`stopJobs`, vor dem Schließen des
-Pools) werden laufende Jobs verworfen, ohne den Lauf als fehlgeschlagen zu speichern; der Job
-startet beim nächsten Planen neu. Ein Lauf, der an einem Job scheiterte (`job_failed`), setzt der
-Spieler mit `resume` fort (der Job läuft neu); nach `job_failed`, `returns_exhausted` oder
-`validation_failed` startet `redoStage` die Stufe neu, mit frischen Rücksprüngen. Alle
-gespeicherten Ergebnisse bleiben.
+`job_failed`. Ein Job, der länger als `jobTimeoutMinutes` (`config/forge/forge.json`) läuft, beendet den Lauf mit `job_failed`; die späte Antwort wird verworfen, ein Abbruch der Rechnung selbst gibt es noch nicht. Meldet ein Job Fortschritt (die Baumsuchen S3/S5/S6 melden nach jedem Auswertungs-Batch über `ctx.progress`, der Optimizer über `onProgress`), gilt stattdessen die Leerlauffrist `jobIdleTimeoutMinutes` und die Obergrenze `jobMaxMinutes`, gerechnet ab Jobstart. Lange Messungen zwischen den Batches zählen als Leerlauf.
+
+**Neustart und Update.** Der Lauf trägt ab dem
+Start eines Jobs einen Marker (`RunRecord.job`: Schlüssel, Label, `resumes`),
+der mit dem Lauf in SQLite steht und erst beim Ende des Jobs (Ergebnis, Fehler,
+`redoStage`) verschwindet. Beim Start der App ruft `startServer` einmal
+`engine.resumeInterruptedJobs()` auf: Jeder Lauf in der Phase `planning` mit
+Marker plant seinen nächsten Schritt neu und startet den Job selbst, ohne Aufruf
+von Claude. Das ist idempotent und deterministisch: Der Job sieht dieselben
+gespeicherten Ergebnisse wie vorher und rechnet von vorn (Zwischenstände gibt es
+nicht), ein zweiter Aufruf oder ein `forge_next` direkt danach startet nichts doppelt.
+Pausierte Läufe warten auf den Spieler; will die Pipeline den Job nicht mehr
+(neue Version), fällt der Marker weg. Ein Job, der öfter als `jobMaxResumes`
+(`config/forge/forge.json`) unterbrochen wurde, beendet den Lauf sichtbar mit
+`job_failed` (kein Dauerschleifen-Neustart); `resume` des Spielers startet ihn
+mit frischem Zähler. Sichtbar ist das über das Event `job.state` (`running`,
+`resuming`, `finished`, `failed`, `cancelled`, Vertrag 0.33.0); die App zeigt "Continuing
+after a restart".
+
+Beim Beenden des Servers (`stopJobs`, vor dem Schließen des Pools) werden
+laufende Jobs verworfen, ohne den Lauf als fehlgeschlagen zu speichern, und
+es startet kein neuer Job mehr: Ein `forge_next`, das beim Schließen noch
+unterwegs ist, darf nicht auf dem schließenden Pool starten (früher endete der
+Lauf dann mit `job_failed: PobCalc is closed`). Ein Lauf, der an einem Job
+scheiterte (`job_failed`), setzt der Spieler mit `resume` fort (der Job läuft
+neu); nach `job_failed`, `returns_exhausted` oder `validation_failed` startet
+`redoStage` die Stufe neu, mit frischen Rücksprüngen. Alle gespeicherten
+Ergebnisse bleiben. Ein bereits mit `PobCalc is closed` gescheiterter Lauf wird
+nicht automatisch geholt; er geht mit `resume` weiter.
 
 `src/calc/skeleton.ts` (`PobSkeleton`) ist der `SkeletonPort` auf PoB und
 `optimizeTree`; er wird mit `PobCalc` in `start.ts` verdrahtet, sobald

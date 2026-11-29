@@ -87,6 +87,10 @@ export interface ForgeEngineOptions {
 class Tx {
   readonly events: RunEvent[] = [];
   wake = false;
+  /** Run after the run was saved (a job must not start before its marker is stored). */
+  readonly afterCommit: (() => void)[] = [];
+  /** Run when saving failed or the operation threw: undo what only lives in memory. */
+  readonly onRollback: (() => void)[] = [];
 
   constructor(
     readonly record: RunRecord,
@@ -107,6 +111,8 @@ class Tx {
   setPhase(phase: RunRecord["phase"]): void {
     if (this.record.phase === phase) return;
     this.record.phase = phase;
+    // A finished or failed run has no job; a leftover marker would count as an interruption later.
+    if (phase === "done" || phase === "failed") delete this.record.job;
     this.emit({ type: "run.phase", phase });
   }
 }
@@ -127,6 +133,8 @@ export class ForgeEngine {
   private readonly jobs = new Map<string, { key: string; token: symbol }>();
   /** Job time limits that have not fired yet; cleared when the jobs stop. */
   private readonly jobTimers = new Set<NodeJS.Timeout>();
+  /** Set by `stopJobs`: the server is closing, so no job starts and no job answer is stored. */
+  private stopped = false;
   private readonly now: () => Date;
   /** Times of failed attach calls inside the current window. */
   private attachFailures: number[] = [];
@@ -208,13 +216,92 @@ export class ForgeEngine {
 
   /**
    * Called before the calc pool closes: running jobs become stale, so the failure the closing
-   * pool causes is not stored in the run. The runs stay as they are and the next planning
-   * restarts the job.
+   * pool causes is not stored in the run, and no job starts any more (a forge_next that is still
+   * in flight must not start one on the closing pool). The runs keep their job marker; the next
+   * start of the app resumes the job (`resumeInterruptedJobs`).
    */
   stopJobs(): void {
+    this.stopped = true;
     this.jobs.clear();
     for (const timer of this.jobTimers) clearTimeout(timer);
     this.jobTimers.clear();
+  }
+
+  /**
+   * Called once when the app has started: every run that was running a background job when the
+   * app stopped (restart, update, crash) runs it again, without a call from Claude. The job gets
+   * the same stored inputs, so the answer is the same as without the interruption. Paused runs
+   * wait for the player; a job that was interrupted more often than `jobMaxResumes` fails the
+   * run visibly. Safe to call again: a run whose job already runs is skipped.
+   * Returns the ids of the runs whose job was started.
+   */
+  async resumeInterruptedJobs(): Promise<string[]> {
+    const resumed: string[] = [];
+    if (this.stopped) return resumed;
+    for (const runId of this.options.store.listRunIdsWithJob()) {
+      try {
+        const started = await this.mutate(runId, async (tx) => {
+          const r = tx.record;
+          if (this.jobs.has(r.runId)) return false;
+          if (r.phase === "done" || r.phase === "failed") {
+            // A finished run has no job; the marker is a leftover.
+            delete r.job;
+            return false;
+          }
+          // Paused or waiting for the player: the marker stays (and its count); the job starts
+          // with the next planning once the run goes on (Claude's next forge_next).
+          if (r.phase !== "planning" || r.asks.some((a) => a.answer === undefined)) return false;
+          await this.advance(tx);
+          // The pipeline may want something else by now (new version): the old marker is moot.
+          if (!this.jobs.has(r.runId) && !this.stopped) this.cancelJob(tx);
+          return this.jobs.has(r.runId);
+        });
+        if (started) resumed.push(runId);
+      } catch (error) {
+        this.options.logger?.error("could not resume the background job of a run", {
+          runId,
+          error,
+        });
+        await this.failResume(runId, error);
+      }
+    }
+    return resumed;
+  }
+
+  /**
+   * A run whose job could not be continued after a restart ends visibly instead of staying
+   * "calculating" forever; the player can resume it by hand once the cause is gone.
+   */
+  private async failResume(runId: string, cause: unknown): Promise<void> {
+    try {
+      await this.mutate(runId, async (tx) => {
+        const r = tx.record;
+        if (r.phase === "done" || r.phase === "failed") return;
+        const label = r.job?.label ?? "The background job";
+        if (r.job !== undefined) {
+          tx.emit({
+            type: "job.state",
+            jobKey: r.job.key,
+            label: r.job.label,
+            state: "failed",
+            resumes: r.job.resumes,
+          });
+        }
+        delete r.job;
+        r.error = {
+          code: "job_failed",
+          message: `${label} could not be continued after the restart: ${cause instanceof Error ? cause.message : String(cause)}`,
+        };
+        r.current = null;
+        tx.setPhase("failed");
+      });
+    } catch (error) {
+      // The run itself cannot be stored or read (damaged row): nothing more to do than say so.
+      this.options.logger?.error("could not mark a run whose job did not resume", {
+        runId,
+        error,
+      });
+    }
   }
 
   /** Something the user did in the app; goes into the feedback queue of the run. */
@@ -249,7 +336,7 @@ export class ForgeEngine {
           if (r.phase === "paused") tx.setPhase("planning");
           break;
         case "redoStage": {
-          this.dropFrom(r, intervention.stage);
+          this.dropFrom(tx, intervention.stage);
           break;
         }
         default:
@@ -466,7 +553,13 @@ export class ForgeEngine {
         }
         case "job": {
           tx.setPhase("planning");
-          if (this.jobs.get(r.runId)?.key !== step.key) this.startJob(r, step);
+          if (this.stopped) return this.wait("Astrolabe is closing. Call forge_next again.");
+          if (this.jobs.get(r.runId)?.key !== step.key && !this.startJob(tx, step)) {
+            return {
+              kind: "failed",
+              error: r.error ?? { code: "job_failed", message: `${step.label} failed.` },
+            };
+          }
           return this.wait(`Astrolabe is working: ${step.label}. Call forge_next again.`);
         }
         case "wait_user":
@@ -490,7 +583,7 @@ export class ForgeEngine {
           }
           r.returns[step.stage] = used + 1;
           const before = Object.keys(r.results).length;
-          this.dropFrom(r, step.stage);
+          this.dropFrom(tx, step.stage);
           if (Object.keys(r.results).length === before) {
             // Nothing was dropped, so planning would return again at once and burn the returns.
             r.error = {
@@ -554,7 +647,8 @@ export class ForgeEngine {
    * Drops the results of a stage and everything computed from them, so the stage runs again.
    * Later stages are computed from earlier ones; parts of one stage build on each other in order.
    */
-  private dropFrom(r: RunRecord, stage: string): void {
+  private dropFrom(tx: Tx, stage: string): void {
+    const r = tx.record;
     // Later stages are computed from earlier ones, so redoing a stage drops them too.
     const from = stageNumber(stage);
     const matches = (type: string) =>
@@ -583,7 +677,7 @@ export class ForgeEngine {
     // Findings returned to this stage or a later one belong to results that are gone now.
     r.returned = Object.fromEntries(Object.entries(r.returned).filter(([key]) => !matches(key)));
     // A running job computed from the old results; its answer must not come back.
-    this.jobs.delete(r.runId);
+    this.cancelJob(tx);
     if (r.current !== null && matches(r.current.type)) {
       // Questions of the dropped task are moot; close them so the loop does not block.
       for (const ask of r.asks) {
@@ -820,7 +914,7 @@ export class ForgeEngine {
     if (effect.effect === "rebuild") {
       // A choice made again: what is built on it (later stages, plans, texts) is made again too.
       // A choice that is already open again drops from its stage on once more (nothing to lose).
-      this.dropFrom(r, stored?.type ?? effect.from);
+      this.dropFrom(tx, stored?.type ?? effect.from);
     } else {
       // The section is redone, with what is computed from it; validation and publishing run again.
       const dropped = new Set(effect.drop);
@@ -831,7 +925,7 @@ export class ForgeEngine {
         ),
       );
       // A running price job computed from the old strategy; its answer must not come back.
-      if (dropped.has("S8.plan")) this.jobs.delete(r.runId);
+      if (dropped.has("S8.plan")) this.cancelJob(tx);
     }
     r.returns = {};
     // Findings returned to this section belong to the text that is gone; those of others stay.
@@ -883,9 +977,63 @@ export class ForgeEngine {
     }
   }
 
-  /** Runs a pipeline job outside the run lock and stores its result (or failure) when it ends. */
-  private startJob(record: RunRecord, step: Extract<PlanStep, { kind: "job" }>): void {
+  /** The run no longer wants its job (stage redone, other plan): forget it and say so. */
+  private cancelJob(tx: Tx): void {
+    const r = tx.record;
+    this.jobs.delete(r.runId);
+    if (r.job === undefined) return;
+    tx.emit({
+      type: "job.state",
+      jobKey: r.job.key,
+      label: r.job.label,
+      state: "cancelled",
+      resumes: r.job.resumes,
+    });
+    delete r.job;
+  }
+
+  /**
+   * Runs a pipeline job outside the run lock and stores its result (or failure) when it ends.
+   * The run keeps a marker of the job until then; a marker without a running job means the app
+   * stopped meanwhile, so the job runs again (counted, bounded by `jobMaxResumes`). Returns false
+   * when the job was interrupted too often and the run failed instead.
+   */
+  private startJob(tx: Tx, step: Extract<PlanStep, { kind: "job" }>): boolean {
+    const record = tx.record;
     const runId = record.runId;
+    const interrupted = record.job?.key === step.key ? record.job : undefined;
+    const maxResumes = this.options.config.jobMaxResumes;
+    if (interrupted !== undefined && interrupted.resumes >= maxResumes) {
+      record.error = {
+        code: "job_failed",
+        message: `${step.label} was interrupted ${String(interrupted.resumes + 1)} times by restarts and did not finish. Resume the run to start it again.`,
+      };
+      record.current = null;
+      delete record.job;
+      tx.emit({
+        type: "job.state",
+        jobKey: step.key,
+        label: step.label,
+        state: "failed",
+        resumes: interrupted.resumes,
+      });
+      tx.setPhase("failed");
+      return false;
+    }
+    const resumes = interrupted === undefined ? 0 : interrupted.resumes + 1;
+    record.job = {
+      key: step.key,
+      label: step.label,
+      startedAt: this.now().toISOString(),
+      resumes,
+    };
+    tx.emit({
+      type: "job.state",
+      jobKey: step.key,
+      label: step.label,
+      state: interrupted === undefined ? "running" : "resuming",
+      resumes,
+    });
     // The job sees a snapshot; its result comes back through a normal locked mutation.
     const ctx = this.snapshotContext(structuredClone(record));
     const token = Symbol(step.key);
@@ -895,99 +1043,128 @@ export class ForgeEngine {
       this.mutate(runId, async (tx) => {
         const current = this.jobs.get(runId)?.token === token;
         const phase = tx.record.phase;
-        if (!current || phase === "done" || phase === "failed") return;
+        if (this.stopped || !current || phase === "done" || phase === "failed") return;
         apply(tx);
         tx.wake = true;
       });
-    // Timers fail the run when the job hangs (a stuck calc worker); the job itself cannot be
-    // aborted, so its late answer is dropped by the stale check in `finish`.
-    // A job that reports progress (the tree searches do, after every batch of calculations) is only
-    // failed when it goes quiet for `jobIdleTimeoutMinutes`, or at the hard cap `jobMaxMinutes`; a
-    // slow search on a busy pool is not a hang. Other jobs keep the plain `jobTimeoutMinutes`.
-    const { jobTimeoutMinutes, jobIdleTimeoutMinutes, jobMaxMinutes } = this.options.config;
-    let timer: NodeJS.Timeout | undefined;
-    let idleTimer: NodeJS.Timeout | undefined;
-    let reporting = false;
-    let settled = false;
-    const startedAt = Date.now();
-    let fail: (error: Error) => void = () => undefined;
-    const limit = new Promise<never>((_, reject) => {
-      fail = reject;
-    });
-    const arm = (previous: NodeJS.Timeout | undefined, minutes: number, message: string) => {
-      if (previous !== undefined) {
-        clearTimeout(previous);
-        this.jobTimers.delete(previous);
-      }
-      const next: NodeJS.Timeout = setTimeout(() => {
-        this.jobTimers.delete(next);
-        fail(new Error(message));
-      }, minutes * 60_000);
-      next.unref();
-      this.jobTimers.add(next);
-      return next;
-    };
-    const resumeHint = "the calculation may still be running, and resuming starts it again";
-    timer = arm(
-      timer,
-      jobTimeoutMinutes,
-      `it did not finish within ${String(jobTimeoutMinutes)} minutes; ${resumeHint}`,
-    );
-    ctx.progress = () => {
-      // The search cannot be aborted, so a dropped job keeps reporting; it must not re-arm timers.
-      if (settled) return;
-      if (!reporting) {
-        reporting = true;
-        // The cap counts from the start of the job, not from the first report.
-        const remaining = Math.max(jobMaxMinutes - (Date.now() - startedAt) / 60_000, 0);
-        timer = arm(
-          timer,
-          remaining,
-          `it did not finish within ${String(jobMaxMinutes)} minutes; ${resumeHint}`,
-        );
-      }
-      idleTimer = arm(
-        idleTimer,
-        jobIdleTimeoutMinutes,
-        `it reported no progress for ${String(jobIdleTimeoutMinutes)} minutes; ${resumeHint}`,
-      );
-    };
-    // `async` so that a synchronous throw of the job is a rejection, not an escape from planning
-    void Promise.race([(async () => step.run(ctx))(), limit])
-      .then(
-        (value) =>
-          finish((tx) => {
-            tx.record.results[step.key] = {
-              type: step.type,
-              by: "server",
-              value,
-              at: this.now().toISOString(),
-            };
-          }),
-        (error: unknown) => {
-          this.options.logger?.error("background job failed", { runId, job: step.key, error });
-          return finish((tx) => {
-            tx.record.error = {
-              code: "job_failed",
-              message: `${step.label} failed: ${error instanceof Error ? error.message : String(error)}`,
-            };
-            tx.record.current = null;
-            tx.setPhase("failed");
-          });
-        },
-      )
-      .catch((error: unknown) => {
-        this.options.logger?.error("could not store a background job result", { runId, error });
-      })
-      .finally(() => {
-        settled = true;
-        for (const t of [timer, idleTimer]) {
-          if (t === undefined) continue;
-          clearTimeout(t);
-          this.jobTimers.delete(t);
-        }
-        if (this.jobs.get(runId)?.token === token) this.jobs.delete(runId);
+    // The job starts only after the run (with its marker and the count) is stored: a crash right
+    // after the start must find the marker, and a failed save must not leave a job behind.
+    const launch = () => {
+      // Timers fail the run when the job hangs (a stuck calc worker); the job itself cannot be
+      // aborted, so its late answer is dropped by the stale check in `finish`.
+      // A job that reports progress (the tree searches do, after every batch of calculations) is
+      // only failed when it goes quiet for `jobIdleTimeoutMinutes`, or at the hard cap
+      // `jobMaxMinutes`; a slow search on a busy pool is not a hang. Other jobs keep the plain
+      // `jobTimeoutMinutes`.
+      const { jobTimeoutMinutes, jobIdleTimeoutMinutes, jobMaxMinutes } = this.options.config;
+      let timer: NodeJS.Timeout | undefined;
+      let idleTimer: NodeJS.Timeout | undefined;
+      let reporting = false;
+      let settled = false;
+      const startedAt = Date.now();
+      let fail: (error: Error) => void = () => undefined;
+      const limit = new Promise<never>((_, reject) => {
+        fail = reject;
       });
+      const arm = (previous: NodeJS.Timeout | undefined, minutes: number, message: string) => {
+        if (previous !== undefined) {
+          clearTimeout(previous);
+          this.jobTimers.delete(previous);
+        }
+        const next: NodeJS.Timeout = setTimeout(() => {
+          this.jobTimers.delete(next);
+          fail(new Error(message));
+        }, minutes * 60_000);
+        next.unref();
+        this.jobTimers.add(next);
+        return next;
+      };
+      const resumeHint = "the calculation may still be running, and resuming starts it again";
+      timer = arm(
+        timer,
+        jobTimeoutMinutes,
+        `it did not finish within ${String(jobTimeoutMinutes)} minutes; ${resumeHint}`,
+      );
+      ctx.progress = () => {
+        // The search cannot be aborted, so a dropped job keeps reporting; it must not re-arm timers.
+        if (settled) return;
+        if (!reporting) {
+          reporting = true;
+          // The cap counts from the start of the job, not from the first report.
+          const remaining = Math.max(jobMaxMinutes - (Date.now() - startedAt) / 60_000, 0);
+          timer = arm(
+            timer,
+            remaining,
+            `it did not finish within ${String(jobMaxMinutes)} minutes; ${resumeHint}`,
+          );
+        }
+        idleTimer = arm(
+          idleTimer,
+          jobIdleTimeoutMinutes,
+          `it reported no progress for ${String(jobIdleTimeoutMinutes)} minutes; ${resumeHint}`,
+        );
+      };
+      // `async` so that a synchronous throw of the job is a rejection, not an escape from planning
+      void Promise.race([(async () => step.run(ctx))(), limit])
+        .then(
+          (value) =>
+            finish((tx) => {
+              delete tx.record.job;
+              tx.emit({
+                type: "job.state",
+                jobKey: step.key,
+                label: step.label,
+                state: "finished",
+                resumes,
+              });
+              tx.record.results[step.key] = {
+                type: step.type,
+                by: "server",
+                value,
+                at: this.now().toISOString(),
+              };
+            }),
+          (error: unknown) => {
+            // While the app closes, the closing pool is the expected cause; `finish` drops the answer.
+            const context = { runId, job: step.key, resumes, error };
+            if (this.stopped) this.options.logger?.warn("background job stopped", context);
+            else this.options.logger?.error("background job failed", context);
+            return finish((tx) => {
+              delete tx.record.job;
+              tx.emit({
+                type: "job.state",
+                jobKey: step.key,
+                label: step.label,
+                state: "failed",
+                resumes,
+              });
+              tx.record.error = {
+                code: "job_failed",
+                message: `${step.label} failed: ${error instanceof Error ? error.message : String(error)}`,
+              };
+              tx.record.current = null;
+              tx.setPhase("failed");
+            });
+          },
+        )
+        .catch((error: unknown) => {
+          this.options.logger?.error("could not store a background job result", { runId, error });
+        })
+        .finally(() => {
+          settled = true;
+          for (const t of [timer, idleTimer]) {
+            if (t === undefined) continue;
+            clearTimeout(t);
+            this.jobTimers.delete(t);
+          }
+          if (this.jobs.get(runId)?.token === token) this.jobs.delete(runId);
+        });
+    };
+    tx.afterCommit.push(launch);
+    tx.onRollback.push(() => {
+      if (this.jobs.get(runId)?.token === token) this.jobs.delete(runId);
+    });
+    return true;
   }
 
   private wait(text: string): ForgeStep {
@@ -1027,8 +1204,15 @@ export class ForgeEngine {
     const previous = this.locks.get(runId) ?? Promise.resolve();
     const task = previous.then(async () => {
       const tx = new Tx(this.load(runId), this.now);
-      const out = await fn(tx);
-      this.commit(tx);
+      let out: T;
+      try {
+        out = await fn(tx);
+        this.commit(tx);
+      } catch (error) {
+        for (const undo of tx.onRollback) undo();
+        throw error;
+      }
+      for (const start of tx.afterCommit) start();
       return out;
     });
     const settled = task.then(

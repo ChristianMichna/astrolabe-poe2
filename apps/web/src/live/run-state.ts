@@ -1,5 +1,7 @@
 import type { RunEvent } from "@astrolabe/contracts/events";
 
+type JobState = Extract<RunEvent, { type: "job.state" }>["state"];
+
 /** What the status strip shows about a run, derived from its event stream only. */
 export interface RunLive {
   readonly lastSeq: number;
@@ -14,6 +16,14 @@ export interface RunLive {
   readonly guideReady: boolean;
   /** Id of the finished guide (from `guide.ready`), for the export. */
   readonly guideId: string | undefined;
+  /** The background job that runs now (tree search, pricing); `resuming` = continued after a restart. */
+  readonly job:
+    | {
+        readonly label: string;
+        readonly state: Extract<JobState, "running" | "resuming">;
+        readonly resumes: number;
+      }
+    | undefined;
 }
 
 export const EMPTY_RUN: RunLive = {
@@ -28,6 +38,7 @@ export const EMPTY_RUN: RunLive = {
   question: undefined,
   guideReady: false,
   guideId: undefined,
+  job: undefined,
 };
 
 /** Folds one event into the state. Events at or below `lastSeq` are ignored (replays). */
@@ -39,6 +50,8 @@ export function applyRunEvent(state: RunLive, event: RunEvent): RunLive {
       return {
         ...next,
         phase: event.phase,
+        // A job runs only while the run plans; in every other phase nothing is calculated.
+        job: event.phase === "planning" ? next.job : undefined,
         question: event.phase === "waiting_user" ? next.question : undefined,
       };
     case "task.started":
@@ -72,5 +85,14 @@ export function applyRunEvent(state: RunLive, event: RunEvent): RunLive {
       return next;
     case "guide.ready":
       return { ...next, guideReady: true, guideId: event.guideId };
+    case "job.state":
+      // Finished, failed and cancelled jobs leave nothing to show here.
+      return {
+        ...next,
+        job:
+          event.state === "running" || event.state === "resuming"
+            ? { label: event.label, state: event.state, resumes: event.resumes }
+            : undefined,
+      };
   }
 }

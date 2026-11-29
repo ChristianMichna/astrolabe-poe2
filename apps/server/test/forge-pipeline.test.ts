@@ -621,12 +621,9 @@ describe("forge pipeline (agents)", () => {
       expect(run).toHaveBeenCalledTimes(2);
     });
 
-    it("does not store the failure a closing pool causes, and restarts the job later", async () => {
+    it("does not store the failure a closing pool causes", async () => {
       let fail: (e: Error) => void = () => undefined;
-      let calls = 0;
-      const run = vi.fn(() =>
-        ++calls === 1 ? new Promise((_, reject) => (fail = reject)) : Promise.resolve({}),
-      );
+      const run = vi.fn(() => new Promise((_, reject) => (fail = reject)));
       const engine = setup(jobPipeline(run));
       const { runId, sessionCode } = await engine.createRun(REQUEST, "job");
       await engine.attach(sessionCode);
@@ -634,8 +631,8 @@ describe("forge pipeline (agents)", () => {
       fail(new Error("pool closed"));
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect((await engine.view(runId)).phase).not.toBe("failed");
-      await vi.waitFor(async () => expect((await engine.next(runId)).kind).toBe("done"));
-      expect(run).toHaveBeenCalledTimes(2);
+      // The job runs again after the restart (forge-job-resume.test.ts), not on the closing engine.
+      expect(run).toHaveBeenCalledTimes(1);
     });
 
     it("drops the answer of a job whose stage was redone meanwhile", async () => {

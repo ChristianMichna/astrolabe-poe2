@@ -95,8 +95,25 @@ describe("RunEvent", () => {
       { ...base, type: "calc.completed", calcId: "calc-1" },
       { ...base, type: "calc.failed", error: { code: "timeout", message: "Fixture" } },
       { ...base, type: "guide.ready", guideId: runId },
+      {
+        ...base,
+        type: "job.state",
+        jobKey: "S5.tree",
+        label: "searching the tree",
+        state: "resuming",
+        resumes: 1,
+      },
     ];
     for (const e of events) expect(RunEvent.safeParse(e).error).toBeUndefined();
+  });
+
+  it("job.state names the job and one of five states", () => {
+    const job = { ...base, type: "job.state", jobKey: "S5.tree", label: "Fixture", resumes: 0 };
+    for (const state of ["running", "resuming", "finished", "failed", "cancelled"]) {
+      expect(RunEvent.safeParse({ ...job, state }).error).toBeUndefined();
+    }
+    expect(RunEvent.safeParse({ ...job, state: "paused" }).success).toBe(false);
+    expect(RunEvent.safeParse({ ...job, state: "running", resumes: -1 }).success).toBe(false);
   });
 
   it("rejects events without sequence number", () => {

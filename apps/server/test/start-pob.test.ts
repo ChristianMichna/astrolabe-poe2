@@ -2,9 +2,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import type { Pipeline } from "@astrolabe/agents";
+import { CalcFake } from "../src/calc/calc-fake.js";
+import { ForgeEngine } from "../src/engine/forge-engine.js";
 import { createMemoryLogger } from "../src/logger.js";
 import { startServer, type PobPool } from "../src/start.js";
-import { writeFixtureRelease } from "./fixtures.js";
+import { RunStore } from "../src/store/run-store.js";
+import { CONFIG, REQUEST, RELEASE, fixtureCatalog, writeFixtureRelease } from "./fixtures.js";
 
 const root = join(import.meta.dirname, "../../..");
 
@@ -49,5 +53,41 @@ describe("startServer with the PoB engine", () => {
     const pool = fakePool();
     await expect(startServer(options(pool, join(root, "does-not-exist.json")))).rejects.toThrow();
     expect(pool.closed).toBe(1);
+  });
+
+  it("looks at runs that were running a job when the app stopped (marker of a run the pipeline plans differently now is dropped)", async () => {
+    const opts = options(fakePool(), join(root, "config/optimizer/tree.json"));
+    // An earlier start of the app left a run with a job marker behind.
+    const oldPipeline: Pipeline = {
+      id: "forge",
+      plan: () => ({
+        kind: "job",
+        key: "J.old",
+        type: "S3.evaluate",
+        label: "calculating",
+        run: () => new Promise<never>(() => undefined),
+      }),
+    };
+    const store = new RunStore(opts.databasePath);
+    const engine = new ForgeEngine({
+      store,
+      catalog: fixtureCatalog(),
+      calc: new CalcFake({ dataReleaseId: RELEASE }),
+      config: CONFIG,
+      pipelines: [oldPipeline],
+      calcProfiles: ["default"],
+    });
+    const { runId, sessionCode } = await engine.createRun(REQUEST, "forge");
+    await engine.attach(sessionCode);
+    expect(store.load(runId)?.job?.key).toBe("J.old");
+    engine.stopJobs();
+    store.close();
+
+    const { app, store: running } = await startServer(opts);
+    // The resume runs in the background right after the start.
+    // The real forge pipeline plans something else now (the fixture request does not fit it, so
+    // the run stops visibly with its own error); the old job is not started again.
+    await vi.waitFor(() => expect(running.load(runId)?.job).toBeUndefined());
+    await app.close();
   });
 });

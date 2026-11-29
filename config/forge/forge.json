@@ -6,6 +6,7 @@
   "waitLongPollSeconds": 20,
   "waitRetryAfterSeconds": 5,
   "jobTimeoutMinutes": 90,
+  "jobMaxResumes": 3,
   "jobIdleTimeoutMinutes": 20,
   "jobMaxMinutes": 720,
   "attachFailuresPerMinute": 10,
