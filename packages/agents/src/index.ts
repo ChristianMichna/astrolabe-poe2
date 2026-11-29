@@ -8,6 +8,7 @@ export {
   withMinionStats,
   type MinionStatsConfig,
 } from "./minion-stats.js";
+export { gemLevelFits, highestUsableGemLevel, type AttributeTotals } from "./gem-levels.js";
 export {
   defineTask,
   type AnyTaskSpec,
@@ -49,6 +50,7 @@ export {
 export { requestContext, requestView } from "./stages/context.js";
 export {
   GemSetupSubmission,
+  gemLevelFindings,
   S5_GEMS_KEY,
   S5_STEER_KEY,
   S5_TARGET_KEY,

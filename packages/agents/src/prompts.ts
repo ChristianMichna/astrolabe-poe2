@@ -32,6 +32,7 @@ export const S5_GEMS = (mainSkillPreset: boolean): string =>
     mainSkillPreset
       ? "The main setup must use the player's main skill."
       : "Pick the main skill that best fits the player's idea.",
+    "Put every gem at the highest level its catalog levels allow at targetCharacterLevel, at most maxGemLevel (catalog_get shows each level's requirement); the check sends other levels back. The attribute requirements of these levels are met later by the passive tree and the gear, so a calculation on the empty tree may warn about them.",
     "Use calc_evaluate (always with the runId) to compare setups before you submit; explain each choice in rationale without typing numbers.",
     NO_MEMORY_RULES,
   ].join(" ");

@@ -9,9 +9,10 @@ import {
   SkillSetup,
   TargetBuild,
 } from "@astrolabe/contracts/build";
-import type { DataRelease, PassiveNode } from "@astrolabe/contracts/catalog";
+import { type DataRelease, Gem, type PassiveNode } from "@astrolabe/contracts/catalog";
 import { PassiveNodeId, type JsonValue } from "@astrolabe/contracts/common";
 import type { StageConfig } from "../config.js";
+import { highestUsableGemLevel } from "../gem-levels.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext, type PlanStep } from "../pipeline.js";
 import { S5_GEMS, S5_STEER } from "../prompts.js";
 import { requestContext } from "./context.js";
@@ -97,6 +98,50 @@ export function targetStart(
   };
 }
 
+/**
+ * Gem levels of an S5 setup that are not the highest level the catalog allows at the target's
+ * character level (at most `maxGemLevel`). The level follows from catalog data, so it is not
+ * Claude's choice: a wrong one goes back with the level it must be. Attribute requirements are
+ * not checked here (the setup is measured on an empty tree without gear); the tree and the gear
+ * meet them later and gate G3 checks every stage.
+ */
+export function gemLevelFindings(
+  ctx: Pick<PipelineContext, "catalog">,
+  skills: GemSetupSubmission["skills"],
+  characterLevel: number,
+  maxGemLevel: number,
+): Finding[] {
+  const findings: Finding[] = [];
+  skills.forEach((setup, i) => {
+    const refs = [
+      { path: `/skills/${String(i)}/gem/level`, ref: setup.gem },
+      ...setup.supports.map((ref, j) => ({
+        path: `/skills/${String(i)}/supports/${String(j)}/level`,
+        ref,
+      })),
+    ];
+    for (const { path, ref } of refs) {
+      const entry = ctx.catalog.get({ kind: "gem", id: ref.gemId });
+      if (entry === undefined) continue; // unknown gems are the catalog gate's finding
+      const gem = Gem.parse(entry.entity);
+      const expected = highestUsableGemLevel(gem, characterLevel, maxGemLevel);
+      if (ref.level === expected) continue;
+      const known = gem.levels.some((l) => l.level === ref.level);
+      findings.push({
+        gate: "G3",
+        severity: "error",
+        code: known ? "gem_level_not_usable_highest" : "gem_level_unknown",
+        message: known
+          ? `${gem.name} must be at level ${String(expected)}: the highest level its catalog requirement allows at character level ${String(characterLevel)} (at most ${String(maxGemLevel)}).`
+          : `${gem.name} has no level ${String(ref.level)} in the catalog; use level ${String(expected)}.`,
+        path,
+        entity: { kind: "gem", id: ref.gemId },
+      });
+    }
+  });
+  return findings;
+}
+
 /** S5 part 1: the skill gem setup, checked against the exclusions and measured with PoB. */
 export function gemTask(
   ctx: PipelineContext,
@@ -114,6 +159,8 @@ export function gemTask(
       request: requestContext(ctx),
       chosen,
       skeletonEvaluation: JSON.parse(JSON.stringify(evaluation)) as JsonValue,
+      targetCharacterLevel: s5.level,
+      maxGemLevel: config.maxGemLevel,
     },
     schema: GemSetupSubmission,
     allowedTools: ["catalog_search", "catalog_get", "calc_evaluate"],
@@ -167,6 +214,7 @@ export function gemTask(
           ]),
         ),
       );
+      findings.push(...gemLevelFindings(checkCtx, s.skills, s5.level, config.maxGemLevel));
       if (findings.length > 0) return findings;
       const outcomes = await checkCtx.calc.calculate({
         state: targetStart(evaluation.skeleton, s, s5),
