@@ -176,7 +176,10 @@ export function rawSnapshot() {
             level: 1,
             attributes: {},
             values: { "cost.Mana": 5 },
-            texts: [{ label: "Fake Set", lines: ["Fake line one", ""] }, { lines: {} }],
+            texts: [
+              { label: "Fake Set", lines: ["Fake line one", "", "Fake line two\nFake line three"] },
+              { lines: {} },
+            ],
             textErrors: {},
           },
           {
@@ -184,8 +187,8 @@ export function rawSnapshot() {
             levelRequirement: 3,
             attributes: { int: 9 },
             values: { "cost.Mana": 6 },
-            texts: {},
-            textErrors: ["stat set 1: fake failure"],
+            texts: [{ label: "Fake Set", lines: ["Fake partial line"] }],
+            textErrors: ["stat set 2: fake failure"],
           },
         ],
       },

@@ -774,17 +774,19 @@ function gemLevelStats(
   return stats;
 }
 
-/** The texts PoB rendered for a gem level's stat sets; lines PoB left empty are dropped. */
+/**
+ * The texts PoB rendered for a gem level's stat sets. A text with line breaks holds several
+ * lines of the game's tooltip and is split into them; empty lines are dropped.
+ */
 function gemStatSetTexts(texts: Json | undefined): { label?: string; lines: string[] }[] {
   return list(texts).map((t) => {
     const o = obj(t);
     const label = str(o.label);
     return {
       ...(label !== undefined ? { label } : {}),
-      lines: list(o.lines).flatMap((l) => {
-        const line = str(l);
-        return line === undefined ? [] : [line];
-      }),
+      lines: list(o.lines).flatMap((l) =>
+        typeof l === "string" ? l.split("\n").flatMap((part) => str(part.trim()) ?? []) : [],
+      ),
     };
   });
 }
@@ -819,13 +821,16 @@ function normalizeGems(raw: RawKinds, ctx: Context): Record<string, unknown>[] {
       for (const [k, v] of Object.entries(obj(o.attributes)))
         if (typeof v === "number") attributes[k] = v;
       const reqLevel = num(o.levelRequirement);
-      for (const error of list(o.textErrors))
+      const textErrors = list(o.textErrors);
+      for (const error of textErrors)
         ctx.warn("gem", id, `level ${String(level)}: PoB cannot render ${String(error)}`);
       return {
         level,
         requirements: { ...(reqLevel !== undefined ? { level: reqLevel } : {}), attributes },
         stats: gemLevelStats(statSet, level, id, ctx),
-        statSetTexts: gemStatSetTexts(o.texts),
+        // a level with a set PoB cannot render has no texts at all: a card never shows part of
+        // a gem as if it were all of it
+        statSetTexts: textErrors.length > 0 ? [] : gemStatSetTexts(o.texts),
       };
     });
     if (levels.length === 0) ctx.error("gem", id, `no level data for PoB gem ${pobId}`);

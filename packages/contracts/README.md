@@ -213,7 +213,10 @@ Spiels) und jede Gem-Stufe `statSetTexts` (`GemStatSetText`: Label des Stat-Sets
 Zeilen, die Path of Building mit den Stat-Beschreibungen des Spiels für diese Stufe rendert;
 Default leer für ältere Releases). Das sind Spieldaten wie Mod-Texte; gemessene Werte eines
 Builds kommen weiter aus PoB-Rechnungen. Die Hover-Karte einer Gem (`GuideEntityCard` `gem`)
-füllt daraus `description` und `statSets`.
+füllt daraus `description` und `statSets`. `PRESENTATION_ONLY_FIELDS` nennt dazu `/description`
+und `/levels/*/statSetTexts` (`*` = Array-Index; Pfade darunter zählen mit, geprüft über
+`isPresentationOnlyField`): neue oder umformulierte Texte lösen bei der Patch-Prüfung keine
+Neuberechnung aus, geänderte Stats weiter schon.
 
 Seit 0.38.0 hat `GuideView` die Hover-Karten `entities` (`GuideEntityCard`, Schlüssel wie
 `names`: `<kind>:<id>`) für jede Entität, die der Guide nennt: `item` (Basis oder Unique als

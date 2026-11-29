@@ -214,7 +214,7 @@ describe("entity cards", () => {
       ],
       untranslated: 0,
     });
-    // a single set is named after the gem itself: no label
+    // a set named after the gem itself has no caption
     expect(card("gem", "FixTextGem", new Map([["FixTextGem", 2]]))).toMatchObject({
       statSets: [{ lines: ["Fixture only line"] }],
     });

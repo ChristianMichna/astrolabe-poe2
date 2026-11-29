@@ -148,7 +148,10 @@ describe("normalizeCatalog", () => {
             level: 1,
             requirements: { attributes: {} },
             stats: { fake_constant: 4, fake_alpha: 10 },
-            statSetTexts: [{ label: "Fake Set", lines: ["Fake line one"] }, { lines: [] }],
+            statSetTexts: [
+              { label: "Fake Set", lines: ["Fake line one", "Fake line two", "Fake line three"] },
+              { lines: [] },
+            ],
           },
           {
             level: 2,
@@ -162,7 +165,7 @@ describe("normalizeCatalog", () => {
     expect(warnings).toContainEqual({
       kind: "gem",
       id: "Metadata/Fake/Game/GemA",
-      message: "level 2: PoB cannot render stat set 1: fake failure",
+      message: "level 2: PoB cannot render stat set 2: fake failure",
     });
     expect(summary.gemInterpolatedStatValues).toBe(2);
     expect(summary.gemAdditionalStatSets).toBe(1);

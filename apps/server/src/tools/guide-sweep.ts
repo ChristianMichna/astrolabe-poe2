@@ -1,5 +1,5 @@
 import {
-  PRESENTATION_ONLY_FIELDS,
+  isPresentationOnlyField,
   GuideRemeasureErrorCode,
   GuideRevalidateErrorCode,
   samePobVersion,
@@ -63,16 +63,16 @@ export interface GuideSweepDeps {
 const GUIDE_ID = z.uuid();
 
 /**
- * A check stored before picture changes stopped counting (contracts 0.39.0) lists a finding that
- * only changed a picture; it is made again so the guide does not wait for a recalculation it does
- * not need.
+ * A check stored before picture changes (contracts 0.39.0) and gem text changes (0.41.0) stopped
+ * counting lists a finding that only changed one of them; it is made again so the guide does not
+ * wait for a recalculation it does not need.
  */
 function countsPictures(status: PatchStatus): boolean {
   return status.findings.some(
     (f) =>
       f.impact === "changed" &&
       f.fields !== undefined &&
-      f.fields.some((field) => PRESENTATION_ONLY_FIELDS.includes(field.path)),
+      f.fields.some((field) => isPresentationOnlyField(field.path)),
   );
 }
 

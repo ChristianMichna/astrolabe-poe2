@@ -42,10 +42,28 @@ export type AssetPath = ReleasePath;
 
 /**
  * Entity fields (JSON pointers, as `FieldChange.path` gives them) that only change how an entity
- * looks in the app, never what it does in the game: a new or changed picture does not touch a
- * guide's choices or numbers, so the patch check of a guide (F-19) does not count it as a change.
+ * looks or reads in the app, never what it does in the game: a new picture, or a new wording of a
+ * gem's description and stat texts (what a gem does is in its stats, which still count), does not
+ * touch a guide's choices or numbers, so the patch check of a guide (F-19) does not count it as a
+ * change. `*` stands for one array index; a pointer below a listed field counts as that field.
  */
-export const PRESENTATION_ONLY_FIELDS: readonly string[] = Object.freeze(["/icon"]);
+export const PRESENTATION_ONLY_FIELDS: readonly string[] = Object.freeze([
+  "/icon",
+  "/description",
+  "/levels/*/statSetTexts",
+]);
+
+/** Whether a changed field (JSON pointer) is one of `PRESENTATION_ONLY_FIELDS` or below one. */
+export function isPresentationOnlyField(path: string): boolean {
+  const segments = path.split("/");
+  return PRESENTATION_ONLY_FIELDS.some((field) => {
+    const pattern = field.split("/");
+    return (
+      segments.length >= pattern.length &&
+      pattern.every((p, i) => p === segments[i] || (p === "*" && /^\d+$/.test(segments[i] ?? "")))
+    );
+  });
+}
 
 /** A stat with its roll range. min === max for fixed values. */
 export const StatRange = z
