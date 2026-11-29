@@ -383,6 +383,51 @@ describe("EntityTooltip", () => {
   });
 });
 
+describe("React nodes in card texts (sub-cards on words)", () => {
+  it("renders nodes in the description, the line groups and a modifier's content", () => {
+    render(
+      <>
+        <EntityTooltip
+          entity={{
+            ...gem,
+            description: (
+              <>
+                Hits apply <strong>Fixture Word</strong>
+              </>
+            ),
+            lineGroups: [{ lines: [<em key="a">Group node</em>] }],
+          }}
+        />
+        <ItemTooltip
+          item={{
+            id: "fixture/item",
+            rarity: "normal",
+            name: "Fixture Item",
+            baseType: "Fixture Item",
+            itemClass: "Fixture Class",
+            properties: [],
+            requirements: [],
+            implicits: [
+              {
+                id: "i1",
+                text: "Plain line",
+                content: <span data-testid="mod-node">Node line</span>,
+                kind: "implicit",
+              },
+            ],
+            explicits: [],
+            provenance: { kind: "sample", fixture: "test" },
+          }}
+        />
+      </>,
+    );
+    expect(screen.getByText("Fixture Word").tagName).toBe("STRONG");
+    expect(screen.getByText("Group node").tagName).toBe("EM");
+    expect(screen.getByTestId("mod-node").textContent).toBe("Node line");
+    expect(screen.queryByText("Plain line")).toBeNull();
+  });
+});
+
 describe("ItemTooltip art", () => {
   it("shows the item image when it has one", () => {
     const { container } = render(
