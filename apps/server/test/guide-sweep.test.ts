@@ -3,6 +3,7 @@ import { DataReleaseId } from "@astrolabe/contracts";
 import { ForgeError } from "../src/engine/errors.js";
 import { createMemoryLogger } from "../src/logger.js";
 import { RunStore } from "../src/store/run-store.js";
+import { RemeasureStoppedError } from "../src/tools/guide-remeasure.js";
 import { GuideSweeper } from "../src/tools/guide-sweep.js";
 
 const CURRENT = DataReleaseId.parse("poe2-9.8.9+r1");
@@ -54,7 +55,7 @@ describe("GuideSweeper", () => {
       return Promise.resolve(status(CURRENT));
     });
     await s.run();
-    expect(s.view().guides[0]?.outcome.kind).toBe("status");
+    expect(s.view().guides[0]?.outcome?.kind).toBe("status");
     await s.run();
     expect(calls).toBe(1);
     await s.run({ force: true });
@@ -200,5 +201,316 @@ describe("RunStore guide helpers", () => {
       outcome: { code: "guide_invalid" },
     });
     expect(store.listGuideIds()).toEqual([]);
+  });
+});
+
+describe("GuideSweeper re-measurement after a Path of Building update (F-19)", () => {
+  const NEW_POB = "v10.0.0";
+  const SETTINGS_VERSION = "t-1";
+  const remeasured = (
+    guideId: string,
+    verdict: "current" | "outdated" | "failed",
+    revision = 0,
+  ) => ({
+    schemaVersion: 1,
+    guideId,
+    guideRevision: revision,
+    fromPobVersion: "v9.9.9",
+    toPobVersion: NEW_POB,
+    checkedAt: "2026-11-26T08:00:00.000Z",
+    settings: {
+      version: SETTINGS_VERSION,
+      compareStats: ["CombinedDPS"],
+      tolerance: { relative: 0.01, absolute: 0.5 },
+    },
+    verdict,
+    stages: [
+      verdict === "failed"
+        ? {
+            status: "failed",
+            stageKey: "s1",
+            calcProfile: "mapping",
+            error: { code: "calc_failed", message: "PoB crashed" },
+          }
+        : verdict === "outdated"
+          ? {
+              status: "moved",
+              stageKey: "s1",
+              calcProfile: "mapping",
+              beforeCalcId: "c1",
+              afterCalcId: "c2",
+              drifts: [{ stat: "CombinedDPS", kind: "moved" }],
+            }
+          : {
+              status: "unchanged",
+              stageKey: "s1",
+              calcProfile: "mapping",
+              beforeCalcId: "c1",
+              afterCalcId: "c2",
+            },
+    ],
+  });
+
+  interface Setup {
+    store: RunStore;
+    run: (id: string, options?: { stopped?: () => boolean }) => Promise<unknown>;
+    measuredWith?: (id: string) => { pobVersion: string; revision: number } | undefined;
+    builtWith?: (id: string) => string | undefined;
+    revalidate?: () => Promise<unknown>;
+    settingsVersion?: () => string;
+    logger?: ReturnType<typeof createMemoryLogger>;
+  }
+
+  function withRemeasure(setup: Setup) {
+    const settingsVersion = setup.settingsVersion ?? (() => SETTINGS_VERSION);
+    return new GuideSweeper({
+      listGuideIds: () => IDS,
+      revalidate: (setup.revalidate ?? (() => Promise.resolve(status(CURRENT)))) as never,
+      builtWith: setup.builtWith ?? (() => OLD),
+      save: (g, to, outcome, at, r) => setup.store.savePatchCheck(g, to, outcome, at, r),
+      list: (to) => setup.store.listPatchChecks(to),
+      currentReleaseId: CURRENT,
+      remeasure: {
+        pobVersion: NEW_POB,
+        get settingsVersion() {
+          return settingsVersion();
+        },
+        measuredWith: setup.measuredWith ?? (() => ({ pobVersion: "v9.9.9", revision: 0 })),
+        run: setup.run as never,
+      },
+      now: () => new Date("2026-11-26T08:00:00Z"),
+      logger: setup.logger ?? createMemoryLogger(),
+    });
+  }
+
+  it("re-measures guides measured with another PoB and keeps the verdict next to the catalog check", async () => {
+    IDS = [ID.a, ID.b];
+    const store = new RunStore(":memory:");
+    const calls: string[] = [];
+    const s = withRemeasure({
+      store,
+      run: (id) => {
+        calls.push(id);
+        return Promise.resolve(remeasured(id, "outdated"));
+      },
+      // b was measured with the current PoB already ("v" or not)
+      measuredWith: (id) => ({ pobVersion: id === ID.b ? "10.0.0" : "v9.9.9", revision: 0 }),
+    });
+    await s.run();
+    expect(calls).toEqual([ID.a]);
+    const [a, b] = s.view().guides;
+    expect(a?.outcome?.kind).toBe("status");
+    expect(a?.remeasure).toMatchObject({ kind: "status", status: { verdict: "outdated" } });
+    expect(b?.remeasure).toBeUndefined();
+    // stored: a second run does not measure again
+    await s.run();
+    expect(calls).toEqual([ID.a]);
+    IDS = ALL;
+  });
+
+  it("re-measures a guide of the current data release when only the PoB version changed", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let revalidations = 0;
+    let calls = 0;
+    const s = withRemeasure({
+      store,
+      builtWith: () => CURRENT,
+      revalidate: () => {
+        revalidations += 1;
+        return Promise.resolve(status(CURRENT));
+      },
+      run: (id) => {
+        calls += 1;
+        return Promise.resolve(remeasured(id, "outdated"));
+      },
+    });
+    await s.run();
+    expect(revalidations).toBe(0);
+    expect(calls).toBe(1);
+    const [row] = s.view().guides;
+    expect(row?.outcome).toBeUndefined();
+    expect(row?.remeasure).toMatchObject({ status: { verdict: "outdated" } });
+    await s.run();
+    expect(calls).toBe(1);
+    IDS = ALL;
+  });
+
+  it("records failures with what was attempted and repeats them only when that changes", async () => {
+    IDS = [ID.a, ID.b, ID.c];
+    const logger = createMemoryLogger();
+    const store = new RunStore(":memory:", logger);
+    const calls: string[] = [];
+    let revision = 0;
+    let settingsVersion = SETTINGS_VERSION;
+    const s = withRemeasure({
+      store,
+      logger,
+      settingsVersion: () => settingsVersion,
+      run: (id) => {
+        calls.push(id);
+        if (id === ID.a) return Promise.reject(new ForgeError("calc_unavailable", "Catalog only."));
+        if (id === ID.b) return Promise.reject(new Error("boom /secret/path"));
+        return Promise.resolve({
+          ...remeasured(id, "failed", revision),
+          settings: { ...remeasured(id, "failed").settings, version: settingsVersion },
+        });
+      },
+      measuredWith: () => ({ pobVersion: "v9.9.9", revision }),
+    });
+    await s.run();
+    const view = s.view().guides.map((g) => g.remeasure);
+    expect(view[0]).toEqual({
+      kind: "error",
+      code: "calc_unavailable",
+      message: "Catalog only.",
+      pobVersion: NEW_POB,
+      settingsVersion: SETTINGS_VERSION,
+      guideRevision: 0,
+    });
+    expect(view[1]).toMatchObject({ kind: "error", code: "internal", pobVersion: NEW_POB });
+    expect(JSON.stringify(view[1])).not.toContain("/secret");
+    expect(view[2]).toMatchObject({ kind: "status", status: { verdict: "failed" } });
+    expect(logger.entries.some((e) => e.message === "guide re-measurement failed")).toBe(true);
+    expect(logger.entries.some((e) => e.message === "a guide could not be re-measured")).toBe(true);
+    // the same attempt is not repeated on every start
+    await s.run();
+    expect(calls).toEqual([ID.a, ID.b, ID.c]);
+    // a new guide revision or new settings make it run again, and so does a refresh
+    revision = 1;
+    await s.run();
+    expect(calls).toHaveLength(6);
+    settingsVersion = "t-2";
+    await s.run();
+    expect(calls).toHaveLength(9);
+    await s.run({ force: true });
+    expect(calls).toHaveLength(12);
+    IDS = ALL;
+  });
+
+  it("checks again a guide whose stored check predates the re-measurement, keeping its catalog verdict", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    store.savePatchCheck(
+      ID.a,
+      CURRENT,
+      { kind: "status", status: status(CURRENT) } as never,
+      "2026-11-25T08:00:00.000Z",
+    );
+    let calls = 0;
+    let revalidations = 0;
+    const s = withRemeasure({
+      store,
+      revalidate: () => {
+        revalidations += 1;
+        return Promise.resolve(status(CURRENT));
+      },
+      run: (id) => {
+        calls += 1;
+        return Promise.resolve(remeasured(id, "current"));
+      },
+    });
+    await s.run();
+    expect(calls).toBe(1);
+    expect(revalidations).toBe(0);
+    const [row] = s.view().guides;
+    expect(row?.outcome?.kind).toBe("status");
+    expect(row?.remeasure).toMatchObject({ status: { verdict: "current" } });
+    IDS = ALL;
+  });
+
+  it("keeps a stored re-measurement when only the catalog check is repeated", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let calls = 0;
+    let fail = true;
+    const s = withRemeasure({
+      store,
+      revalidate: () =>
+        fail
+          ? Promise.reject(new ForgeError("diff_missing", "chain incomplete"))
+          : Promise.resolve(status(CURRENT)),
+      run: (id) => {
+        calls += 1;
+        return Promise.resolve(remeasured(id, "outdated"));
+      },
+    });
+    await s.run();
+    expect(s.view().guides[0]?.outcome).toMatchObject({ kind: "error" });
+    fail = false;
+    await s.run();
+    expect(calls).toBe(1);
+    const [row] = s.view().guides;
+    expect(row?.outcome?.kind).toBe("status");
+    expect(row?.remeasure).toMatchObject({ status: { verdict: "outdated" } });
+    IDS = ALL;
+  });
+
+  it("stores nothing when the sweep is stopped during a re-measurement", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let sawStop = false;
+    const s: GuideSweeper = withRemeasure({
+      store,
+      run: (_id, options) => {
+        void s.stop();
+        sawStop = options?.stopped?.() === true;
+        return Promise.reject(new RemeasureStoppedError(ID.a));
+      },
+    });
+    await s.run();
+    expect(sawStop).toBe(true);
+    expect(store.listPatchChecks(CURRENT)).toEqual([]);
+    IDS = ALL;
+  });
+
+  it("shows a damaged stored re-measurement as an internal error", () => {
+    const logger = createMemoryLogger();
+    const store = new RunStore(":memory:", logger);
+    const ok = { kind: "status", status: status(CURRENT) } as never;
+    store.savePatchCheck(ID.a, CURRENT, ok, "2026-11-26T08:00:00.000Z", {
+      kind: "error",
+      code: "from_the_future",
+      message: "x",
+    } as never);
+    const [row] = store.listPatchChecks(CURRENT);
+    expect(row?.outcome?.kind).toBe("status");
+    expect(row?.remeasure).toMatchObject({ kind: "error", code: "internal" });
+    expect(logger.entries.filter((e) => e.level === "error")).toHaveLength(1);
+  });
+
+  it("shows a row with neither part as damaged", () => {
+    const logger = createMemoryLogger();
+    const store = new RunStore(":memory:", logger);
+    store.savePatchCheck(ID.a, CURRENT, null, "2026-11-26T08:00:00.000Z", null);
+    const [row] = store.listPatchChecks(CURRENT);
+    expect(row?.outcome).toMatchObject({ kind: "error", code: "internal" });
+  });
+
+  it("adds the re-measurement column to a database an older version created, also twice", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { DatabaseSync } = await import("node:sqlite");
+    const path = join(mkdtempSync(join(tmpdir(), "astrolabe-sweep-")), "old.sqlite");
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE patch_checks (guide_id TEXT NOT NULL, to_release_id TEXT NOT NULL,
+      outcome TEXT NOT NULL, checked_at TEXT NOT NULL, PRIMARY KEY (guide_id, to_release_id))`);
+    old
+      .prepare("INSERT INTO patch_checks VALUES (?, ?, ?, ?)")
+      .run(
+        ID.a,
+        CURRENT,
+        JSON.stringify({ kind: "status", status: status(CURRENT) }),
+        "2026-11-25T08:00:00.000Z",
+      );
+    old.close();
+    const first = new RunStore(path);
+    const second = new RunStore(path);
+    const [row] = second.listPatchChecks(CURRENT);
+    expect(row?.outcome?.kind).toBe("status");
+    expect(row?.remeasure).toBeUndefined();
+    first.close();
+    second.close();
   });
 });

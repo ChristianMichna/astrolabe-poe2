@@ -1,0 +1,27 @@
+{
+  "$comment": "Re-measurement of stored guides after the Path of Building version changed (F-19, apps/server GuideSweeper). `compareStats` are PoB output names (the numbers the guide page and the S10 gates read, see config/web/guide-stats.json and config/agents/stages.json); a stat absent in both results is skipped. A stat moved when |after - before| > max(absolute, relative * |before|). These are display tolerances for 'the guide is outdated', deliberately looser than the regression tolerance of evals/golden/config.json. Changing this file changes which guides count as outdated: bump `version`.",
+  "version": "remeasure-1",
+  "compareStats": [
+    "CombinedDPS",
+    "MinionCombinedDPS",
+    "TotalEHP",
+    "Life",
+    "EnergyShield",
+    "Mana",
+    "Spirit",
+    "SpiritUnreserved",
+    "FireResist",
+    "ColdResist",
+    "LightningResist",
+    "ChaosResist",
+    "MissingFireResist",
+    "MissingColdResist",
+    "MissingLightningResist",
+    "Armour",
+    "Evasion"
+  ],
+  "tolerance": {
+    "relative": 0.01,
+    "absolute": 0.5
+  }
+}

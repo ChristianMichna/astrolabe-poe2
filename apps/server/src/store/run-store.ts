@@ -7,7 +7,7 @@ import { collectCalcIds, type GuideFile, type GuideListItem } from "@astrolabe/c
 import { ForgeError } from "../engine/errors.js";
 import { RunRecord } from "../engine/run-record.js";
 import type { Logger } from "../logger.js";
-import { GuidePatchCheck, PatchCheckOutcome } from "@astrolabe/contracts";
+import { GuidePatchCheck, PatchCheckOutcome, RemeasureOutcome } from "@astrolabe/contracts";
 
 /**
  * SQLite store for runs and their event log (node:sqlite, no native
@@ -53,6 +53,26 @@ export class RunStore {
         PRIMARY KEY (run_id, seq)
       );
     `);
+    this.migrate();
+  }
+
+  /** Adds columns that newer versions need to a database an older version created. */
+  private migrate(): void {
+    const hasRemeasure = (): boolean =>
+      this.db
+        .prepare("PRAGMA table_info(patch_checks)")
+        .all()
+        .some((c) => c["name"] === "remeasure");
+    if (hasRemeasure()) return;
+    try {
+      // F-19 (contracts 0.33.0): the re-measurement after a Path of Building update; NULL = none.
+      this.db.exec("ALTER TABLE patch_checks ADD COLUMN remeasure TEXT");
+    } catch (error) {
+      // Another process may have added it in the meantime (two starts on one database).
+      if (!hasRemeasure()) {
+        throw new Error("Adding the remeasure column to patch_checks failed", { cause: error });
+      }
+    }
   }
 
   load(runId: string): RunRecord | undefined {
@@ -189,20 +209,36 @@ export class RunStore {
     return ids;
   }
 
-  /** Keeps the outcome of the newest revalidation of a guide against a release (replaces an older one). */
+  /**
+   * Keeps the outcome of the newest revalidation of a guide against a release (replaces an older
+   * one), with the re-measurement if the Path of Building version changed too.
+   */
   savePatchCheck(
     guideId: string,
     toReleaseId: string,
-    outcome: PatchCheckOutcome,
+    outcome: PatchCheckOutcome | null | undefined,
     checkedAt: string,
+    remeasure?: RemeasureOutcome | null,
   ): void {
+    // `undefined` keeps the stored part, `null` stores "none". A missing catalog check is the JSON
+    // text `null` (the column predates it and is NOT NULL), a missing re-measurement SQL NULL.
     this.db
       .prepare(
-        `INSERT INTO patch_checks (guide_id, to_release_id, outcome, checked_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT(guide_id, to_release_id) DO UPDATE SET outcome = excluded.outcome,
+        `INSERT INTO patch_checks (guide_id, to_release_id, outcome, checked_at, remeasure) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(guide_id, to_release_id) DO UPDATE SET
+           outcome = CASE WHEN ? THEN patch_checks.outcome ELSE excluded.outcome END,
+           remeasure = CASE WHEN ? THEN patch_checks.remeasure ELSE excluded.remeasure END,
            checked_at = excluded.checked_at`,
       )
-      .run(guideId, toReleaseId, JSON.stringify(outcome), checkedAt);
+      .run(
+        guideId,
+        toReleaseId,
+        JSON.stringify(outcome ?? null),
+        checkedAt,
+        remeasure === undefined || remeasure === null ? null : JSON.stringify(remeasure),
+        outcome === undefined ? 1 : 0,
+        remeasure === undefined ? 1 : 0,
+      );
   }
 
   /**
@@ -215,7 +251,7 @@ export class RunStore {
     const checks: GuidePatchCheck[] = [];
     const rows = this.db
       .prepare(
-        "SELECT guide_id, outcome, checked_at FROM patch_checks WHERE to_release_id = ? ORDER BY guide_id",
+        "SELECT guide_id, outcome, checked_at, remeasure FROM patch_checks WHERE to_release_id = ? ORDER BY guide_id",
       )
       .all(toReleaseId);
     for (const row of rows) {
@@ -234,10 +270,21 @@ export class RunStore {
       } catch (error) {
         problem = error;
       }
-      const outcome = PatchCheckOutcome.safeParse(raw);
+      const remeasure = this.parseRemeasure(row["remeasure"], guideId.data, toReleaseId);
+      const withRemeasure = remeasure === undefined ? {} : { remeasure };
+      // `null`: no catalog check (same release, only the PoB version changed), valid only with a re-measurement.
+      const noCatalogCheck = problem === undefined && raw === null && remeasure !== undefined;
+      const outcome = noCatalogCheck
+        ? ({ success: true, data: undefined } as const)
+        : PatchCheckOutcome.safeParse(raw);
       const checkedAt = GuidePatchCheck.shape.checkedAt.safeParse(row["checked_at"]);
       if (outcome.success && checkedAt.success) {
-        checks.push({ guideId: guideId.data, outcome: outcome.data, checkedAt: checkedAt.data });
+        checks.push({
+          guideId: guideId.data,
+          ...(outcome.data === undefined ? {} : { outcome: outcome.data }),
+          ...withRemeasure,
+          checkedAt: checkedAt.data,
+        });
         continue;
       }
       this.logger?.error("a stored guide check does not match the contract", {
@@ -254,9 +301,38 @@ export class RunStore {
           code: "internal",
           message: "The stored check result is damaged. The app log has details.",
         },
+        ...withRemeasure,
       });
     }
     return checks;
+  }
+
+  /** The stored re-measurement of a check; a damaged one is logged and shown as an `internal` error, never dropped. */
+  private parseRemeasure(
+    value: unknown,
+    guideId: string,
+    toReleaseId: string,
+  ): RemeasureOutcome | undefined {
+    if (value === null || value === undefined) return undefined;
+    let raw: unknown;
+    let problem: unknown;
+    try {
+      raw = JSON.parse(String(value));
+    } catch (error) {
+      problem = error;
+    }
+    const parsed = RemeasureOutcome.safeParse(raw);
+    if (parsed.success) return parsed.data;
+    this.logger?.error("a stored re-measurement does not match the contract", {
+      error: problem ?? parsed.error,
+      guideId,
+      toReleaseId,
+    });
+    return {
+      kind: "error",
+      code: "internal",
+      message: "The stored re-measurement is damaged. The app log has details.",
+    };
   }
 
   /** Saves the run and its new events in one transaction. */

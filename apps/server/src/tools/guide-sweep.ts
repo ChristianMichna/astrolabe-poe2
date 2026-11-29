@@ -1,13 +1,17 @@
 import {
+  GuideRemeasureErrorCode,
   GuideRevalidateErrorCode,
+  samePobVersion,
   type DataReleaseId,
   type GuidePatchCheck,
   type GuidePatchStatusView,
   type PatchCheckOutcome,
+  type RemeasureOutcome,
 } from "@astrolabe/contracts";
 import { z } from "zod";
 import { ForgeError } from "../engine/errors.js";
 import type { Logger } from "../logger.js";
+import { RemeasureStoppedError, type GuideRemeasurePort } from "./guide-remeasure.js";
 import type { GuideRevalidatePort } from "./guide-revalidate.js";
 
 export interface GuideSweepDeps {
@@ -15,26 +19,52 @@ export interface GuideSweepDeps {
   revalidate: GuideRevalidatePort;
   /** Data release the stored guide was built with; undefined if it cannot be read. */
   builtWith: (guideId: string) => string | undefined;
+  /**
+   * Stores a check. `outcome` / `remeasure`: a value replaces the stored one, `null` says there
+   * is none (same release, or same PoB version), `undefined` keeps what is stored.
+   */
   save: (
     guideId: string,
     toReleaseId: string,
-    outcome: PatchCheckOutcome,
+    outcome: PatchCheckOutcome | null | undefined,
     checkedAt: string,
+    remeasure?: RemeasureOutcome | null,
   ) => void;
   list: (toReleaseId: DataReleaseId) => GuidePatchCheck[];
   /** The data release the server runs with; guides are checked against it. */
   currentReleaseId: DataReleaseId;
+  /**
+   * Re-measurement after a Path of Building update; absent when the app has no PoB version to
+   * measure with (calc-fake, or no engine and no version from the data release).
+   */
+  remeasure?: {
+    /** The version guides should be measured with: the engine's, or the data release's in catalog-only mode. */
+    pobVersion: string;
+    /** `RemeasureSettings.version` of config/calc/remeasure.json. */
+    settingsVersion: string;
+    /** `GuideMetadata.pobVersion` and `revision` of the stored guide; undefined if they cannot be read. */
+    measuredWith: (guideId: string) => { pobVersion: string; revision: number } | undefined;
+    run: GuideRemeasurePort;
+  };
   now: () => Date;
   logger: Logger;
 }
 
 const GUIDE_ID = z.uuid();
 
+/** What a check needs to do for one guide. */
+interface Plan {
+  catalog: "run" | "keep" | "none";
+  remeasure: "run" | "keep" | "none";
+}
+
 /**
  * F-19, automatic: after a new data release is installed, every stored guide
  * built with an older release is revalidated against it. A guide that cannot
  * be checked (missing diff, damaged record) is recorded with the error code,
- * never skipped silently. Guides built with the current release need nothing.
+ * never skipped silently. If the guide was measured with another Path of
+ * Building version than the app's, its stored stage numbers are calculated
+ * again and compared (`remeasure`), also when the data release is the same.
  */
 export class GuideSweeper {
   private current: Promise<void> | undefined;
@@ -57,8 +87,9 @@ export class GuideSweeper {
 
   /**
    * Runs one sweep; a call while one runs does nothing (the running one covers the same
-   * guides). Without `force`, guides that already have a verdict for this release are not
-   * checked again; guides whose last check failed are.
+   * guides). Without `force`, a guide's catalog check is not repeated once it has a verdict for
+   * this release (a failed one is), and a re-measurement is not repeated for the same PoB
+   * version, guide revision and settings version, whatever its result.
    */
   run(options: { force?: boolean } = {}): Promise<void> {
     if (this.current !== undefined) return this.current;
@@ -70,7 +101,7 @@ export class GuideSweeper {
     return done;
   }
 
-  /** Ends a running sweep after the guide it is checking and waits for it; call before the store closes. */
+  /** Ends a running sweep after the stage it is measuring and waits for it; call before the store closes. */
   async stop(): Promise<void> {
     this.stopped = true;
     await this.current;
@@ -78,11 +109,8 @@ export class GuideSweeper {
 
   private async sweep(force: boolean): Promise<void> {
     try {
-      const have = new Set(
-        this.deps
-          .list(this.deps.currentReleaseId)
-          .filter((g) => g.outcome.kind === "status")
-          .map((g) => g.guideId),
+      const stored = new Map(
+        this.deps.list(this.deps.currentReleaseId).map((g) => [g.guideId, g] as const),
       );
       for (const guideId of this.deps.listGuideIds()) {
         if (this.stopped) return;
@@ -91,8 +119,9 @@ export class GuideSweeper {
           this.deps.logger.error("a stored run carries a guide id that is not valid", { guideId });
           continue;
         }
-        if (!force && have.has(guideId)) continue;
-        await this.check(guideId);
+        const plan = this.plan(guideId, stored.get(guideId), force);
+        if (plan.catalog !== "run" && plan.remeasure !== "run") continue;
+        await this.check(guideId, plan);
       }
     } catch (error) {
       this.deps.logger.error("guide sweep failed", { error });
@@ -100,31 +129,138 @@ export class GuideSweeper {
     }
   }
 
-  private async check(guideId: string): Promise<void> {
+  private plan(guideId: string, stored: GuidePatchCheck | undefined, force: boolean): Plan {
+    // A guide built with the current release needs no catalog check.
+    const catalogNeeded = this.deps.builtWith(guideId) !== this.deps.currentReleaseId;
+    const remeasureNeeded = this.needsRemeasure(guideId);
+    return {
+      catalog: !catalogNeeded
+        ? "none"
+        : force || stored?.outcome?.kind !== "status"
+          ? "run"
+          : "keep",
+      remeasure: !remeasureNeeded
+        ? "none"
+        : force || !this.sameAttempt(guideId, stored?.remeasure)
+          ? "run"
+          : "keep",
+    };
+  }
+
+  private async check(guideId: string, plan: Plan): Promise<void> {
     const toReleaseId = this.deps.currentReleaseId;
-    // A guide built with the current release needs no check.
-    if (this.deps.builtWith(guideId) === toReleaseId) return;
     const checkedAt = this.deps.now().toISOString();
-    let outcome: PatchCheckOutcome;
+    const outcome =
+      plan.catalog === "run"
+        ? await this.revalidate(guideId)
+        : plan.catalog === "keep"
+          ? undefined
+          : null;
+    const remeasure =
+      plan.remeasure === "run"
+        ? await this.remeasure(guideId)
+        : plan.remeasure === "keep"
+          ? undefined
+          : null;
+    // The store may close while a check runs; its result is dropped then, not written.
+    if (this.stopped) return;
+    this.deps.save(guideId, toReleaseId, outcome, checkedAt, remeasure);
+  }
+
+  private async revalidate(guideId: string): Promise<PatchCheckOutcome> {
     try {
-      const status = await this.deps.revalidate({ guideId, toReleaseId });
-      outcome = { kind: "status", status };
+      const status = await this.deps.revalidate({
+        guideId,
+        toReleaseId: this.deps.currentReleaseId,
+      });
+      return { kind: "status", status };
     } catch (error) {
       const known =
         error instanceof ForgeError ? GuideRevalidateErrorCode.safeParse(error.code) : undefined;
       if (error instanceof ForgeError && known?.success) {
-        outcome = { kind: "error", code: known.data, message: error.message };
-      } else {
-        this.deps.logger.error("guide revalidation failed", { error, guideId });
-        outcome = {
-          kind: "error",
-          code: "internal",
-          message: "The check failed. The app log has details.",
-        };
+        return { kind: "error", code: known.data, message: error.message };
       }
+      this.deps.logger.error("guide revalidation failed", { error, guideId });
+      return {
+        kind: "error",
+        code: "internal",
+        message: "The check failed. The app log has details.",
+      };
     }
-    // The store may close while a check runs; its result is dropped then, not written.
-    if (this.stopped) return;
-    this.deps.save(guideId, toReleaseId, outcome, checkedAt);
+  }
+
+  /** True if the guide was measured with another PoB version than the app's (or that version cannot be read). */
+  private needsRemeasure(guideId: string): boolean {
+    const r = this.deps.remeasure;
+    if (r === undefined) return false;
+    const measured = r.measuredWith(guideId);
+    return measured === undefined || !samePobVersion(measured.pobVersion, r.pobVersion);
+  }
+
+  /**
+   * True if the stored re-measurement was attempted with the same PoB version, guide revision
+   * and settings version as a new one would be: then it is not repeated, also when it failed
+   * (a refresh by the player forces it).
+   */
+  private sameAttempt(guideId: string, stored: RemeasureOutcome | undefined): boolean {
+    const r = this.deps.remeasure;
+    if (r === undefined || stored === undefined) return false;
+    const attempt =
+      stored.kind === "status"
+        ? {
+            pobVersion: stored.status.toPobVersion,
+            revision: stored.status.guideRevision,
+            settingsVersion: stored.status.settings.version,
+          }
+        : {
+            pobVersion: stored.pobVersion,
+            revision: stored.guideRevision,
+            settingsVersion: stored.settingsVersion,
+          };
+    return (
+      attempt.pobVersion !== undefined &&
+      samePobVersion(attempt.pobVersion, r.pobVersion) &&
+      attempt.settingsVersion === r.settingsVersion &&
+      attempt.revision === r.measuredWith(guideId)?.revision
+    );
+  }
+
+  /** The re-measurement of one guide; undefined (keep what is stored) when the sweep was stopped. */
+  private async remeasure(guideId: string): Promise<RemeasureOutcome | undefined> {
+    const r = this.deps.remeasure;
+    if (r === undefined) throw new Error("remeasure called without a remeasure port");
+    const revision = r.measuredWith(guideId)?.revision;
+    const attempt = {
+      pobVersion: r.pobVersion,
+      settingsVersion: r.settingsVersion,
+      ...(revision === undefined ? {} : { guideRevision: revision }),
+    };
+    try {
+      return { kind: "status", status: await r.run(guideId, { stopped: () => this.stopped }) };
+    } catch (error) {
+      if (error instanceof RemeasureStoppedError) return undefined;
+      const known =
+        error instanceof ForgeError ? GuideRemeasureErrorCode.safeParse(error.code) : undefined;
+      if (error instanceof ForgeError && known?.success) {
+        this.deps.logger.warn("a guide could not be re-measured", {
+          guideId,
+          code: known.data,
+          pobVersion: r.pobVersion,
+          error,
+        });
+        return { kind: "error", code: known.data, message: error.message, ...attempt };
+      }
+      this.deps.logger.error("guide re-measurement failed", {
+        error,
+        guideId,
+        pobVersion: r.pobVersion,
+      });
+      return {
+        kind: "error",
+        code: "internal",
+        message: "The re-measurement failed. The app log has details.",
+        ...attempt,
+      };
+    }
   }
 }

@@ -1,4 +1,4 @@
-import type { GuideRevalidateErrorCode } from "@astrolabe/contracts";
+import type { GuideRemeasureErrorCode, GuideRevalidateErrorCode } from "@astrolabe/contracts";
 
 /** Error codes Claude or the frontend can act on; messages are short and in English. */
 export type ForgeErrorCode =
@@ -16,7 +16,8 @@ export type ForgeErrorCode =
   | "calc_unavailable"
   /** No mechanics index or no candidate generation (ADR-0008); the message says which. */
   | "synergy_unavailable"
-  | GuideRevalidateErrorCode;
+  | GuideRevalidateErrorCode
+  | GuideRemeasureErrorCode;
 
 /** Expected failure of a forge operation (bad input or state), not a bug. */
 export class ForgeError extends Error {

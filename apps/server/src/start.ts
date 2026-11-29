@@ -23,7 +23,9 @@ import { createApp, LOOPBACK_HOST } from "./http/app.js";
 import type { Logger } from "./logger.js";
 import { createPocPipeline } from "./pipelines/poc-pipeline.js";
 import { createGuideRevalidate } from "./tools/guide-revalidate.js";
-import { GuideSweeper } from "./tools/guide-sweep.js";
+import { createGuideRemeasure, type GuideRemeasureDeps } from "./tools/guide-remeasure.js";
+import { GuideSweeper, type GuideSweepDeps } from "./tools/guide-sweep.js";
+import { loadRemeasureSettings } from "./config/remeasure-config.js";
 import { RunStore } from "./store/run-store.js";
 import { existsSync } from "node:fs";
 import { DataReleaseId } from "@astrolabe/contracts/common";
@@ -40,6 +42,10 @@ export type PobPool = CalcRequester & BaseBuildSource & { close(): Promise<void>
 
 /** The part of a stored guide the sweep reads before deciding whether a check is needed. */
 const BuiltWith = z.object({ metadata: z.object({ dataReleaseId: z.string() }) });
+/** The part of a stored guide that says which Path of Building measured it. */
+const MeasuredWith = z.object({
+  metadata: z.object({ pobVersion: z.string(), revision: z.int().nonnegative() }),
+});
 
 /** Default local port; the .mcpb bridge uses the same default. */
 export const DEFAULT_PORT = 47615;
@@ -68,6 +74,11 @@ export interface StartOptions {
   craftConfigPath?: string;
   /** Market prices (poe.ninja); enables economy_price and crafting costs. Absent = no price tool. */
   economy?: EconomySettings;
+  /**
+   * config/calc/remeasure.json; with `releasesDir`, the sweep also re-measures guides measured with
+   * another Path of Building version (F-19). Not used with calc-fake.
+   */
+  remeasureConfigPath?: string;
   /** Directory with unpacked data releases (one folder per release id); enables guide_revalidate. */
   releasesDir?: string;
   /** The PathOfBuilding-PoE2 folder (holds `src/`); its passive tree sheets give the node icons (`/api/tree/icons.*`). */
@@ -291,6 +302,41 @@ async function startWithStores(
           now: () => new Date(),
           logger: options.logger,
         });
+  // Which PoB guides should be measured with: the engine's, or in catalog-only mode the one the
+  // data release needs (then the re-measurement is recorded as not possible). calc-fake has none.
+  let remeasureTarget: { pobVersion: string; engine: GuideRemeasureDeps["engine"] } | undefined;
+  if (catalogOnly !== undefined) {
+    const wanted = catalog.release?.pobVersion;
+    if (wanted !== undefined)
+      remeasureTarget = { pobVersion: wanted, engine: { unavailable: catalogOnly } };
+  } else if (typeof options.calc === "object") {
+    remeasureTarget = { pobVersion: options.calc.pobVersion, engine: { calc } };
+  }
+  let remeasure: GuideSweepDeps["remeasure"];
+  if (
+    guideRevalidate !== undefined &&
+    options.remeasureConfigPath !== undefined &&
+    remeasureTarget !== undefined
+  ) {
+    const target = remeasureTarget;
+    const settings = await loadRemeasureSettings(options.remeasureConfigPath);
+    remeasure = {
+      pobVersion: target.pobVersion,
+      settingsVersion: settings.version,
+      measuredWith: (id) => {
+        const parsed = MeasuredWith.safeParse(store.findGuide(id));
+        return parsed.success ? parsed.data.metadata : undefined;
+      },
+      run: createGuideRemeasure({
+        findGuide: (id) => store.findGuide(id),
+        engine: target.engine,
+        pobVersion: target.pobVersion,
+        settings,
+        now: () => new Date(),
+        logger: options.logger,
+      }),
+    };
+  }
   const sweeper =
     guideRevalidate === undefined
       ? undefined
@@ -301,9 +347,10 @@ async function startWithStores(
             const parsed = BuiltWith.safeParse(store.findGuide(id));
             return parsed.success ? parsed.data.metadata.dataReleaseId : undefined;
           },
-          save: (guideId, to, outcome, at) => store.savePatchCheck(guideId, to, outcome, at),
+          save: (guideId, to, outcome, at, r) => store.savePatchCheck(guideId, to, outcome, at, r),
           list: (to) => store.listPatchChecks(to),
           currentReleaseId: catalog.dataReleaseId,
+          ...(remeasure === undefined ? {} : { remeasure }),
           now: () => new Date(),
           logger: options.logger,
         });
