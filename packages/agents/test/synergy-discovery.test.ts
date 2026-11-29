@@ -19,6 +19,13 @@ const config = DiscoveryConfig.parse(
 );
 const oneProfile = { ...config, objectives: [{ profile: "mapping", stat: "Power" }] };
 
+/** Fantasy facts every affix mod of the fixtures shares unless it overrides them. */
+const affix = {
+  generationType: "outer",
+  domains: ["Item"],
+  requiredLevel: 1,
+  spawnWeights: [{ tag: "trinket", weight: 10 }],
+};
 const entities: Record<string, unknown> = {
   "uniqueItem:Glass Idol, Plain Ring": { baseItemId: "Plain Ring" },
   "uniqueItem:Mirror Coat, Plain Vest": { baseItemId: "Plain Vest" },
@@ -33,12 +40,18 @@ const entities: Record<string, unknown> = {
   "passiveNode:300": { unlockedBy: { nodeIds: ["100"] } },
   // affix mods and the bases they roll on (by spawn weights over the base tags)
   "mod:AffixA1": {
+    ...affix,
     spawnWeights: [
       { tag: "vest", weight: 0 },
       { tag: "trinket", weight: 10 },
     ],
   },
-  "mod:AffixNone": { spawnWeights: [{ tag: "trinket", weight: 0 }] },
+  "mod:AffixB1": { ...affix, spawnWeights: [{ tag: "trinket", weight: 10 }] },
+  "mod:AffixNone": { ...affix, spawnWeights: [{ tag: "trinket", weight: 0 }] },
+  "mod:AffixHigh": { ...affix, requiredLevel: 95 },
+  "mod:AffixLow": { ...affix, requiredLevel: 30 },
+  "mod:AffixJewel": { ...affix, domains: ["Gem"] },
+  "mod:AffixInner": { ...affix, generationType: "inner" },
   "baseItem:Low Band": {
     id: "Low Band",
     itemClass: "Ring",
@@ -58,9 +71,16 @@ const entities: Record<string, unknown> = {
     requirements: { level: 1 },
   },
 };
+const rarities = {
+  rarities: [
+    { id: "normal" },
+    { id: "magic", maxAffixes: { outer: 1 } },
+    { id: "rare", maxAffixes: { outer: 3 } },
+  ],
+};
 const catalog = {
   dataReleaseId: "poe2-0.1+r1",
-  release: { rarities: { rarities: [{ id: "normal" }, { id: "rare" }] } },
+  release: { rarities } as { rarities?: typeof rarities },
   list: (kind: string): CatalogEntry[] =>
     Object.entries(entities)
       .filter(([key]) => key.startsWith(`${kind}:`))
@@ -580,7 +600,7 @@ describe("a calc that throws", () => {
 });
 
 describe("affix mods on crafted items", () => {
-  const crafted = { rarity: "rare", rollFraction: 0.5 };
+  const crafted = { rarity: "rare", domain: "Item", rollFraction: 0.5 };
   const placer = createMemberPlacer(catalog, slots, crafted);
   const mod = { kind: "mod" as const, id: "AffixA1" };
   const wearing = (slot: string, baseItemId: string) =>
@@ -636,13 +656,150 @@ describe("affix mods on crafted items", () => {
       problem: "catalog",
     });
     expect(
-      createMemberPlacer(catalog, slots, { rarity: "mythic", rollFraction: 0.5 }).place(base, mod),
+      createMemberPlacer(catalog, slots, { ...crafted, rarity: "mythic" }).place(base, mod),
     ).toMatchObject({ ok: false, reason: expect.stringMatching(/not a rarity of the release/) });
     const placed = placer.place(base, mod);
     if (!placed.ok) throw new Error("expected a placement");
     expect(placer.place(placed.state, mod)).toMatchObject({
       ok: false,
       reason: expect.stringMatching(/already on an item/),
+    });
+    const worn = BuildState.parse({
+      ...base,
+      items: [
+        {
+          slot: "Ring 1",
+          item: { kind: "crafted", baseItemId: "Gone Band", rarity: "rare", mods: [] },
+        },
+      ],
+    });
+    expect(placer.place(worn, mod)).toMatchObject({
+      ok: false,
+      problem: "catalog",
+      reason: expect.stringMatching(/Gone Band/),
+    });
+  });
+
+  it("builds no crafted item without the release's rarities instead of assuming one", () => {
+    const { release: _release, ...bare } = catalog;
+    void _release;
+    expect(createMemberPlacer(bare, slots, crafted).place(base, mod)).toMatchObject({
+      ok: false,
+      problem: "unplaceable",
+      reason: expect.stringMatching(/names no item rarities/),
+    });
+  });
+
+  it("places only mods an item of the rarity and level can carry", () => {
+    const reasonOf = (id: string) => placer.place(base, { kind: "mod", id });
+    expect(reasonOf("AffixJewel")).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/Item domain/),
+    });
+    expect(reasonOf("AffixInner")).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/carries no inner mods/),
+    });
+    // the build is level 90
+    expect(reasonOf("AffixHigh")).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/higher item level/),
+    });
+    // a worn item below the mod's level is skipped for a new one
+    const low = BuildState.parse({
+      ...base,
+      items: [
+        {
+          slot: "Ring 1",
+          item: {
+            kind: "crafted",
+            baseItemId: "Low Band",
+            rarity: "rare",
+            itemLevel: 20,
+            mods: [],
+          },
+        },
+      ],
+    });
+    expect(placer.place(low, { kind: "mod", id: "AffixLow" })).toMatchObject({
+      ok: true,
+      placement: { slot: "Ring 2" },
+    });
+  });
+
+  it("raises a worn item's rarity but never lowers it", () => {
+    const magic = createMemberPlacer(catalog, slots, { ...crafted, rarity: "magic" });
+    const placed = magic.place(
+      BuildState.parse({
+        ...base,
+        items: [
+          {
+            slot: "Ring 1",
+            item: { kind: "crafted", baseItemId: "Low Band", rarity: "rare", mods: [] },
+          },
+        ],
+      }),
+      mod,
+    );
+    if (!placed.ok) throw new Error("expected a placement");
+    expect(placed.state.items[0]?.item).toMatchObject({ rarity: "rare" });
+  });
+
+  it("measures each mod alone on the item it gets in the joint measurement", async () => {
+    const calc = fakeCalc();
+    const states: BuildState[] = [];
+    const spy = {
+      ...calc,
+      engine: calc.engine,
+      getResult: calc.getResult.bind(calc),
+      calculate: (req: Parameters<CalcPort["calculate"]>[0]) => {
+        states.push(req.state);
+        return calc.calculate(req);
+      },
+    } as unknown as CalcPort & { calls: number };
+    // both mods fit the worn ring; together the second needs a new one
+    const worn = BuildState.parse({
+      ...base,
+      items: [
+        {
+          slot: "Ring 1",
+          item: { kind: "crafted", baseItemId: "High Band", rarity: "rare", mods: [] },
+        },
+      ],
+    });
+    const { measurements } = await discoverSynergies({
+      base: worn,
+      candidates: [
+        candidate({
+          id: "syn_00000000000000a2",
+          members: [
+            { ref: mod, role: "provider", lines: [0] },
+            { ref: { kind: "mod", id: "AffixB1" }, role: "consumer", lines: [0] },
+          ],
+        }),
+      ],
+      calc: spy,
+      placer: createMemberPlacer(catalog, slots, crafted),
+      config: oneProfile,
+      configPath: CONFIG_PATH,
+      dataReleaseId: "poe2-0.1+r1",
+      pobVersion: "0.1.0",
+    });
+    expect(measurements[0]).toMatchObject({
+      placements: [
+        { ref: mod, slot: "Ring 1" },
+        { ref: { kind: "mod", id: "AffixB1" }, slot: "Ring 2" },
+      ],
+    });
+    const where = (s: BuildState, id: string) =>
+      s.items.find((i) => i.item.kind === "crafted" && i.item.mods.some((m) => m.modId === id));
+    // baseline, the two singles, together
+    const single = states.find(
+      (s) => where(s, "AffixB1") !== undefined && where(s, "AffixA1") === undefined,
+    );
+    expect(where(single as BuildState, "AffixB1")).toMatchObject({
+      slot: "Ring 2",
+      item: { baseItemId: "Low Band" },
     });
   });
 
