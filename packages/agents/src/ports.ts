@@ -81,6 +81,8 @@ export interface SkeletonRequest {
   request: BuildRequest;
   profile: SkillProfile;
   candidate: ArchetypeCandidate;
+  /** Called while the search runs, so the run knows the job is alive (see `PipelineContext.progress`). */
+  onProgress?: () => void;
 }
 
 /**
@@ -105,6 +107,8 @@ export interface TargetRequest {
   ascendancyPoints?: number;
   /** The player's steering of the tree (a comment on it); the search keeps to it. */
   steer?: TreeSteerNodes;
+  /** Called while the search runs, so the run knows the job is alive. */
+  onProgress?: () => void;
 }
 
 /** Nodes the player's comment on the tree asks for, avoids or wants looked at first. */
@@ -136,6 +140,8 @@ export interface ProgressionRequest {
   target: TargetBuild;
   /** `level` is the stage's character level; each stage is measured at it. */
   stages: readonly { key: string; budget: number; level: number; respecMinGainRatio?: number }[];
+  /** Called while the search runs, so the run knows the job is alive. */
+  onProgress?: () => void;
 }
 
 /** One stage of the progression: nested tree, allocation order and a measurement per profile. */

@@ -45,6 +45,22 @@ const model: FakeModel = {
 const graph = graphOf(nodes);
 
 describe("optimizeTree", () => {
+  it("reports evaluation progress with non-decreasing counts", async () => {
+    const seen: number[] = [];
+    const result = await optimizeTree({
+      graph,
+      allocated: [],
+      budget: 3,
+      objective: { weights: { Dps: 1 } },
+      evaluator: new FakeEvaluator(model),
+      config,
+      onProgress: (n) => seen.push(n),
+    });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen[seen.length - 1]).toBeLessThanOrEqual(result.evaluations);
+  });
+
   it("finds the best 3-point tree and spends all points", async () => {
     const evaluator = new FakeEvaluator(model);
     const result = await optimizeTree({

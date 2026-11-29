@@ -895,23 +895,50 @@ export class ForgeEngine {
         apply(tx);
         tx.wake = true;
       });
-    // The timer fails the run when the job hangs (a stuck calc worker); the job itself cannot be
+    // Timers fail the run when the job hangs (a stuck calc worker); the job itself cannot be
     // aborted, so its late answer is dropped by the stale check in `finish`.
-    const limitMinutes = this.options.config.jobTimeoutMinutes;
+    // A job that reports progress (the tree searches do, after every batch of calculations) is only
+    // failed when it goes quiet for `jobIdleTimeoutMinutes`, or at the hard cap `jobMaxMinutes`; a
+    // slow search on a busy pool is not a hang. Other jobs keep the plain `jobTimeoutMinutes`.
+    const { jobTimeoutMinutes, jobIdleTimeoutMinutes, jobMaxMinutes } = this.options.config;
     let timer: NodeJS.Timeout | undefined;
+    let idleTimer: NodeJS.Timeout | undefined;
+    let reporting = false;
+    let fail: (error: Error) => void = () => undefined;
     const limit = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () =>
-          reject(
-            new Error(
-              `it did not finish within ${String(limitMinutes)} minutes; the calculation may still be running, and resuming starts it again`,
-            ),
-          ),
-        limitMinutes * 60_000,
-      );
-      timer.unref();
-      this.jobTimers.add(timer);
+      fail = reject;
     });
+    const arm = (previous: NodeJS.Timeout | undefined, minutes: number, message: string) => {
+      if (previous !== undefined) {
+        clearTimeout(previous);
+        this.jobTimers.delete(previous);
+      }
+      const next = setTimeout(() => fail(new Error(message)), minutes * 60_000);
+      next.unref();
+      this.jobTimers.add(next);
+      return next;
+    };
+    const resumeHint = "the calculation may still be running, and resuming starts it again";
+    timer = arm(
+      timer,
+      jobTimeoutMinutes,
+      `it did not finish within ${String(jobTimeoutMinutes)} minutes; ${resumeHint}`,
+    );
+    ctx.progress = () => {
+      if (!reporting) {
+        reporting = true;
+        timer = arm(
+          timer,
+          jobMaxMinutes,
+          `it did not finish within ${String(jobMaxMinutes)} minutes; ${resumeHint}`,
+        );
+      }
+      idleTimer = arm(
+        idleTimer,
+        jobIdleTimeoutMinutes,
+        `it reported no progress for ${String(jobIdleTimeoutMinutes)} minutes; ${resumeHint}`,
+      );
+    };
     // `async` so that a synchronous throw of the job is a rejection, not an escape from planning
     void Promise.race([(async () => step.run(ctx))(), limit])
       .then(
@@ -940,9 +967,10 @@ export class ForgeEngine {
         this.options.logger?.error("could not store a background job result", { runId, error });
       })
       .finally(() => {
-        if (timer !== undefined) {
-          clearTimeout(timer);
-          this.jobTimers.delete(timer);
+        for (const t of [timer, idleTimer]) {
+          if (t === undefined) continue;
+          clearTimeout(t);
+          this.jobTimers.delete(t);
         }
         if (this.jobs.get(runId)?.token === token) this.jobs.delete(runId);
       });

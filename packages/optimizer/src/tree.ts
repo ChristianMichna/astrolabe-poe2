@@ -25,6 +25,8 @@ export interface TreeOptimizeInput {
   /** Nodes to measure first (e.g. SkillProfile.relevantNodes). */
   priorityNodeIds?: readonly PassiveNodeId[];
   signal?: AbortSignal;
+  /** Reports every answered batch with the number of evaluations used so far. */
+  onProgress?: (evaluations: number) => void;
 }
 
 function requireKnown(graph: TreeGraph, ids: readonly string[], what: string): void {
@@ -85,7 +87,13 @@ export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimi
   if (metrics.length === 0) {
     throw new OptimizerError("invalid_input", "The objective has no weights or floors");
   }
-  const evals = new Evaluations(evaluator, metrics, config.maxEvaluations, input.signal);
+  const evals = new Evaluations(
+    evaluator,
+    metrics,
+    config.maxEvaluations,
+    input.signal,
+    input.onProgress,
+  );
 
   const [baseOutcome] = await evals.evaluate([allocated]);
   if (!baseOutcome?.ok) {

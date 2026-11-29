@@ -28,6 +28,10 @@ export const ForgeConfig = z.object({
   waitRetryAfterSeconds: z.int().positive(),
   /** A background job (tree search, gear pricing) that runs longer than this fails the run; its late answer is dropped. */
   jobTimeoutMinutes: z.int().positive(),
+  /** A job that reports progress (tree searches) fails after this long without a report. */
+  jobIdleTimeoutMinutes: z.int().positive(),
+  /** Hard cap for a job that reports progress; slow searches on a shared pool may take hours. */
+  jobMaxMinutes: z.int().positive(),
   /** Failed forge.attach calls allowed per minute before attach is refused (guessing guard). */
   attachFailuresPerMinute: z.int().positive(),
   pipelines: z.object({ poc: PocPipelineConfig }),
