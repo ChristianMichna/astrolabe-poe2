@@ -25,6 +25,7 @@ export type {
   CatalogQuery,
   CraftSimPort,
   PricePort,
+  SynergyPort,
   ProgressionPort,
   ProgressionRequest,
   ProgressionStageTree,
@@ -112,3 +113,11 @@ export {
   type MemberPlacer,
   type Placed,
 } from "./synergy-discovery.js";
+export {
+  MeasuredSynergy,
+  S7_SYNERGY_KEY,
+  SynergyScan,
+  synergyContext,
+  synergyJob,
+  synergyStepOf,
+} from "./stages/s7-synergy.js";

@@ -15,6 +15,8 @@ import type {
 } from "@astrolabe/contracts";
 import type { DataRelease } from "@astrolabe/contracts/catalog";
 import type { CalcResult, ConfigOverrides } from "@astrolabe/contracts/calc";
+import type { SynergyCandidate, SynergyMeasurement } from "@astrolabe/contracts/synergy";
+import type { DiscoveryConfig } from "./synergy-discovery.js";
 import type {
   CalcId,
   CalcProfileId,
@@ -178,4 +180,28 @@ export interface PricePort {
 /** Crafting simulation for S8; absent without a loaded catalog with crafting rules. */
 export interface CraftSimPort {
   simulate(request: CraftSimRequest): Promise<CraftSimResult>;
+}
+
+/**
+ * The synergy library of the loaded release (ADR-0008, F-26) as S7 uses it: candidates for the
+ * run's build and where the measurements of a run are kept. Absent without a candidate source.
+ */
+export interface SynergyPort {
+  /** Discovery thresholds and the path of their file, named in every verdict (`decidedBy`). */
+  readonly discovery: { config: DiscoveryConfig; configPath: string };
+  /**
+   * Candidates for the build that PoB calculates at least partly, best first; `unavailable` with
+   * the reason when the library cannot give any (no usable mechanics index).
+   */
+  candidates(
+    build: BuildState,
+  ): Promise<
+    | { status: "ok"; candidates: readonly SynergyCandidate[] }
+    | { status: "unavailable"; reason: string }
+  >;
+  /**
+   * Replaces every stored measurement of the run with these (a redone S7 measures anew). After a
+   * redo of an earlier stage the old measurements stay until S7 scans the new build.
+   */
+  record(runId: string, measurements: readonly SynergyMeasurement[]): Promise<void>;
 }
