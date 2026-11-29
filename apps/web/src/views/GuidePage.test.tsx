@@ -584,6 +584,18 @@ describe("guide page", () => {
     expect(screen.getByText(/Level 5 → 8/)).toBeTruthy();
   });
 
+  it("leaves out the variants and troubleshooting sections when the guide has none", async () => {
+    vi.stubGlobal("fetch", () =>
+      json({ ...view, guide: { ...publishedGuide, variants: [], faq: [] } }),
+    );
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container } = render(<App />);
+    expect(await screen.findByText("Fixture rotation")).toBeTruthy();
+    expect(container.querySelector("#guide-variants")).toBeNull();
+    expect(container.querySelector("#guide-faq")).toBeNull();
+    expect(container.querySelector("#guide-playstyle")).not.toBeNull();
+  });
+
   it("shows no gear for a guide of older game data and points to revalidation", async () => {
     vi.stubGlobal("fetch", () =>
       json({

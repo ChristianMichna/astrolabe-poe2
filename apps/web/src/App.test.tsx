@@ -31,6 +31,16 @@ describe("App", () => {
     );
   });
 
+  it("marks sample data in the top bar only on pages that show the sample build", async () => {
+    render(<App />);
+    expect(await screen.findByText("Sample data", { selector: ".topbar .ef-badge" })).toBeTruthy();
+    cleanup();
+    window.location.hash = "#/guide/00000000-0000-4000-8000-000000000000";
+    render(<App />);
+    expect(await screen.findByText("PoB offline")).toBeTruthy();
+    expect(screen.queryByText("Sample data", { selector: ".topbar .ef-badge" })).toBeNull();
+  });
+
   it("shows the third-party notice required by GGG's guidelines", () => {
     render(<App />);
     expect(screen.getByText(/Not affiliated with or endorsed by Grinding Gear Games/)).toBeTruthy();

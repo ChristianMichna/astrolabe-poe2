@@ -69,7 +69,11 @@ const iconMap = (dir: string, file: string): Map<string, string> => {
 /** The icon source for `dir`, or an error when it is set but is not an unpacked data release. */
 export function loadIconSource(dir: string): IconSource {
   const root = resolve(dir);
-  if (!existsSync(join(root, "baseItem.json")) || !existsSync(join(root, "assets", "items"))) {
+  if (
+    !existsSync(join(root, "baseItem.json")) ||
+    !existsSync(join(root, "uniqueItem.json")) ||
+    !existsSync(join(root, "assets", "items"))
+  ) {
     throw new Error(
       `${REFERENCE_RELEASE_ENV}=${dir} is not an unpacked data release with assets/items.`,
     );
@@ -100,7 +104,13 @@ interface GearShape {
 export function withIcons<T>(view: T, icons: IconSource): T {
   const shaped = view as unknown as GearShape;
   const specs = shaped.guide.gear.tiers.flatMap((t) => t.slots);
-  if (specs.length !== shaped.gear.length) return view;
+  if (specs.length !== shaped.gear.length) {
+    // Dev tooling only: say why the gear keeps its slot icons instead of failing the whole view.
+    console.warn(
+      `Reference mode: ${String(shaped.gear.length)} gear entries but ${String(specs.length)} gear slots; item images left out.`,
+    );
+    return view;
+  }
   const iconOf = (spec: SpecShape | undefined): string | undefined => {
     if (spec === undefined) return undefined;
     if ("uniqueId" in spec) return icons.unique.get(spec.uniqueId);

@@ -82,6 +82,25 @@ describe("gem cards", () => {
   });
 });
 
+describe("gem cards: swaps and removed supports", () => {
+  it("marks a swapped gem with the one it replaces and lists dropped supports", () => {
+    const swapped = ProgressionStage.parse({
+      ...first,
+      key: "stage-3",
+      label: "Third stage",
+      state: {
+        ...first.state,
+        skills: [{ ...main, gem: { ...main.gem, gemId: "Fixture/Gems/Buff" }, supports: [] }],
+      },
+    });
+    render(<GemCards stage={swapped} previous={first} view={view} />);
+    const card = screen.getByText("Buff Skill").closest("li") as HTMLElement;
+    expect(within(card).getByText("Swapped")).toBeTruthy();
+    expect(within(card).getByText(/Replaces/).textContent).toContain("Main Skill");
+    expect(within(card).getByText(/Removed:/).textContent).toContain("Support One");
+  });
+});
+
 describe("guide status", () => {
   const status = (body: unknown, ok = true) =>
     vi.stubGlobal("fetch", () =>

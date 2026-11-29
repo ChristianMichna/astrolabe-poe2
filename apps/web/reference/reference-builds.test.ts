@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GuideView, PassiveTreeData, collectCalcIds } from "@astrolabe/contracts/guide";
 import {
   answerReferenceApi,
@@ -7,6 +7,7 @@ import {
   loadManifest,
   loadView,
   REFERENCE_DIR,
+  REFERENCE_RELEASE_ENV,
   withIcons,
 } from "./reference-api";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -106,10 +107,13 @@ describe("item images from a data release", () => {
     });
   });
 
-  it("keeps the view when gear entries and slots do not line up", () => {
+  it("keeps the view and warns when gear entries and slots do not line up", () => {
     const icons = loadIconSource(release());
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const odd = { ...view, gear: [...view.gear, ...view.gear] };
     expect(withIcons(odd, icons)).toBe(odd);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("item images left out"));
+    warn.mockRestore();
   });
 
   it("refuses a folder that is not an unpacked data release", () => {
@@ -118,12 +122,36 @@ describe("item images from a data release", () => {
     );
   });
 
-  it("answers item images only when a release is set", () => {
+  it("answers no item images when no release is set", () => {
     expect(answerReferenceApi("GET", "/api/release-assets/assets/items/Base_A.png")?.status).toBe(
       404,
     );
-    expect(answerReferenceApi("GET", "/api/release-assets/assets/items/..%2Fx.png")?.status).toBe(
-      404,
-    );
+  });
+
+  it("serves the images of the release set in the environment, and nothing outside it", async () => {
+    const dir = release();
+    writeFileSync(join(dir, "secret.png"), "outside");
+    vi.stubEnv(REFERENCE_RELEASE_ENV, dir);
+    vi.resetModules();
+    try {
+      const fresh = await import("./reference-api");
+      const ok = fresh.answerReferenceApi("GET", "/api/release-assets/assets/items/Base_A.png");
+      expect(ok?.status).toBe(200);
+      expect(ok?.contentType).toBe("image/png");
+      expect(ok?.bytes?.toString()).toBe("png");
+      for (const bad of [
+        "/api/release-assets/assets/items/..%2F..%2Fsecret.png",
+        "/api/release-assets/assets/items/../../secret.png",
+        "/api/release-assets/assets/secret.png",
+        "/api/release-assets/assets/items/Missing.png",
+      ]) {
+        const answer = fresh.answerReferenceApi("GET", bad);
+        expect(answer?.status, bad).toBe(404);
+        expect(answer?.bytes, bad).toBeUndefined();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });
