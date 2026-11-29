@@ -37,8 +37,36 @@ export function stageUnsupported(stage: ProgressionStage, view: GuideView): Unsu
   return [...byLine.values()].sort((a, b) => a.line.localeCompare(b.line, "en-US"));
 }
 
-function SourceLabel({ source, view }: { source: UnsupportedModSource; view: GuideView }) {
-  if (source.kind === "item") return <>item in {source.slot}</>;
+/** The catalog name of the item the stage equips in a PoB slot; undefined when it has none to show. */
+function itemNameIn(stage: ProgressionStage, slot: string, view: GuideView): string | undefined {
+  const equipped = stage.state.items.find((e) => e.slot === slot);
+  if (equipped === undefined) return undefined;
+  const { item } = equipped;
+  return item.kind === "unique"
+    ? nameOf(view, { kind: "uniqueItem", id: item.uniqueId })
+    : nameOf(view, { kind: "baseItem", id: item.baseItemId });
+}
+
+function SourceLabel({
+  source,
+  stage,
+  view,
+}: {
+  source: UnsupportedModSource;
+  stage: ProgressionStage;
+  view: GuideView;
+}) {
+  if (source.kind === "item") {
+    const name = itemNameIn(stage, source.slot, view);
+    // The slot stays named, so the player sees where it sits; without a catalog name only the slot.
+    return name === undefined ? (
+      <>item in {source.slot}</>
+    ) : (
+      <>
+        item <strong>{name}</strong> ({source.slot})
+      </>
+    );
+  }
   const name = nameOf(view, { kind: "passiveNode", id: source.nodeId });
   return name === undefined ? (
     <>
@@ -74,7 +102,7 @@ export function StageUnsupported({ stage, view }: { stage: ProgressionStage; vie
                 : l.sources.map((s, i) => (
                     <span key={s.kind === "item" ? `item:${s.slot}` : `passive:${s.nodeId}`}>
                       {i === 0 ? "from " : ", "}
-                      <SourceLabel source={s} view={view} />
+                      <SourceLabel source={s} stage={stage} view={view} />
                     </span>
                   ))}
             </span>
