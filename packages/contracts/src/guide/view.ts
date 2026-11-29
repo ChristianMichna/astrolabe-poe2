@@ -168,6 +168,12 @@ export const GuideEntityCard = z.discriminatedUnion("kind", [
     icon: ReleasePath.optional(),
   }),
   z.object({ kind: z.literal("characterClass"), name: z.string().min(1) }),
+  /** A game mechanic with the game's own explanation (contracts 0.44.0). */
+  z.object({
+    kind: z.literal("keyword"),
+    name: z.string().min(1),
+    definition: z.string().min(1),
+  }),
 ]);
 export type GuideEntityCard = z.infer<typeof GuideEntityCard>;
 
@@ -207,6 +213,12 @@ export const GuideView = z
      * `carriedOver`).
      */
     entities: z.record(z.string().min(1), GuideEntityCard).default({}),
+    /**
+     * Words in the texts of the cards (and of keyword definitions) that name a game mechanic,
+     * mapped to the keyword's id; each has its card in `entities` (`keyword:<id>`). The app finds
+     * them with `keywordSpans` (contracts 0.44.0; empty in older views).
+     */
+    keywordForms: z.record(z.string().min(1), z.string().min(1)).default({}),
     /** Stored calculation results by calc id, for the numbers of the guide and of its stages. */
     results: z.record(z.string().min(1), CalcResult),
     /**

@@ -267,7 +267,8 @@ export type CatalogEntities = Record<
   | "passiveGroup"
   | "characterClass"
   | "ascendancy"
-  | "statTranslation",
+  | "statTranslation"
+  | "keyword",
   Record<string, unknown>[]
 >;
 
@@ -1301,6 +1302,8 @@ export function normalizeCatalog(
     gem,
     ...tree,
     statTranslation: normalizeStatTranslations(raw, cfg, ctx),
+    // from the game data, added with the release (see keywords.ts)
+    keyword: [],
   };
   return {
     entities,

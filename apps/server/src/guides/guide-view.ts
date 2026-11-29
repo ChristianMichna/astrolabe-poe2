@@ -1,6 +1,6 @@
 import { CalcResult } from "@astrolabe/contracts/calc";
 import { CalcId, type EntityKind } from "@astrolabe/contracts/common";
-import { BaseItem, Mod, UniqueItem } from "@astrolabe/contracts/catalog";
+import { BaseItem, Mod, UniqueItem, keywordSpans } from "@astrolabe/contracts/catalog";
 import type { ItemSpec } from "@astrolabe/contracts/build";
 import type { PatchCheckOutcome } from "@astrolabe/contracts";
 import type {
@@ -15,7 +15,15 @@ import { collectCalcIds } from "@astrolabe/contracts/guide";
 import { collectGuideRefs } from "@astrolabe/revalidate";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
-import { cardContext, entityCard, linkedRefs } from "./entity-cards.js";
+import {
+  type CardContext,
+  cardContext,
+  cardTexts,
+  entityCard,
+  itemCardTexts,
+  linkedRefs,
+  releaseKeywordForms,
+} from "./entity-cards.js";
 
 /** One modifier line with its catalog text; an unknown mod is listed in `unresolved`. */
 function modLine(catalog: CatalogPort, modId: string, unresolved: Set<string>): GuideItemLine {
@@ -269,6 +277,9 @@ export async function buildGuideView(
   const { results, missing } = await loadStoredResults(guide, calc);
   for (const raw of missing) unresolved.add(`calc:${raw}`);
   const gear = gearEntries(guide, catalog, current, unresolved);
+  const keywordForms = context
+    ? addKeywordCards(catalog, context, gear, names, entities, unresolved)
+    : {};
   return {
     guide,
     catalogReleaseId: catalog.dataReleaseId,
@@ -277,7 +288,56 @@ export async function buildGuideView(
     gear,
     names,
     entities,
+    keywordForms,
     results,
     unresolved: [...unresolved],
   };
+}
+
+/**
+ * Adds the cards of the game mechanics (keywords) that the texts of the cards and of the gear
+ * name, and of those their own definitions name, so the app can open them from any card.
+ * Returns the forms of the keywords that got a card; a keyword without one is never linked.
+ */
+function addKeywordCards(
+  catalog: CatalogPort,
+  context: CardContext,
+  gear: GuideGearEntry[],
+  names: Record<string, string>,
+  entities: GuideView["entities"],
+  unresolved: Set<string>,
+): Record<string, string> {
+  const forms = releaseKeywordForms(catalog, unresolved);
+  if (Object.keys(forms).length === 0) return {};
+  const texts = [
+    ...Object.values(entities).flatMap(cardTexts),
+    ...gear.flatMap((g) =>
+      [g.target, g.minimum, ...g.alternatives].flatMap((c) =>
+        c === null || c === undefined ? [] : itemCardTexts(c),
+      ),
+    ),
+  ];
+  const linked = new Set<string>();
+  for (let i = 0; i < texts.length; i++) {
+    const text = texts[i];
+    if (text === undefined) break;
+    for (const span of keywordSpans(text, forms)) {
+      const key = `keyword:${span.keywordId}`;
+      if (linked.has(key)) continue;
+      linked.add(key);
+      const name = refName(catalog, "keyword", span.keywordId);
+      const card =
+        name === undefined ? undefined : entityCard(catalog, "keyword", span.keywordId, context);
+      if (name === undefined || card === undefined) {
+        unresolved.add(key);
+        continue;
+      }
+      names[key] = name;
+      entities[key] = card;
+      texts.push(...cardTexts(card));
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(forms).filter(([, id]) => entities[`keyword:${id}`] !== undefined),
+  );
 }

@@ -332,6 +332,21 @@ Pflichttabelle, fehlende Spalte, falsche `_index`-Folge, Werkzeugfehler,
 Zeitüberschreitung) bricht ab. Stand Patch 0.5.5.10: `Omens` fehlt, die
 Omen-Basen stehen in `AchievementOmenTypes`.
 
+## Spielmechaniken (Keywords, F-11)
+
+Christian hat am 29.11.2026 erlaubt, die Tabelle `KeywordPopups` (nur `Id`, `Term`, `Definition`)
+in CI zu lesen (`config/data-pipeline/game-data.json`, `required: false`). `catalog --game-data`
+macht daraus den Shard `keyword` (`src/normalize/keywords.ts`, contracts 0.44.0):
+
+- Zeilen ohne Id, Begriff oder Erklärung fallen mit Befund weg.
+- Die Erklärung wird Klartext: Die Markierung des Spiels (`[Id|Form]`, `[Id]`) wird zur gezeigten
+  Form (`parseKeywordMarkup` aus den Verträgen).
+- `forms` sind der Begriff und jede Form, mit der die Erklärungen und die Beschreibungen in
+  `CurrencyItems` den Begriff markieren. PoBs Texte haben die Markierung verloren; über diese
+  Formen findet der Server die Begriffe in den Karten wieder.
+- Eine Markierung, deren Id weder Id noch Begriff eines Keywords ist, steht als Befund in
+  `findings.json`, nie geraten. Ohne die Tabelle gibt es keine Keywords und einen Befund.
+
 ## Rechtliches
 
 PoB ist MIT-lizenziert; die Spieldaten darin sind © Grinding Gear Games. Der

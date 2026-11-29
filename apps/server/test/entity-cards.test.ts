@@ -485,3 +485,99 @@ describe("cards of an ascendancy's nodes", () => {
     expect(linkedRefs({ kind: "mod", text: "Fixture mod" } as never)).toEqual([]);
   });
 });
+
+describe("cards of game mechanics (keywords)", () => {
+  // Fantasy fixture words, not game data.
+  const keyword = (id: string, name: string, definition: string, forms: string[]) => ({
+    kind: "keyword" as const,
+    id,
+    name,
+    entity: { id, name, definition, forms },
+  });
+  const keywords = [
+    keyword("glimmer", "Glimmer", "A Glimmered foe takes Fixture Burn.", ["Glimmer", "Glimmered"]),
+    keyword("burn", "Fixture Burn", "Fixture Burn deals fixture damage.", [
+      "Fixture Burn",
+      "Shared",
+    ]),
+    keyword("unused", "Unused", "Never named.", ["Unused", "Shared"]),
+  ];
+  const build = async (releaseId?: string) => {
+    const { buildGuideView } = await import("../src/guides/guide-view.js");
+    const { guide } = await import("./guide-fixture.js");
+    const { PublishedGuide } = await import("@astrolabe/contracts/guide");
+    const published = PublishedGuide.parse({
+      ...guide,
+      validation: { gates: [], completenessScore: 100, scoringConfigVersion: "1", passed: true },
+    });
+    const node = {
+      entity: {
+        id: "fixture_node_1",
+        name: "Fixture Node",
+        kind: "notable",
+        stats: [{ text: "Hits make enemies Glimmered and Shared" }],
+        position: { groupId: "g", orbit: 0, orbitIndex: 0 },
+        connections: [],
+      },
+      name: "Fixture Node",
+    };
+    const known: Record<string, { entity: unknown; name: string }> = {
+      "passiveNode:fixture_node_1": node,
+      ...Object.fromEntries(keywords.map((k) => [`keyword:${k.id}`, k])),
+    };
+    return buildGuideView(
+      published,
+      {
+        dataReleaseId: releaseId ?? published.metadata.dataReleaseId,
+        get: ({ kind, id }: { kind: string; id: string }) => known[`${kind}:${id}`],
+        list: (kind: string) => (kind === "keyword" ? keywords : []),
+      } as unknown as CatalogPort,
+      { getResult: () => Promise.resolve(undefined) } as never,
+    );
+  };
+
+  it("adds the keywords the cards name, and those their definitions name", async () => {
+    const view = await build();
+    expect(view.entities["passiveNode:fixture_node_1"]).toBeDefined();
+    expect(view.entities["keyword:glimmer"]).toEqual({
+      kind: "keyword",
+      name: "Glimmer",
+      definition: "A Glimmered foe takes Fixture Burn.",
+    });
+    // named only in Glimmer's definition
+    expect(view.names["keyword:burn"]).toBe("Fixture Burn");
+    expect(view.entities["keyword:unused"]).toBeUndefined();
+    expect(view.keywordForms).toEqual({
+      Glimmer: "glimmer",
+      Glimmered: "glimmer",
+      "Fixture Burn": "burn",
+    });
+  });
+
+  it("links a form two keywords share to neither", async () => {
+    const view = await build();
+    expect(view.keywordForms["Shared"]).toBeUndefined();
+  });
+
+  it("gives a guide of another data release no keyword cards", async () => {
+    const view = await build("fixture-other-release");
+    expect(view.keywordForms).toEqual({});
+    expect(Object.keys(view.entities).filter((k) => k.startsWith("keyword:"))).toEqual([]);
+  });
+
+  it("reads the modifier lines of an item card, where a keyword can stand", async () => {
+    const { cardTexts } = await import("../src/guides/entity-cards.js");
+    expect(
+      cardTexts({
+        kind: "item",
+        item: {
+          kind: "crafted",
+          baseName: "Fixture Base",
+          itemClass: "Fixture",
+          implicits: [{ text: "Implicit Glimmer line" }, {}],
+          explicits: [{ modId: "m", text: "Explicit line" }],
+        },
+      } as never),
+    ).toEqual(["Implicit Glimmer line", "Explicit line"]);
+  });
+});

@@ -222,6 +222,7 @@ describe("buildFileResolvers", () => {
       const e = entries[`${ref.kind}:${ref.id}`];
       return e === undefined ? undefined : { kind: ref.kind, id: ref.id, ...e };
     },
+    list: () => [],
   } as unknown as CatalogPort;
   const r = buildFileResolvers(catalog);
 
@@ -506,6 +507,7 @@ describe("GET /api/guides/:guideId/view", () => {
     const known = {
       ...catalog,
       get: () => ({ kind: "gem", id: "x", name: "Would be wrong", entity: {} }),
+      list: () => [],
     } as unknown as CatalogPort;
     const res = await app(() => older, known).inject({
       method: "GET",
@@ -574,6 +576,7 @@ describe("buildGuideView", () => {
               },
             }
           : undefined,
+      list: () => [],
     } as unknown as CatalogPort;
     const result = validResult;
     const calc = {
@@ -601,6 +604,7 @@ describe("buildGuideView of a guide of an older release", () => {
       ref.kind === "gem" && ref.id === "Fixture/Gems/Main"
         ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
         : undefined,
+    list: () => [],
   } as unknown as CatalogPort;
   const calc = { getResult: () => Promise.resolve(undefined) } as never;
   const status = (over: object = {}) => ({
@@ -657,6 +661,7 @@ describe("buildGuideView of a guide of an older release", () => {
         ref.kind === "gem"
           ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
           : undefined,
+      list: () => [],
     } as unknown as CatalogPort;
     const sweep = (guideId: string) => ({
       view: () => ({
@@ -760,6 +765,7 @@ describe("refName", () => {
         : ref.id === "Fixture/Gem"
           ? { ...ref, name: "Gem Name", entity: {} }
           : undefined,
+    list: () => [],
   } as unknown as CatalogPort;
 
   it("uses the rendered text of a mod as its name", async () => {
@@ -773,6 +779,7 @@ describe("refName", () => {
       ({
         dataReleaseId: RELEASE,
         get: (ref: object) => ({ ...ref, entity }),
+        list: () => [],
       }) as unknown as CatalogPort;
     expect(refName(of({ ...modEntity, text: undefined }), "mod", "x")).toBeUndefined();
     expect(refName(of({ ...modEntity, text: "" }), "mod", "x")).toBeUndefined();
@@ -846,7 +853,11 @@ describe("buildGuideView gear cards", () => {
   it("gives no card and lists the entry when the catalog does not know the item", async () => {
     const { buildGuideView } = await import("../src/guides/guide-view.js");
     const { PublishedGuide } = await import("@astrolabe/contracts/guide");
-    const empty = { dataReleaseId: RELEASE, get: () => undefined } as unknown as CatalogPort;
+    const empty = {
+      dataReleaseId: RELEASE,
+      get: () => undefined,
+      list: () => [],
+    } as unknown as CatalogPort;
     const view = await buildGuideView(PublishedGuide.parse(stored), empty, calc);
     expect(view.gear[0]?.target).toBeNull();
     expect(view.unresolved).toContain("uniqueItem:Fixture Unique");
@@ -932,6 +943,7 @@ describe("buildGuideView gear cards", () => {
         reads += 1;
         return catalog.get(ref as never);
       },
+      list: () => [],
     } as unknown as CatalogPort;
     const view = await viewWith(() => {}, counting);
     expect(view.current).toBe(false);

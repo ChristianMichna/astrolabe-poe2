@@ -208,6 +208,15 @@ diesem Release gebaut“; der Vertrag lehnt `carriedOver` bei `current: true` od
 Ausgangs-Release ab. `PRESENTATION_ONLY_FIELDS` (`/icon`) nennt Felder, die nur das Aussehen
 ändern; die Patch-Prüfung zählt sie nicht als Änderung.
 
+Seit 0.44.0 kennt der Katalog Spielmechaniken als eigene Art `keyword` (`Keyword`: Id und Name
+aus der Keyword-Tabelle des Spiels, Erklärung als Klartext, `forms`: die Wortformen, mit denen die
+markierten Texte des Releases den Begriff zeigen, plus der Name; eigener Shard). `parseKeywordMarkup`
+liest die Markierung des Spiels (`[Id|Form]`, `[Id]`), `keywordSpans` findet die Formen in einem Text
+(ganze Wörter, längste Form zuerst, Groß-/Kleinschreibung wie im Spiel). `GuideView.keywordForms`
+nennt die Formen, die in den Texten der Karten vorkommen, mit der Keyword-Id; jede hat ihre Karte
+`keyword:<id>` (`GuideEntityCard` `keyword` mit `name` und `definition`), damit die App sie als
+Unterkarte öffnet (z. B. was „Shock“ bedeutet).
+
 Seit 0.43.0 nennt eine Aszendenz-Karte (`GuideEntityCard` `ascendancy`) je Knoten optional die
 Katalog-`id`; `GuideView.entities` und `names` enthalten dann auch die Karten dieser Knoten
 (`passiveNode:<id>`), damit die App sie aus der Aszendenz-Karte heraus öffnen kann (Unterkarte,

@@ -16,6 +16,7 @@ import {
   CharacterClass,
   CraftingAction,
   Gem,
+  Keyword,
   Mod,
   PassiveGroup,
   PassiveNode,
@@ -300,6 +301,7 @@ export const CatalogShard = z.discriminatedUnion("kind", [
   shard("ascendancy", Ascendancy),
   shard("craftingAction", CraftingAction),
   shard("statTranslation", StatTranslation),
+  shard("keyword", Keyword),
 ]);
 export type CatalogShard = z.infer<typeof CatalogShard>;
 
