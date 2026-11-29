@@ -34,6 +34,10 @@ export interface SynergyCandidateInput {
 }
 
 export interface SynergyCandidateSource {
-  /** Every matching candidate, best first; the caller cuts to its limit. */
+  /**
+   * Every matching candidate, best first; the caller pages through them. A source may refuse a
+   * filter that matches more than it is configured to return by throwing; the server turns
+   * `SynergyLimitError` into `invalid_request` so Claude narrows the filter.
+   */
   candidates(input: SynergyCandidateInput): readonly SynergyCandidate[];
 }
