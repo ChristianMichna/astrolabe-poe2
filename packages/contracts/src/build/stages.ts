@@ -197,13 +197,13 @@ const okCalcIds = (calcs: Readonly<Record<string, CalcOutcome>>): Set<string> =>
   new Set(Object.values(calcs).flatMap((c) => (c.status === "ok" ? [c.calcId] : [])));
 export type RespecDeclined = z.infer<typeof RespecDeclined>;
 
-/** One broken rule of a declined respec; `path` is relative to the stage (since 0.43.0). */
+/** One broken rule of a declined respec; `path` is relative to the stage (since 0.44.0). */
 export interface RespecDeclinedIssue {
   path: (string | number)[];
   message: string;
 }
 
-/** The parts of a stage the rules of `respecDeclined` look at (since 0.43.0). */
+/** The parts of a stage the rules of `respecDeclined` look at (since 0.44.0). */
 export interface RespecDeclinedStage {
   calcs: Readonly<Record<string, CalcOutcome>>;
   /** Node ids allocated in the stage's tree (`state.tree.allocated[].nodeId`). */
@@ -213,7 +213,7 @@ export interface RespecDeclinedStage {
 }
 
 /**
- * Checks a declined respec against the stage it belongs to (since 0.43.0) and returns every broken
+ * Checks a declined respec against the stage it belongs to (since 0.44.0) and returns every broken
  * rule, empty when it fits: no respecs or skipped respec check beside it, the re-pick measured only
  * with profiles of the stage, an ok gain derived from an ok PoB calc of the stage and a different
  * ok one of the re-pick, and every refund still allocated in the stage. Pure; `ProgressionStage`
