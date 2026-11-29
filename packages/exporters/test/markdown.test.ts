@@ -111,4 +111,49 @@ describe("guideToMarkdown", () => {
     } as never as PublishedGuide;
     expect(() => guideToMarkdown(dangling, resolvers)).toThrow(/source:boss-order/);
   });
+
+  it("states per stage whether the tree is respecced", () => {
+    const stage = (key: string, respecs: string[], respecCost?: unknown): unknown => ({
+      key,
+      label: `Stage ${key}`,
+      levelRange: [1, 10],
+      respecs,
+      ...(respecCost === undefined ? {} : { respecCost }),
+      tasks: [t("Go")],
+      dangers: [],
+    });
+    const cost = {
+      status: "ok",
+      value: { amount: 3, currencyItemId: "Orb" },
+      source: {
+        kind: "market",
+        provider: "p",
+        league: "l",
+        fetchedAt: "2026-11-28T00:00:00Z",
+        confidence: "high",
+      },
+    };
+    const withStages = {
+      ...guide,
+      progression: {
+        stages: [
+          stage("a", []),
+          stage("b", []),
+          stage("c", ["n1", "n2"]),
+          stage("d", ["n3"], cost),
+        ],
+      },
+    } as never as PublishedGuide;
+    const md = guideToMarkdown(withStages, {
+      entityName: (r) => `Name of ${r.id}`,
+      statValue: () => 1,
+    });
+    const respecLines = md.split("\n").filter((l) => l.startsWith("**Respec:**"));
+    expect(respecLines).toEqual([
+      "**Respec:** none.",
+      "**Respec:** none, this stage only adds points to the previous tree.",
+      "**Respec:** refund 2 points, cost not measured.",
+      "**Respec:** refund 1 point, cost 3 Name of Orb.",
+    ]);
+  });
 });
