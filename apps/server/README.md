@@ -377,6 +377,16 @@ automatisch nach einem Patch.
   (`src/export/build-file-resolvers.ts`: Knoten-`gameId`, Slot-`gameId`, Unique-, Ascendancy-
   und Raritätsnamen); was das Release nicht kennt, steht in `omitted`, nie erfunden. Ein Guide
   eines anderen Releases wird abgelehnt (400, erst neu prüfen), ein unbekannter ist 404. Offene Annahme: Der Ascendancy-Name im Export ist die Katalog-ID (PoBs `internalId`, z. B. `Druid1`); ob das die Schreibweise des Spiels ist, steht noch nicht fest (docs/data-model.md).
+- `GET /api/guides/:guideId/markdown` liefert den Guide als Markdown (F-12,
+  `guideToMarkdown` aus `@astrolabe/exporters`): `text/markdown; charset=utf-8` mit
+  `Content-Disposition: attachment; filename="<Ascendancy-Hauptskill>.md"` (Name wie beim
+  `.build`-Export, nur `A-Z a-z 0-9 _ -`, sonst `guide.md`). Namen kommen aus dem geladenen
+  Release (`refName`, Mods mit ihrem Text), Zahlen aus den gespeicherten PoB-Ergebnissen der
+  `calcId`s des Guides (`src/export/markdown-resolvers.ts`, dieselbe Ladefunktion wie
+  `/view`). Kann eine Referenz nicht aufgelöst werden (Entität unbekannt, Ergebnis fehlt oder
+  verletzt den Vertrag, Stat fehlt), antwortet die Route 400 `invalid_request` mit allen
+  fehlenden Referenzen in der Meldung, nie mit Lücke oder `0`. Anderes Release 400 (erst neu
+  prüfen), unbekannter Guide 404.
 - `GET /api/guides/:guideId/stages/:stageKey/pob-code?profile=<calc-profil>` liefert eine
   Guide-Stufe als Path-of-Building-Code (F-12): `{ guideId, stageKey, label, pobVersion,
   calcProfile?, code }`. PoB lädt dafür genau den `BuildState` der Stufe (`PobCalc.exportCode`:
