@@ -10,7 +10,15 @@ export { ENTITY_CARDS };
 /** What a hover card shows: an item slate or the card of another entity. */
 export type MentionCard =
   | { readonly kind: "item"; readonly item: ItemView }
-  | { readonly kind: "entity"; readonly entity: EntityTooltipView };
+  | {
+      readonly kind: "entity";
+      readonly entity: EntityTooltipView;
+      /**
+       * Per line of `entity.lines`, the entity the line names when it has a card of its own
+       * (e.g. a node of an ascendancy); such a line opens that card from a pinned card.
+       */
+      readonly lineRefs?: readonly ({ kind: "passiveNode"; id: string } | undefined)[];
+    };
 
 /** Game art from the data release with its credit, or nothing when the release has none. */
 const art = (icon: string | undefined): { art?: string; artCredit?: string } =>
@@ -113,11 +121,19 @@ export function mentionCard(
         },
       };
     case "ascendancy": {
-      const listed = card.nodes
-        .filter((n) => ENTITY_CARDS.ascendancyListedKinds.includes(n.nodeKind))
-        .map((n) => n.name);
+      const nodes = card.nodes.filter((n) =>
+        ENTITY_CARDS.ascendancyListedKinds.includes(n.nodeKind),
+      );
+      const listed = nodes.map((n) => n.name);
       return {
         kind: "entity",
+        lineRefs: nodes.map((n) =>
+          n.id !== undefined &&
+          view.entities[`passiveNode:${n.id}`] !== undefined &&
+          view.names[`passiveNode:${n.id}`] !== undefined
+            ? { kind: "passiveNode" as const, id: n.id }
+            : undefined,
+        ),
         entity: {
           ...base,
           tone: "ascendancy",
