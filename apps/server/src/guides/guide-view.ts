@@ -15,7 +15,7 @@ import { collectCalcIds } from "@astrolabe/contracts/guide";
 import { collectGuideRefs } from "@astrolabe/revalidate";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
-import { cardContext, entityCard } from "./entity-cards.js";
+import { cardContext, entityCard, linkedRefs } from "./entity-cards.js";
 
 /** One modifier line with its catalog text; an unknown mod is listed in `unresolved`. */
 function modLine(catalog: CatalogPort, modId: string, unresolved: Set<string>): GuideItemLine {
@@ -243,7 +243,14 @@ export async function buildGuideView(
   const entities: GuideView["entities"] = {};
   const context = current ? cardContext(guide, catalog, unresolved) : undefined;
   const seen = new Set<string>();
-  for (const ref of collectGuideRefs(guide)) {
+  // The guide's own references first, then what their cards point at (one level: the nodes of
+  // an ascendancy), so a card can open the cards it names.
+  const queue: { kind: EntityKind; id: string; linked: boolean }[] = collectGuideRefs(guide).map(
+    (ref) => ({ ...ref, linked: false }),
+  );
+  for (let i = 0; i < queue.length; i++) {
+    const ref = queue[i];
+    if (ref === undefined) break;
     const key = `${ref.kind}:${ref.id}`;
     // A card may already have listed this key as unresolved; its own name is still looked up.
     if (seen.has(key)) continue;
@@ -255,7 +262,9 @@ export async function buildGuideView(
     }
     names[key] = name;
     const card = context && entityCard(catalog, ref.kind, ref.id, context);
-    if (card !== undefined) entities[key] = card;
+    if (card === undefined) continue;
+    entities[key] = card;
+    if (!ref.linked) for (const linked of linkedRefs(card)) queue.push({ ...linked, linked: true });
   }
   const { results, missing } = await loadStoredResults(guide, calc);
   for (const raw of missing) unresolved.add(`calc:${raw}`);

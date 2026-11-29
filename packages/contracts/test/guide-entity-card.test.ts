@@ -38,6 +38,20 @@ describe("GuideEntityCard", () => {
     for (const card of cards) expect(GuideEntityCard.safeParse(card).success).toBe(true);
   });
 
+  it("names an ascendancy's nodes by catalog id when the view has their cards", () => {
+    const card = {
+      kind: "ascendancy",
+      name: "Fixture Ascendancy",
+      nodes: [
+        { id: "fixture-node", name: "Fixture Node", nodeKind: "fixture_node" },
+        { name: "Fixture Other", nodeKind: "fixture_node" },
+      ],
+    };
+    expect(GuideEntityCard.safeParse(card).success).toBe(true);
+    const empty = { ...card, nodes: [{ id: "", name: "Fixture Node", nodeKind: "fixture_node" }] };
+    expect(GuideEntityCard.safeParse(empty).success).toBe(false);
+  });
+
   it("defaults gem stat sets to none and counts nothing untranslated", () => {
     const gem = GuideEntityCard.parse({
       kind: "gem",

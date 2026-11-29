@@ -208,6 +208,11 @@ diesem Release gebaut“; der Vertrag lehnt `carriedOver` bei `current: true` od
 Ausgangs-Release ab. `PRESENTATION_ONLY_FIELDS` (`/icon`) nennt Felder, die nur das Aussehen
 ändern; die Patch-Prüfung zählt sie nicht als Änderung.
 
+Seit 0.43.0 nennt eine Aszendenz-Karte (`GuideEntityCard` `ascendancy`) je Knoten optional die
+Katalog-`id`; `GuideView.entities` und `names` enthalten dann auch die Karten dieser Knoten
+(`passiveNode:<id>`), damit die App sie aus der Aszendenz-Karte heraus öffnen kann (Unterkarte,
+z. B. was „Endless Munitions" tut). Nur eine Ebene: Karten von Knoten verweisen nicht weiter.
+
 Seit 0.42.0 trägt eine Gem im Katalog optional `description` (Beschreibung im Wortlaut des
 Spiels) und jede Gem-Stufe `statSetTexts` (`GemStatSetText`: Label des Stat-Sets und die
 Zeilen, die Path of Building mit den Stat-Beschreibungen des Spiels für diese Stufe rendert;

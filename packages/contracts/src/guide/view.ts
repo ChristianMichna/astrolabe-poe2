@@ -147,8 +147,18 @@ export const GuideEntityCard = z.discriminatedUnion("kind", [
     kind: z.literal("ascendancy"),
     name: z.string().min(1),
     className: z.string().min(1).optional(),
-    /** The ascendancy's nodes with their kind, in catalog order; the app picks which it lists. */
-    nodes: z.array(z.object({ name: z.string().min(1), nodeKind: ClassificationId })),
+    /**
+     * The ascendancy's nodes with their kind, in catalog order; the app picks which it lists.
+     * `id` is the node's catalog id: `GuideView.entities` then also holds the node's own card
+     * (`passiveNode:<id>`), so the app can open it from the ascendancy card.
+     */
+    nodes: z.array(
+      z.object({
+        id: z.string().min(1).optional(),
+        name: z.string().min(1),
+        nodeKind: ClassificationId,
+      }),
+    ),
   }),
   z.object({
     kind: z.literal("craftingAction"),

@@ -232,7 +232,7 @@ function buildCard(
       const nodes = asc.nodeIds.flatMap((n) => {
         const node = entityOf(catalog, "passiveNode", n, PassiveNode);
         if (node === undefined) unresolved.add(`passiveNode:${n}`);
-        return node === undefined ? [] : [{ name: node.name, nodeKind: node.kind }];
+        return node === undefined ? [] : [{ id: n, name: node.name, nodeKind: node.kind }];
       });
       return {
         kind: "ascendancy",
@@ -263,4 +263,15 @@ function buildCard(
     default:
       return undefined;
   }
+}
+
+/**
+ * The entities a card points at that need cards of their own, so the app can open them from the
+ * card: the nodes of an ascendancy.
+ */
+export function linkedRefs(card: GuideEntityCard): { kind: EntityKind; id: string }[] {
+  if (card.kind !== "ascendancy") return [];
+  return card.nodes.flatMap((n) =>
+    n.id === undefined ? [] : [{ kind: "passiveNode" as const, id: n.id }],
+  );
 }

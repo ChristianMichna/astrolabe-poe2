@@ -252,8 +252,8 @@ describe("entity cards", () => {
       name: "Fixture Ascendancy",
       className: "Fixture Class",
       nodes: [
-        { name: "Fixture Notable", nodeKind: "notable" },
-        { name: "Fixture Small", nodeKind: "small" },
+        { id: "FixNode", name: "Fixture Notable", nodeKind: "notable" },
+        { id: "FixSmall", name: "Fixture Small", nodeKind: "small" },
       ],
     });
   });
@@ -351,5 +351,137 @@ describe("guide view hover cards", () => {
       level: 5,
       levelFromGuide: true,
     });
+  });
+
+  it("adds the cards of an ascendancy's nodes, so the ascendancy card can open them", async () => {
+    const { buildGuideView } = await import("../src/guides/guide-view.js");
+    const { guide } = await import("./guide-fixture.js");
+    const { PublishedGuide } = await import("@astrolabe/contracts/guide");
+    const published = PublishedGuide.parse({
+      ...guide,
+      validation: { gates: [], completenessScore: 100, scoringConfigVersion: "1", passed: true },
+    });
+    const node = (id: string, name: string) => ({
+      entity: {
+        id,
+        name,
+        kind: "notable",
+        stats: [{ text: `${name} line` }],
+        position: { groupId: "g", orbit: 0, orbitIndex: 0 },
+        connections: [],
+      },
+      name,
+    });
+    const known: Record<string, { entity: unknown; name: string }> = {
+      "ascendancy:fixture_asc": {
+        entity: {
+          id: "fixture_asc",
+          name: "Fixture Asc",
+          classId: "fixture_class",
+          nodeIds: ["FixA", "FixB"],
+        },
+        name: "Fixture Asc",
+      },
+      "passiveNode:FixA": node("FixA", "Fixture A"),
+      "passiveNode:FixB": node("FixB", "Fixture B"),
+    };
+    const view = await buildGuideView(
+      published,
+      {
+        dataReleaseId: published.metadata.dataReleaseId,
+        get: ({ kind, id }: { kind: string; id: string }) => known[`${kind}:${id}`],
+        list: () => [],
+      } as unknown as CatalogPort,
+      { getResult: () => Promise.resolve(undefined) } as never,
+    );
+    expect(view.entities["ascendancy:fixture_asc"]).toMatchObject({
+      nodes: [{ id: "FixA" }, { id: "FixB" }],
+    });
+    expect(view.names["passiveNode:FixA"]).toBe("Fixture A");
+    expect(view.entities["passiveNode:FixB"]).toMatchObject({
+      kind: "passiveNode",
+      lines: ["Fixture B line"],
+    });
+    expect(view.unresolved).not.toContain("passiveNode:FixA");
+    expect(view.unresolved).not.toContain("passiveNode:FixB");
+  });
+});
+
+describe("cards of an ascendancy's nodes", () => {
+  const node = (id: string, name: string) => ({
+    entity: {
+      id,
+      name,
+      kind: "notable",
+      stats: [{ text: `${name} line` }],
+      position: { groupId: "g", orbit: 0, orbitIndex: 0 },
+      connections: [],
+    },
+    name,
+  });
+  const ascendancy = {
+    entity: {
+      id: "fixture_asc",
+      name: "Fixture Asc",
+      classId: "fixture_class",
+      nodeIds: ["FixA", "FixMissing", "FixBroken"],
+    },
+    name: "Fixture Asc",
+  };
+  const build = async (releaseId?: string) => {
+    const { buildGuideView } = await import("../src/guides/guide-view.js");
+    const { guide } = await import("./guide-fixture.js");
+    const { PublishedGuide } = await import("@astrolabe/contracts/guide");
+    const published = PublishedGuide.parse({
+      ...guide,
+      validation: { gates: [], completenessScore: 100, scoringConfigVersion: "1", passed: true },
+    });
+    const known: Record<string, { entity: unknown; name: string }> = {
+      "ascendancy:fixture_asc": ascendancy,
+      "passiveNode:FixA": node("FixA", "Fixture A"),
+      // a node the catalog lists under a name but cannot describe
+      "passiveNode:FixBroken": { entity: { id: "FixBroken" }, name: "Fixture Broken" },
+    };
+    return buildGuideView(
+      published,
+      {
+        dataReleaseId: releaseId ?? published.metadata.dataReleaseId,
+        get: ({ kind, id }: { kind: string; id: string }) => known[`${kind}:${id}`],
+        list: () => [],
+      } as unknown as CatalogPort,
+      { getResult: () => Promise.resolve(undefined) } as never,
+    );
+  };
+
+  it("lists a node the catalog lacks or cannot describe as unresolved, and keeps the guide", async () => {
+    const view = await build();
+    expect(view.entities["passiveNode:FixA"]).toBeDefined();
+    expect(view.entities["passiveNode:FixMissing"]).toBeUndefined();
+    expect(view.entities["passiveNode:FixBroken"]).toBeUndefined();
+    expect(view.names["passiveNode:FixMissing"]).toBeUndefined();
+    expect(view.unresolved).toEqual(
+      expect.arrayContaining(["passiveNode:FixMissing", "passiveNode:FixBroken"]),
+    );
+  });
+
+  it("gives a guide of another data release no node cards", async () => {
+    const view = await build("fixture-other-release");
+    expect(Object.keys(view.entities).filter((k) => k.startsWith("passiveNode:"))).toEqual([]);
+    expect(Object.keys(view.names).filter((k) => k.startsWith("passiveNode:"))).toEqual([]);
+  });
+
+  it("links only the nodes of an ascendancy card that carry an id", async () => {
+    const { linkedRefs } = await import("../src/guides/entity-cards.js");
+    expect(
+      linkedRefs({
+        kind: "ascendancy",
+        name: "Fixture Asc",
+        nodes: [
+          { id: "FixA", name: "Fixture A", nodeKind: "notable" },
+          { name: "Fixture Small", nodeKind: "small" },
+        ],
+      } as never),
+    ).toEqual([{ kind: "passiveNode", id: "FixA" }]);
+    expect(linkedRefs({ kind: "mod", text: "Fixture mod" } as never)).toEqual([]);
   });
 });
