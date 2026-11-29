@@ -253,8 +253,13 @@ Profil (`test/export-profile.pob.test.ts` prüft das mit den Profilen aus
   Option passen (`check` = boolean, Zahlen, `list` = einer der Listenwerte).
   Leeres `config` = genau die im Build gespeicherte Konfiguration.
   Standardprofile: `as-saved` (Build wie gespeichert), `mapping` (normaler
-  Gegner) und `pinnacle` (Pinnacle-Boss). Welche Profile eine Stufe
-  verwendet, legt der Server fest (kommt mit dem Server-PR).
+  Gegner), `pinnacle` (Pinnacle-Boss) und `uber` (Uber-Pinnacle-Boss). Die
+  Gegnerwahl ist PoBs Option `enemyIsBoss` mit ihren Listenwerten `None`,
+  `Pinnacle` und `Uber` (`Modules/ConfigOptions.lua` im gepinnten PoB v0.23.1,
+  Liste in Zeile 1964, Wirkung von `Uber` ab Zeile 2079); wir legen keine
+  eigenen Gegnerwerte fest. `test/boss-profiles.pob.test.ts` prüft `uber` mit
+  echtem PoB an einem Golden Build. Welche Profile eine Stufe verwendet, legt
+  der Server fest (`config/agents/stages.json`).
 - Overrides: `calc.stats`, `calc.evalBatch` und `calc.nodePower` (und der
   Vertrag von `calc.itemPower`, der noch nicht implementiert ist) nehmen
   optional `overrides` (PoB-Optionsname → Wert) an. Freitext-Optionen (z. B.

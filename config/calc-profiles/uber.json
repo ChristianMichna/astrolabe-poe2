@@ -1,0 +1,6 @@
+{
+  "$comment": "Standard profile for uber boss numbers. enemyIsBoss and its value \"Uber\" (label \"Uber Pinnacle Boss\") come from PoB's Modules/ConfigOptions.lua (pinned PoB-PoE2 v0.23.1, commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41: option and its list in line 1964, the effects of \"Uber\" in lines 2079-2120). The player can override single options per build (calc overrides).",
+  "id": "uber",
+  "description": "Uber pinnacle boss: the enemy is an Uber Pinnacle boss, everything else as saved in the build.",
+  "config": [{ "key": "enemyIsBoss", "value": "Uber" }]
+}
