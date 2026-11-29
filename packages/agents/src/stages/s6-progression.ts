@@ -92,6 +92,7 @@ export function stagesJob(
           level: s.levelRange[1],
           ...respecGain(s6, s.kind),
         })),
+        ...(runCtx.progress === undefined ? {} : { onProgress: () => runCtx.progress?.() }),
       });
       return JSON.parse(JSON.stringify(result)) as JsonValue;
     },

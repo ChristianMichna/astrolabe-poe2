@@ -13,13 +13,19 @@ import { autoUpdater } from "electron-updater";
 import { copyFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createStderrLogger } from "@astrolabe/server";
-import { installRelease, listRemoteReleases, removeLeftovers } from "@astrolabe/release-sync";
+import {
+  fetchPatchNotice,
+  installRelease,
+  listRemoteReleases,
+  removeLeftovers,
+} from "@astrolabe/release-sync";
 import { IPC } from "../shared/bridge.js";
 import { createAppProtocolHandler } from "./app-protocol.js";
 import { loadDesktopConfig, type DesktopConfig } from "./config.js";
 import { createHandlers } from "./ipc-handlers.js";
 import { focusWindow, showWindow } from "./window-guard.js";
 import { startDataSync, type DataSyncController } from "./data-sync.js";
+import { startPatchCheck, type PatchCheckController } from "./patch-check.js";
 import { findDataRelease, knownReleaseIds, resolveAppDirs } from "./resources.js";
 import {
   APP_SCHEME,
@@ -63,6 +69,7 @@ let mainWindow: BrowserWindow | undefined;
 let services: Services | undefined;
 let updates: UpdateController | undefined;
 let dataSync: DataSyncController | undefined;
+let patchCheck: PatchCheckController | undefined;
 
 /** Repository root when running unpackaged (dist/main.cjs → apps/desktop → repo). */
 const repoRoot = join(__dirname, "..", "..", "..");
@@ -110,6 +117,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", (event) => {
     updates?.stop();
     dataSync?.stop();
+    patchCheck?.stop();
     if (stopped || services === undefined) return;
     // Let the server and SQLite close cleanly before the process ends.
     event.preventDefault();
@@ -151,6 +159,9 @@ async function boot(): Promise<void> {
     config.dataSync.enabled
       ? { state: "idle" }
       : { state: "disabled", reason: "Game data updates are switched off in the settings." },
+    config.dataSync.enabled && config.dataSync.patchNotice.enabled
+      ? { state: "unknown" }
+      : { state: "disabled", reason: "The game patch check is switched off in the settings." },
   );
 
   hardenSession(`http://127.0.0.1:${config.port}/`);
@@ -180,6 +191,7 @@ async function boot(): Promise<void> {
     extensionPath: dirs.extensionPath,
     updates: () => updates,
     dataSync: () => dataSync,
+    patchCheck: () => patchCheck,
     relaunch: () => {
       app.relaunch();
       app.quit();
@@ -206,6 +218,8 @@ async function boot(): Promise<void> {
       releasesDir: dirs.downloadedReleasesDir,
       exampleGuidesDir: dirs.exampleGuidesDir,
       craftConfigPath: dirs.craftConfigPath,
+      synergyConfigPath: dirs.synergyConfigPath,
+      synergyDiscoveryConfigPath: dirs.synergyDiscoveryConfigPath,
       ...(config.economy.enabled
         ? {
             economy: {
@@ -291,12 +305,43 @@ async function boot(): Promise<void> {
           maxDecompressionRatio: sync.maxDecompressionRatio,
           maxEntries: sync.maxEntries,
         }),
-      setState: (state) => status.setData(state),
+      setState: (state) => {
+        status.setData(state);
+        // a data release for the new patch waiting for the restart changes what the banner says
+        if (state.state === "ready") patchCheck?.refresh();
+      },
       includePrereleases: sync.includePrereleases,
       firstCheckDelayMs: sync.firstCheckDelaySeconds * 1000,
       intervalMs: sync.checkIntervalHours * 3_600_000,
       onError: (error) => logger.error("game data check failed", { error }),
     });
+    const notice = sync.patchNotice;
+    if (notice.enabled) {
+      patchCheck = startPatchCheck({
+        fetchNotice: (signal) =>
+          fetchPatchNotice({
+            fetch: fetchLike,
+            repo: sync.repo,
+            releaseTag: notice.releaseTag,
+            assetName: notice.assetName,
+            allowedRedirectHosts: sync.allowedRedirectHosts,
+            maxBytes: notice.maxBytes,
+            userAgent,
+            signal: AbortSignal.any([signal, AbortSignal.timeout(listTimeout)]),
+          }),
+        runningReleaseId: () => services?.dataReleaseId,
+        pendingReleaseIds: () => {
+          const data = status.get().data;
+          return data.state === "ready" ? [data.releaseId] : [];
+        },
+        setState: (state) => status.setPatch(state),
+        now: () => new Date(),
+        maxAgeMs: notice.maxAgeHours * 3_600_000,
+        firstCheckDelayMs: sync.firstCheckDelaySeconds * 1000,
+        intervalMs: sync.checkIntervalHours * 3_600_000,
+        onError: (error) => logger.error("game patch check failed", { error }),
+      });
+    }
   }
 
   if (app.isPackaged && config.update.enabled) {

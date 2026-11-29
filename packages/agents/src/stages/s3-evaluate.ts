@@ -37,7 +37,12 @@ export function evaluationsJob(
       for (const candidate of candidates) {
         evaluations.push(
           ArchetypeEvaluation.parse(
-            await skeleton.evaluate({ request: runCtx.run.request, profile, candidate }),
+            await skeleton.evaluate({
+              request: runCtx.run.request,
+              profile,
+              candidate,
+              ...(runCtx.progress === undefined ? {} : { onProgress: () => runCtx.progress?.() }),
+            }),
           ),
         );
       }

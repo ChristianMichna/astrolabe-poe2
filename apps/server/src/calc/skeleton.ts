@@ -34,17 +34,37 @@ import type {
 } from "@astrolabe/contracts/catalog";
 import type { AscendancyId, PassiveNodeId } from "@astrolabe/contracts/common";
 import type { CalcProfileId } from "@astrolabe/contracts/common";
+import type { CalcResult } from "@astrolabe/contracts/calc";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
 import type { Logger } from "../logger.js";
-import { scaleGemLevels } from "./gem-levels.js";
+import {
+  countLowerableLevels,
+  fitGemLevelsToAttributes,
+  lowerGemsAskingFor,
+  lowestGemLevels,
+  scaleGemLevels,
+} from "./gem-levels.js";
 import type { PobCalc } from "./pob-calc.js";
 
-/** Settings of the skeleton build (config/agents/stages.json → s3). */
+/** An attribute of the release with PoB's output names for its total and its highest requirement. */
+export interface AttributeStat {
+  /** Attribute id of the release (`Requirements.attributes`). */
+  id: string;
+  have: string;
+  need: string;
+}
+
+/** Settings of the skeleton build (config/agents/stages.json → s3, maxGemLevel, attributes). */
 export interface SkeletonSettings {
   level: number;
   passivePoints: number;
-  gemLevel: number;
+  /** Ascendancy points of each skeleton; absent: the skeleton takes no ascendancy nodes. */
+  ascendancyPoints?: number | undefined;
+  /** Highest gem level (stages.json `maxGemLevel`); the catalog's requirements may allow less. */
+  maxGemLevel: number;
+  /** Attributes whose requirements the skeleton's gems must meet; empty: not checked. */
+  attributes: readonly AttributeStat[];
   supportCount: number;
   calcProfiles: readonly CalcProfileId[];
   objective: { weights: Record<string, number>; floors: Record<string, number> };
@@ -79,6 +99,11 @@ export interface TargetSettings {
   unsupportedMods?: "avoid" | "accept";
   /** See `s5.unsupportedMaxRounds`; searches that may repeat after banning nodes. */
   unsupportedMaxRounds?: number;
+  /**
+   * See `s5.warmRefineRounds`: refine rounds of the searches that continue from an earlier tree
+   * (the repeat rounds after banning nodes). Absent = the full `maxRefineRounds`.
+   */
+  warmRefineRounds?: number;
 }
 
 export interface PobSkeletonOptions {
@@ -148,6 +173,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
    * The weapon the skeleton wears so that attack skills deal damage: of every weapon class the
    * slot accepts, the base with the lowest requirement; the one PoB measures best for the main
    * skill wins, but only if it beats the build without a weapon (spells and minions need none).
+   * A weapon whose attribute requirement the class does not meet (as PoB measures it on `base`,
+   * whose gems are at their lowest level) is left out.
    */
   private async placeholderItems(
     base: BuildState,
@@ -159,7 +186,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
   ): Promise<EquippedItem[]> {
     const wanted = this.options.settings.placeholderWeapon;
     if (wanted === undefined) return [];
-    const key = `${wanted.slot}|${job.profile.mainSkillId}`;
+    const key = `${wanted.slot}|${base.classId}|${job.profile.mainSkillId}`;
     const known = this.weapons.get(key);
     if (known !== undefined) return known;
     const { catalog, logger } = this.options;
@@ -175,22 +202,23 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       this.options.settings.objective,
       job.profile.mainSkillId,
     ).weights;
-    const score = async (items: EquippedItem[]): Promise<number> => {
-      const state = BuildState.parse({ ...base, items });
-      const outcomes = await this.options.calc.calculate({
-        state,
-        profiles: [job.calcProfile],
-        overrides: job.request.calcOverrides,
-      });
-      const outcome = outcomes[job.calcProfile];
-      if (outcome?.status !== "ok") {
-        throw new Error(
-          `The engine could not measure the placeholder weapon (profile ${job.calcProfile})`,
-        );
+    // PoB's requirement stat is the highest of all items and gems, so a weapon is left out only
+    // when it raises an unmet requirement above what the build without a weapon already asks.
+    let unarmedStats: Record<string, number> | undefined;
+    const score = async (items: EquippedItem[]): Promise<number | undefined> => {
+      const loaded = await this.measure(
+        BuildState.parse({ ...base, items }),
+        job,
+        "the placeholder weapon",
+      );
+      if (items.length === 0) unarmedStats = loaded.stats;
+      else if (
+        this.unmetAttributes(loaded.stats).some(
+          (a) => (loaded.stats[a.need] ?? 0) > (unarmedStats?.[a.need] ?? 0),
+        )
+      ) {
+        return undefined;
       }
-      const loaded = await this.options.calc.getResult(outcome.calcId);
-      if (loaded === undefined)
-        throw new Error(`The result ${outcome.calcId} of the placeholder weapon is gone`);
       return Object.entries(weights).reduce((sum, [stat, w]) => {
         const value = loaded.stats[stat];
         if (value === undefined) {
@@ -200,7 +228,10 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       }, 0);
     };
     const bases = catalog.list("baseItem").map((e) => e.entity as BaseItem);
-    let best: { score: number; items: EquippedItem[] } = { score: await score([]), items: [] };
+    const unarmed = await score([]);
+    if (unarmed === undefined) throw new Error("The skeleton without a weapon cannot be measured");
+    let best: { score: number; items: EquippedItem[] } = { score: unarmed, items: [] };
+    const unmet: string[] = [];
     for (const itemClass of slot.itemClasses) {
       const lowest = bases
         .filter((b) => b.itemClass === itemClass && !b.tags.includes("unique"))
@@ -222,7 +253,17 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         },
       ];
       const value = await score(items);
-      if (value > best.score) best = { score: value, items };
+      if (value === undefined) unmet.push(lowest.id);
+      else if (value > best.score) best = { score: value, items };
+    }
+    if (unmet.length > 0) {
+      // All left out: an attack skill measures without a weapon, which the log must say loudly.
+      const log = best.items.length === 0 ? logger.warn.bind(logger) : logger.info.bind(logger);
+      log("placeholder weapons left out: the class does not meet their requirement", {
+        classId: base.classId,
+        mainSkillId: job.profile.mainSkillId,
+        bases: unmet,
+      });
     }
     logger.info("placeholder weapon", {
       mainSkillId: job.profile.mainSkillId,
@@ -240,51 +281,173 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         `Request targets ${input.request.dataReleaseId} but the loaded catalog is ${catalog.dataReleaseId}`,
       );
     }
-    const empty = BuildState.parse({
-      classId: candidate.classId,
-      ascendancyId: candidate.ascendancyId,
-      level: settings.level,
-      tree: { allocated: [] },
-      skills: [
-        {
-          key: "main",
-          role: "main",
-          gem: { gemId: profile.mainSkillId, level: settings.gemLevel },
-          supports: profile.supportCandidates
-            .slice(0, settings.supportCount)
-            .map((gemId) => ({ gemId, level: settings.gemLevel })),
-        },
-      ],
-      items: [],
-      config: {},
-    });
-    const withWeapon = BuildState.parse({
-      ...empty,
-      items: await this.placeholderItems(empty, {
-        request: input.request,
-        profile,
-        calcProfile: settings.calcProfiles[0] as CalcProfileId,
+    const calcProfile = settings.calcProfiles[0] as CalcProfileId;
+    const gemAt = (gemId: string) => ({ gemId, level: settings.maxGemLevel });
+    // Every gem at the highest level its catalog requirement allows at the skeleton's level.
+    const empty = scaleGemLevels(
+      BuildState.parse({
+        classId: candidate.classId,
+        ascendancyId: candidate.ascendancyId,
+        level: settings.level,
+        tree: { allocated: [] },
+        skills: [
+          {
+            key: "main",
+            role: "main",
+            gem: gemAt(profile.mainSkillId),
+            supports: profile.supportCandidates.slice(0, settings.supportCount).map(gemAt),
+          },
+        ],
+        items: [],
+        config: {},
       }),
-    });
-    const result = await this.optimizeFrom(withWeapon, {
-      request: input.request,
-      profile,
-      candidateKey: candidate.key,
-      classId: candidate.classId,
-      budget: settings.passivePoints,
-      objective: this.objectiveFor(settings.objective, profile.mainSkillId),
-      calcProfile: settings.calcProfiles[0] as CalcProfileId,
-    });
-    const skeleton = BuildState.parse({
+      settings.level,
+      catalog,
+    );
+    const job = { request: input.request, profile, calcProfile };
+    // The weapon is chosen with the gems at their lowest level, so PoB's requirement is the weapon's.
+    const items = await this.placeholderItems(lowestGemLevels(empty, catalog), job);
+    const withWeapon = BuildState.parse({ ...empty, items });
+    // The candidate's own passives (named by S2) are looked at first, so candidates differ.
+    const candidateNodes = candidatePassives(candidate);
+    const objective = this.objectiveFor(settings.objective, profile.mainSkillId);
+    // The ascendancy comes first: candidates of one class share the start node, so the main tree
+    // can only tell them apart when it is searched on top of each candidate's own ascendancy.
+    const ascendancy =
+      settings.ascendancyPoints === undefined || settings.ascendancyPoints === 0
+        ? []
+        : await this.optimizeAscendancy(
+            withWeapon,
+            candidate.ascendancyId,
+            settings.ascendancyPoints,
+            {
+              ...job,
+              objective,
+              priority: candidateNodes,
+              ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
+            },
+          );
+    const withAscendancy = BuildState.parse({
       ...withWeapon,
-      tree: { allocated: result.allocated.map((nodeId) => ({ nodeId })), ascendancy: [] },
+      tree: { allocated: [], ascendancy },
     });
+    const main = await this.optimizeMainTree(
+      withAscendancy,
+      {
+        ...job,
+        candidateKey: candidate.key,
+        classId: candidate.classId,
+        budget: settings.passivePoints,
+        objective,
+        priority: candidateNodes,
+        ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
+      },
+      this.options.target ?? {},
+    );
+    const allocated = main.allocated.map((nodeId) => ({ nodeId }));
+    const skeleton = await this.fitGemsToAttributes(
+      BuildState.parse({ ...withAscendancy, tree: { allocated, ascendancy } }),
+      { ...job, candidateKey: candidate.key },
+    );
     const calcs = await this.options.calc.calculate({
       state: skeleton,
       profiles: settings.calcProfiles,
       overrides: input.request.calcOverrides,
     });
     return ArchetypeEvaluation.parse({ candidateKey: candidate.key, skeleton, calcs });
+  }
+
+  /** One PoB measurement of `state` with the job's first calc profile; a failure is an error. */
+  private async measure(
+    state: BuildState,
+    job: { request: SkeletonRequest["request"]; calcProfile: CalcProfileId },
+    what: string,
+  ): Promise<CalcResult> {
+    const outcomes = await this.options.calc.calculate({
+      state,
+      profiles: [job.calcProfile],
+      overrides: job.request.calcOverrides,
+    });
+    const outcome = outcomes[job.calcProfile];
+    if (outcome?.status !== "ok") {
+      throw new Error(`The engine could not measure ${what} (profile ${job.calcProfile})`, {
+        cause: outcome?.status === "failed" ? outcome.error : undefined,
+      });
+    }
+    const loaded = await this.options.calc.getResult(outcome.calcId);
+    if (loaded === undefined) throw new Error(`The result ${outcome.calcId} of ${what} is gone`);
+    return loaded;
+  }
+
+  /** The configured attributes whose requirement PoB reports above the total. */
+  private unmetAttributes(stats: Record<string, number>): AttributeStat[] {
+    return this.options.settings.attributes.filter((a) => {
+      const have = stats[a.have];
+      if (have === undefined) throw new Error(`The engine reported no ${a.have}`);
+      // PoB sets the requirement stat only when something asks for the attribute.
+      const need = stats[a.need];
+      return need !== undefined && need > have;
+    });
+  }
+
+  /**
+   * Lowers the skeleton's gem levels until PoB measures every attribute requirement as met: first to
+   * the highest catalog level that fits the measured totals, then, while PoB still reports a gap,
+   * one level at a time for the gems that ask for the missing attribute. A gap no gem causes (or
+   * that remains with every gem at its lowest level) is an error, never a skeleton that cannot
+   * use its gems.
+   */
+  private async fitGemsToAttributes(
+    state: BuildState,
+    job: {
+      request: SkeletonRequest["request"];
+      calcProfile: CalcProfileId;
+      candidateKey: string;
+    },
+  ): Promise<BuildState> {
+    const { attributes } = this.options.settings;
+    if (attributes.length === 0) return state;
+    // Each round lowers at least one gem by a catalog level, so the levels above the lowest bound it.
+    const maxRounds = countLowerableLevels(state, this.options.catalog) + 1;
+    let current = state;
+    for (let round = 0; round < maxRounds; round += 1) {
+      const { stats } = await this.measure(current, job, "the skeleton's attributes");
+      const unmet = this.unmetAttributes(stats);
+      if (unmet.length === 0) {
+        if (current !== state) {
+          this.options.logger.info("skeleton gems lowered to meet attribute requirements", {
+            candidate: job.candidateKey,
+            gems: gemLevels(current),
+          });
+        }
+        return current;
+      }
+      const totals = Object.fromEntries(attributes.map((a) => [a.id, stats[a.have] as number]));
+      let next = fitGemLevelsToAttributes(current, totals, this.options.catalog);
+      if (sameGemLevels(next, current)) {
+        next = lowerGemsAskingFor(
+          current,
+          unmet.map((a) => a.id),
+          this.options.catalog,
+        );
+      }
+      if (sameGemLevels(next, current)) {
+        throw new Error(
+          `The skeleton of ${job.candidateKey} does not meet the requirement of ${unmet.map((a) => a.need).join(", ")}, and no gem level is left to lower: ${JSON.stringify(
+            Object.fromEntries(
+              unmet.flatMap((a) => [
+                [a.have, stats[a.have]],
+                [a.need, stats[a.need]],
+              ]),
+            ),
+          )}`,
+        );
+      }
+      current = next;
+    }
+    throw new Error(
+      `The skeleton of ${job.candidateKey} still misses attribute requirements after ${String(maxRounds)} rounds of lowering gem levels`,
+    );
   }
 
   /** S5: optimises the endgame tree of the chosen build and measures it with every target profile. */
@@ -307,6 +470,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       objective: this.objectiveFor(settings.objective, input.profile.mainSkillId),
       calcProfile: settings.calcProfiles[0] as CalcProfileId,
       ...(input.steer === undefined ? {} : { steer: input.steer }),
+      priority: candidatePassives(input.candidate),
+      ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
     };
     const result = await this.optimizeMainTree(start, job, settings);
     // Checked before the ascendancy search, which would spend a whole search on a failed target.
@@ -328,6 +493,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
               profile: input.profile,
               objective: this.objectiveFor(settings.objective, input.profile.mainSkillId),
               calcProfile: settings.calcProfiles[0] as CalcProfileId,
+              priority: candidatePassives(input.candidate),
+              ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
             },
           );
     const state = BuildState.parse({ ...start, tree: { allocated, ascendancy } });
@@ -389,6 +556,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         }),
         config: this.options.optimizerConfig,
         priorityNodeIds: input.profile.relevantNodes.filter((id) => graph.has(id)),
+        ...(input.onProgress === undefined ? {} : { onProgress: () => input.onProgress?.() }),
       }),
     );
     if (result.failedEvaluationCount > 0) {
@@ -455,13 +623,13 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
 
   /**
    * The main tree of the target. With `unsupportedMods: avoid` each round measures the result and
-   * bans the nodes whose mod texts PoB reports as not calculated, then searches again (the nodes
-   * could not be told apart before, PoB reports the text only for a built tree).
+   * bans the nodes PoB names as the source of lines it does not calculate, then searches again (PoB
+   * names the source only for a built tree).
    */
   private async optimizeMainTree(
     start: BuildState,
     job: Parameters<PobSkeleton["optimizeFrom"]>[1],
-    settings: TargetSettings,
+    settings: Pick<TargetSettings, "unsupportedMods" | "unsupportedMaxRounds" | "warmRefineRounds">,
   ): Promise<TreeOptimizeResult> {
     const avoid = (settings.unsupportedMods ?? "avoid") === "avoid";
     const maxRounds = settings.unsupportedMaxRounds ?? DEFAULT_UNSUPPORTED_ROUNDS;
@@ -475,7 +643,13 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     let previous: readonly PassiveNodeId[] = [];
     for (let round = 0; ; round += 1) {
       // Later rounds continue from the previous tree minus the banned nodes (and what hung on them).
-      const result = await this.optimizeFrom(start, job, [...banned], previous);
+      const result = await this.optimizeFrom(
+        start,
+        job,
+        [...banned],
+        previous,
+        settings.warmRefineRounds,
+      );
       if (!avoid) return result;
       if (!result.feasible) {
         if (banned.size === 0) return result;
@@ -483,45 +657,34 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           `The tree search found no feasible tree after banning the nodes ${JSON.stringify([...banned])} (their mods are not calculated by Path of Building)`,
         );
       }
+      // The start's ascendancy nodes stay (S3 searches the main tree on top of them).
       const state = BuildState.parse({
         ...start,
         tree: { allocated: result.allocated.map((nodeId) => ({ nodeId })), ascendancy: [] },
       });
-      const unsupported = await this.unsupportedTexts(state, [], job);
+      const unsupported = await this.unsupportedPassives(state, start.tree.ascendancy, job);
+      const chosen = new Set<PassiveNodeId>(result.allocated);
+      // S3 searches on top of the candidate's ascendancy, whose nodes are checked by its own search.
+      for (const id of start.tree.ascendancy) unsupported.delete(id as PassiveNodeId);
       const triggers = new Map<PassiveNodeId, string[]>();
-      const textless: PassiveNodeId[] = [];
-      const matched = new Set<string>();
+      const unattributed: string[] = [];
+      for (const [id, lines] of unsupported) {
+        if (chosen.has(id)) triggers.set(id, lines);
+        else unattributed.push(...lines);
+      }
       for (const id of result.allocated) {
-        const node = nodes.get(id);
-        if (node === undefined) {
+        if (!nodes.has(id)) {
           throw new Error(`The tree search allocated the node ${id}, which is not in the catalog`);
         }
-        const lines: string[] = [];
-        for (const st of node.stats) {
-          if (st.text === undefined) {
-            textless.push(id);
-            continue;
-          }
-          for (const line of statLines(st.text)) {
-            if (!unsupported.has(line)) continue;
-            if (!lines.includes(line)) lines.push(line);
-            matched.add(line);
-          }
-        }
-        if (lines.length > 0) triggers.set(id, lines);
       }
-      if (textless.length > 0) {
-        this.options.logger.warn("tree nodes without mod text cannot be checked against PoB", {
-          candidate: job.candidateKey,
-          nodes: textless,
-        });
-      }
-      const unattributed = [...unsupported].filter((line) => !matched.has(line));
       if (unattributed.length > 0) {
-        this.options.logger.warn("PoB does not calculate mod lines that match no tree node", {
-          candidate: job.candidateKey,
-          lines: unattributed,
-        });
+        this.options.logger.warn(
+          "PoB does not calculate mod lines of passives the search did not choose",
+          {
+            candidate: job.candidateKey,
+            lines: unattributed,
+          },
+        );
       }
       if (triggers.size === 0) return result;
       if (round + 1 >= maxRounds) {
@@ -563,6 +726,10 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       calcProfile: CalcProfileId;
       /** The player's comment on the tree, as node constraints. */
       steer?: TargetRequest["steer"];
+      /** Nodes to look at first after the steered ones, e.g. the candidate's own passives. */
+      priority?: readonly PassiveNodeId[];
+      /** Reports that the search is alive after every batch of calculations. */
+      onProgress?: () => void;
     },
     /** Nodes the search must not take besides the player's exclusions. */
     avoided: readonly PassiveNodeId[] = [],
@@ -571,6 +738,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
      * The optimizer measures this tree as its base, so score scales come from it in later rounds.
      */
     warmStart: readonly PassiveNodeId[] = [],
+    /** Refine rounds when `warmStart` is not empty; the configured maximum applies without it. */
+    warmRefineRounds?: number,
   ): Promise<TreeOptimizeResult> {
     const graph = this.graphFor(job.classId);
     const excluded = [
@@ -596,10 +765,12 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     const steered = (job.steer?.priority ?? []).map((id) => id as PassiveNodeId);
     const optimize = this.options.optimize ?? optimizeTree;
     const startedAt = Date.now();
+    // What is left of the earlier tree once banned nodes (and what hung on them) are gone.
+    const startNodes = connectedPart(graph, warmStart, new Set(excluded));
     const result: TreeOptimizeResult = await this.options.pob.withBuild(start, (handle) =>
       optimize({
         graph,
-        allocated: connectedPart(graph, warmStart, new Set(excluded)),
+        allocated: startNodes,
         budget: job.budget,
         objective: job.objective,
         evaluator: createPobTreeEvaluator({
@@ -609,10 +780,22 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           baseAllocated: [],
           overrides: job.request.calcOverrides,
         }),
-        config: this.options.optimizerConfig,
-        priorityNodeIds: [...steered, ...job.profile.relevantNodes].filter((id) => graph.has(id)),
+        config:
+          startNodes.length > 0 && warmRefineRounds !== undefined
+            ? {
+                ...this.options.optimizerConfig,
+                maxRefineRounds: Math.min(
+                  this.options.optimizerConfig.maxRefineRounds,
+                  warmRefineRounds,
+                ),
+              }
+            : this.options.optimizerConfig,
+        priorityNodeIds: [
+          ...new Set([...steered, ...(job.priority ?? []), ...job.profile.relevantNodes]),
+        ].filter((id) => graph.has(id)),
         ...(required.length === 0 ? {} : { requiredNodeIds: required }),
         forbiddenNodeIds: excluded.filter((id) => graph.has(id)),
+        ...(job.onProgress === undefined ? {} : { onProgress: () => job.onProgress?.() }),
       }),
     );
     this.logSearch("main tree", job.candidateKey, result, startedAt, avoided.length);
@@ -647,6 +830,10 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         floorsFromMetrics?: Record<string, string>;
       };
       calcProfile: CalcProfileId;
+      /** Nodes to look at first besides the profile's, e.g. the candidate's own passives. */
+      priority?: readonly PassiveNodeId[];
+      /** Reports that the search is alive after every batch of calculations. */
+      onProgress?: () => void;
     },
   ): Promise<PassiveNodeId[]> {
     const entry = this.options.catalog.get({ kind: "ascendancy", id: ascendancyId });
@@ -669,10 +856,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         ascendancy: ascendancyId,
       });
     }
-    // The main tree's own unsupported mods are no reason to ban an ascendancy node.
-    const baseline = avoid ? await this.unsupportedTexts(withMainTree, [], job) : new Set<string>();
-    // Each round searches without the nodes banned so far; a node is banned when PoB reports its
-    // text as a mod it does not calculate. The rounds end when the result has none (or at the cap).
+    // Each round searches without the nodes banned so far; a node is banned when PoB names it as the
+    // source of a line it does not calculate. The rounds end when the result has none (or at the cap).
     for (let round = 0; ; round += 1) {
       const startedAt = Date.now();
       const result: TreeOptimizeResult = await this.options.pob.withBuild(withMainTree, (handle) =>
@@ -689,47 +874,39 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
             overrides: job.request.calcOverrides,
           }),
           config: this.options.optimizerConfig,
-          priorityNodeIds: job.profile.relevantNodes.filter((id) => graph.has(id)),
+          priorityNodeIds: [
+            ...new Set([...(job.priority ?? []), ...job.profile.relevantNodes]),
+          ].filter((id) => graph.has(id)),
           forbiddenNodeIds: [...banned].filter((id) => graph.has(id)),
+          ...(job.onProgress === undefined ? {} : { onProgress: () => job.onProgress?.() }),
         }),
       );
       this.logSearch("ascendancy", ascendancyId, result, startedAt, round);
       this.checkAscendancyResult(result, ascendancyId);
       if (!avoid) return result.allocated;
-      const unsupported = await this.unsupportedTexts(withMainTree, result.allocated, job);
-      const chosen = result.allocated.map((id) => {
-        const node = nodes.find((n) => n.id === id);
-        if (node === undefined) throw new Error(`Ascendancy node ${id} is not in the catalog`);
-        return node;
-      });
-      const textless = chosen.filter((n) => n.stats.some((st) => st.text === undefined));
-      if (textless.length > 0) {
-        // PoB cannot report such a node as unsupported, so the search cannot vouch for it.
-        this.options.logger.warn("ascendancy nodes without a stat text cannot be checked", {
-          ascendancy: ascendancyId,
-          nodes: textless.map((n) => n.id),
-        });
-      }
+      const unsupported = await this.unsupportedPassives(withMainTree, result.allocated, job);
+      // Only the ascendancy nodes of this search are banned; lines the main tree carries are named
+      // by their own passives and are no reason to ban an ascendancy node.
+      const chosen = new Set<PassiveNodeId>(result.allocated);
       const triggers = new Map<PassiveNodeId, string[]>();
-      const matched = new Set<string>();
-      for (const node of chosen) {
-        for (const st of node.stats) {
-          if (st.text === undefined) continue;
-          for (const line of statLines(st.text)) {
-            if (!unsupported.has(line)) continue;
-            matched.add(line);
-            if (baseline.has(line)) continue;
-            const known = triggers.get(node.id) ?? [];
-            if (!known.includes(line)) triggers.set(node.id, [...known, line]);
-          }
+      for (const id of result.allocated) {
+        if (!nodes.some((n) => n.id === id)) {
+          throw new Error(`Ascendancy node ${id} is not in the catalog`);
         }
       }
-      // Every line PoB reports beyond the main tree must belong to a chosen node; otherwise the
-      // texts do not match and "avoid" would silently do nothing.
-      const unattributed = [...unsupported].filter((t) => !baseline.has(t) && !matched.has(t));
+      const mainTree = new Set<string>(withMainTree.tree.allocated.map((n) => n.nodeId));
+      const unattributed: string[] = [];
+      for (const [id, lines] of unsupported) {
+        if (chosen.has(id)) triggers.set(id, lines);
+        else if (!mainTree.has(id)) unattributed.push(...lines);
+      }
       if (unattributed.length > 0) {
-        throw new Error(
-          `Path of Building reports mods the ascendancy ${ascendancyId} nodes do not match by text: ${JSON.stringify(unattributed)}`,
+        this.options.logger.info(
+          "PoB does not calculate lines of passives outside this ascendancy search",
+          {
+            ascendancy: ascendancyId,
+            lines: unattributed,
+          },
         );
       }
       const bad = [...triggers.keys()];
@@ -793,12 +970,16 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     }
   }
 
-  /** The mod texts PoB reports as not calculated for the main tree plus these ascendancy nodes. */
-  private async unsupportedTexts(
+  /**
+   * The passives (by id) whose lines PoB does not calculate in this state, each with its lines, from
+   * the sources PoB names for them. A result with such lines but no sources fails: matching by
+   * the line's text would ban a passive for a line another item or passive carries.
+   */
+  private async unsupportedPassives(
     withMainTree: BuildState,
     ascendancy: readonly PassiveNodeId[],
     job: { request: SkeletonRequest["request"]; calcProfile: CalcProfileId },
-  ): Promise<Set<string>> {
+  ): Promise<Map<PassiveNodeId, string[]>> {
     const state = BuildState.parse({
       ...withMainTree,
       tree: { ...withMainTree.tree, ascendancy: [...ascendancy] },
@@ -818,7 +999,21 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     if (loaded === undefined) {
       throw new Error(`The result ${outcome.calcId} of the ascendancy measurement is gone`);
     }
-    return new Set(loaded.unsupportedMods);
+    if (loaded.unsupportedMods.length > 0 && loaded.unsupportedModSources === undefined) {
+      throw new Error(
+        `The engine reports mods it does not calculate but not where they come from (result ${outcome.calcId})`,
+      );
+    }
+    const byPassive = new Map<PassiveNodeId, string[]>();
+    for (const mod of loaded.unsupportedModSources ?? []) {
+      for (const source of mod.sources) {
+        if (source.kind !== "passive") continue;
+        const known = byPassive.get(source.nodeId) ?? [];
+        if (!known.includes(mod.line)) known.push(mod.line);
+        byPassive.set(source.nodeId, known);
+      }
+    }
+    return byPassive;
   }
 
   private graphFor(classId: string): TreeGraph {
@@ -859,8 +1054,22 @@ export function connectedPart(
   return order;
 }
 
-/** A stat text can hold several lines (one stat, several mods); PoB reports each line alone. */
-export function statLines(text: string): string[] {
-  const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
-  return lines.length > 0 && !lines.includes(text) ? [text, ...lines] : lines;
+/** The passive nodes the S2 candidate names as its key entities (main tree or ascendancy). */
+function candidatePassives(candidate: SkeletonRequest["candidate"]): PassiveNodeId[] {
+  return candidate.keyEntities
+    .filter((e) => e.kind === "passiveNode")
+    .map((e) => e.id as PassiveNodeId);
+}
+
+/** Gem id to level for every gem of the state (for logs). */
+function gemLevels(state: BuildState): Record<string, number> {
+  return Object.fromEntries(
+    state.skills.flatMap((s) => [s.gem, ...s.supports].map((g) => [g.gemId, g.level])),
+  );
+}
+
+function sameGemLevels(a: BuildState, b: BuildState): boolean {
+  const flat = (state: BuildState) =>
+    state.skills.flatMap((s) => [s.gem, ...s.supports].map((g) => g.level));
+  return JSON.stringify(flat(a)) === JSON.stringify(flat(b));
 }

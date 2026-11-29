@@ -12,6 +12,12 @@ Holt neue Daten-Releases (F-01) von GitHub Releases in den Ordner `releasesDir` 
   atomares `rename` nach `<releasesDir>/<Release-ID>`. Ein installiertes Release wird nie überschrieben;
   bei einem Fehler bleibt nichts zurück.
 - `installedReleaseIds`, `removeLeftovers`: Bestand lesen und Reste unterbrochener Installationen entfernen.
+- `fetchPatchNotice`: liest den Patch-Hinweis (`GamePatchNotice`, contracts 0.33.0), den der stündliche
+  Patch-Watcher als Asset eines festen Pre-Releases veröffentlicht (Tag und Dateiname aus der Konfig). Nur ein
+  fehlendes Release ergibt `none`; fehlendes Asset, fremde Adresse, Größe, JSON und Vertrag sind Fehler.
+- `patchVerdictOf`: reiner Vergleich von Hinweis und Daten-Release der App: `current`, `behind` (Grund
+  `awaiting-pob`, `awaiting-data-release`, `available` oder `restart`) oder `stale`, wenn der Hinweis älter als
+  `maxAgeMs` ist (Watcher womöglich gestoppt). Spielversionen werden je Zahl verglichen.
 
 Grenzen (`maxDownloadBytes`, `maxUnpackedBytes`), Repo und User-Agent kommen vom Aufrufer (Konfig), nicht aus dem Code.
 Der Netzzugriff wird als `fetch` übergeben, damit Tests ohne Netz laufen.

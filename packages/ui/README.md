@@ -49,7 +49,7 @@ und Abständen (Präfix `--ef-`). Komponenten und App-CSS nutzen nur
 |---|---|
 | `Panel` | Glasplatte mit Eckwinkeln (`plate`) oder eingelassene Schale (`recessed`), Titel, Mono-Kicker, Haarlinie, Aktionen |
 | `Button` | `primary`, `secondary`, `ghost`, `danger`; `sm`/`md`; `busy` (z. B. „PoB rechnet") |
-| `Tabs` | gesteuert, WAI-ARIA-Muster, Pfeiltasten/Home/End; `variant="dial"` zeigt Stufen als Marken auf einem Astrolabium, Bogen bis zur aktuellen Stufe leuchtet, `dialCenter` für die Leitzahl |
+| `Tabs` | gesteuert, WAI-ARIA-Muster, Pfeiltasten/Home/End; `variant="dial"` zeigt Stufen als Marken auf einem Astrolabium, Bogen bis zur aktuellen Stufe leuchtet, `dialCenter` für die Leitzahl, `dialAside` für Inhalt unter dem Rad (z. B. die Zahlen der Stufe; Rad und Aside stehen gemeinsam in `.ef-tabs__side`) |
 | `ItemTooltip` | Glastafel mit Eckwinkeln in Seltenheitsfarbe, Mono-Kicker (Seltenheit · Klasse), Eigenschaften, Anforderungen (nicht erfüllt auch als Text), Implizite, Mods mit Präfix/Suffix, Tier und Wertebereich (`showTiers`), Flavour, Bezug |
 | `StatValue`, `StatGrid` | Kennzahl mit Herkunft; Zustände `ready`, `loading`, `error`, `uncalibrated`, `stale`. `StatValue` rendert `dt`/`dd` und gehört immer in ein `StatGrid` |
 | `ProvenanceBadge` | Herkunft einer Zahl; Form des Markers je Art, Farbe nie einziges Signal |

@@ -23,10 +23,27 @@ Kontext, Antwortschema, erlaubte Werkzeuge und Prüfungen. Die Schleife
 | S10 (Rücksprung) | Nach dem Bericht schickt der Schritt `return` die früheste verursachende Stufe (Befund mit `returnTo`) zurück: ihre Ergebnisse und alle späteren fallen weg, die Befunde stehen in der neu gestellten Aufgabe. Je Stufe sind `s10.maxReturnsPerStage` Rücksprünge erlaubt, danach endet der Lauf mit `returns_exhausted`. Befunde ohne `returnTo` (z. B. `check_not_built`) beenden den Lauf mit `validation_failed` | teilweise |
 | S11 | Veröffentlichung: gespeicherter `PublishedGuide` (Metadaten, Validierungsbericht, Vollständigkeitswert aus `s11`-Gewichten) | Schritt `S11.guide`; Exporte (.build, PoB-Codes, Markdown) folgen |
 
-S3-Grenzen: Das Skelett hat keine Items und keine Ascendancy-Knoten (Kandidaten
-mit gleicher Klasse und anderer Ascendancy werden gleich gemessen), und eine
-unvollständige Optimierung wird nur geloggt. Jobs haben noch kein Zeitlimit und
-keinen Abbruch.
+S3 je Kandidat (im Server, `PobSkeleton.evaluate`): Jedes Skelett bekommt zuerst
+seine eigenen Ascendancy-Knoten (Suche im Graph der Ascendancy, Punkte aus
+`s3.ascendancyPoints`, sonst `passivePoints.ascendancy` der Release), dann wird
+der Hauptbaum auf dieser Ascendancy gesucht; beide Suchen sehen die Passives aus
+den `keyEntities` des Kandidaten zuerst. So messen Kandidaten einer Klasse
+(gleicher Startknoten) verschieden. Beide Suchen
+meiden Knoten, deren Mods PoB nicht rechnet (`s5.unsupportedMods`). Gems starten
+auf der höchsten Katalogstufe, die `s3.level` erlaubt (höchstens `maxGemLevel`),
+und werden dann so weit gesenkt, bis PoB jede Attribut-Anforderung (`attributes`:
+Release-Id, PoB-Summe, PoB-Anforderung) als erfüllt misst; bleibt eine Lücke, die
+kein Gem verursacht, schlägt S3 sichtbar fehl. Die Platzhalter-Waffe lässt
+Basen aus, deren Anforderung die Klasse laut PoB nicht erfüllt.
+
+S5-Gem-Level: Die Prüfung von `S5.gems` verlangt je Gem die höchste Katalogstufe,
+die das Ziel-Level erlaubt (höchstens `maxGemLevel`), sonst `G3`
+`gem_level_not_usable_highest` bzw. `gem_level_unknown` mit der richtigen Stufe
+(`gemLevelFindings`). Attribut-Anforderungen prüft S5 nicht (gemessen wird auf
+leerem Baum ohne Gear); Tree und Gear erfüllen sie später, G3 prüft jede Stufe.
+
+S3-Grenzen: Das Skelett trägt nur die Platzhalter-Waffe, und eine unvollständige
+Optimierung wird nur geloggt.
 
 ## Minion-Builds
 
@@ -64,8 +81,8 @@ sichtbarer Fehler, kein stiller Verzicht.
 Grenzen: Die Platzhalter-Waffe steht im Zustand der Stufen; der `.build`-Export lässt Items ohne Modifikatoren weg und
 nennt den Slot in `omitted`; die Gear-Stufen ersetzen sie in den Messungen von S7 und S10, nicht in den
 veröffentlichten Stufen. Gewählt wird nach der Zielfunktion von S3
-(roh gewichtete Summe); die Wahl wird je Server und Skill gecacht. Attribut-Anforderungen der Basis fließen nicht
-in die Wahl ein (nur die Anforderungsstufe).
+(roh gewichtete Summe); die Wahl wird je Server, Klasse und Skill gecacht. Basen, deren Attribut-Anforderung
+die Klasse laut PoB nicht erfüllt (gemessen mit den Gems auf ihrer niedrigsten Stufe), fallen heraus.
 
 ## Guide-Critic (S10)
 
@@ -103,5 +120,15 @@ werden ohne Pfad und Punktebudget verteilt: gemessen wird, was der Knoten selbst
 Entfernt `remove` ein Mitglied, das schon im Build ist, bleiben davon abhängige Knoten und Slots
 (etwa eine Offhand) stehen; `baseline` meint dann den Build ohne dieses Mitglied, erkennbar an den
 Platzierungen der Messung.
-Kandidaten über `maxCandidates` kommen als `notMeasured` zurück. `statOf` bildet das Ziel auf den
+Jeder Build-Zustand wird einmal für alle Profile gerechnet (eine PoB-Rechnung statt einer je
+Profil), gemeinsame Basen nur einmal; bis zu `concurrency` Kandidaten laufen gleichzeitig über den
+Worker-Pool, die Messungen behalten die Reihenfolge. Kandidaten über `maxCandidates` kommen als `notMeasured` zurück. `statOf` bildet das Ziel auf den
 Stat des Builds ab (z. B. Minion-DPS).
+
+In S7 misst der Job `S7.synergy` vor der ersten Ausrüstungsaufgabe die Kandidaten des Zielbuilds
+(S5). Kandidaten und Ablage der Messungen kommen über `PipelineContext.synergy` (`SynergyPort`) vom
+Server; Ziel-Stats laufen bei Minion-Builds über `minionStatName`. Das Ergebnis (`SynergyScan`) ist
+immer sichtbar: `measured` mit den Synergien, allen Urteilen und `notMeasured`; `unavailable` mit
+Grund (keine Bibliothek, kein PoB, kein Index); `failed` mit Fehler und Stelle (`candidates`,
+`discovery`, `record`). Ein Fehler hält den Lauf nicht an (neu gemessen wird per Redo von S7), die Ausrüstungsaufgaben erfahren ihn über `context.synergies` und dürfen `synergy_lookup`
+nutzen. Läufe, deren Ausrüstung schon vor diesem Schritt gewählt war, laufen ohne ihn weiter.

@@ -66,4 +66,41 @@ describe("Tabs", () => {
     expect(screen.getByRole("tab", { name: "One" }).tabIndex).toBe(0);
     expect(screen.getByRole("tab", { name: "Three" }).tabIndex).toBe(-1);
   });
+
+  it("puts the dial aside under the dial, outside the panel", () => {
+    const { container } = render(
+      <Tabs
+        label="Stages"
+        variant="dial"
+        value="a"
+        onChange={() => undefined}
+        dialAside={<p>Aside numbers</p>}
+        items={[{ id: "a", label: "One", content: <p>Content A</p> }]}
+      />,
+    );
+    const aside = screen.getByText("Aside numbers").closest(".ef-tabs__aside");
+    expect(aside?.parentElement?.className).toBe("ef-tabs__side");
+    expect(aside?.previousElementSibling?.className).toBe("ef-tabs__dial");
+    expect(screen.getByRole("tabpanel").contains(aside as Node)).toBe(false);
+    expect(container.querySelectorAll(".ef-tabs__aside")).toHaveLength(1);
+  });
+
+  it("renders no aside without one and none for underline tabs", () => {
+    const { container } = render(<Harness />);
+    expect(container.querySelector(".ef-tabs__side")).toBeNull();
+    expect(container.querySelector(".ef-tabs__aside")).toBeNull();
+    cleanup();
+    const dial = render(
+      <Tabs
+        label="Stages"
+        variant="dial"
+        value="a"
+        onChange={() => undefined}
+        dialAside={null}
+        items={[{ id: "a", label: "One", content: <p>Content A</p> }]}
+      />,
+    );
+    expect(dial.container.querySelector(".ef-tabs__side")).not.toBeNull();
+    expect(dial.container.querySelector(".ef-tabs__aside")).toBeNull();
+  });
 });

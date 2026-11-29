@@ -131,6 +131,21 @@ a.nav__link:hover {
   padding: var(--ef-space-4) var(--ef-space-7) var(--ef-space-7);
 }
 
+/* Game patch banner (F-01): above every page while the numbers are for an older patch */
+.patch-banner {
+  margin-bottom: var(--ef-space-4);
+}
+
+.patch-banner p {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.patch-banner p.patch-banner__error {
+  margin-top: var(--ef-space-2);
+  color: var(--ef-color-danger);
+}
+
 .footer {
   position: relative;
   z-index: 1;
@@ -729,8 +744,9 @@ code {
     grid-column: 1 / -1;
   }
 
-  .guide-main > .guide-section--flow {
-    grid-column: auto;
+  .guide-flow {
+    columns: 2;
+    column-gap: var(--ef-space-6);
   }
 }
 
@@ -739,9 +755,20 @@ code {
     max-width: none;
   }
 
-  .guide-main {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Three columns only when there are enough sections to fill them (a section never splits). */
+  .guide-flow:has(> .guide-section:nth-child(5)) {
+    columns: 3;
   }
+}
+
+/* Reading sections fill the columns from the top; a section never breaks across two. */
+.guide-flow {
+  min-width: 0;
+}
+
+.guide-flow > .guide-section {
+  break-inside: avoid;
+  margin-bottom: var(--ef-space-6);
 }
 
 .guide-section {
@@ -1394,10 +1421,14 @@ code {
   }
 }
 
-/* Stage: the astrolabe stays in view beside the stage while it is read. */
-#guide-stages .ef-tabs__dial {
-  position: sticky;
-  top: calc(var(--ef-space-4) + 4rem);
+/* Stage: the astrolabe and the stage's numbers stay in view beside the stage while it is read. */
+@media (width > 1180px) {
+  #guide-stages .ef-tabs__side {
+    position: sticky;
+    top: calc(var(--ef-space-4) + 4rem);
+    /* The dial's labels bring their own room; a tight gap keeps dial and numbers in one 1080p screen. */
+    gap: var(--ef-space-1);
+  }
 }
 
 /* Numbers across the top, then two columns: what to do and the skills; why these nodes. */
@@ -1408,7 +1439,7 @@ code {
   align-items: start;
 }
 
-.stage > :is(.stage__numbers, .stage__comments) {
+.stage > .stage__comments {
   grid-column: 1 / -1;
 }
 
@@ -1531,7 +1562,182 @@ code {
   color: var(--ef-color-text-muted);
 }
 
-/* Stage numbers fill the full row; narrower cells keep the six readouts on one line. */
-.stage__numbers .ef-stat-grid {
-  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+/* Stage numbers under the dial: two readouts per row, so labels and sources do not wrap. */
+.stage__numbers {
+  display: grid;
+  gap: var(--ef-space-4);
+}
+
+@media (width > 1180px) {
+  .stage__numbers .ef-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Gem cards: one card per skill of the stage, supports in socket order. */
+.guide-prose .gem-cards {
+  margin-bottom: var(--ef-space-4);
+}
+
+.gem-cards__since,
+.gem-cards__removed {
+  color: var(--ef-color-text-muted);
+}
+
+.guide-prose .gem-cards__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--ef-space-3);
+  margin: 0 0 var(--ef-space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.guide-prose .gem-cards__list > li + li {
+  margin-top: 0;
+}
+
+.gem-card {
+  display: grid;
+  align-content: start;
+  gap: var(--ef-space-1);
+  padding: var(--ef-space-3) var(--ef-space-4);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  border-top: 2px solid var(--ef-color-gem);
+  background: var(--ef-glass-sheen), var(--ef-color-surface-2);
+  clip-path: polygon(
+    var(--ef-chamfer-sm) 0,
+    calc(100% - var(--ef-chamfer-sm)) 0,
+    100% var(--ef-chamfer-sm),
+    100% 100%,
+    0 100%,
+    0 var(--ef-chamfer-sm)
+  );
+}
+
+.gem-card--main {
+  border-color: var(--ef-color-line-strong);
+  border-top-color: var(--ef-color-verdigris);
+}
+
+.gem-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ef-space-2);
+}
+
+.gem-card__role {
+  color: var(--ef-color-text-faint);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+}
+
+.guide-prose .gem-card__name {
+  margin: 0;
+  color: var(--ef-color-gem);
+  font-family: var(--ef-font-display);
+  font-size: var(--ef-text-lg);
+  letter-spacing: var(--ef-tracking-display);
+  line-height: var(--ef-leading-heading);
+}
+
+.guide-prose .gem-card__meta,
+.guide-prose .gem-card__dropped {
+  margin: 0;
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+  line-height: var(--ef-leading-body);
+}
+
+.gem-card__dropped {
+  text-decoration: line-through;
+  text-decoration-color: var(--ef-color-text-faint);
+}
+
+.gem-card__changed {
+  color: var(--ef-color-verdigris-bright);
+}
+
+.guide-prose .gem-card__supports {
+  display: grid;
+  gap: var(--ef-space-1);
+  margin: var(--ef-space-2) 0 0;
+  padding: var(--ef-space-2) 0 0;
+  border-top: var(--ef-hairline) solid var(--ef-color-engraving);
+  list-style: none;
+  counter-reset: socket;
+  font-size: var(--ef-text-sm);
+  line-height: var(--ef-leading-body);
+}
+
+.guide-prose .gem-card__supports > li + li {
+  margin-top: 0;
+}
+
+.gem-card__support {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ef-space-2);
+  counter-increment: socket;
+}
+
+.gem-card__support::before {
+  content: counter(socket);
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  border-radius: 50%;
+  color: var(--ef-color-text-faint);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-3xs);
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.gem-card__support--new::before {
+  border-color: var(--ef-color-verdigris);
+  color: var(--ef-color-verdigris-bright);
+}
+
+/* Status line under the guide title: data release, PoB version, build date, patch check. */
+.guide-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-2) var(--ef-space-6);
+  margin: 0;
+  padding: var(--ef-space-3) var(--ef-space-4);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  border-left: 2px solid var(--ef-color-verdigris-dim);
+  background: var(--ef-color-surface-1);
+  font-size: var(--ef-text-sm);
+}
+
+.guide-status__item {
+  display: grid;
+  gap: var(--ef-space-1);
+  min-width: 0;
+}
+
+.guide-status dt {
+  color: var(--ef-color-text-faint);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+}
+
+.guide-status dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-space-2);
+  margin: 0;
+  color: var(--ef-color-text);
+}
+
+/* Narrower tracking keeps the longest labels ("Lightning resistance missing") on one line. */
+.stage__numbers .ef-stat__label {
+  letter-spacing: var(--ef-tracking-display);
 }

@@ -18,7 +18,7 @@ interface State {
   readonly problem: string | undefined;
 }
 
-const VERDICT: Record<PatchVerdict, { tone: BadgeTone; label: string }> = {
+export const VERDICT: Record<PatchVerdict, { tone: BadgeTone; label: string }> = {
   unaffected: { tone: "success", label: "Unaffected by the patch" },
   "needs-recalc": { tone: "warning", label: "Needs recalculation" },
   broken: { tone: "danger", label: "Broken: uses removed content" },

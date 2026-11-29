@@ -106,6 +106,37 @@ export class SynergyStore {
       .run(runId, valid.candidateId, valid.calcProfile, JSON.stringify(valid));
   }
 
+  /**
+   * Replaces every measurement of a run with these, all or nothing: a new scan of the run's
+   * build (S7 redone) leaves no measurement of the old build behind.
+   */
+  replaceMeasurements(runId: string, measurements: readonly SynergyMeasurement[]): void {
+    const valid = measurements.map((m) => SynergyMeasurement.parse(m));
+    // A plain insert: two measurements of one candidate and profile are an error, not "last wins".
+    const insert = this.db.prepare(
+      "INSERT INTO synergy_measurements (run_id, candidate_id, calc_profile, measurement) VALUES (?, ?, ?, ?)",
+    );
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.prepare("DELETE FROM synergy_measurements WHERE run_id = ?").run(runId);
+      for (const m of valid) insert.run(runId, m.candidateId, m.calcProfile, JSON.stringify(m));
+      this.db.exec("COMMIT");
+    } catch (error) {
+      try {
+        this.db.exec("ROLLBACK");
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [error, rollbackError],
+          `Could not store the synergy measurements of run ${runId}, and the rollback failed`,
+          { cause: rollbackError },
+        );
+      }
+      throw new Error(`Could not store the synergy measurements of run ${runId}`, {
+        cause: error,
+      });
+    }
+  }
+
   /** Measurements made in a run, per candidate id (ordered by calc profile). */
   measurementsOf(runId: string): Map<string, SynergyMeasurement[]> {
     const rows = this.db

@@ -109,6 +109,8 @@ export const CONFIG: ForgeConfig = {
   waitRetryAfterSeconds: 5,
   jobTimeoutMinutes: 60,
   jobMaxResumes: 3,
+  jobIdleTimeoutMinutes: 10,
+  jobMaxMinutes: 240,
   attachFailuresPerMinute: 3,
   pipelines: {
     poc: {

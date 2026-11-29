@@ -91,7 +91,7 @@ ist die PoB-Obergrenze. Nach einem PoB-Update ist der Wert in der Config zu prü
 
 `GuideListItem.origin` (seit 0.23.0, `run` oder `imported`) sagt, woher ein Guide in der Liste kommt: `imported` heißt, die Zahlen sind Messungen einer anderen Installation (Guide-Datei, auch die Beispiel-Guides der App).
 
-`CandidateComparisonView` (seit 0.24.0) bündelt für den Varianten-Vergleich vor der Auswahl (S2/S3/S4) die Kandidaten, ihre Bewertungen, Anzeigenamen (`<kind>:<id>`), die Messergebnisse je `calcRef` und nicht auflösbare Referenzen. `current` sagt wie bei `GuideView`, ob der Run mit dem Katalog des Servers entstand (sonst keine Namen). Der Vertrag prüft Schlüssel (Kandidaten eindeutig, je Bewertung ein Kandidat, `chosenKey` gelistet, Ergebnis unter seiner calcId, kein fehlendes Ergebnis ohne `calc:<id>` in `unresolved`); `chosenKey` ist gesetzt, sobald eine Variante gewählt wurde.
+`CandidateComparisonView` (seit 0.24.0) bündelt für den Varianten-Vergleich vor der Auswahl (S2/S3/S4) die Kandidaten, ihre Bewertungen, Anzeigenamen (`<kind>:<id>`), die Messergebnisse je `calcRef` und nicht auflösbare Referenzen. `current` sagt wie bei `GuideView`, ob der Run mit dem Katalog des Servers entstand (sonst keine Namen). Der Vertrag prüft Schlüssel (Kandidaten eindeutig, je Bewertung ein Kandidat, `chosenKey` gelistet, Ergebnis unter seiner calcId, kein fehlendes Ergebnis ohne `calc:<id>` in `unresolved`); `chosenKey` ist gesetzt, sobald eine Variante gewählt wurde. Seit 0.32.0 sind die Einträge von `unresolved` typisiert (`CandidateUnresolved`, Präfix bestimmt die Art): `<kind>:<id>` (Katalog-Referenz ohne Namen, `kind` ist ein `EntityKind`), `calc:<id>` (Ergebnis nicht gespeichert oder aus einem anderen Daten-Release) und `selection:<candidateKey>` (die gespeicherte S4-Auswahl nennt einen Kandidaten, der nicht gelistet ist; sie erscheint dann nicht als `chosenKey`). Der Vertrag lehnt doppelte Einträge ab, ebenso einen `selection:`-Eintrag für einen gelisteten Kandidaten, mehr als einen oder einen zusammen mit `chosenKey`. `parseCandidateUnresolved` zerlegt einen Eintrag, `unresolvedRef`/`unresolvedCalc`/`unresolvedSelection` erzeugen ihn.
 
 `GuideComment`, `GuideCommentRequest` und `GuideCommentsView` (seit 0.25.0, `guide/comments.ts`) tragen die Abschnitts-Kommentare: Der Spieler markiert einen Teil eines fertigen Guides (`GuideSectionKey`, z. B. `S9.mechanics`, nur Schlüssel von S9-Aufgaben) und sagt, was sich ändern soll. Dazu die `UserIntervention` `comment` (`commentId`, `section`, `text`, vom Server gesetztes `previous` = Abschnitt vorher): Nur die aufgerufene Aufgabe des Abschnitts sieht sie. Der Status (`queued`/`working`/`applied`/`failed`) wird aus dem Lauf abgeleitet, nicht gespeichert. Importierte Guides haben keinen Lauf und sind nicht kommentierbar (`reason`). Seit 0.28.0 auch Crafting-Strategien (`S8.craft-…`, `GuideSectionInfo.recalculates`) und die Schlüssel-Helfer `stageSectionKey`, `slotSectionKey`, `craftTextSectionKey` (ein Server-Test hält sie gleich mit den Schlüsseln der Pipeline). Seit 0.29.0 auch Baustellen-Entscheidungen (`S5.gems`, `S6.notes`, `S7.gear-<tier>`); `GuideSectionInfo.recalculates` wurde zu `effect` (`rewrite` = nur der Abschnitt, `remeasure` = Crafting neu gemessen, `rebuild` = Neuberechnung ab der Stufe, alles Abhängige wird verworfen und neu erzeugt), `GuideCommentsView.revisions` zählt die früheren Fassungen (`GET /api/guides/:id/view?revision=n` für den Vorher-Nachher-Vergleich). Seit 0.30.0 auch der Passive Tree (`S5.steer`): Der Kommentar wird zu Knoten-Vorgaben für den Optimierer.
 
@@ -117,6 +117,18 @@ Der Guide prüft seine Angaben dagegen. Das Feld ist optional und fehlt, wenn di
 Pipeline es nicht ableiten konnte; Prüfer melden das dann sichtbar, statt zu raten.
 Befüllen muss es die Daten-Pipeline aus den Spieldaten oder PoB, nie aus dem
 Gedächtnis.
+
+### Patch-Hinweis (`GamePatchNotice`, seit 0.33.0)
+
+Der stündliche Patch-Watcher (CI) veröffentlicht, welchen Spielpatch der
+Update-Server ankündigt und ob es dafür schon ein Daten-Release gibt
+(`catalog/game-patch-notice`). Zustände: `covered` (Daten-Release für den Patch
+veröffentlicht, `dataReleaseForPatch` gesetzt), `awaiting-pob` (kein neueres
+PoB-Release als das gepinnte, Zahlen bleiben auf dem alten Patch) und
+`awaiting-data-release` (neues PoB da, Bump und Daten-Release in Arbeit). Die
+App liest den Hinweis, statt selbst den Spielserver zu fragen, und zeigt ein
+Banner, wenn ihre Zahlen für einen älteren Patch gelten. Nur Versionen und IDs,
+keine Spielzahlen; `checkedAt` lässt den Leser veraltete Hinweise erkennen.
 
 ## Calc-RPC
 

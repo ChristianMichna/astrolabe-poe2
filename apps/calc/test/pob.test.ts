@@ -201,6 +201,87 @@ describe.skipIf(!havePob)("calc pool with headless Path of Building", () => {
     await pool.request("build.release", { handle });
   });
 
+  it("reports only what PoB's calculation applies: weapon sets, Ring 3 and jewel limits", async () => {
+    const xml = await golden("pobb-ljOBlCON5WGB");
+    const decode = (t: string): string =>
+      t
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&amp;/g, "&");
+    /** The item text equipped in a slot of the golden build, with one more mod line that PoB cannot parse. */
+    const withLine = (source: string, slot: string, line: string): string => {
+      const id = new RegExp(`<Slot name="${slot}" itemId="(\\d+)"`).exec(xml)?.[1];
+      const body = new RegExp(`<Item id="${id ?? "none"}">([\\s\\S]*?)</Item>`).exec(xml)?.[1];
+      expect(body, `item in ${slot}`).toBeDefined();
+      return `${decode((body ?? "").replace(/<ModRange[^>]*\/>/g, "")).trim()}\n${line}`;
+    };
+    const lines = {
+      main: "Astrolabe test line on the main weapon",
+      swap: "Astrolabe test line on the swap weapon",
+      ring3: "Astrolabe test line on the third ring",
+      ring2: "Astrolabe test line on the second ring",
+    };
+    const sourcesOf = async (
+      payload: string,
+      equip: { slot: string; from: string; line: string }[],
+    ): Promise<Map<string, string[]>> => {
+      const { handle } = await pool.request("build.load", { format: "xml", payload });
+      const patched = await pool.request("build.applyPatch", {
+        handle,
+        ops: equip.map((e) => ({
+          op: "setItem",
+          slot: e.slot,
+          itemText: withLine(xml, e.from, e.line),
+        })) as never,
+      });
+      const res = await pool.request("calc.stats", { handle: patched.handle, profile: "as-saved" });
+      await pool.request("build.release", { handle });
+      return new Map(
+        (res.unsupportedModSources ?? []).map((m) => [
+          m.line,
+          m.sources.map((src) => (src.kind === "item" ? src.slot : src.nodeId)),
+        ]),
+      );
+    };
+    const equip = [
+      { slot: "Weapon 1", from: "Weapon 1", line: lines.main },
+      { slot: "Weapon 1 Swap", from: "Weapon 1 Swap", line: lines.swap },
+      { slot: "Ring 3", from: "Ring 1", line: lines.ring3 },
+      { slot: "Ring 2", from: "Ring 1", line: lines.ring2 },
+    ];
+    // First weapon set active: the swap weapon is not applied. Ring 3 needs a passive the build lacks.
+    const first = await sourcesOf(xml, equip);
+    expect(first.get(lines.main)).toEqual(["Weapon 1"]);
+    expect(first.has(lines.swap)).toBe(false);
+    expect(first.has(lines.ring3)).toBe(false);
+    expect(first.get(lines.ring2)).toEqual(["Ring 2"]);
+    // Second weapon set active: the swap weapon counts (named by its own slot), the main one does not.
+    const second = await sourcesOf(
+      xml.replaceAll('useSecondWeaponSet="false"', 'useSecondWeaponSet="true"'),
+      equip,
+    );
+    expect(second.get(lines.swap)).toEqual(["Weapon 1 Swap"]);
+    expect(second.has(lines.main)).toBe(false);
+
+    // A jewel over its limit is not applied: only one of two jewels with "Limited to: 1" is named.
+    const limited = "Astrolabe test line on a limited jewel";
+    const bases = await readFile(join(install.srcDir, "Data", "Bases", "jewel.lua"), "utf8");
+    const base = /itemBases\["([^"]+)"\]/.exec(bases)?.[1] ?? "";
+    const jewel = `Rarity: Rare\nTest Limited Jewel\n${base}\nLevelReq: 1\nLimited to: 1\nImplicits: 0\n${limited}`;
+    const sockets = [...xml.matchAll(/<SocketIdURL name="(Jewel \d+)"/g)].map((m) => m[1] ?? "");
+    const { handle } = await pool.request("build.load", { format: "xml", payload: xml });
+    const patched = await pool.request("build.applyPatch", {
+      handle,
+      ops: sockets.slice(0, 2).map((slot) => ({ op: "setItem", slot, itemText: jewel })) as never,
+    });
+    const res = await pool.request("calc.stats", { handle: patched.handle, profile: "as-saved" });
+    const named = res.unsupportedModSources?.find((m) => m.line === limited)?.sources ?? [];
+    expect(named).toHaveLength(1);
+    await pool.request("build.release", { handle });
+  });
+
   it("rejects bad builds and bad profiles with clear kinds", async () => {
     await expect(
       pool.request("build.load", {

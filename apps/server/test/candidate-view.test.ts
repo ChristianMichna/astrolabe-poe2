@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DataReleaseId } from "@astrolabe/contracts/common";
 import type { JsonValue } from "@astrolabe/contracts/common";
-import { BuildState } from "@astrolabe/contracts/build";
+import {
+  BuildState,
+  CandidateComparisonView,
+  parseCandidateUnresolved,
+} from "@astrolabe/contracts/build";
 import { CalcFake } from "../src/calc/calc-fake.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
 import type { RunRecord } from "../src/engine/run-record.js";
@@ -56,7 +60,7 @@ function setup() {
     defaultPipelineId: "poc",
     accessToken: TOKEN,
   });
-  return { app, catalog, calc };
+  return { app, catalog, calc, store };
 }
 
 function run(overrides: Partial<RunRecord>): RunRecord {
@@ -254,6 +258,98 @@ describe("buildCandidateView", () => {
       ),
     ).rejects.toThrow(/not valid/);
   });
+
+  const listed = {
+    "S2.candidate-1": stored("S2.candidate", candidate("a", "FixClassA", "FixAscA1")),
+  };
+  const damaged: [string, JsonValue][] = [
+    ["no value", null],
+    ["text instead of a list", "{not json"],
+    ["an object instead of a list", { candidateKey: "a" }],
+    ["a measurement without skeleton and calcs", [{ candidateKey: "a" }]],
+  ];
+
+  it.each(damaged)("fails visibly on a stored S3 result with %s", async (_what, value) => {
+    const { catalog, calc } = setup();
+    await expect(
+      buildCandidateView(
+        run({ results: { ...listed, "S3.evaluations": stored("S3.evaluate", value) } }),
+        catalog,
+        calc,
+      ),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      message: expect.stringMatching(/S3\.evaluations.*not valid/),
+    });
+  });
+
+  it("fails visibly on a damaged S3 result of the proof-of-concept pipeline", async () => {
+    const { catalog, calc } = setup();
+    await expect(
+      buildCandidateView(
+        run({
+          pipelineId: "poc",
+          results: { ...listed, "S3.evaluate:a": stored("S3.evaluate", [{ candidateKey: "a" }]) },
+        }),
+        catalog,
+        calc,
+      ),
+    ).rejects.toThrow(/S3\.evaluate:a.*not valid/);
+  });
+
+  it("fails visibly on a stored S3 measurement of a candidate that is not listed", async () => {
+    const { catalog, calc } = setup();
+    const outcomes = await calc.calculate({ state, profiles: ["default"] });
+    await expect(
+      buildCandidateView(
+        run({
+          results: {
+            ...listed,
+            "S3.evaluations": stored("S3.evaluate", [
+              { candidateKey: "zz", skeleton: json(state), calcs: json(outcomes) },
+            ]),
+          },
+        }),
+        catalog,
+        calc,
+      ),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      message: expect.stringMatching(/do not fit together: evaluations/),
+    });
+  });
+
+  it.each<[string, JsonValue]>([
+    ["no value", null],
+    ["text instead of an object", "{not json"],
+    ["no candidate key", {}],
+    ["an empty candidate key", { candidateKey: "" }],
+    ["a candidate key that is not text", { candidateKey: 1 }],
+  ])("fails visibly on a stored S4 pick with %s", async (_what, value) => {
+    const { catalog, calc } = setup();
+    await expect(
+      buildCandidateView(
+        run({ results: { ...listed, "S4.selection": stored("S4.select", value) } }),
+        catalog,
+        calc,
+      ),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      message: expect.stringMatching(/S4\.selection.*not valid/),
+    });
+  });
+
+  it("produces the unresolved selection as a typed contract entry", async () => {
+    const { catalog, calc } = setup();
+    const view = await buildCandidateView(
+      run({ results: { ...listed, "S4.selection": stored("S4.select", { candidateKey: "zz" }) } }),
+      catalog,
+      calc,
+    );
+    const entries = view.unresolved.map(parseCandidateUnresolved);
+    expect(entries).toContainEqual({ kind: "selection", candidateKey: "zz" });
+    expect(CandidateComparisonView.safeParse(view).success).toBe(true);
+  });
 });
 
 describe("GET /api/runs/:runId/candidates", () => {
@@ -275,5 +371,33 @@ describe("GET /api/runs/:runId/candidates", () => {
       headers,
     });
     expect(missing.statusCode).toBe(404);
+  });
+
+  it("answers 400 naming the stage for a damaged S3 or S4 result", async () => {
+    const { app, store } = setup();
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/runs",
+      headers,
+      payload: { request: REQUEST },
+    });
+    const { runId } = created.json() as { runId: string };
+    for (const [key, type, value] of [
+      ["S3.evaluations", "S3.evaluate", [{ candidateKey: "a" }]],
+      ["S4.selection", "S4.select", { candidateKey: 7 }],
+    ] as const) {
+      const record = store.load(runId);
+      if (record === undefined) throw new Error("run was not stored");
+      store.save({ ...record, results: { [key]: stored(type, json(value)) } }, []);
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/runs/${runId}/candidates`,
+        headers,
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({
+        error: { code: "invalid_request", message: expect.stringContaining(key) },
+      });
+    }
   });
 });

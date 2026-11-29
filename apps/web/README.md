@@ -6,6 +6,10 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
 - Der Browser-Seite fehlt der Zugriffstoken; `/api/*` beantwortet das App-Protokoll der Desktop-Hülle
   und fügt ihn dort hinzu. Die Seite sieht den Token nie.
 - `src/desktop/bridge.ts` ist eine strukturelle Kopie von `apps/desktop/src/shared/bridge.ts`.
+- **Patch-Banner** (`src/shell/PatchBanner.tsx`, F-01): Über jeder Seite, solange `AppStatus.patch` `behind`
+  ist: „Game patch X is out“ und für welchen Patch die Zahlen gelten (wartet auf PoB, Daten in Arbeit, Daten
+  veröffentlicht mit „Download now“, heruntergeladen mit „Restart now“). Fehlgeschlagene oder veraltete Prüfung
+  stehen als Marke oben rechts („Patch check failed“, „Patch check outdated“).
 - **Zahlen je Stufe** (`config/web/guide-stats.json`): `onlyWhenReported` zeigt eine Zeile nur, wenn das
   gespeicherte Ergebnis den Wert enthält, `hideWhenReported` blendet sie aus, wenn ein anderer Wert da ist.
   Damit zeigt ein Minion-Build den Minion-Schaden statt des eigenen DPS von 0; gerechnet wird hier nichts.
@@ -38,3 +42,4 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
 - Im Nur-Katalog-Modus (`calcEngine: "none"`) ersetzt ein Hinweis das Planungsformular.
 
 - **Referenz-Builds** (`reference/`, `evals/reference-builds/`): `pnpm dev:reference` startet das Fenster mit Hot Reload auf gespeicherten Guides samt PoB-Ergebnissen, ohne Server und PoB (`reference/reference-api.ts` beantwortet die Guide-API aus Dateien). Der Playwright-Test `reference-builds` öffnet jeden Guide; `REFERENCE_SHOTS=<Ordner>` schreibt Screenshots. Keine Pixel-Baseline.
+  Item-Bilder: Die Referenz-Builds stammen aus r15, das keine `assets/items` hat. Mit `ASTROLABE_REFERENCE_RELEASE=<entpacktes Daten-Release ab r16>` liefert der Referenzmodus `/api/release-assets/assets/items/*` aus diesem Release und ergänzt `icon` der Gear-Karten über Basis-/Unique-ID (wie der Server in `guide-view.ts`). Die Bilder kommen nicht ins Repo (ADR-0007).

@@ -3,5 +3,11 @@
   "pobRepo": "PathOfBuildingCommunity/PathOfBuilding-PoE2",
   "pinFile": "tools/setup_pob.sh",
   "requestTimeoutSeconds": 20,
-  "pinPattern": "POB_REF=\"\\$\\{POB_REF:-([0-9a-f]{40})\\}\""
+  "pinPattern": "POB_REF=\"\\$\\{POB_REF:-([0-9a-f]{40})\\}\"",
+  "notice": {
+    "$comment": "Game patch notice for the app (contract GamePatchNotice): a JSON file on a fixed pre-release of this repository, read by the desktop data sync (config/desktop/desktop.json dataSync.patchNotice must name the same tag and file).",
+    "releaseTag": "game-patch-notice",
+    "assetName": "game-patch-notice.json",
+    "refreshHours": 6
+  }
 }
