@@ -314,6 +314,80 @@ describe("guide routes", () => {
     ).toBe(200);
   });
 
+  it("keeps a guide of an older release in the list when its patch check removed nothing", async () => {
+    const fromReleaseId = "poe2-0.0+r1";
+    const older = { ...stored, metadata: { ...stored.metadata, dataReleaseId: fromReleaseId } };
+    const sweep = (
+      verdict: string,
+      toReleaseId: string = RELEASE,
+      guideRevision: number = older.metadata.revision,
+    ) => ({
+      view: () => ({
+        guides: [
+          {
+            guideId: GUIDE_ID,
+            checkedAt: "2026-11-29T10:00:00Z",
+            outcome: {
+              kind: "status",
+              status: {
+                guideId: GUIDE_ID,
+                guideRevision,
+                fromReleaseId,
+                toReleaseId,
+                verdict,
+                checkedAt: "2026-11-29T10:00:00Z",
+              },
+            },
+          },
+        ],
+      }),
+    });
+    const list = async (guideSweep?: { view: () => unknown }) => {
+      const a = app(
+        () => older,
+        undefined,
+        () => [GUIDE_ID],
+        undefined,
+        undefined,
+        guideSweep,
+      );
+      return (await get("/api/guides", a)).json<{
+        guides: { guideId: string; current: boolean; carriedOver?: { verdict: string } }[];
+        archived: { guideId: string; reason: string }[];
+      }>();
+    };
+    const confirmed = await list(sweep("unaffected"));
+    expect(confirmed.guides).toMatchObject([
+      { guideId: GUIDE_ID, current: false, carriedOver: { verdict: "unaffected" } },
+    ]);
+    expect(confirmed.archived).toEqual([]);
+    // No check, a check of another release, of another revision, one that found removed content
+    // or one that failed: archived, never a verdict made up.
+    const failed = {
+      view: () => ({
+        guides: [
+          {
+            guideId: GUIDE_ID,
+            checkedAt: "2026-11-29T10:00:00Z",
+            outcome: { kind: "error", code: "internal", message: "diff missing" },
+          },
+        ],
+      }),
+    };
+    const otherRevision = sweep("unaffected", RELEASE, older.metadata.revision + 1);
+    for (const guideSweep of [
+      undefined,
+      sweep("unaffected", "poe2-9.9+r9"),
+      sweep("broken"),
+      otherRevision,
+      failed,
+    ]) {
+      const body = await list(guideSweep);
+      expect(body.guides).toEqual([]);
+      expect(body.archived).toMatchObject([{ guideId: GUIDE_ID, reason: "older-data" }]);
+    }
+  });
+
   it("keeps listing when reading one stored guide throws, and omits unknown names", async () => {
     const a = app(
       (id) => {

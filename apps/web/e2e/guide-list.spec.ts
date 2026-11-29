@@ -10,7 +10,7 @@ import { expect, test } from "@playwright/test";
  */
 const shots = process.env["GUIDE_LIST_SHOTS"];
 const base = {
-  dataReleaseId: "poe2-0.5.5.10+r15",
+  dataReleaseId: "poe2-0.5.5.11+r16",
   origin: "run",
   mode: { hardcore: false, ssf: false },
 };
@@ -31,11 +31,17 @@ const answer = {
       guideId: "guide-boneshatter",
       generatedAt: "2026-11-28T22:34:00Z",
       origin: "imported",
+      dataReleaseId: "poe2-0.5.5.10+r15",
+      current: false,
+      carriedOver: {
+        fromReleaseId: "poe2-0.5.5.10+r15",
+        verdict: "unaffected",
+        checkedAt: "2026-11-29T18:00:00Z",
+      },
       ascendancyId: "Warrior1",
       ascendancyName: "Titan",
       mainSkillId: "Boneshatter",
       mainSkillName: "Boneshatter",
-      current: true,
     },
   ],
   archived: [
@@ -70,6 +76,12 @@ test("the guide list shows each build once and keeps the rest in a closed archiv
   page,
 }, testInfo) => {
   await page.route("**/api/guides", (route) => route.fulfill({ status: 200, json: answer }));
+  await page.route("**/api/guides/patch-status", (route) =>
+    route.fulfill({
+      status: 200,
+      json: { enabled: true, releaseId: "poe2-0.5.5.11+r16", running: false, guides: [] },
+    }),
+  );
   await page.goto("/#/guide");
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Saved guides");
@@ -87,8 +99,9 @@ test("the guide list shows each build once and keeps the rest in a closed archiv
     await page.screenshot({ path: join(shots, `guide-list-closed-${testInfo.project.name}.png`) });
   }
   await archive.locator("summary").click();
-  await expect(page.getByText("Replaced by a newer guide of the same build")).toBeVisible();
+  await expect(page.getByText("Replaced by another guide of the same build")).toBeVisible();
   await expect(page.getByText("Older game data", { exact: true })).toBeVisible();
+  await expect(page.getByText("Checked for the current patch")).toBeVisible();
   if (shots !== undefined) {
     await page.screenshot({ path: join(shots, `guide-list-open-${testInfo.project.name}.png`) });
   }

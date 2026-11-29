@@ -820,6 +820,35 @@ describe("GuideListView archive (0.38.0)", () => {
     ).toBe(true);
   });
 
+  it("accepts carriedOver as in the guide view, on an older guide only", () => {
+    const carriedOver = {
+      fromReleaseId: "poe2-0.9.0+r1",
+      verdict: "unaffected",
+      checkedAt: "2026-11-29T10:00:00Z",
+    };
+    const older = { ...item, current: false, dataReleaseId: "poe2-0.9.0+r1" };
+    expect(GuideListView.safeParse({ guides: [{ ...older, carriedOver }] }).success).toBe(true);
+    expect(
+      GuideListView.safeParse({
+        guides: [{ ...older, carriedOver: { ...carriedOver, verdict: "broken" } }],
+      }).success,
+    ).toBe(false);
+    // A confirmed guide is not archived for older data.
+    expect(
+      GuideListView.safeParse({
+        guides: [],
+        archived: [{ ...older, carriedOver, reason: "older-data" }],
+      }).success,
+    ).toBe(false);
+    // Built with the running release, or checked from another release: nothing to carry over.
+    expect(GuideListView.safeParse({ guides: [{ ...item, carriedOver }] }).success).toBe(false);
+    expect(
+      GuideListView.safeParse({
+        guides: [{ ...older, carriedOver: { ...carriedOver, fromReleaseId: "poe2-0.8.0+r1" } }],
+      }).success,
+    ).toBe(false);
+  });
+
   it("needs the game mode on a listed guide", () => {
     expect(GuideListView.safeParse({ guides: [without(item, "mode")] }).success).toBe(false);
   });

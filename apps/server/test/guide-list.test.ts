@@ -4,6 +4,10 @@ import { GuideListView } from "@astrolabe/contracts/guide";
 import { DataReleaseId } from "@astrolabe/contracts";
 import { arrangeGuideList, buildKeyOf } from "../src/guides/guide-list.js";
 
+const CARRIED = {
+  fromReleaseId: DataReleaseId.parse("poe2-0.5.5.9+r14"),
+  checkedAt: "2026-11-29T10:00:00Z",
+} as const;
 const OLD = DataReleaseId.parse("poe2-0.5.5.9+r14");
 const NOW = DataReleaseId.parse("poe2-0.5.5.10+r15");
 
@@ -24,6 +28,48 @@ function item(
     ...rest,
   };
 }
+
+describe("carried-over guides", () => {
+  const old = { current: false, dataReleaseId: OLD } as const;
+
+  it("keeps a guide of an older release in the main part when its patch check confirmed it", () => {
+    const view = arrangeGuideList([
+      item("r15", {
+        ...old,
+        carriedOver: { ...CARRIED, verdict: "unaffected" },
+        at: "2026-11-27T10:00:00.000Z",
+      }),
+    ]);
+    expect(view.guides.map((g) => g.guideId)).toEqual(["r15"]);
+    expect(view.archived).toEqual([]);
+  });
+
+  it("prefers a guide built with the running release, then a confirmed one, then the rest", () => {
+    const view = arrangeGuideList([
+      item("unchecked", { ...old, at: "2026-11-29T12:00:00.000Z" }),
+      item("confirmed", {
+        ...old,
+        carriedOver: { ...CARRIED, verdict: "needs-recalc" },
+        at: "2026-11-28T12:00:00.000Z",
+      }),
+      item("exact", { at: "2026-11-20T12:00:00.000Z" }),
+    ]);
+    expect(view.guides.map((g) => g.guideId)).toEqual(["exact"]);
+    expect(view.archived.map((g) => g.guideId)).toEqual(["unchecked", "confirmed"]);
+    const view2 = arrangeGuideList([
+      item("unchecked", { ...old, at: "2026-11-29T12:00:00.000Z" }),
+      item("confirmed", {
+        ...old,
+        carriedOver: { ...CARRIED, verdict: "unaffected" },
+        at: "2026-11-28T12:00:00.000Z",
+      }),
+    ]);
+    expect(view2.guides.map((g) => g.guideId)).toEqual(["confirmed"]);
+    expect(view2.archived).toMatchObject([
+      { guideId: "unchecked", reason: "superseded", supersededBy: "confirmed" },
+    ]);
+  });
+});
 
 describe("arrangeGuideList", () => {
   it("shows one guide per build and archives the older copies with a pointer to the newer one", () => {
