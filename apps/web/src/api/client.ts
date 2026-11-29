@@ -15,14 +15,22 @@ export type CreatedRun = z.infer<typeof CreatedRun>;
 
 const ErrorBody = z.object({ error: z.object({ message: z.string() }) });
 
+export interface ApiErrorOptions extends ErrorOptions {
+  /** The server's error code (`error.code` of its answer), when it sent one. */
+  readonly code?: string;
+}
+
 export class ApiError extends Error {
+  /** The server's error code, e.g. `invalid_request`; undefined when the answer had none. */
+  readonly code: string | undefined;
   constructor(
     message: string,
     readonly status: number,
-    options?: ErrorOptions,
+    options?: ApiErrorOptions,
   ) {
     super(message, options);
     this.name = "ApiError";
+    this.code = options?.code;
   }
 }
 

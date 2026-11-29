@@ -1,5 +1,6 @@
 import { Badge, Button, Callout, Panel, type BadgeTone } from "@astrolabe/ui";
 import { BuildFileExportButton } from "./BuildFileExport";
+import { MarkdownExportButton } from "./MarkdownExport";
 import type { RunLive } from "../live/run-state";
 import type { RunEventsState } from "../live/useRunEvents";
 
@@ -105,7 +106,10 @@ export function RunStatusPanel({
           <Callout tone="success" title="The guide is ready">
             The finished guide opens here once the guide view is available.
             {run.guideId === undefined ? null : (
-              <BuildFileExportButton key={run.guideId} guideId={run.guideId} />
+              <>
+                <BuildFileExportButton key={run.guideId} guideId={run.guideId} />
+                <MarkdownExportButton key={`${run.guideId}-md`} guideId={run.guideId} />
+              </>
             )}
           </Callout>
         ) : null}

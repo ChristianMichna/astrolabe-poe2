@@ -146,6 +146,7 @@ describe("guide page", () => {
     expect(screen.getAllByText("1,235").length).toBeGreaterThan(0);
     expect(screen.getByText(/passiveNode:fixture_node_1/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save as .build file" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Export Markdown" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Level 1–10/ })).toBeTruthy();
   });
 
