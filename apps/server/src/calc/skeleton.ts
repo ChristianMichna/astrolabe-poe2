@@ -588,11 +588,15 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         );
       }
       // The gems of a stage are at the level its character level allows, not at the target's.
+      // The release only knows the ascendancy points in total, not when they are granted, so the
+      // target's ascendancy nodes belong to the stages at the target level and to no earlier one.
+      const ascendancy =
+        level >= input.target.state.level ? input.target.state.tree.ascendancy : [];
       const state = scaleGemLevels(
         BuildState.parse({
           ...base,
           level,
-          tree: { allocated: stage.allocated.map((nodeId) => ({ nodeId })), ascendancy: [] },
+          tree: { allocated: stage.allocated.map((nodeId) => ({ nodeId })), ascendancy },
         }),
         level,
         this.options.catalog,

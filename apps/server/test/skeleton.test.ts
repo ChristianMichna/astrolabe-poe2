@@ -570,6 +570,33 @@ describe("PobSkeleton", () => {
       expect(out.map((s) => s.state.level)).toEqual([10, 20]);
     });
 
+    it("gives the stages at the target level the target's ascendancy, earlier ones none", async () => {
+      const withAscendancy = {
+        ...(target as object),
+        state: BuildState.parse({
+          ...(target as { state: object }).state,
+          tree: {
+            allocated: [{ nodeId: "FixN1" }, { nodeId: "FixN2" }],
+            ascendancy: ["FixAsc1", "FixAsc2"],
+          },
+        }),
+      } as never;
+      const { skeleton, calculate } = setup(
+        {},
+        wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+      );
+      const out = await skeleton.optimizeProgression({ ...input, target: withAscendancy });
+      expect(out.map((s) => [s.key, s.state.tree.ascendancy])).toEqual([
+        ["early", []],
+        ["late", ["FixAsc1", "FixAsc2"]],
+      ]);
+      // The measurement of the last stage includes the ascendancy nodes.
+      const measured = (calculate.mock.calls as unknown as [{ state: BuildState }][]).map(
+        (c) => c[0].state.tree.ascendancy,
+      );
+      expect(measured).toEqual([[], ["FixAsc1", "FixAsc2"]]);
+    });
+
     it("hands the respec rule and the stages that may respec to the optimiser", async () => {
       const respec = { maxRespecs: 1, maxRefund: 4, metric: "CombinedDPS" };
       const { skeleton, optimizeStages } = setup(
