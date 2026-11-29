@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { BuildState, CalcOutcome } from "@astrolabe/contracts/build";
@@ -324,7 +325,7 @@ describe("createGuideRemeasure", () => {
 describe("config/calc/remeasure.json", () => {
   it("is valid and loads", async () => {
     const path = new URL("../../../config/calc/remeasure.json", import.meta.url);
-    const settings = await loadRemeasureSettings(path.pathname);
+    const settings = await loadRemeasureSettings(fileURLToPath(path));
     expect(settings.compareStats.length).toBeGreaterThan(0);
     expect(JSON.parse(readFileSync(path, "utf8"))).toHaveProperty("version", settings.version);
   });
