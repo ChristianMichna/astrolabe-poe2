@@ -265,6 +265,46 @@ describe("optimizeTree", () => {
     expect(b.evaluations).toBeLessThanOrEqual(a.evaluations);
   });
 
+  it("leaves already allocated priority nodes out of the node power request", async () => {
+    // PoB rejects a node power candidate that is already allocated (warm start of a later round).
+    const seen: string[][] = [];
+    const powered = new FakeEvaluator(model, { withNodePower: true });
+    const inner = powered.nodePower;
+    powered.nodePower = (base, candidates, metrics) => {
+      const asked = [...(candidates ?? [])];
+      seen.push(asked);
+      const clash = asked.find((c) => base.includes(c));
+      if (clash !== undefined) return Promise.reject(new Error(`Passive is allocated: ${clash}`));
+      return inner?.(base, candidates, metrics) ?? Promise.resolve(undefined);
+    };
+    const result = await optimizeTree({
+      graph,
+      allocated: [id("b1")],
+      budget: 3,
+      objective: { weights: { Dps: 1 } },
+      evaluator: powered,
+      config,
+      priorityNodeIds: [id("b1"), id("c1")],
+    });
+    expect(seen).toEqual([["c1"]]);
+    expect(result.priorSource).toBe("nodePower");
+  });
+
+  it("skips node power when every priority node is already allocated", async () => {
+    const powered = new FakeEvaluator(model, { withNodePower: true });
+    const result = await optimizeTree({
+      graph,
+      allocated: [id("b1")],
+      budget: 3,
+      objective: { weights: { Dps: 1 } },
+      evaluator: powered,
+      config,
+      priorityNodeIds: [id("b1")],
+    });
+    expect(powered.nodePowerCalls).toBe(0);
+    expect(result.priorSource).toBe("exploration");
+  });
+
   it("does not ask for node power when the priority list is empty", async () => {
     const powered = new FakeEvaluator(model, { withNodePower: true });
     const result = await optimizeTree({
