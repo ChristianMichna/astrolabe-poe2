@@ -1,0 +1,10 @@
+{
+  "$comment": "Synergy discovery (ADR-0008, F-26): candidates are measured with PoB as baseline, baseline + each member, baseline + all members, per profile. minShare: share of the baseline a difference must exceed (together vs. best single member: else noGain; together vs. sum of single gains: else additive). First value, to be set from measured candidates of real builds.",
+  "revision": "1",
+  "objectives": [
+    { "profile": "mapping", "stat": "CombinedDPS" },
+    { "profile": "pinnacle", "stat": "CombinedDPS" }
+  ],
+  "minShare": 0.02,
+  "maxCandidates": 25
+}

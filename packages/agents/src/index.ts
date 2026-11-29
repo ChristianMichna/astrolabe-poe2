@@ -101,3 +101,13 @@ export {
   scoreCritic,
   type CriticEvalScore,
 } from "./quality/critic-eval.js";
+export {
+  DiscoveryConfig,
+  createMemberPlacer,
+  discoverSynergies,
+  verdictOf,
+  type DiscoveryInput,
+  type DiscoveryResult,
+  type MemberPlacer,
+  type Placed,
+} from "./synergy-discovery.js";
