@@ -410,14 +410,50 @@ end
 local MOD_LINE_LISTS = { "buffModLines", "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
 
 -- PoB's ModParser (jewelOtherFuncs, "Time-Lost Jewels") reads "<Small|Notable> Passive Skills
--- in Radius also grant <mod>" as a jewel function: the line itself parses, so PoB does not mark
--- it red (no modLine.extra). The inner <mod> is parsed again only when the function runs on a
--- passive in radius, and PoB silently adds nothing when that fails. Same key and capture as PoB
--- (its jewel function keys are matched lower-cased).
-local RADIUS_GRANT_PATTERN = "^(%w+) passive skills in radius also grant (.*)$"
+-- in Radius also grant <mod>" as a jewel function (a JewelFunc mod): the line itself parses, so
+-- PoB does not mark it red (no modLine.extra). The function parses <mod> only when it runs on a
+-- passive in radius and silently adds nothing when that fails. PoB's own key, matched
+-- lower-cased like its jewel function keys.
+local RADIUS_GRANT_PATTERN = "^%w+ passive skills in radius also grant .*$"
+
+-- The stand-in passives PoB itself runs radius jewel functions on to cache their mods
+-- (CalcSetup.lua, refreshJewelStatCache): a small passive, an attribute passive, a notable.
+local RADIUS_STAND_IN_NODES = {
+	{ type = "Normal" },
+	{ type = "Normal", isAttribute = true },
+	{ type = "Notable" },
+}
+
+-- The mods PoB parsed for a mod line: its item parser's list, otherwise PoB's parser on the line
+-- with the range applied as Item.lua's parser does.
+local function parsedModsOf(modLine)
+	if type(modLine.modList) == "table" then
+		return modLine.modList
+	end
+	local line = itemLib.applyRange(modLine.line:gsub("\n", " "), 1, nil, modLine.corruptedRange)
+	local list, extra = modLib.parseMod(line)
+	return (not extra and list) or {}
+end
+
+-- True when a radius "also grant" line adds no mod on any stand-in passive: PoB drops it.
+local function radiusGrantDropped(modLine)
+	for _, mod in ipairs(parsedModsOf(modLine)) do
+		if mod.name == "JewelFunc" and type(mod.value) == "table" and type(mod.value.func) == "function" then
+			for _, node in ipairs(RADIUS_STAND_IN_NODES) do
+				local out = new("ModList")
+				mod.value.func(node, out, { modSource = "Astrolabe:radius-check" })
+				if #out > 0 then
+					return false
+				end
+			end
+		end
+	end
+	-- No jewel function, or none that adds a mod: PoB applies nothing in radius.
+	return true
+end
 
 -- True when PoB does not (or only partly) calculate an item's mod line: PoB marks it itself
--- (modLine.extra), or it is a radius line whose granted mod PoB's parser cannot read.
+-- (modLine.extra), or it is a radius "also grant" line whose jewel function adds nothing.
 local function modLineUnsupported(item, modLine)
 	if item.CheckModLineVariant and not item:CheckModLineVariant(modLine) then
 		return false
@@ -425,17 +461,10 @@ local function modLineUnsupported(item, modLine)
 	if modLine.extra then
 		return true
 	end
-	if type(modLine.line) ~= "string" then
+	if type(modLine.line) ~= "string" or not modLine.line:gsub("\n", " "):lower():match(RADIUS_GRANT_PATTERN) then
 		return false
 	end
-	-- Values do not decide whether PoB can read the line; the top of each range "(a-b)" is enough.
-	local line = modLine.line:gsub("\n", " "):gsub("%((%-?%d+%.?%d*)%-(%-?%d+%.?%d*)%)", "%2")
-	local _, granted = line:lower():match(RADIUS_GRANT_PATTERN)
-	if not granted then
-		return false
-	end
-	local list, extra = modLib.parseMod(granted)
-	return extra ~= nil or not list or not list[1]
+	return radiusGrantDropped(modLine)
 end
 
 -- Lines PoB does not (or only partly) calculate: the sorted lines, and the

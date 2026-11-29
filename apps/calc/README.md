@@ -121,9 +121,11 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
   `apps/server`: „the jewel in socket <Name>“).
   Radius-Jewels: Eine Zeile „… Passive Skills in Radius also grant <Mod>“ markiert PoB nie
   rot, liest `<Mod>` aber erst beim Anwenden auf Passives im Radius und lässt ihn still weg,
-  wenn sein Parser ihn nicht versteht. Der Worker prüft den gewährten Mod deshalb selbst mit
-  PoBs Parser und meldet solche Zeilen (auch in `calc.itemPower`); was PoB im Radius rechnet,
-  bleibt ungemeldet. Test: `test/radius-jewel.pob.test.ts`.
+  wenn sein Parser ihn nicht versteht. Der Worker führt PoBs eigene Jewel-Funktion der Zeile
+  deshalb auf PoBs Stellvertreter-Passives aus (klein, Attribut, Notable wie in `CalcSetup.lua`)
+  und meldet die Zeile, wenn sie dabei keinen Mod ergibt (auch in `calc.itemPower`); was PoB im
+  Radius rechnet, bleibt ungemeldet. Test: `test/radius-jewel.pob.test.ts`, darin auch ein
+  Abgleich aller solchen Zeilen aus PoBs Daten (`test/fixtures/radius-grant-lines.lua`).
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.
