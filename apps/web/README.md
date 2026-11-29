@@ -24,7 +24,7 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
   Verbindungsknöpfen. „Verbunden“ heißt nur, dass der Lauf `created` verlassen hat; nach 45 s ohne
   Verbindung nennt die Seite, was zu prüfen ist, und erklärt die Antwort „expected object, received
   string“ in einfachen Worten.
-- **Guide-Liste**: Guides aus einer Guide-Datei (auch die Beispiel-Guides) tragen die Marke „Imported file“ (`GuideListItem.origin`); ihre Zahlen sind Messungen einer anderen Installation.
+- **Guide-Liste**: Guides aus einer Guide-Datei (auch die Beispiel-Guides) tragen die Marke „Imported file“ (`GuideListItem.origin`); ihre Zahlen sind Messungen einer anderen Installation. Die Liste zeigt je Build (Ascendancy, Hauptskill, Modus; Badges „Hardcore“/„SSF“) nur den neuesten Guide auf dem aktuellen Daten-Release; ältere Kopien und Guides auf älterem Release stehen eingeklappt im Archiv „Earlier versions and older game data“ mit Grund je Eintrag (`GuideListView.archived`, contracts 0.38.0). Nichts wird gelöscht. Landet ein importierter Guide im Archiv, sagt die Seite das nach dem Import.
 - **Erweiterung erreicht?** (`src/api/claude-status.ts`): fragt alle 3 s `GET /api/claude/status`, solange
   der Lauf `created` ist, und hört auf, sobald Claude den MCP-Endpunkt erreicht hat. Der Wert gilt seit Serverstart, nicht je Lauf.
   Jede Abfrage hat 5 s Zeit; Ablauf und Netzfehler stehen sichtbar auf der Seite, nie als „noch nicht verbunden“.

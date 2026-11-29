@@ -272,6 +272,7 @@ export const StageConfig = z
             /**
              * Below this price amount (in the currency the price is given in, the price book's
              * reference currency) the gain per cost is uncalibrated: a tiny price would inflate it.
+             * The tier's `upgradeOrder` applies this floor and `minConfidence` too.
              */
             minPriceAmount: z.number().positive().optional(),
             /** Market prices of lower confidence give no gain per cost (uncalibrated). */
