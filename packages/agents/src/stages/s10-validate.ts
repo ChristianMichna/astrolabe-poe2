@@ -1207,9 +1207,7 @@ export async function runGates(
   // Gear tier profiles no gate reads (e.g. s7.extraCalcProfiles): a failure is reported, not blocking.
   const g2Gear = draft.gear.tiers.flatMap((tier, i) =>
     Object.entries(tier.calcs).flatMap(([profile, o]) =>
-      o.status !== "failed" ||
-      profile === cfg?.calcProfile ||
-      requiredProfiles.some((p) => p === profile)
+      o.status !== "failed" || profile === cfg?.calcProfile
         ? []
         : [
             finding(

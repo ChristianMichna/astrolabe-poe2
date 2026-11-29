@@ -166,7 +166,9 @@ export function planJob(
         try {
           outcomes = await runCtx.calc.calculate({ state, profiles: endgameExtra });
         } catch (cause) {
-          const message = cause instanceof Error ? cause.message : String(cause);
+          const raw = cause instanceof Error ? cause.message : String(cause);
+          // the contract wants a message; an empty one still says what failed
+          const message = raw.trim() === "" ? "the calculation threw without a message" : raw;
           return Object.fromEntries(
             endgameExtra.map((p) => [
               p,

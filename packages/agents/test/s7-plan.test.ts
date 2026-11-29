@@ -111,11 +111,14 @@ const run = async (
 };
 
 /** A calc-fake that answers every requested profile; `failing` profiles fail with a code. */
-function profileCalc(failing: Record<string, "failed" | "missing" | "throw"> = {}) {
+function profileCalc(failing: Record<string, "failed" | "missing" | "throw" | "throwEmpty"> = {}) {
   let n = 0;
   const calculate = vi.fn((input: { profiles: readonly string[] }) => {
     if (input.profiles.some((p) => failing[p] === "throw")) {
       return Promise.reject(new Error("Worker crashed"));
+    }
+    if (input.profiles.some((p) => failing[p] === "throwEmpty")) {
+      return Promise.reject(new Error(""));
     }
     const out: Record<string, unknown> = {};
     for (const p of input.profiles) {
@@ -182,6 +185,16 @@ describe("S7 plan job: extra endgame profiles", () => {
       expect(plan.tiers[1]?.calcs.uber).toMatchObject({ status: "failed", error: { code } });
       expect(plan.tiers[1]?.calcs.default).toMatchObject({ status: "ok" });
     }
+  });
+
+  it("still says what failed when the calculation throws without a message", async () => {
+    const plan = await runExtra(profileCalc({ uber: "throwEmpty" }));
+    const uber = plan.tiers[1]?.calcs.uber as {
+      status: string;
+      error: { code: string; message: string };
+    };
+    expect(uber).toMatchObject({ status: "failed", error: { code: "calc_error" } });
+    expect(uber.error.message.trim()).not.toBe("");
   });
 
   it("measures nothing extra without the config block", async () => {
