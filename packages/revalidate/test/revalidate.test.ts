@@ -83,6 +83,45 @@ describe("revalidateGuide", () => {
     expect(res.findings).toEqual([]);
     expect(res.checkedReferences).toBeGreaterThan(5);
   });
+  it("does not count a new or changed picture as a change of the guide", () => {
+    const res = run([
+      diff(R1, R2, {
+        baseItem: {
+          added: [],
+          removed: [],
+          changed: [{ id: "base-a", fields: [{ path: "/icon", after: "assets/items/A.png" }] }],
+        },
+        uniqueItem: {
+          added: [],
+          removed: [],
+          changed: [
+            {
+              id: "uniq-a",
+              fields: [
+                { path: "/icon", before: "assets/items/U1.png", after: "assets/items/U2.png" },
+                { path: "/name", before: "U", after: "V" },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(res.findings.map((f) => [f.ref.id, f.fields?.map((x) => x.path)])).toEqual([
+      ["uniq-a", ["/name"]],
+    ]);
+    const onlyPicture = run([
+      diff(R1, R2, {
+        baseItem: {
+          added: [],
+          removed: [],
+          changed: [{ id: "base-a", fields: [{ path: "/icon", after: "assets/items/A.png" }] }],
+        },
+      }),
+    ]);
+    expect(onlyPicture.verdict).toBe("unaffected");
+    expect(onlyPicture.findings).toEqual([]);
+  });
+
   it("reports a removed id as broken and a changed one with its fields and stages", () => {
     const res = run([
       diff(R1, R2, {

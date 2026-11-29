@@ -354,8 +354,15 @@ automatisch nach einem Patch.
   werden konnte (`unresolved`). Nichts wird ersetzt oder geschätzt; nur Mods haben im Katalog
   keinen Namen, ihr Text (Zeilen mit „; " verbunden) dient als Name, und ein leerer Text bleibt
   in `unresolved`. Gehört der Guide zu einem
-  anderen Daten-Release als dem geladenen (`current: false`), werden keine Namen aufgelöst; die
+  anderen Daten-Release als dem geladenen (`current: false`), werden keine Namen aufgelöst,
+  außer die gespeicherte Patch-Prüfung genau dieser Revision gegen das geladene Release hat keine
+  ID entfernt (Urteil `unaffected` oder `needs-recalc`): Dann kommen Namen, Gear-Karten und Tree
+  aus dem geladenen Katalog und die Antwort trägt `carriedOver` (contracts 0.39.0). Die
   Ergebnisse bleiben, ungültige gespeicherte Ergebnisse stehen als `calc:<id>` in `unresolved`.
+  Die Neuprüfung (`GuideSweeper`) prüft einen gespeicherten Befund erneut, der nur ein geändertes
+  Bild zählte (vor `PRESENTATION_ONLY_FIELDS`). Das Release, mit dem der Server läuft, gilt für
+  die Prüfung als installiert, auch wenn es nicht im Release-Ordner liegt (gebündeltes Release der
+  Desktop-App).
   Die Antwort enthält je eindeutiger `calcId` ein vollständiges `CalcResult` (einige hundert KB
   bei großen Guides, lokal unkritisch).
 - `GET /api/guides/:guideId/file` liefert den Guide als `GuideFile` (Guide und die gespeicherten

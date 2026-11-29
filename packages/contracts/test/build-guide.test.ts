@@ -7,7 +7,9 @@ import {
   GuideDocument,
   GuideFile,
   GuideListView,
+  GuideView,
   ItemSpec,
+  PRESENTATION_ONLY_FIELDS,
   NextUpgrade,
   NextUpgrades,
   ProgressionStage,
@@ -449,6 +451,61 @@ describe("PublishedGuide", () => {
     expect(PublishedGuide.safeParse({ ...guide, validation }).error).toBeUndefined();
     const failed = { ...validation, passed: false };
     expect(PublishedGuide.safeParse({ ...guide, validation: failed }).success).toBe(false);
+  });
+});
+
+describe("GuideView", () => {
+  const validation = {
+    gates: [{ gate: "G1", passed: true, findings: [] }],
+    completenessScore: 95,
+    scoringConfigVersion: "1",
+    passed: true,
+  };
+  const published = { ...guide, validation };
+  const view = {
+    guide: published,
+    catalogReleaseId: "poe2-9.8.7+r4",
+    current: false,
+    gear: [],
+    names: {},
+    results: {},
+    unresolved: [],
+  };
+  const carriedOver = {
+    fromReleaseId: releaseId,
+    verdict: "unaffected",
+    checkedAt: "2026-11-29T12:00:00Z",
+  } as const;
+
+  it("carries a guide of an older release over with the release it was built with", () => {
+    expect(GuideView.safeParse({ ...view, carriedOver }).error).toBeUndefined();
+    expect(
+      GuideView.safeParse({ ...view, carriedOver: { ...carriedOver, verdict: "needs-recalc" } })
+        .error,
+    ).toBeUndefined();
+  });
+
+  it("refuses a carry-over for a current guide, a broken check or another source release", () => {
+    expect(
+      GuideView.safeParse({ ...view, catalogReleaseId: releaseId, current: true, carriedOver })
+        .success,
+    ).toBe(false);
+    expect(
+      GuideView.safeParse({ ...view, carriedOver: { ...carriedOver, verdict: "broken" } }).success,
+    ).toBe(false);
+    expect(
+      GuideView.safeParse({
+        ...view,
+        carriedOver: { ...carriedOver, fromReleaseId: "poe2-9.8.7+r1" },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("PRESENTATION_ONLY_FIELDS", () => {
+  it("names the picture field and cannot be changed at run time", () => {
+    expect(PRESENTATION_ONLY_FIELDS).toContain("/icon");
+    expect(Object.isFrozen(PRESENTATION_ONLY_FIELDS)).toBe(true);
   });
 });
 

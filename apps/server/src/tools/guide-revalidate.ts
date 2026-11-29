@@ -24,14 +24,24 @@ export interface GuideRevalidateDeps {
   findGuide: (guideId: string) => unknown;
   /** Directory holding unpacked data releases, one folder per release id. */
   releasesDir: string;
+  /**
+   * Further release folders by release id, looked at when `releasesDir` lacks the release, e.g.
+   * the one the server runs with (the desktop app's bundled release is not in `releasesDir`).
+   */
+  otherReleaseDirs?: Readonly<Record<string, string>>;
   now: () => Date;
   logger?: Logger;
 }
 
 /** F-19 as an MCP tool: only ids come in; guide and releases are looked up in the server's own storage. */
 export function createGuideRevalidate(deps: GuideRevalidateDeps): GuideRevalidatePort {
-  const dirOf = (id: string): string => join(deps.releasesDir, DataReleaseId.parse(id));
-  const installed = (id: string): boolean => existsSync(join(dirOf(id), "manifest.json"));
+  const hasManifest = (dir: string): boolean => existsSync(join(dir, "manifest.json"));
+  const dirOf = (id: string): string => {
+    const own = join(deps.releasesDir, DataReleaseId.parse(id));
+    const other = deps.otherReleaseDirs?.[id];
+    return hasManifest(own) || other === undefined ? own : other;
+  };
+  const installed = (id: string): boolean => hasManifest(dirOf(id));
   return async ({ guideId, toReleaseId }) => {
     const stored = deps.findGuide(guideId);
     if (stored === undefined) {

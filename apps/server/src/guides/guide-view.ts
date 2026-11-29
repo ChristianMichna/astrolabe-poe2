@@ -2,7 +2,9 @@ import { CalcResult } from "@astrolabe/contracts/calc";
 import { CalcId, type EntityKind } from "@astrolabe/contracts/common";
 import { BaseItem, Mod, UniqueItem } from "@astrolabe/contracts/catalog";
 import type { ItemSpec } from "@astrolabe/contracts/build";
+import type { PatchCheckOutcome } from "@astrolabe/contracts";
 import type {
+  GuideCarriedOver,
   GuideGearEntry,
   GuideItemCard,
   GuideItemLine,
@@ -191,17 +193,51 @@ export async function loadStoredResults(
 }
 
 /**
+ * How a guide of an older release may be shown with the running catalog: only with a patch
+ * check of exactly this revision, from its release to the running one, that removed no id the
+ * guide uses. Anything else (no check, an error, another revision, `broken`) carries nothing over.
+ */
+export function carryOverOf(
+  guide: PublishedGuide,
+  catalogReleaseId: string,
+  outcome: PatchCheckOutcome | undefined,
+): GuideCarriedOver | undefined {
+  if (guide.metadata.dataReleaseId === catalogReleaseId) return undefined;
+  if (outcome?.kind !== "status") return undefined;
+  const { status } = outcome;
+  if (
+    status.guideId !== guide.metadata.guideId ||
+    status.guideRevision !== guide.metadata.revision ||
+    status.fromReleaseId !== guide.metadata.dataReleaseId ||
+    status.toReleaseId !== catalogReleaseId ||
+    status.verdict === "broken"
+  ) {
+    return undefined;
+  }
+  return {
+    fromReleaseId: status.fromReleaseId,
+    verdict: status.verdict,
+    checkedAt: status.checkedAt,
+  };
+}
+
+/**
  * The guide with the names of the entities it refers to and the stored results behind its
  * numbers. A name or result that is not available stays absent and is listed in `unresolved`.
- * A guide of another data release gets no names at all (an id can mean something else there);
- * a stored result that is not a valid result any more is listed, never passed on.
+ * A guide of another data release gets no names at all (an id can mean something else there),
+ * unless its patch check carries it over (see `carryOverOf`); a stored result that is not a
+ * valid result any more is listed, never passed on.
  */
 export async function buildGuideView(
   guide: PublishedGuide,
   catalog: CatalogPort,
   calc: CalcPort,
+  patchCheck?: PatchCheckOutcome,
 ): Promise<GuideView> {
-  const current = guide.metadata.dataReleaseId === catalog.dataReleaseId;
+  const carriedOver = carryOverOf(guide, catalog.dataReleaseId, patchCheck);
+  const own = guide.metadata.dataReleaseId === catalog.dataReleaseId;
+  // names, gear and the tree come from the running catalog for its own guides and carried-over ones
+  const current = own || carriedOver !== undefined;
   const unresolved = new Set<string>();
   const names: Record<string, string> = {};
   const entities: GuideView["entities"] = {};
@@ -227,7 +263,8 @@ export async function buildGuideView(
   return {
     guide,
     catalogReleaseId: catalog.dataReleaseId,
-    current,
+    current: own,
+    ...(carriedOver === undefined ? {} : { carriedOver }),
     gear,
     names,
     entities,
