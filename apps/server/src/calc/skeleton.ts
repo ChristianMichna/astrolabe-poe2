@@ -26,6 +26,7 @@ import {
   createPobTreeEvaluator,
   type CalcRequester as OptimizerPool,
   type OptimizerConfig,
+  type PobTreeEvaluatorOptions,
   type TreeOptimizeResult,
 } from "@astrolabe/optimizer";
 import {
@@ -584,6 +585,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           profile: settings.calcProfiles[0] as CalcProfileId,
           baseAllocated: [],
           overrides: input.request.calcOverrides,
+          ...this.rebaseOptions({ search: "progression", candidate: input.candidate.key }),
         }),
         config: this.options.optimizerConfig,
         priorityNodeIds: input.profile.relevantNodes.filter((id) => graph.has(id)),
@@ -1037,6 +1039,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           profile: job.calcProfile,
           baseAllocated: [],
           overrides: job.request.calcOverrides,
+          ...this.rebaseOptions({ search: "main tree", candidate: job.candidateKey }),
         }),
         config:
           startNodes.length > 0 && warmRefineRounds !== undefined
@@ -1130,6 +1133,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
             profile: job.calcProfile,
             baseAllocated: [],
             overrides: job.request.calcOverrides,
+            ...this.rebaseOptions({ search: "ascendancy", candidate: ascendancyId }),
           }),
           config: this.options.optimizerConfig,
           priorityNodeIds: [
@@ -1272,6 +1276,25 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       }
     }
     return byPassive;
+  }
+
+  /** How the tree searches' evaluators patch their states (config/optimizer/tree.json). */
+  private rebaseOptions(context: {
+    search: "main tree" | "ascendancy" | "progression";
+    candidate: string;
+  }): Pick<PobTreeEvaluatorOptions, "rebaseMinNodes" | "onRebaseFailed"> {
+    const min = this.options.optimizerConfig.rebaseMinNodes;
+    return {
+      ...(min === undefined ? {} : { rebaseMinNodes: min }),
+      onRebaseFailed: (error) => {
+        // The request failed, so PoB built nothing: slower from here on, same numbers (a tree PoB
+        // builds differently fails the search instead).
+        this.options.logger.warn("tree search patches every state from the loaded build", {
+          ...context,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      },
+    };
   }
 
   private graphFor(classId: string): TreeGraph {
