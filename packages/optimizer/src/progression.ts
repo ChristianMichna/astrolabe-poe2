@@ -1,4 +1,4 @@
-import type { PassiveNodeId } from "@astrolabe/contracts";
+import type { PassiveNodeId, RespecSkipReason } from "@astrolabe/contracts";
 import type { OptimizerConfig } from "./config.ts";
 import { OptimizerError } from "./errors.ts";
 import { Evaluations } from "./evaluations.ts";
@@ -70,7 +70,7 @@ export interface ProgressionStageResult {
 /** A stage whose respec check could not run; it stays nested, but the result says so. */
 export interface RespecSkip {
   stageKey: string;
-  reason: "evaluation_failed" | "evaluation_budget";
+  reason: RespecSkipReason;
 }
 
 export interface ProgressionResult {
