@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ProgressionStage } from "@astrolabe/contracts/build";
 import { GearPaperDoll } from "./GearPaperDoll";
 import { rarityOf, toItemView } from "../guide/gear-item";
@@ -132,10 +132,12 @@ export function GearSection({
   // so going back to the stage shows its own budget again).
   const [picked, setPicked] = useState<string | null>(null);
   const [pickedAt, setPickedAt] = useState(stageKey);
-  if (pickedAt !== stageKey) {
+  // Only a guide that ties budgets to stages moves the gear with the stage.
+  if (pickedAt !== stageKey && stageTier !== undefined) {
     setPickedAt(stageKey);
     setPicked(null);
   }
+  const gearRef = useRef<HTMLDivElement>(null);
   const tier =
     picked ?? (stageTier !== undefined && tiers.includes(stageTier) ? stageTier : (tiers[0] ?? ""));
   if (tiers.length === 0) return null;
@@ -169,10 +171,8 @@ export function GearSection({
                   setPicked(null);
                   // The button goes away with the note; focus moves to the tab now shown.
                   requestAnimationFrame(() =>
-                    document
-                      .querySelector<HTMLElement>(
-                        '[role="tablist"][aria-label="Budget tier"] [aria-selected="true"]',
-                      )
+                    gearRef.current
+                      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
                       ?.focus(),
                   );
                 }}
@@ -184,31 +184,36 @@ export function GearSection({
           )}
         </p>
       )}
-      <Tabs
-        label="Budget tier"
-        value={tier}
-        onChange={setPicked}
-        items={tiers.map((id) => {
-          const span = stageSpan(stagesOfTier(id, stages, view));
-          const description = view.guide.gear.tiers.find((t) => t.budgetTier === id)?.description;
-          return {
-            id,
-            label: id,
-            ...(span === undefined ? {} : { hint: span }),
-            content: (
-              <>
-                {description === undefined ? null : (
-                  <p className="gear-tier__description">
-                    <RichTextView text={description} view={view} />
-                  </p>
-                )}
-                <TierGear entries={view.gear.filter((g) => g.budgetTier === id)} view={view} />
-                <SectionComments sectionKey={gearTierSectionKey(id)} label={`${id} gear choice`} />
-              </>
-            ),
-          };
-        })}
-      />
+      <div ref={gearRef}>
+        <Tabs
+          label="Budget tier"
+          value={tier}
+          onChange={setPicked}
+          items={tiers.map((id) => {
+            const span = stageSpan(stagesOfTier(id, stages, view));
+            const description = view.guide.gear.tiers.find((t) => t.budgetTier === id)?.description;
+            return {
+              id,
+              label: id,
+              ...(span === undefined ? {} : { hint: span }),
+              content: (
+                <>
+                  {description === undefined ? null : (
+                    <p className="gear-tier__description">
+                      <RichTextView text={description} view={view} />
+                    </p>
+                  )}
+                  <TierGear entries={view.gear.filter((g) => g.budgetTier === id)} view={view} />
+                  <SectionComments
+                    sectionKey={gearTierSectionKey(id)}
+                    label={`${id} gear choice`}
+                  />
+                </>
+              ),
+            };
+          })}
+        />
+      </div>
       {view.guide.gear.tiers.every((t) => t.slots.length === 0) ? null : (
         <details className="gear-compare">
           <summary>All slots by budget tier</summary>

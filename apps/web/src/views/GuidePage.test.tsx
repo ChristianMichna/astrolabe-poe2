@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../App";
 import { guideIdOf, parseRoute } from "../shell/route";
 import { publishedGuide } from "../fixtures/guide-fixture";
@@ -695,6 +695,10 @@ describe("one stage picker for the whole guide", () => {
         .getByRole("tab", { name: /tier-b/ })
         .getAttribute("aria-selected"),
     ).toBe("true");
+    // Focus moves to the tab now shown, since the back button goes away with the note.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(budgets).getByRole("tab", { name: /tier-b/ })),
+    );
   });
 
   it("shows the crafting plans of the stage's budget and folds the others", async () => {
