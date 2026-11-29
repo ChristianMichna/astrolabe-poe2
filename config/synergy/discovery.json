@@ -1,5 +1,5 @@
 {
-  "$comment": "Synergy discovery (ADR-0008, F-26): candidates are measured with PoB as baseline, baseline + each member, baseline + all members, per profile. minShare: share of the baseline a difference must exceed (together vs. best single member: else noGain; together vs. sum of single gains: else additive). First value, to be set from measured candidates of real builds. concurrency: candidates calculated at a time (each build state is calculated once for all profiles); the PoB pool runs them in parallel, 4 matches its usual worker count.",
+  "$comment": "Synergy discovery (ADR-0008, F-26): candidates are measured with PoB as baseline, baseline + each member, baseline + all members, per profile. minShare: share of the baseline a difference must exceed (together vs. best single member: else noGain; together vs. sum of single gains: else additive). First value, to be set from measured candidates of real builds. concurrency: candidates calculated at a time (each build state is calculated once for all profiles); the PoB pool runs them in parallel, 4 matches its usual worker count. craftedMods: affix mod members go onto a crafted item of this rarity id of the release (worn one whose base rolls the mod, else a new one in a free slot), rolled at the middle of the mod's range (the default of an item spec); only mods of the mod domain `domain` (the same id as the crafting rules in config/data-pipeline/normalize.json) are placed.",
   "revision": "1",
   "objectives": [
     {
@@ -13,5 +13,10 @@
   ],
   "minShare": 0.02,
   "maxCandidates": 25,
-  "concurrency": 4
+  "concurrency": 4,
+  "craftedMods": {
+    "rarity": "rare",
+    "domain": "Item",
+    "rollFraction": 0.5
+  }
 }
