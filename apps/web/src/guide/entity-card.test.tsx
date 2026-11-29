@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { GuideView } from "@astrolabe/contracts/guide";
 import { publishedGuide } from "../fixtures/guide-fixture";
 import { mentionCard } from "./entity-card";
@@ -96,7 +96,7 @@ const view = GuideView.parse({
       name: "Fixture Ascendancy",
       className: "Fixture Class",
       nodes: [
-        { name: "Fixture Notable", nodeKind: "notable" },
+        { id: "fixture-node", name: "Fixture Notable", nodeKind: "notable" },
         { name: "Fixture Small", nodeKind: "small" },
       ],
     },
@@ -265,6 +265,21 @@ describe("entity mentions in guide text", () => {
     );
     expect(screen.getByText("No Card Gem").closest(".ef-hovercard")).toBeNull();
     expect(screen.getByText("Fixture/Unknown").className).toBe("guide-unresolved");
+  });
+
+  it("opens a node's card from the pinned card of its ascendancy, keeping both open", () => {
+    vi.useFakeTimers();
+    render(<EntityMention view={view} entity={{ kind: "ascendancy", id: "fixture_asc" }} />);
+    fireEvent.click(screen.getByText("Fixture Ascendancy"));
+    act(() => void vi.runAllTimers());
+    const asc = screen.getByRole("dialog", { name: "Fixture Ascendancy" });
+    const node = within(asc).getByText("Fixture Notable");
+    fireEvent.click(node);
+    act(() => void vi.runAllTimers());
+    expect(screen.getAllByRole("dialog")).toHaveLength(2);
+    expect(screen.getByRole("dialog", { name: "Fixture Notable" }).textContent).toContain(
+      "Fixture node line",
+    );
   });
 
   it("gives no card inside an interactive element such as a question's summary", () => {

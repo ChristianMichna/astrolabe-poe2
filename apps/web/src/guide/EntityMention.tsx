@@ -1,12 +1,30 @@
 import type { ReactNode } from "react";
 import { EntityTooltip, HoverCard, ItemTooltip } from "@astrolabe/ui";
+import type { EntityTooltipView } from "@astrolabe/ui";
 import type { GuideView } from "@astrolabe/contracts/guide";
 import { mentionCard } from "./entity-card";
 import { nameOf } from "./RichTextView";
 
+/** The card's lines, where a line names an entity with a card, as that entity's own mention. */
+function withLinkedLines(
+  view: GuideView,
+  entity: EntityTooltipView,
+  refs: readonly ({ kind: string; id: string } | undefined)[] | undefined,
+): EntityTooltipView {
+  if (refs === undefined || entity.lines === undefined) return entity;
+  return {
+    ...entity,
+    lines: entity.lines.map((line, i) => {
+      const ref = refs[i];
+      return ref === undefined ? line : <EntityMention key={i} view={view} entity={ref} />;
+    }),
+  };
+}
+
 /**
  * An entity named in the guide: its catalog name in bold and, where the server sent a card for
  * it, the card on hover, focus or tap (items with their base values, gems, passives, modifiers).
+ * A click pins the card; names inside a pinned card (the nodes of an ascendancy) open their own.
  * An entity the catalog does not know is shown as its id and marked, never guessed.
  */
 export function EntityMention({
@@ -39,7 +57,7 @@ export function EntityMention({
         card.kind === "item" ? (
           <ItemTooltip item={card.item} />
         ) : (
-          <EntityTooltip entity={card.entity} />
+          <EntityTooltip entity={withLinkedLines(view, card.entity, card.lineRefs)} />
         )
       }
     >
