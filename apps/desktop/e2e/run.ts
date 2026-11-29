@@ -249,16 +249,31 @@ async function main(): Promise<void> {
 
   // The original game pictures (F-12, ADR-0007) must reach the person: node icons in the tree
   // and item pictures in the guides. A message instead of pictures fails the run.
-  const pictures = async (where: string): Promise<{ credit: number; art: number }> => {
+  interface Pictures {
+    credit: number;
+    art: number;
+    artTags: number;
+    gearCells: number;
+    hash: string;
+    callouts: string[];
+  }
+  const pictures = async (where: string): Promise<Pictures> => {
     const text = await needPage().innerText("body");
     if (text.includes("Node pictures are not available")) {
       throw new Error(`${where}: the tree shows no node pictures: ${text.slice(0, 300)}`);
     }
     return (await needPage().evaluate(`(() => {
-      const art = [...document.querySelectorAll("img.gear-cell__art")]
-        .filter((img) => img.complete && img.naturalWidth > 0).length;
-      return { credit: document.querySelectorAll(".tree-credit").length, art };
-    })()`)) as { credit: number; art: number };
+      const tags = [...document.querySelectorAll("img.gear-cell__art")];
+      return {
+        credit: document.querySelectorAll(".tree-credit").length,
+        art: tags.filter((img) => img.complete && img.naturalWidth > 0).length,
+        artTags: tags.length,
+        gearCells: document.querySelectorAll(".gear-cell__frame").length,
+        hash: window.location.hash,
+        callouts: [...document.querySelectorAll("[role=alert], [role=status], .callout")]
+          .map((e) => e.textContent.trim().slice(0, 120)).slice(0, 5),
+      };
+    })()`)) as Pictures;
   };
 
   await step("Passive Tree tab draws the node icons", async () => {
@@ -307,18 +322,25 @@ async function main(): Promise<void> {
       console.log(`example guide ${id}: ${view.carriedOver?.verdict ?? "current"}`);
       await needPage().evaluate(`window.location.hash = "#/guide/${id}"`);
       await needPage().waitForLoadState("networkidle");
-      // item pictures load lazily: bring the gear into view first
-      await needPage().evaluate(`document.getElementById("guide-gear")?.scrollIntoView()`);
-      const seen = await until("item pictures and tree icons in the guide", 120_000, async () => {
-        const p = await pictures("example guide");
-        return p.credit > 0 && p.art > 0 ? p : undefined;
+      // Item pictures load lazily and the sections render once the guide is read: bring each
+      // into view on every try. A miss reports what the page shows.
+      const gear = await until("item pictures in the example guide", 120_000, async () => {
+        await needPage().evaluate(`document.getElementById("guide-gear")?.scrollIntoView()`);
+        const p = await pictures("example guide gear");
+        if (p.art > 0) return p;
+        throw new Error(`no loaded item picture yet: ${JSON.stringify(p)}`);
       });
       await sleep(1000);
       await shot("03-example-guide-gear");
-      await needPage().evaluate(`document.getElementById("guide-tree")?.scrollIntoView()`);
+      const tree = await until("tree icons in the example guide", 120_000, async () => {
+        await needPage().evaluate(`document.getElementById("guide-tree")?.scrollIntoView()`);
+        const p = await pictures("example guide tree");
+        if (p.credit > 0) return p;
+        throw new Error(`no tree icon credit yet: ${JSON.stringify(p)}`);
+      });
       await sleep(2000);
       await shot("03-example-guide-tree");
-      console.log(`example guide: ${seen.art} item pictures, tree credit ${seen.credit}x`);
+      console.log(`example guide: ${gear.art} item pictures, tree credit ${tree.credit}x`);
     });
   }
 
