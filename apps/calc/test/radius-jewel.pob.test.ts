@@ -47,6 +47,9 @@ function jewelModLine(modJewel: string, modId: string, scale = 1): string {
   );
 }
 
+// The script and one calc.validate per batch of lines; slow Windows runners need the headroom.
+const DATA_TEST_TIMEOUT_MS = 300_000;
+
 describe.skipIf(!havePob)("radius jewels with headless Path of Building", () => {
   let pool: CalcPool;
   let xml: string;
@@ -198,24 +201,28 @@ describe.skipIf(!havePob)("radius jewels with headless Path of Building", () => 
     expect(asItem).toMatchObject({ ok: true, unsupportedLines: [unreadable] });
   });
 
-  it("reports exactly the radius lines of PoB's data that PoB's jewel function drops", async () => {
-    const truth = await radiusGrantLines();
-    expect(truth.length).toBeGreaterThan(0);
-    // At least one line of the pinned data is dropped by PoB, otherwise the check proves nothing.
-    expect(truth.some((t) => !t.calculated)).toBe(true);
-    const { slot } = await socketWithPassivesInRadius();
-    const reported = new Set<string>();
-    for (const chunk of chunksOf(truth.map((t) => t.line))) {
-      const validated = await pool.request("calc.validate", {
-        handle: await withJewel(slot, jewelOf(chunk)),
-      });
-      for (const m of validated.unsupportedMods) {
-        if (m.sources.some((s) => s.kind === "item" && s.slot === slot)) reported.add(m.line);
+  it(
+    "reports exactly the radius lines of PoB's data that PoB's jewel function drops",
+    async () => {
+      const truth = await radiusGrantLines();
+      expect(truth.length).toBeGreaterThan(0);
+      // At least one line of the pinned data is dropped by PoB, otherwise the check proves nothing.
+      expect(truth.some((t) => !t.calculated)).toBe(true);
+      const { slot } = await socketWithPassivesInRadius();
+      const reported = new Set<string>();
+      for (const chunk of chunksOf(truth.map((t) => t.line))) {
+        const validated = await pool.request("calc.validate", {
+          handle: await withJewel(slot, jewelOf(chunk)),
+        });
+        for (const m of validated.unsupportedMods) {
+          if (m.sources.some((s) => s.kind === "item" && s.slot === slot)) reported.add(m.line);
+        }
       }
-    }
-    const mismatches = truth.filter((t) => reported.has(t.line) === t.calculated);
-    expect(mismatches).toEqual([]);
-  });
+      const mismatches = truth.filter((t) => reported.has(t.line) === t.calculated);
+      expect(mismatches).toEqual([]);
+    },
+    DATA_TEST_TIMEOUT_MS,
+  );
 });
 
 /** Radius jewel lines per item, so each jewel stays well below the contract's item text limit. */

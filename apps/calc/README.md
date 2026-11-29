@@ -126,6 +126,10 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
   und meldet die Zeile, wenn sie dabei keinen Mod ergibt (auch in `calc.itemPower`); was PoB im
   Radius rechnet, bleibt ungemeldet. Test: `test/radius-jewel.pob.test.ts`, darin auch ein
   Abgleich aller solchen Zeilen aus PoBs Daten (`test/fixtures/radius-grant-lines.lua`).
+  Grenze: Bei anderen Basen (z. B. Uniques) wendet PoB die Funktion auf die echten Knoten im
+  Radius an, jeden Typ außer Mastery. Eine Zeile für einen Knotentyp ohne Stellvertreter
+  (etwa Keystones) würde der Worker fälschlich melden. Die Daten der gepinnten Version haben
+  keine solche Zeile; der Datenabgleich nutzt dieselben Stellvertreter und fände sie nicht.
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.
