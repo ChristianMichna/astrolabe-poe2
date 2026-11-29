@@ -430,8 +430,18 @@ local function collectUnsupported()
 		end
 	end
 	for slotName, slot in pairs(build.itemsTab.slots or {}) do
-		local item = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId]
-		if item and not slot.nodeId then
+		local itemId = slot.selItemId
+		if slot.nodeId then
+			local specJewel = build.spec and build.spec.jewels and build.spec.jewels[slot.nodeId]
+			if specJewel and specJewel ~= 0 then
+				itemId = specJewel
+			end
+		end
+		local item = itemId and itemId ~= 0 and build.itemsTab.items[itemId]
+		-- A jewel only counts in a socket whose passive is allocated, like PoB's own calculation
+		-- (PassiveSpec getItemForGrantedPassiveSlot); the slot name is "Jewel <nodeId>".
+		local active = not slot.nodeId or (build.spec and build.spec.allocNodes and build.spec.allocNodes[slot.nodeId])
+		if item and active then
 			for _, listName in ipairs(MOD_LINE_LISTS) do
 				for _, modLine in ipairs(item[listName] or {}) do
 					if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then

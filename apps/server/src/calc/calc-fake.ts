@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { BuildState, CalcOutcome } from "@astrolabe/contracts/build";
-import type { CalcResult, ConfigOverrides } from "@astrolabe/contracts/calc";
+import type { CalcResult, ConfigOverrides, UnsupportedMod } from "@astrolabe/contracts/calc";
 import { CalcId, type CalcProfileId, type DataReleaseId } from "@astrolabe/contracts/common";
 import type { CalcPort } from "../ports/calc.js";
 
@@ -12,6 +12,8 @@ export interface CalcFakeOptions {
   /** Returns an error message to make a calculation fail (tests of the failure path). */
   failWhen?: (state: BuildState, profile: CalcProfileId) => string | undefined;
   now?: () => Date;
+  /** Lines the fake reports as not calculated, with their sources (tests of the G2 path). */
+  unsupportedMods?: readonly UnsupportedMod[];
 }
 
 /**
@@ -62,7 +64,10 @@ export class CalcFake implements CalcPort {
           "fake.skillCount": input.state.skills.length,
         },
         warnings: [],
-        unsupportedMods: [],
+        unsupportedMods: (this.options.unsupportedMods ?? []).map((m) => m.line),
+        ...(this.options.unsupportedMods === undefined
+          ? {}
+          : { unsupportedModSources: [...this.options.unsupportedMods] }),
       });
       outcomes[profile] = { status: "ok", calcId };
     }
