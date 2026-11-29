@@ -67,6 +67,7 @@ function setup(
     placeholderWeapon?: { slot: string; rarity: string };
     calc?: { calculate: unknown; getResult: unknown };
     respec?: { maxRespecs: number; maxRefund: number; metric: string };
+    progressionProfiles?: string[];
     settings?: Partial<SkeletonSettings>;
     priorities?: PriorityConfig;
   } = {},
@@ -108,7 +109,7 @@ function setup(
       ...targetExtra,
     },
     progression: {
-      calcProfiles: ["as-saved"],
+      calcProfiles: extra.progressionProfiles ?? ["as-saved"],
       objective: { weights: { FullDPS: 1 }, floors: {} },
       ...(extra.respec === undefined ? {} : { respec: extra.respec }),
     },
@@ -1000,11 +1001,221 @@ describe("PobSkeleton", () => {
           { calc },
         );
         const info = vi.spyOn(logger, "info");
+        const calculate = vi.spyOn(calc, "calculate");
         await skeleton.optimizeProgression(input);
         expect(info).toHaveBeenCalledWith("progression measured the re-picks the rule declined", {
           candidate: input.candidate.key,
           stages: ["late"],
           measurements: 1,
+        });
+        // Written once every measurement has run.
+        const logged = info.mock.invocationCallOrder.at(-1) ?? 0;
+        expect(Math.max(...calculate.mock.invocationCallOrder)).toBeLessThan(logged);
+      });
+
+      it("fails visibly when the optimiser declines one stage twice", async () => {
+        const { calc } = persisted();
+        const { skeleton } = setup(
+          {},
+          { ...wrap(stages), respecDeclined: [decline(), decline()] },
+          undefined,
+          {},
+          { calc },
+        );
+        await expect(skeleton.optimizeProgression(input)).rejects.toThrow(
+          /declined the respec of stage late more than once/,
+        );
+      });
+
+      it("derives the gain in the first S6 profile", async () => {
+        const { calc } = persisted();
+        const { skeleton } = setup(
+          {},
+          { ...wrap(stages), respecDeclined: [decline()] },
+          undefined,
+          {},
+          { calc, progressionProfiles: ["mapping", "as-saved"] },
+        );
+        const out = await skeleton.optimizeProgression(input);
+        const declined = out[1]?.respecDeclined;
+        expect(Object.keys(declined?.alternative.calcs ?? {})).toEqual(["mapping", "as-saved"]);
+        if (declined?.gain.status !== "ok" || declined.gain.source.kind !== "derived") {
+          throw new Error("gain missing");
+        }
+        expect(declined.gain.source.inputs.map((i) => i.kind === "pob" && i.calcProfile)).toEqual([
+          "mapping",
+          "mapping",
+        ]);
+        expect(asStage(out[1] as never).success).toBe(true);
+      });
+
+      describe("warns when the measured gain disagrees with the rule's threshold", () => {
+        const run = async (reasons: string[], threshold: number) => {
+          const { calc } = persisted();
+          const { skeleton, logger } = setup(
+            {},
+            { ...wrap(stages), respecDeclined: [decline({ reasons })] },
+            undefined,
+            {},
+            { calc },
+          );
+          const warn = vi.spyOn(logger, "warn");
+          await skeleton.optimizeProgression({
+            ...input,
+            stages: [
+              input.stages[0] as never,
+              { ...(input.stages[1] as object), respecMinGainRatio: threshold },
+            ],
+          } as never);
+          return warn.mock.calls.filter(
+            (c) =>
+              c[0] ===
+              "the measured gain of a declined re-pick disagrees with the rule's threshold decision",
+          );
+        };
+        // A ratio is never below -1, and never above a threshold this large with calc-fake values.
+        it("below the threshold reported, gain above it", async () => {
+          const calls = await run(["gain_below_threshold"], -1);
+          expect(calls).toHaveLength(1);
+          expect(calls[0]?.[1]).toMatchObject({ stage: "late", threshold: -1 });
+        });
+        it("below the threshold not reported, gain below it", async () => {
+          expect(await run(["score_not_better"], 1e9)).toHaveLength(1);
+        });
+        it("no warning when both agree", async () => {
+          expect(await run(["gain_below_threshold"], 1e9)).toHaveLength(0);
+          expect(await run(["score_not_better"], -1)).toHaveLength(0);
+        });
+      });
+
+      /** A calc port with chosen stats: the stage holds FixN1, the re-pick does not. */
+      const stubCalc = (
+        stats: { stage: Record<string, number>; repick: Record<string, number> },
+        opts: { sharedId?: boolean; lose?: ("stage" | "repick")[] } = {},
+      ) => {
+        const which = (state: BuildState) =>
+          state.tree.allocated.some((n) => n.nodeId === "FixN1") ? "stage" : "repick";
+        const ids = new Map<string, "stage" | "repick">();
+        return {
+          calculate: (req: { state: BuildState; profiles: readonly string[] }) => {
+            const kind = which(req.state);
+            const id = opts.sharedId === true ? "calc-shared" : `calc-${kind}-${req.state.level}`;
+            ids.set(id, kind);
+            return Promise.resolve(
+              Object.fromEntries(
+                req.profiles.map((p) => [p, { status: "ok", calcId: CalcId.parse(id) }]),
+              ),
+            );
+          },
+          getResult: (calcId: string) => {
+            const kind = ids.get(calcId);
+            if (kind === undefined || (opts.lose ?? []).includes(kind)) {
+              return Promise.resolve(undefined);
+            }
+            return Promise.resolve({
+              calcId,
+              pobVersion: "v0.0.0-stub",
+              dataReleaseId: RELEASE,
+              calcProfile: "as-saved",
+              stats: stats[kind],
+            });
+          },
+        };
+      };
+      const gainWith = async (calc: ReturnType<typeof stubCalc>) => {
+        const { skeleton, logger } = setup(
+          {},
+          { ...wrap(stages), respecDeclined: [decline()] },
+          undefined,
+          {},
+          { calc },
+        );
+        const warn = vi.spyOn(logger, "warn");
+        const out = await skeleton.optimizeProgression(input);
+        expect(asStage(out[1] as never).success).toBe(true);
+        return { gain: out[1]?.respecDeclined?.gain, warn };
+      };
+
+      it("leaves the gain uncalibrated when the stage measures no positive value", async () => {
+        for (const value of [0, -5]) {
+          const { gain, warn } = await gainWith(
+            stubCalc({ stage: { "fake.alpha": value }, repick: { "fake.alpha": 10 } }),
+          );
+          expect(gain?.status).toBe("uncalibrated");
+          expect(warn).toHaveBeenCalledWith("the gain of a declined re-pick is uncalibrated", {
+            stage: "late",
+            reason: expect.stringContaining("no positive fake.alpha") as unknown,
+          });
+        }
+      });
+
+      it("leaves the gain uncalibrated when stage and re-pick share one calculation", async () => {
+        const { gain } = await gainWith(
+          stubCalc(
+            { stage: { "fake.alpha": 10 }, repick: { "fake.alpha": 10 } },
+            { sharedId: true },
+          ),
+        );
+        expect(gain?.status).toBe("uncalibrated");
+      });
+
+      it("fails the gain when a result is not stored, naming every missing calcId", async () => {
+        const one = await gainWith(
+          stubCalc(
+            { stage: { "fake.alpha": 10 }, repick: { "fake.alpha": 20 } },
+            { lose: ["repick"] },
+          ),
+        );
+        expect(one.gain).toEqual({
+          status: "failed",
+          error: {
+            code: "calc_result_missing",
+            message: "The result calc-repick-20 is not stored",
+          },
+        });
+        expect(one.warn).toHaveBeenCalledWith(
+          "the gain of a declined re-pick could not be derived",
+          { stage: "late", error: (one.gain as { error: unknown }).error },
+        );
+        const both = await gainWith(
+          stubCalc(
+            { stage: { "fake.alpha": 10 }, repick: { "fake.alpha": 20 } },
+            { lose: ["stage", "repick"] },
+          ),
+        );
+        expect(both.gain).toEqual({
+          status: "failed",
+          error: {
+            code: "calc_result_missing",
+            message: "The results calc-stage-20, calc-repick-20 are not stored",
+          },
+        });
+      });
+
+      it("fails the gain when the engine leaves out a requested profile", async () => {
+        const base = stubCalc({ stage: { "fake.alpha": 10 }, repick: { "fake.alpha": 20 } });
+        const { skeleton } = setup(
+          {},
+          { ...wrap(stages), respecDeclined: [decline()] },
+          undefined,
+          {},
+          {
+            calc: {
+              calculate: async (req: { state: BuildState; profiles: readonly string[] }) => {
+                const all = await base.calculate(req);
+                const repick = !req.state.tree.allocated.some((n) => n.nodeId === "FixN1");
+                // The re-pick comes back without the first profile, which the gain is derived in.
+                return repick ? { "as-saved": all["as-saved"] } : all;
+              },
+              getResult: base.getResult,
+            },
+            progressionProfiles: ["mapping", "as-saved"],
+          },
+        );
+        const out = await skeleton.optimizeProgression(input);
+        expect(out[1]?.respecDeclined?.gain).toMatchObject({
+          status: "failed",
+          error: { code: "calc_profile_missing" },
         });
       });
 

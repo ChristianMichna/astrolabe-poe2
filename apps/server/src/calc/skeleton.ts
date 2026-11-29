@@ -610,21 +610,18 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         throw new Error(`The optimiser skipped the respec check of unknown stage ${key}`);
       }
     }
-    // A declined respec is stored with its stage, measured like the stage itself.
-    const declinedByStage = new Map(result.respecDeclined.map((d) => [d.stageKey, d]));
-    for (const key of declinedByStage.keys()) {
-      if (!result.stages.some((s) => s.key === key)) {
-        throw new Error(`The optimiser declined the respec of unknown stage ${key}`);
+    // A declined respec is stored with its stage; its re-pick is measured in the stage's state.
+    const declinedByStage = new Map<string, RespecDecline>();
+    for (const decline of result.respecDeclined) {
+      if (!result.stages.some((s) => s.key === decline.stageKey)) {
+        throw new Error(`The optimiser declined the respec of unknown stage ${decline.stageKey}`);
       }
-    }
-    if (declinedByStage.size > 0) {
-      // These calculations run after the optimiser's evaluation budget (maxEvaluations) is spent
-      // and do not count against it, like the stage measurements; the log says how many there are.
-      this.options.logger.info("progression measured the re-picks the rule declined", {
-        candidate: input.candidate.key,
-        stages: [...declinedByStage.keys()],
-        measurements: declinedByStage.size * settings.calcProfiles.length,
-      });
+      if (declinedByStage.has(decline.stageKey)) {
+        throw new Error(
+          `The optimiser declined the respec of stage ${decline.stageKey} more than once`,
+        );
+      }
+      declinedByStage.set(decline.stageKey, decline);
     }
     const last = result.stages.at(-1);
     if (last === undefined || last.allocated.length < targetNodes.length) {
@@ -642,8 +639,10 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       );
     }
     const out: ProgressionStageTree[] = [];
+    let declinedMeasurements = 0;
     for (const stage of result.stages) {
-      const level = input.stages.find((s) => s.key === stage.key)?.level;
+      const stageInput = input.stages.find((s) => s.key === stage.key);
+      const level = stageInput?.level;
       if (level === undefined) throw new Error(`Stage ${stage.key} has no level`);
       const respecSkipped = skippedByStage.get(stage.key);
       if (!stage.feasible) {
@@ -696,16 +695,58 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         ...(respecDeclined === undefined ? {} : { respecDeclined }),
         calcs,
       };
-      if (respecDeclined !== undefined) checkDeclinedRespec(tree, level);
+      if (respecDeclined !== undefined) {
+        checkDeclinedRespec(tree, level);
+        declinedMeasurements += Object.keys(respecDeclined.alternative.calcs).length;
+        this.warnOnGainMismatch(stage.key, respecDeclined, stageInput?.respecMinGainRatio);
+      }
       out.push(tree);
+    }
+    if (declinedByStage.size > 0) {
+      // These calculations run one stage after another once the search is done; they count against
+      // no budget (not the optimiser's maxEvaluations, not maxRespecs), so the log says how many ran.
+      this.options.logger.info("progression measured the re-picks the rule declined", {
+        candidate: input.candidate.key,
+        stages: [...declinedByStage.keys()],
+        measurements: declinedMeasurements,
+      });
     }
     return out;
   }
 
   /**
-   * Measures the re-pick the respec rule declined the way the stage is measured (same state with
-   * only the tree replaced, every S6 profile, the persisting calc port) and derives the gain on the
-   * rule's metric in `gainProfile`, the profile the optimiser's evaluator, and so the rule, used.
+   * The server measures the gain in the stage's state, the rule decided on the evaluator's base
+   * (target level, target gem levels, no ascendancy). Both use the same profile, but the numbers
+   * can differ; a gain on the other side of the stage's threshold is logged, the reasons stay the
+   * optimiser's.
+   */
+  private warnOnGainMismatch(
+    stageKey: string,
+    declined: RespecDeclined,
+    threshold: number | undefined,
+  ): void {
+    if (declined.gain.status !== "ok" || threshold === undefined) return;
+    const belowReported = declined.reasons.includes("gain_below_threshold");
+    const below = declined.gain.value < threshold;
+    if (belowReported !== below) {
+      this.options.logger.warn(
+        "the measured gain of a declined re-pick disagrees with the rule's threshold decision",
+        {
+          stage: stageKey,
+          gain: declined.gain.value,
+          threshold,
+          reasons: declined.reasons,
+        },
+      );
+    }
+  }
+
+  /**
+   * Measures the re-pick the respec rule declined the way the stage is measured (the stage's state
+   * with only the tree replaced, every S6 profile, the persisting calc port) and derives the gain on
+   * the rule's metric in `gainProfile`. That is the profile of the optimiser's evaluator, but the
+   * evaluator measures on its own base (the target's level and gem levels, no ascendancy), not in
+   * the stage's state, so this gain can differ from the number the rule decided on.
    * A failed measurement stays a failed outcome and a failed gain; a missing value is uncalibrated.
    */
   private async measureDeclinedRespec(
@@ -736,17 +777,29 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         });
       }
     }
+    const gain = await this.respecGain(
+      decline.metric,
+      stageCalcs[job.gainProfile],
+      calcs[job.gainProfile],
+      job.gainProfile,
+    );
+    if (gain.status === "uncalibrated") {
+      this.options.logger.warn("the gain of a declined re-pick is uncalibrated", {
+        stage: decline.stageKey,
+        reason: gain.reason,
+      });
+    } else if (gain.status === "failed") {
+      this.options.logger.warn("the gain of a declined re-pick could not be derived", {
+        stage: decline.stageKey,
+        error: gain.error,
+      });
+    }
     return {
       reasons: decline.reasons,
       metric: decline.metric,
       refunds: decline.refunds,
       alternative: { calcs },
-      gain: await this.respecGain(
-        decline.metric,
-        stageCalcs[job.gainProfile],
-        calcs[job.gainProfile],
-        job.gainProfile,
-      ),
+      gain,
     };
   }
 
@@ -757,10 +810,14 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     alternative: CalcOutcome | undefined,
     profile: CalcProfileId,
   ): Promise<RespecDeclined["gain"]> {
+    // Both were asked for this profile: a missing one is the calc port's fault, not missing data.
     if (nested === undefined || alternative === undefined) {
       return {
-        status: "uncalibrated",
-        reason: `The stage or its re-pick has no calculation in profile ${profile}.`,
+        status: "failed",
+        error: {
+          code: "calc_profile_missing",
+          message: `The engine returned no calculation of the ${nested === undefined ? "stage" : "re-pick"} in profile ${profile}`,
+        },
       };
     }
     if (nested.status === "failed") return { status: "failed", error: nested.error };
@@ -770,11 +827,15 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       this.options.calc.getResult(alternative.calcId),
     ]);
     if (before === undefined || after === undefined) {
+      const missing = [
+        ...(before === undefined ? [nested.calcId] : []),
+        ...(after === undefined ? [alternative.calcId] : []),
+      ];
       return {
         status: "failed",
         error: {
           code: "calc_result_missing",
-          message: `The result ${before === undefined ? nested.calcId : alternative.calcId} is not stored`,
+          message: `The result${missing.length > 1 ? "s" : ""} ${missing.join(", ")} ${missing.length > 1 ? "are" : "is"} not stored`,
         },
       };
     }
@@ -786,10 +847,11 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         reason: `Path of Building reported no ${metric} for the ${nestedValue === undefined ? "stage" : "re-pick"}.`,
       };
     }
-    if (nestedValue === 0) {
+    // Like the rule, a relative gain needs a positive value of the stage.
+    if (nestedValue <= 0) {
       return {
         status: "uncalibrated",
-        reason: `The stage measures no ${metric}, so there is no relative gain.`,
+        reason: `The stage measures no positive ${metric}, so there is no relative gain.`,
       };
     }
     if (before.calcId === after.calcId) {

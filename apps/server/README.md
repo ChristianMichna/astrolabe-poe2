@@ -307,27 +307,37 @@ Lehnt die Respec-Regel eine gemessene Neuwahl ab (`ProgressionResult.respecDecli
 Optimierers), hängt `optimizeProgression` in `src/calc/skeleton.ts` sie als `respecDeclined` an
 ihre Stufe (gespeichertes `S6.stages`-Ergebnis, danach `ProgressionPlan`):
 
-- Nennt der Optimierer eine unbekannte Stufe, schlägt der Job sichtbar fehl, wie bei
-  `respecSkipped`.
-- Der Baum der Neuwahl (`allocated`) wird wie die Stufe gemessen: derselbe Zustand (Level,
+- Nennt der Optimierer eine unbekannte Stufe oder eine Stufe mehrfach, schlägt der Job sichtbar
+  fehl, wie bei `respecSkipped`.
+- Der Baum der Neuwahl (`allocated`) wird wie die Stufe gemessen: derselbe Stufenzustand (Level,
   skalierte Gems, Ascendancy), nur der Baum ersetzt, über `calc.calculate` mit allen
   `s6.calcProfiles`. Der Calc-Port persistiert (`PersistedCalc`), die calcIds lösen also auch
   nach einem Neustart auf. Die Ergebnisse stehen in `alternative.calcs`; ein fehlgeschlagenes
   Profil bleibt ein `failed`-Outcome und wird als Warnung geloggt.
 - `gain` ist `derived` (Formel `respec.gain`, `RESPEC_GAIN_VERSION`): Neuwahl / verschachtelt − 1
-  auf `metric`, gemessen im ersten Profil von `s6.calcProfiles`. Mit diesem Profil misst der
-  Optimizer-Evaluator von S6 (`createPobTreeEvaluator`), also auch die Respec-Regel. Eingaben sind
-  die beiden `pob`-Quellen (Stufe, Neuwahl). Schlägt eine der beiden Messungen fehl oder ist ein
-  Ergebnis nicht gespeichert, ist `gain` `failed`; fehlt `metric` in PoBs Ausgabe, misst die Stufe
-  `0` auf der Metrik oder teilen sich beide eine Rechnung, ist `gain` `uncalibrated`.
+  auf `metric`, gemessen im ersten Profil von `s6.calcProfiles`. Eingaben sind die beiden
+  `pob`-Quellen (Stufe, Neuwahl).
+- Profil gleich, Zustand nicht: Der Optimizer-Evaluator von S6 (`createPobTreeEvaluator`), mit
+  dem die Respec-Regel entscheidet, misst im selben Profil, aber auf seiner eigenen Basis
+  (`input.target.state` mit leerem Baum: Ziel-Level, Gem-Level des Ziels, keine Ascendancy). Der
+  Server misst im Stufenzustand. Der gespeicherte `gain` kann deshalb von der Zahl abweichen, auf
+  der die Regel entschied. Liegt er auf der anderen Seite der Schwelle der Stufe
+  (`respecMinGainRatio`) als `gain_below_threshold` sagt, gibt es eine Warnung im Log; die Gründe
+  bleiben die des Optimierers.
+- `failed`: Eine der beiden Messungen schlägt fehl, die Engine liefert ein angefordertes Profil
+  nicht (`calc_profile_missing`) oder ein Ergebnis ist nicht gespeichert (`calc_result_missing`,
+  mit allen fehlenden calcIds). `uncalibrated`: `metric` fehlt in PoBs Ausgabe, die Stufe misst
+  auf der Metrik keinen positiven Wert (wie in der Regel) oder beide teilen sich eine Rechnung.
+  Beides wird mit Stufe und Grund als Warnung geloggt.
 - Jede Stufe mit `respecDeclined` wird vor dem Speichern gegen `ProgressionStage` geprüft
   (Profile, Gewinn-Eingaben, Refunds, Ausschlüsse); Label, Art und Texte, die erst später
   kommen, füllt die Prüfung mit Markern, die nicht gespeichert werden. Ein Widerspruch lässt den
   Job scheitern statt erst den Plan-Schritt.
-- Budget: Die Messungen laufen nach der Suche und zählen, wie die Stufenmessungen, nicht gegen
-  `maxEvaluations` des Optimierers; ein eigenes Budget für Server-Messungen gibt es nicht. Die
-  Zahl ist durch Stufen × Profile begrenzt; der Log-Eintrag „progression measured the re-picks
-  the rule declined" nennt Stufen und Anzahl der Messungen.
+- Budget: Die Messungen laufen nach der Suche, Stufe für Stufe nacheinander, und zählen gegen kein
+  Budget: nicht gegen `maxEvaluations` des Optimierers und nicht gegen `maxRespecs` (abgelehnte
+  Respecs verbrauchen kein Respec). Die Zahl ist durch abgelehnte Stufen × Profile begrenzt. Nach
+  den Messungen nennt der Log-Eintrag „progression measured the re-picks the rule declined" Stufen
+  und Anzahl der tatsächlich gelaufenen Messungen.
 
 Solange `maxRespecs` 0 ist, misst der Optimierer keine Neuwahl, und es entsteht kein
 `respecDeclined`.
