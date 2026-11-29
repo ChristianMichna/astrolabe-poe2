@@ -315,7 +315,7 @@ describe("buildCandidateView", () => {
       ),
     ).rejects.toMatchObject({
       code: "invalid_request",
-      message: expect.stringMatching(/do not fit together/),
+      message: expect.stringMatching(/do not fit together: evaluations/),
     });
   });
 

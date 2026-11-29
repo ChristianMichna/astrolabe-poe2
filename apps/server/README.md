@@ -53,7 +53,7 @@ weiterzuführen.
 | `GET`   | `/api/runs/:runId`               | ganzer Laufzustand (Ergebnisse, offene Fragen, aktuelle Aufgabe)                                                                                     |
 | `POST`  | `/api/runs/:runId/session-code`  | neuer Code, z. B. für einen neuen Chat                                                                                                               |
 | `POST`  | `/api/runs/:runId/interventions` | `UserIntervention` (Variante wählen, sperren, ablehnen, Pause, Antwort, Stufe neu)                                                                   |
-| `GET`   | `/api/runs/:runId/candidates`    | `CandidateComparisonView`: Kandidaten (S2), Messungen (S3), Namen, Ergebnisse, gewählte Variante (S4); eine gespeicherte Auswahl eines nicht gelisteten Kandidaten steht als `selection:<key>` in `unresolved`; 404 unbekannt, 400 (`invalid_request`, nennt den Ergebnis-Schlüssel) bei beschädigtem oder nicht zusammenpassendem S2/S3/S4-Ergebnis |
+| `GET`   | `/api/runs/:runId/candidates`    | `CandidateComparisonView`: Kandidaten (S2), Messungen (S3), Namen, Ergebnisse, gewählte Variante (S4); eine gespeicherte Auswahl eines nicht gelisteten Kandidaten steht als `selection:<key>` in `unresolved`; 404 unbekannt, 400 (`invalid_request`) bei beschädigtem S2/S3/S4-Ergebnis (nennt den Ergebnis-Schlüssel) oder nicht zusammenpassenden Ergebnissen (nennt die betroffenen Felder der Sicht) |
 | `GET`   | `/api/runs/:runId/events`        | SSE, `id` = `seq` des Laufs; `Last-Event-ID` spielt Verpasstes nach                                                                                  |
 
 Schutz:

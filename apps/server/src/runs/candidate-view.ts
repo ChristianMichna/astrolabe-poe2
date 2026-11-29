@@ -148,7 +148,9 @@ export async function buildCandidateView(
   if (view.success) return view.data;
   throw new ForgeError(
     "invalid_request",
-    `Stored candidate results of run ${run.runId} do not fit together.`,
+    `Stored candidate results of run ${run.runId} do not fit together: ${view.error.issues
+      .map((i) => `${i.path.join(".") || "view"}: ${i.message}`)
+      .join("; ")}`,
     { cause: view.error },
   );
 }
