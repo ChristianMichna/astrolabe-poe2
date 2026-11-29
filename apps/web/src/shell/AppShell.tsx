@@ -50,7 +50,7 @@ export function AppShell({ route, children }: { route: RouteId; children: ReactN
           </ul>
         </nav>
         <div className="topbar__status">
-          <StatusBadges />
+          <StatusBadges route={route} />
         </div>
       </header>
       <main className="content">
@@ -65,14 +65,18 @@ export function AppShell({ route, children }: { route: RouteId; children: ReactN
   );
 }
 
+/** The pages that show the built-in sample build; guides and planning show real data. */
+const SAMPLE_ROUTES: ReadonlySet<RouteId> = new Set(["overview", "tree", "design"]);
+
 /** Honest connection state: sample data in a browser, real server state in the desktop app. */
-function StatusBadges() {
+function StatusBadges({ route }: { route: RouteId }) {
   const desktop = useDesktopStatus();
+  const sample = SAMPLE_ROUTES.has(route) ? <Badge tone="accent">Sample data</Badge> : null;
   if (desktop.kind === "loading") return <Badge tone="neutral">Starting</Badge>;
   if (desktop.kind === "browser") {
     return (
       <>
-        <Badge tone="accent">Sample data</Badge>
+        {sample}
         <Badge tone="warning">PoB offline</Badge>
       </>
     );
@@ -81,7 +85,7 @@ function StatusBadges() {
   const { server, update, data, patch } = desktop.status;
   return (
     <>
-      <Badge tone="accent">Sample data</Badge>
+      {sample}
       {server.state === "failed" ? <Badge tone="danger">Server error</Badge> : null}
       {server.state === "starting" ? <Badge tone="neutral">Server starting</Badge> : null}
       {server.state === "ready" ? (

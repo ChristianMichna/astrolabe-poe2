@@ -15,6 +15,11 @@ function referenceApi(): Plugin {
         const answer = answerReferenceApi(req.method ?? "GET", req.url ?? "/");
         if (answer === undefined) return next();
         res.statusCode = answer.status;
+        if (answer.bytes !== undefined) {
+          res.setHeader("content-type", answer.contentType ?? "application/octet-stream");
+          res.end(answer.bytes);
+          return;
+        }
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify(answer.body));
       });
