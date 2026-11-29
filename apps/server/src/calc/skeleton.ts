@@ -3,6 +3,8 @@ import {
   minionMetricFloors,
   minionStatName,
   minionWeights,
+  objectiveWithPriorities,
+  priorityWeights,
 } from "@astrolabe/agents";
 import type {
   MinionStatsConfig,
@@ -25,7 +27,13 @@ import {
   type OptimizerConfig,
   type TreeOptimizeResult,
 } from "@astrolabe/optimizer";
-import { ArchetypeEvaluation, BuildState, type EquippedItem } from "@astrolabe/contracts/build";
+import {
+  ArchetypeEvaluation,
+  BuildState,
+  type BuildRequest,
+  type EquippedItem,
+  type PriorityConfig,
+} from "@astrolabe/contracts/build";
 import type {
   Ascendancy,
   BaseItem,
@@ -117,6 +125,8 @@ export interface PobSkeletonOptions {
   settings: SkeletonSettings;
   /** `minion` of config/agents/stages.json: minion builds measure their damage with PoB's minion stats. */
   minion?: MinionStatsConfig;
+  /** Target build sliders (config/agents/priorities.json); a request's positions set the weights. */
+  priorities?: PriorityConfig;
   /** Present when S5 is configured. */
   target?: TargetSettings;
   /** Present when S6 is configured. */
@@ -140,8 +150,9 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
   constructor(private readonly options: PobSkeletonOptions) {}
 
   /**
-   * The objective of a build: for a minion skill the stats PoB measures its damage with
-   * (`minion` in config/agents/stages.json), otherwise the configured one.
+   * The objective of a build: the weights of the player's target build sliders (config/agents/
+   * priorities.json) or else the configured ones; for a minion skill with the stats PoB measures
+   * its damage with (`minion` in config/agents/stages.json).
    */
   private objectiveFor<
     T extends {
@@ -149,8 +160,13 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       floors: Record<string, number>;
       floorsFromMetrics?: Record<string, string> | undefined;
     },
-  >(objective: T, mainSkillId: string): T {
+  >(configured: T, mainSkillId: string, request: Pick<BuildRequest, "preferences">): T {
     const { minion, catalog } = this.options;
+    // The player's target build sliders replace the configured weights (floors stay).
+    const objective = objectiveWithPriorities(
+      configured,
+      priorityWeights(this.options.priorities, request.preferences.priorities),
+    );
     if (minion === undefined || !isMinionSkill(catalog, mainSkillId, minion)) return objective;
     return {
       ...objective,
@@ -198,10 +214,12 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     if (!rarities.some((r) => r.id === wanted.rarity)) {
       throw new Error(`The release has no rarity ${wanted.rarity} for the placeholder weapon`);
     }
-    const weights = this.objectiveFor(
-      this.options.settings.objective,
-      job.profile.mainSkillId,
-    ).weights;
+    // The weapon is a measurement aid so that attack skills deal damage, not a target build
+    // choice: it is chosen with the configured objective, never the player's sliders (the cache
+    // below is per class and skill, so a slider-dependent choice would depend on run order).
+    const weights = this.objectiveFor(this.options.settings.objective, job.profile.mainSkillId, {
+      preferences: { ...job.request.preferences, priorities: {} },
+    }).weights;
     // PoB's requirement stat is the highest of all items and gems, so a weapon is left out only
     // when it raises an unmet requirement above what the build without a weapon already asks.
     let unarmedStats: Record<string, number> | undefined;
@@ -310,7 +328,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     const withWeapon = BuildState.parse({ ...empty, items });
     // The candidate's own passives (named by S2) are looked at first, so candidates differ.
     const candidateNodes = candidatePassives(candidate);
-    const objective = this.objectiveFor(settings.objective, profile.mainSkillId);
+    const objective = this.objectiveFor(settings.objective, profile.mainSkillId, input.request);
     // The ascendancy comes first: candidates of one class share the start node, so the main tree
     // can only tell them apart when it is searched on top of each candidate's own ascendancy.
     const ascendancy =
@@ -467,7 +485,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       candidateKey: input.candidate.key,
       classId: input.candidate.classId,
       budget: input.passivePoints,
-      objective: this.objectiveFor(settings.objective, input.profile.mainSkillId),
+      objective: this.objectiveFor(settings.objective, input.profile.mainSkillId, input.request),
       calcProfile: settings.calcProfiles[0] as CalcProfileId,
       ...(input.steer === undefined ? {} : { steer: input.steer }),
       priority: candidatePassives(input.candidate),
@@ -491,7 +509,11 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
             {
               request: input.request,
               profile: input.profile,
-              objective: this.objectiveFor(settings.objective, input.profile.mainSkillId),
+              objective: this.objectiveFor(
+                settings.objective,
+                input.profile.mainSkillId,
+                input.request,
+              ),
               calcProfile: settings.calcProfiles[0] as CalcProfileId,
               priority: candidatePassives(input.candidate),
               ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
@@ -546,7 +568,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         ...(settings.respec === undefined
           ? {}
           : { respec: this.respecFor(settings.respec, input.profile.mainSkillId) }),
-        objective: this.objectiveFor(settings.objective, input.profile.mainSkillId),
+        objective: this.objectiveFor(settings.objective, input.profile.mainSkillId, input.request),
         evaluator: createPobTreeEvaluator({
           pool: this.options.pool,
           handle,

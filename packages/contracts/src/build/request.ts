@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ClassificationId, EntityRef, GemId } from "../common/ids.js";
 import { DataReleaseId } from "../common/version.js";
 import { ConfigOverrides } from "../calc/rpc.js";
+import { Priorities } from "./priorities.js";
 
 /** Budget tier id from config (e.g. league start, mid, endgame); tiers are not hard-coded. */
 export const BudgetTierId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
@@ -27,10 +28,20 @@ export const BuildRequest = z.object({
     /** Play pattern tags from the release (e.g. skill tags); open ids. */
     playstyleTags: z.array(ClassificationId).default([]),
     focus: z.enum(["mapping", "bossing", "allround"]),
-    pace: z.enum(["tanky", "balanced", "fast"]),
+    /**
+     * Superseded by `priorities` (the intake form no longer asks for it); kept optional so
+     * stored requests and eval suites still parse. Read by the planning texts only.
+     */
+    pace: z.enum(["tanky", "balanced", "fast"]).optional(),
     complexityTolerance: Level3,
     /** Defence layer ids from the release; empty = no preference. */
     defenceLayers: z.array(ClassificationId).default([]),
+    /**
+     * Slider positions of the target build (config/agents/priorities.json). They set the
+     * weights of the tree and gear objectives, so they steer which Path of Building numbers
+     * the search raises; they never stand for a number themselves. Empty = configured default.
+     */
+    priorities: Priorities.default({}),
   }),
   /**
    * The player's changes to the standard calc profiles (enemy, conditions,

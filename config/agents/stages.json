@@ -2,6 +2,7 @@
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
   "promptVersion": "forge-prompts-6",
+  "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
   "attributes": [
@@ -114,7 +115,7 @@
       "calcProfile": "mapping"
     },
     "nextUpgrades": {
-      "$comment": "DEFAULT 'what to improve next' per tier (F-04): the next tier's items in each slot, screened with calc.itemPower, the best maxEntries measured with full PoB calculations. Weights per tier start as a copy of objective.weights; the product owner tunes them per tier. A tier without weights here gets no list (the guide says why). The highest tier has no list, because no planned item lies above it.",
+      "$comment": "DEFAULT 'what to improve next' per tier (F-04): the next tier's items in each slot, screened with calc.itemPower, the best maxEntries measured with full PoB calculations. Weights per tier start as a copy of objective.weights; the product owner tunes them per tier. A run with target build slider positions (config/agents/priorities.json, which the intake form always sends) replaces every tier's weights with the sliders' weights, so per-tier tuning only applies to runs without positions. A tier without weights here gets no list (the guide says why). The highest tier has no list, because no planned item lies above it.",
       "maxEntries": 5,
       "$commentPrice": "DEFAULT, uncalibrated: below minPriceAmount (in the price book's reference currency) or below minConfidence a candidate gets no gain per cost, because a tiny or thinly traded price would put it first. The same floor applies to the tier's upgradeOrder. The product owner sets the values from real price books.",
       "minPriceAmount": 0.1,

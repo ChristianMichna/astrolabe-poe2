@@ -113,7 +113,10 @@ export function createPocPipeline(config: PocPipelineConfig): Pipeline {
       mainSkillId: r.mainSkillId ?? null,
       mode: r.mode,
       budget: r.budget,
-      preferences: r.preferences,
+      // Shown like the forge pipeline does (`pace` is optional since the sliders replaced it).
+      ...(r.preferences === undefined
+        ? {}
+        : { preferences: JSON.parse(JSON.stringify(r.preferences)) as JsonValue }),
       notes: r.notes ?? null,
     };
   };

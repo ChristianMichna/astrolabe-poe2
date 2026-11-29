@@ -6,6 +6,7 @@ import { CalcMethods } from "./calc/rpc.js";
 import { CalcTools } from "./calc/tools.js";
 import { BuildRequest } from "./build/request.js";
 import { CandidateComparisonView } from "./build/candidate-view.js";
+import { PriorityConfig } from "./build/priorities.js";
 import { GuideDocument } from "./guide/document.js";
 import { GuideView } from "./guide/view.js";
 import { PassiveTreeData, TreeIconAtlas } from "./guide/tree.js";
@@ -51,6 +52,7 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
   ),
   "build/request": BuildRequest,
   "build/candidate-view": CandidateComparisonView,
+  "build/priority-config": PriorityConfig,
   "guide/document": GuideDocument,
   "guide/patch-status": PatchStatus,
   "guide/patch-status-view": GuidePatchStatusView,

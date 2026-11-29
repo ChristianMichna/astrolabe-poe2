@@ -39,6 +39,7 @@ import { TargetBuild } from "@astrolabe/contracts/build";
 import type { ProgressionStageTree } from "./ports.js";
 import { stageTableOf } from "./stages/s6-table.js";
 import { isMinionSkill, minionStatName, withMinionStats } from "./minion-stats.js";
+import { type ObjectiveWeights, requestWeights, withPriorityWeights } from "./priorities.js";
 import { S7_SYNERGY_KEY, synergyContext, synergyStepOf } from "./stages/s7-synergy.js";
 import { withGuideSpec } from "./guide-spec.js";
 import { S7_PLAN_KEY, planJob } from "./stages/s7-plan.js";
@@ -148,6 +149,9 @@ function createPlainPipeline(config: StageConfig): Pipeline {
           },
         };
       }
+      // Slider positions the config cannot turn into weights would only fail in the S3 job.
+      const priorities = weightsOf(config, ctx);
+      if (!priorities.ok) return priorities.blocked;
       const mainSkillId = mainSkillOf(ctx);
       if (mainSkillId === undefined) return { kind: "task", spec: skillTask(ctx, config) };
 
@@ -356,6 +360,29 @@ function planProgression(
   return planGear(ctx, config, chosen, target.data);
 }
 
+/** The objective weights of the run's slider positions, or the step that stops the run. */
+function weightsOf(
+  config: StageConfig,
+  ctx: PipelineContext,
+):
+  | { ok: true; weights: ObjectiveWeights | undefined }
+  | { ok: false; blocked: Extract<PlanStep, { kind: "blocked" }> } {
+  try {
+    return { ok: true, weights: requestWeights(config, ctx.run.request) };
+  } catch (error) {
+    return {
+      ok: false,
+      blocked: {
+        kind: "blocked",
+        error: {
+          code: "invalid_priorities",
+          message: error instanceof Error ? error.message : String(error),
+        },
+      },
+    };
+  }
+}
+
 /** S7: the gear of each budget tier (Claude, checked with PoB); prices and upgrade order follow. */
 function planGear(
   ctx: PipelineContext,
@@ -369,7 +396,12 @@ function planGear(
     isMinionSkill(ctx.catalog, mainSkillOfRun(ctx), baseConfig.minion)
       ? baseConfig.minion
       : undefined;
-  const config = minion === undefined ? baseConfig : withMinionStats(baseConfig, minion);
+  // The player's target build priorities replace the configured gear weights (stat names of the
+  // player; the minion map below then translates them).
+  const weights = weightsOf(baseConfig, ctx);
+  if (!weights.ok) return weights.blocked;
+  const prioritized = withPriorityWeights(baseConfig, weights.weights);
+  const config = minion === undefined ? prioritized : withMinionStats(prioritized, minion);
   const s7Base = config.s7;
   if (s7Base === undefined) {
     return {

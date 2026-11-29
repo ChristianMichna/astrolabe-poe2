@@ -8,6 +8,13 @@ export {
   withMinionStats,
   type MinionStatsConfig,
 } from "./minion-stats.js";
+export {
+  objectiveWithPriorities,
+  priorityWeights,
+  requestWeights,
+  withPriorityWeights,
+  type ObjectiveWeights,
+} from "./priorities.js";
 export { describeUnsupportedSources } from "./unsupported-sources.js";
 export { gemLevelFits, highestUsableGemLevel, type AttributeTotals } from "./gem-levels.js";
 export {

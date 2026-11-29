@@ -4,6 +4,7 @@ import {
   ArchetypeCandidate,
   BuildRequest,
   BuildState,
+  PriorityConfig,
   SkillProfile,
 } from "@astrolabe/contracts/build";
 import { CatalogShard } from "@astrolabe/contracts/catalog";
@@ -63,6 +64,7 @@ function setup(
     calc?: { calculate: unknown; getResult: unknown };
     respec?: { maxRespecs: number; maxRefund: number; metric: string };
     settings?: Partial<SkeletonSettings>;
+    priorities?: PriorityConfig;
   } = {},
 ) {
   const optimize = vi.fn<(input: TreeOptimizeInput) => Promise<never>>(() =>
@@ -107,6 +109,7 @@ function setup(
       ...(extra.respec === undefined ? {} : { respec: extra.respec }),
     },
     ...(extra.minion === undefined ? {} : { minion: extra.minion }),
+    ...(extra.priorities === undefined ? {} : { priorities: extra.priorities }),
     logger,
     optimize,
     optimizeStages: optimizeStages as never,
@@ -198,6 +201,36 @@ describe("PobSkeleton", () => {
       };
     };
     const slotConfig = { slot: "Weapon 1", rarity: "normal" };
+
+    it("chooses the weapon with the configured objective, not the player's sliders", async () => {
+      const calc = engine({ LowBow: 50, LowMace: 10 });
+      const priorities = PriorityConfig.parse({
+        version: "fixture-1",
+        sliders: [
+          {
+            id: "b",
+            label: "B",
+            description: "Raises FixEHP.",
+            metrics: { FixEHP: 1 },
+            default: 1,
+          },
+        ],
+      });
+      const { skeleton } = setup(
+        optimized,
+        undefined,
+        withWeapons,
+        {},
+        { placeholderWeapon: slotConfig, calc, priorities },
+      );
+      // Damage is not weighted at all; the weapon is still the one PoB measures best for damage.
+      const request = {
+        ...REQUEST,
+        preferences: { ...REQUEST.preferences, priorities: { b: 100 } },
+      } as typeof REQUEST;
+      const out = await skeleton.evaluate({ request, profile, candidate: cand });
+      expect(out.skeleton.items[0]?.item).toMatchObject({ baseItemId: "LowBow" });
+    });
 
     it("equips the lowest-requirement base of the class PoB measures best", async () => {
       const calc = engine({ LowBow: 50, LowMace: 10 });
@@ -323,6 +356,117 @@ describe("PobSkeleton", () => {
       await expect(
         skeleton.evaluate({ request: REQUEST, profile, candidate: cand }),
       ).rejects.toThrow(/reported no FullDPS/);
+    });
+  });
+
+  describe("target build priorities", () => {
+    const optimized = {
+      allocated: ["FixN1"],
+      feasible: true,
+      violations: [],
+      failedEvaluationCount: 0,
+      failedEvaluations: [],
+      stoppedBy: "budget_spent",
+    };
+    // Fixture sliders over fantasy metric names; the weights come from the positions only.
+    const priorities = PriorityConfig.parse({
+      version: "fixture-1",
+      sliders: [
+        {
+          id: "a",
+          label: "A",
+          description: "Raises FullDPS.",
+          metrics: { FullDPS: 1 },
+          default: 100,
+        },
+        { id: "b", label: "B", description: "Raises FixEHP.", metrics: { FixEHP: 1 }, default: 0 },
+      ],
+    });
+    const request = (p: Record<string, number>) =>
+      ({ ...REQUEST, preferences: { ...REQUEST.preferences, priorities: p } }) as typeof REQUEST;
+    const state = BuildState.parse({
+      classId: "FixClassA",
+      level: 20,
+      tree: { allocated: [] },
+      skills: [],
+      items: [],
+    });
+
+    it("weighs the skeleton (S3) and target (S5) searches with the player's sliders", async () => {
+      const { skeleton, optimize } = setup(optimized, undefined, catalog, {}, { priorities });
+      await skeleton.evaluate({ request: request({ a: 25, b: 100 }), profile, candidate: cand });
+      expect(optimize.mock.calls[0]?.[0].objective).toEqual({
+        weights: { FullDPS: 0.25, FixEHP: 1 },
+        floors: {},
+      });
+      await skeleton.optimizeTree({
+        request: request({ b: 50 }),
+        profile,
+        candidate: cand,
+        state,
+        passivePoints: 3,
+      });
+      expect(optimize.mock.calls.at(-1)?.[0].objective.weights).toEqual({ FixEHP: 1 });
+    });
+
+    it("weighs the progression search (S6) with the player's sliders", async () => {
+      const stagesResult = {
+        stages: [
+          {
+            key: "late",
+            budget: 1,
+            allocated: ["FixN1"],
+            allocationOrder: ["FixN1"],
+            respecs: [],
+            unspent: 0,
+            metrics: {},
+            calcId: "calc-1",
+            violations: [],
+            feasible: true,
+            stoppedBy: "budget_spent",
+          },
+        ],
+        evaluations: 1,
+        failedEvaluations: [],
+        failedEvaluationCount: 0,
+        respecSkipped: [],
+      };
+      const { skeleton, optimizeStages } = setup(
+        optimized,
+        stagesResult,
+        catalog,
+        {},
+        { priorities },
+      );
+      await skeleton.optimizeProgression({
+        request: request({ a: 100, b: 50 }),
+        profile,
+        candidate: cand,
+        target: {
+          candidateKey: "a",
+          state: BuildState.parse({ ...state, tree: { allocated: [{ nodeId: "FixN1" }] } }),
+          calcs: {},
+          rationale: [],
+        } as never,
+        stages: [{ key: "late", budget: 1, level: 20 }],
+      });
+      const call = (
+        optimizeStages.mock.calls as unknown as [{ objective: { weights: object } }][]
+      )[0];
+      expect(call?.[0].objective.weights).toEqual({ FullDPS: 1, FixEHP: 0.5 });
+    });
+
+    it("keeps the configured weights without positions", async () => {
+      const { skeleton, optimize } = setup(optimized, undefined, catalog, {}, { priorities });
+      await skeleton.evaluate({ request: REQUEST, profile, candidate: cand });
+      expect(optimize.mock.calls[0]?.[0].objective.weights).toEqual({ FullDPS: 1 });
+    });
+
+    it("fails visibly for positions the server has no sliders for", async () => {
+      const { skeleton } = setup(optimized);
+      await expect(
+        skeleton.evaluate({ request: request({ a: 10 }), profile, candidate: cand }),
+      ).rejects.toThrow(/no priority sliders/);
     });
   });
 

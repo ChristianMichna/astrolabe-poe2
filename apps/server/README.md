@@ -240,6 +240,15 @@ nicht automatisch geholt; er geht mit `resume` weiter.
 `optimizeTree`; er wird mit `PobCalc` in `start.ts` verdrahtet, sobald
 `CalcPool.baseBuild` in main ist.
 
+## Zielbuild-Slider (F-08)
+
+`loadStageConfig` liest `prioritiesFile` aus `stages.json` (`config/agents/priorities.json`) nach
+`stages.priorities`; `PobSkeleton` bekommt sie als Option `priorities`. `objectiveFor` nimmt die
+Slider-Stellungen des Antrags (`request.preferences.priorities`) und ersetzt damit die Gewichte der
+Suche in S3 (Skelett, Platzhalter-Waffe, Ascendancy), S5 (Haupt- und Ascendancy-Baum) und S6
+(Stufen); Untergrenzen bleiben. Erst danach greift die Minion-Umbenennung. Stellungen ohne
+Slider-Konfiguration lassen den Job sichtbar scheitern, nie still mit dem Standardziel.
+
 ## Crafting und Preise als MCP-Werkzeuge
 
 `craft_simulate` (Monte-Carlo-Simulation, Paket `crafting-sim`) und `economy_price`
