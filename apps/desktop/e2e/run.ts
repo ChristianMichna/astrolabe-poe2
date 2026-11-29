@@ -173,6 +173,7 @@ async function main(): Promise<void> {
       join("pob", "PathOfBuilding-PoE2", "src", "HeadlessWrapper.lua"),
       join("calc-lua", "worker.lua"),
       join("config", "crafting", "sim.json"),
+      join("config", "synergy", "candidates.json"),
       join("data-release", "manifest.json"),
       join("web", "index.html"),
     ];
