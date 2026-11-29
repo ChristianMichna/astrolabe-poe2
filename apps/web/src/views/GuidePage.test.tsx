@@ -803,8 +803,10 @@ describe("guide page", () => {
         : json({ error: { code: "not_found", message: "not in this test" } }, 404),
     );
     window.location.hash = `#/guide/${GUIDE_ID}`;
-    render(<App />);
+    const { container } = render(<App />);
     expect(await screen.findByText("Shown with the app's game data")).toBeTruthy();
+    // the gear plan's items are drawn from the catalog cards
+    expect(container.querySelectorAll("#guide-gear .gear-cell").length).toBeGreaterThan(0);
     expect(screen.getByText(/may be out of date/)).toBeTruthy();
     expect(screen.getByText("Checked against poe2-9.9.9+r9")).toBeTruthy();
     expect(screen.queryByText(/Revalidate this guide to see its gear/)).toBeNull();

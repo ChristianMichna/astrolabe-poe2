@@ -4,7 +4,8 @@ import { PassiveNodeId } from "@astrolabe/contracts/common";
 import type { PassiveTreeView, TreeIconSheet, TreeTimeline } from "@astrolabe/ui";
 import { Callout, PassiveTree, buildTimeline, buildTreeView } from "@astrolabe/ui";
 import { z } from "zod";
-import { loadTreeIconSheet } from "../api/guides";
+import type { PassiveTreeData } from "@astrolabe/contracts/guide";
+import { loadPassiveTree, loadTreeIconSheet } from "../api/guides";
 import { getDesktopBridge } from "../desktop/bridge";
 import { PageHeader } from "../shell/PageHeader";
 
@@ -47,22 +48,38 @@ type Icons =
   | { status: "ready"; sheet: TreeIconSheet }
   | { status: "error"; message: string };
 
-async function load(): Promise<Loaded> {
+type Fixture = z.infer<typeof TreeFixture>;
+
+async function loadFixture(): Promise<Fixture> {
   const raw: unknown = (await import("../fixtures/passive-tree.json")).default;
-  const fixture = TreeFixture.parse(raw);
+  return TreeFixture.parse(raw);
+}
+
+/**
+ * The sample tree: the fixture's own release in a browser; in the desktop app the tree of the
+ * release the server runs with, so the node icons (cut from that release's tree) belong to the
+ * nodes they are drawn on. The made-up allocation keeps only nodes that release knows.
+ */
+async function load(server: PassiveTreeData | undefined): Promise<Loaded> {
+  const fixture = await loadFixture();
+  const nodes = server?.passiveNodes ?? fixture.passiveNodes;
+  const groups = server?.passiveGroups ?? fixture.passiveGroups;
+  const known = new Set<string>(nodes.map((n) => n.id));
   const ascId = fixture.ascendancy.id;
   return {
-    main: buildTreeView(fixture.passiveNodes, fixture.passiveGroups, {
-      include: (n) => n.ascendancyId === undefined,
-    }),
+    main: buildTreeView(nodes, groups, { include: (n) => n.ascendancyId === undefined }),
     ascendancy: {
       name: fixture.ascendancy.name,
-      view: buildTreeView(fixture.passiveNodes, fixture.passiveGroups, {
-        include: (n) => n.ascendancyId === ascId,
-      }),
+      view: buildTreeView(nodes, groups, { include: (n) => n.ascendancyId === ascId }),
     },
-    timeline: buildTimeline(fixture.sampleStages),
-    dataRelease: fixture.dataRelease,
+    timeline: buildTimeline(
+      fixture.sampleStages.map((stage) => ({
+        ...stage,
+        allocationOrder: stage.allocationOrder.filter((id) => known.has(id)),
+        respecs: stage.respecs.filter((id) => known.has(id)),
+      })),
+    ),
+    dataRelease: server?.dataReleaseId ?? fixture.dataRelease,
     classId: fixture.classId,
   };
 }
@@ -71,11 +88,41 @@ export function PassiveTreePage() {
   const [state, setState] = useState<State>({ status: "loading" });
   const [icons, setIcons] = useState<Icons>({ status: "none" });
   useEffect(() => {
-    if (getDesktopBridge() === undefined) return;
+    if (getDesktopBridge() === undefined) {
+      load(undefined).then(
+        (data) => setState({ status: "ready", data }),
+        (cause: unknown) =>
+          setState({
+            status: "error",
+            message: cause instanceof Error ? cause.message : String(cause),
+          }),
+      );
+      return;
+    }
     const controller = new AbortController();
     let sheet: TreeIconSheet | undefined;
+    loadPassiveTree(controller.signal)
+      .then((tree) => load(tree))
+      .then(
+        (data) => {
+          if (!controller.signal.aborted) setState({ status: "ready", data });
+        },
+        (cause: unknown) => {
+          if (controller.signal.aborted) return;
+          setState({
+            status: "error",
+            message: cause instanceof Error ? cause.message : String(cause),
+          });
+        },
+      );
     loadTreeIconSheet(controller.signal).then(
       (loaded) => {
+        if (controller.signal.aborted) {
+          if (typeof ImageBitmap !== "undefined" && loaded.image instanceof ImageBitmap) {
+            loaded.image.close();
+          }
+          return;
+        }
         sheet = loaded;
         setIcons({ status: "ready", sheet: loaded });
       },
@@ -93,23 +140,6 @@ export function PassiveTreePage() {
       if (typeof ImageBitmap !== "undefined" && sheet?.image instanceof ImageBitmap) {
         sheet.image.close();
       }
-    };
-  }, []);
-  useEffect(() => {
-    let cancelled = false;
-    load()
-      .then((data) => {
-        if (!cancelled) setState({ status: "ready", data });
-      })
-      .catch((cause: unknown) => {
-        if (cancelled) return;
-        setState({
-          status: "error",
-          message: cause instanceof Error ? cause.message : String(cause),
-        });
-      });
-    return () => {
-      cancelled = true;
     };
   }, []);
 

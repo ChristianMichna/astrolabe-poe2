@@ -103,6 +103,35 @@ describe("GuideSweeper", () => {
     IDS = ALL;
   });
 
+  it("checks again when the stored verdict belongs to another revision of the guide", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let revision = 0;
+    let calls = 0;
+    const s = new GuideSweeper({
+      listGuideIds: () => IDS,
+      revalidate: (() => {
+        calls += 1;
+        return Promise.resolve({ ...status(CURRENT), guideRevision: revision });
+      }) as never,
+      builtWith: () => OLD,
+      revisionOf: () => revision,
+      save: (g, to, outcome, at) => store.savePatchCheck(g, to, outcome, at),
+      remove: (g, to) => store.deletePatchCheck(g, to),
+      list: (to) => store.listPatchChecks(to),
+      currentReleaseId: CURRENT,
+      now: () => new Date("2026-11-26T08:00:00Z"),
+      logger: createMemoryLogger(),
+    });
+    await s.run();
+    await s.run();
+    expect(calls).toBe(1);
+    revision = 1;
+    await s.run();
+    expect(calls).toBe(2);
+    IDS = ALL;
+  });
+
   it("stop() waits for the current guide and does not write after it", async () => {
     const store = new RunStore(":memory:");
     let release: () => void = () => undefined;

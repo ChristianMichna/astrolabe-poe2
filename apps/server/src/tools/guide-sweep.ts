@@ -22,6 +22,12 @@ export interface GuideSweepDeps {
   /** Data release the stored guide was built with; undefined if it cannot be read. */
   builtWith: (guideId: string) => string | undefined;
   /**
+   * Revision of the newest stored guide; a stored catalog check of another revision is made
+   * again (the view only carries a guide over with a check of its own revision). Absent: not
+   * compared.
+   */
+  revisionOf?: (guideId: string) => number | undefined;
+  /**
    * Stores a check. `outcome` / `remeasure`: a value replaces the stored one, `null` says there
    * is none (same release, or same PoB version), `undefined` keeps what is stored.
    */
@@ -217,7 +223,10 @@ export class GuideSweeper {
     return {
       catalog: !catalogNeeded
         ? "none"
-        : force || stored?.outcome?.kind !== "status" || countsPictures(stored.outcome.status)
+        : force ||
+            stored?.outcome?.kind !== "status" ||
+            countsPictures(stored.outcome.status) ||
+            this.otherRevision(guideId, stored.outcome.status)
           ? "run"
           : "keep",
       remeasure: !remeasureNeeded
@@ -226,6 +235,12 @@ export class GuideSweeper {
           ? "run"
           : "keep",
     };
+  }
+
+  /** True when the stored check belongs to another revision than the stored guide's newest. */
+  private otherRevision(guideId: string, status: PatchStatus): boolean {
+    const revision = this.deps.revisionOf?.(guideId);
+    return revision !== undefined && revision !== status.guideRevision;
   }
 
   private async check(guideId: string, plan: Plan): Promise<void> {

@@ -37,6 +37,7 @@ function app(
   listGuideIds?: () => string[],
   calcOverride?: CalcPort,
   findRunByGuide?: (id: string) => { revisions: unknown[] } | undefined,
+  guideSweep?: { view: () => unknown },
 ) {
   const store = new RunStore(":memory:");
   const catalog = catalogOverride ?? fixtureCatalog();
@@ -64,6 +65,7 @@ function app(
       ? {}
       : { findRunByGuide: findRunByGuide as unknown as (id: string) => RunRecord | undefined }),
     ...(listGuideIds === undefined ? {} : { listGuideIds, guideOrigin: () => "imported" as const }),
+    ...(guideSweep === undefined ? {} : { guideSweep: guideSweep as never }),
   });
 }
 
@@ -532,6 +534,44 @@ describe("buildGuideView of a guide of an older release", () => {
     expect(recalc.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
   });
 
+  it("passes the stored check of the guide from the sweep into the view route", async () => {
+    const older = { ...stored, metadata: { ...stored.metadata, dataReleaseId: OLDER } };
+    const known = {
+      ...fixtureCatalog(),
+      get: (ref: { kind: string; id: string }) =>
+        ref.kind === "gem"
+          ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
+          : undefined,
+    } as unknown as CatalogPort;
+    const sweep = (guideId: string) => ({
+      view: () => ({
+        enabled: true,
+        releaseId: RELEASE,
+        running: false,
+        guides: [{ guideId, outcome: status(), checkedAt: "2026-11-29T10:00:00.000Z" }],
+      }),
+    });
+    const get = (s: { view: () => unknown }) =>
+      app(() => older, known, undefined, undefined, undefined, s).inject({
+        method: "GET",
+        url: `/api/guides/${GUIDE_ID}/view`,
+        headers,
+      });
+    const carried = (await get(sweep(GUIDE_ID))).json<{
+      carriedOver?: unknown;
+      names: Record<string, string>;
+    }>();
+    expect(carried.carriedOver).toMatchObject({ fromReleaseId: OLDER, verdict: "unaffected" });
+    expect(carried.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
+    // the check of another guide is not this guide's
+    const other = (await get(sweep("99999999-9999-4999-8999-999999999999"))).json<{
+      carriedOver?: unknown;
+      names: Record<string, string>;
+    }>();
+    expect(other.carriedOver).toBeUndefined();
+    expect(other.names).toEqual({});
+  });
+
   it("stays unresolved without a check, after a failed or broken one, or one of another revision", async () => {
     const broken = status({
       verdict: "broken",
@@ -550,12 +590,39 @@ describe("buildGuideView of a guide of an older release", () => {
       broken,
       status({ guideRevision: guide.metadata.revision + 1 }),
       status({ fromReleaseId: "poe2-0.0.0+r1", chain: ["poe2-0.0.0+r1", RELEASE] }),
+      status({ guideId: "99999999-9999-4999-8999-999999999999" }),
+      status({ toReleaseId: "poe2-0.0.2+r1", chain: [OLDER, "poe2-0.0.2+r1"] }),
     ]) {
       const shown = await view(outcome);
       expect(shown.carriedOver).toBeUndefined();
       expect(shown.names).toEqual({});
       expect(shown.unresolved).toContain("gem:Fixture/Gems/Main");
     }
+  });
+});
+
+describe("carryOverOf", () => {
+  it("never carries over a guide of the running release, whatever its check says", async () => {
+    const { carryOverOf } = await import("../src/guides/guide-view.js");
+    const { PublishedGuide } = await import("@astrolabe/contracts/guide");
+    const own = PublishedGuide.parse(stored);
+    const outcome = {
+      kind: "status" as const,
+      status: {
+        schemaVersion: 1,
+        guideId: GUIDE_ID,
+        guideRevision: own.metadata.revision,
+        fromReleaseId: RELEASE,
+        toReleaseId: RELEASE,
+        chain: [RELEASE, RELEASE],
+        factChanges: [],
+        checkedAt: "2026-11-29T10:00:00.000Z",
+        checkedReferences: 1,
+        verdict: "unaffected",
+        findings: [],
+      },
+    };
+    expect(carryOverOf(own, RELEASE, outcome as never)).toBeUndefined();
   });
 });
 

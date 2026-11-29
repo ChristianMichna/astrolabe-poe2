@@ -53,6 +53,8 @@ import { loadReleaseForRevalidation } from "./tools/revalidate.js";
 export type PobPool = CalcRequester & BaseBuildSource & { close(): Promise<void> };
 
 /** The part of a stored guide the sweep reads before deciding whether a check is needed. */
+/** The revision of a stored guide; a stored patch check of another revision is made again. */
+const GuideRevision = z.object({ metadata: z.object({ revision: z.int().nonnegative() }) });
 const BuiltWith = z.object({ metadata: z.object({ dataReleaseId: z.string() }) });
 /** The part of a stored guide that says which Path of Building measured it. */
 const MeasuredWith = z.object({
@@ -406,6 +408,10 @@ async function startWithStores(
           builtWith: (id) => {
             const parsed = BuiltWith.safeParse(store.findGuide(id));
             return parsed.success ? parsed.data.metadata.dataReleaseId : undefined;
+          },
+          revisionOf: (id) => {
+            const parsed = GuideRevision.safeParse(store.findGuide(id));
+            return parsed.success ? parsed.data.metadata.revision : undefined;
           },
           save: (guideId, to, outcome, at, r) => store.savePatchCheck(guideId, to, outcome, at, r),
           remove: (guideId, to) => store.deletePatchCheck(guideId, to),
