@@ -421,8 +421,12 @@ PNGs plus `index.json` (Name → Datei, `failed` mit Grund). Nur in CI; braucht 
 (`magick`). Der Werkzeuglauf bricht beim ersten nicht umwandelbaren Bild ab, deshalb wird ein
 fehlschlagender Lauf halbiert, bis die einzelnen Dateien feststehen. Mehr als
 `itemArt.maxFailedShare` (`game-data.json`) ohne Bild lässt den Schritt scheitern.
-`catalog --item-art <dir>` setzt `BaseItem.icon` (`assets/items/<datei>`) und kopiert die Bilder
-ins Release; ohne Bild bleibt das Feld leer und `findings.json` nennt es.
+Gems (Shard `gems`, Katalog-ID = PoBs `gameId` = `BaseItemTypes.Id`) bekommen ihr Inventarbild
+über dieselbe Zeile der Basis-Item-Tabelle; der Index führt sie unter `gems` (ID → Datei), ältere
+Indizes ohne `gems` lesen sich als „keine Gem-Bilder“.
+`catalog --item-art <dir>` setzt `BaseItem.icon`, `UniqueItem.icon` und `Gem.icon`
+(`assets/items/<datei>`) und kopiert die Bilder ins Release; ohne Bild bleibt das Feld leer und
+`findings.json` nennt es.
 
 ## Mechanik-Index (ADR-0008, F-26)
 
