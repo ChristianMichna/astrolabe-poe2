@@ -787,6 +787,31 @@ describe("guide page", () => {
     expect(screen.queryByText(/not in the game data/)).toBeNull();
   });
 
+  it("shows gear and tree of an older guide that the patch check carried over", async () => {
+    vi.stubGlobal("fetch", (url: string) =>
+      url.includes("/view")
+        ? json({
+            ...view,
+            current: false,
+            carriedOver: {
+              fromReleaseId: view.guide.metadata.dataReleaseId,
+              verdict: "needs-recalc",
+              checkedAt: "2026-11-29T10:00:00Z",
+            },
+            catalogReleaseId: "poe2-9.9.9+r9",
+          })
+        : json({ error: { code: "not_found", message: "not in this test" } }, 404),
+    );
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    expect(await screen.findByText("Shown with the app's game data")).toBeTruthy();
+    expect(screen.getByText(/may be out of date/)).toBeTruthy();
+    expect(screen.getByText("Checked against poe2-9.9.9+r9")).toBeTruthy();
+    expect(screen.queryByText(/Revalidate this guide to see its gear/)).toBeNull();
+    expect(screen.queryByText(/Revalidate this guide to see its passive tree/)).toBeNull();
+    expect(screen.queryByText("Older game data")).toBeNull();
+  });
+
   it("says so when the release does not know the rarity of a crafted item", async () => {
     const crafted = {
       kind: "crafted",

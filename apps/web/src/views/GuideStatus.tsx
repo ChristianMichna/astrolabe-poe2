@@ -44,7 +44,11 @@ export function GuideStatus({ view }: { view: GuideView }) {
         <dt>Game data</dt>
         <dd>
           <code>{metadata.dataReleaseId}</code>
-          {view.current ? null : <Badge tone="warning">Older than the app's data</Badge>}
+          {view.current ? null : view.carriedOver !== undefined ? (
+            <Badge tone="info">Checked against {view.catalogReleaseId}</Badge>
+          ) : (
+            <Badge tone="warning">Older than the app's data</Badge>
+          )}
         </dd>
       </div>
       <div className="guide-status__item">

@@ -357,6 +357,8 @@ async function startWithStores(
       : createGuideRevalidate({
           findGuide: (id) => store.findGuide(id),
           releasesDir: options.releasesDir,
+          // the release the server runs with counts as installed even outside the releases folder
+          otherReleaseDirs: { [catalog.dataReleaseId]: options.catalogDir },
           now: () => new Date(),
           logger: options.logger,
         });

@@ -1,4 +1,5 @@
 import {
+  PRESENTATION_ONLY_FIELDS,
   GuideRemeasureErrorCode,
   GuideRevalidateErrorCode,
   samePobVersion,
@@ -6,6 +7,7 @@ import {
   type GuidePatchCheck,
   type GuidePatchStatusView,
   type PatchCheckOutcome,
+  type PatchStatus,
   type RemeasureOutcome,
 } from "@astrolabe/contracts";
 import { z } from "zod";
@@ -53,6 +55,20 @@ export interface GuideSweepDeps {
 }
 
 const GUIDE_ID = z.uuid();
+
+/**
+ * A check stored before picture changes stopped counting (contracts 0.39.0) lists a finding that
+ * only changed a picture; it is made again so the guide does not wait for a recalculation it does
+ * not need.
+ */
+function countsPictures(status: PatchStatus): boolean {
+  return status.findings.some(
+    (f) =>
+      f.impact === "changed" &&
+      f.fields !== undefined &&
+      f.fields.some((field) => PRESENTATION_ONLY_FIELDS.includes(field.path)),
+  );
+}
 
 /** What a check needs to do for one guide. */
 interface Plan {
@@ -201,7 +217,7 @@ export class GuideSweeper {
     return {
       catalog: !catalogNeeded
         ? "none"
-        : force || stored?.outcome?.kind !== "status"
+        : force || stored?.outcome?.kind !== "status" || countsPictures(stored.outcome.status)
           ? "run"
           : "keep",
       remeasure: !remeasureNeeded

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { PassiveGroup, PassiveNode } from "@astrolabe/contracts/catalog";
 import { PassiveNodeId } from "@astrolabe/contracts/common";
-import type { PassiveTreeView, TreeTimeline } from "@astrolabe/ui";
+import type { PassiveTreeView, TreeIconSheet, TreeTimeline } from "@astrolabe/ui";
 import { Callout, PassiveTree, buildTimeline, buildTreeView } from "@astrolabe/ui";
 import { z } from "zod";
+import { loadTreeIconSheet } from "../api/guides";
+import { getDesktopBridge } from "../desktop/bridge";
 import { PageHeader } from "../shell/PageHeader";
 
 // The fixture is generated from a data release by
@@ -39,6 +41,12 @@ interface Loaded {
 type State =
   { status: "loading" } | { status: "ready"; data: Loaded } | { status: "error"; message: string };
 
+/** The node pictures come from the local server, so only the desktop app has them. */
+type Icons =
+  | { status: "none" }
+  | { status: "ready"; sheet: TreeIconSheet }
+  | { status: "error"; message: string };
+
 async function load(): Promise<Loaded> {
   const raw: unknown = (await import("../fixtures/passive-tree.json")).default;
   const fixture = TreeFixture.parse(raw);
@@ -61,6 +69,32 @@ async function load(): Promise<Loaded> {
 
 export function PassiveTreePage() {
   const [state, setState] = useState<State>({ status: "loading" });
+  const [icons, setIcons] = useState<Icons>({ status: "none" });
+  useEffect(() => {
+    if (getDesktopBridge() === undefined) return;
+    const controller = new AbortController();
+    let sheet: TreeIconSheet | undefined;
+    loadTreeIconSheet(controller.signal).then(
+      (loaded) => {
+        sheet = loaded;
+        setIcons({ status: "ready", sheet: loaded });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setIcons({
+          status: "error",
+          message: error instanceof Error ? error.message : "The icons could not be loaded.",
+        });
+      },
+    );
+    return () => {
+      controller.abort();
+      // the page owns the picture; it is released when the page goes away
+      if (typeof ImageBitmap !== "undefined" && sheet?.image instanceof ImageBitmap) {
+        sheet.image.close();
+      }
+    };
+  }, []);
   useEffect(() => {
     let cancelled = false;
     load()
@@ -100,15 +134,26 @@ export function PassiveTreePage() {
           {state.message}
         </Callout>
       ) : null}
+      {icons.status === "error" ? (
+        <Callout tone="warning" title="Node pictures are not available">
+          {icons.message} The tree is drawn with plain shapes.
+        </Callout>
+      ) : null}
       {state.status === "ready" ? (
         <PassiveTree
           view={state.data.main}
+          {...(icons.status === "ready" ? { iconSheet: icons.sheet } : {})}
           ascendancy={state.data.ascendancy}
           timeline={state.data.timeline}
           initialStage={1}
           provenance={{ kind: "gamedata", dataRelease: state.data.dataRelease }}
           allocationSource="Allocation: sample fixture"
         />
+      ) : null}
+      {state.status === "ready" && icons.status === "ready" ? (
+        <p className="tree-credit">
+          Node icons © Grinding Gear Games, taken from Path of Building&apos;s data.
+        </p>
       ) : null}
     </div>
   );

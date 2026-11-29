@@ -476,6 +476,89 @@ describe("buildGuideView", () => {
   });
 });
 
+describe("buildGuideView of a guide of an older release", () => {
+  const OLDER = "poe2-0.0.1+r1";
+  const catalog = {
+    dataReleaseId: RELEASE,
+    get: (ref: { kind: string; id: string }) =>
+      ref.kind === "gem" && ref.id === "Fixture/Gems/Main"
+        ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
+        : undefined,
+  } as unknown as CatalogPort;
+  const calc = { getResult: () => Promise.resolve(undefined) } as never;
+  const status = (over: object = {}) => ({
+    kind: "status" as const,
+    status: {
+      schemaVersion: 1,
+      guideId: GUIDE_ID,
+      guideRevision: guide.metadata.revision,
+      fromReleaseId: OLDER,
+      toReleaseId: RELEASE,
+      chain: [OLDER, RELEASE],
+      factChanges: [],
+      checkedAt: "2026-11-29T10:00:00.000Z",
+      checkedReferences: 3,
+      verdict: "unaffected",
+      findings: [],
+      ...over,
+    },
+  });
+  async function view(outcome: unknown) {
+    const { buildGuideView } = await import("../src/guides/guide-view.js");
+    const { PublishedGuide, GuideView } = await import("@astrolabe/contracts/guide");
+    const doc = PublishedGuide.parse({
+      ...stored,
+      metadata: { ...stored.metadata, dataReleaseId: OLDER },
+    });
+    return GuideView.parse(await buildGuideView(doc, catalog, calc, outcome as never));
+  }
+
+  it("is shown with the running catalog after a patch check that removed nothing", async () => {
+    const shown = await view(status());
+    expect(shown.current).toBe(false);
+    expect(shown.carriedOver).toEqual({
+      fromReleaseId: OLDER,
+      verdict: "unaffected",
+      checkedAt: "2026-11-29T10:00:00.000Z",
+    });
+    expect(shown.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
+    const recalc = await view(
+      status({
+        verdict: "needs-recalc",
+        factChanges: ["pobVersion"],
+      }),
+    );
+    expect(recalc.carriedOver?.verdict).toBe("needs-recalc");
+    expect(recalc.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
+  });
+
+  it("stays unresolved without a check, after a failed or broken one, or one of another revision", async () => {
+    const broken = status({
+      verdict: "broken",
+      findings: [
+        {
+          ref: { kind: "gem", id: "Fixture/Gems/Main" },
+          impact: "removed",
+          locations: ["/summary/mainSkillId"],
+          stageIds: [],
+        },
+      ],
+    });
+    for (const outcome of [
+      undefined,
+      { kind: "error", code: "diff_missing", message: "x" },
+      broken,
+      status({ guideRevision: guide.metadata.revision + 1 }),
+      status({ fromReleaseId: "poe2-0.0.0+r1", chain: ["poe2-0.0.0+r1", RELEASE] }),
+    ]) {
+      const shown = await view(outcome);
+      expect(shown.carriedOver).toBeUndefined();
+      expect(shown.names).toEqual({});
+      expect(shown.unresolved).toContain("gem:Fixture/Gems/Main");
+    }
+  });
+});
+
 describe("refName", () => {
   const modEntity = {
     id: "Fixture/Mod",
