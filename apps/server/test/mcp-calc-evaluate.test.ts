@@ -8,7 +8,7 @@ import { CalcFake } from "../src/calc/calc-fake.js";
 import { MemoryCatalog } from "../src/catalog/memory-catalog.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
 import { createMemoryLogger } from "../src/logger.js";
-import { createForgeMcpServer } from "../src/mcp/forge-mcp.js";
+import { checkedEvaluateOutput, createForgeMcpServer } from "../src/mcp/forge-mcp.js";
 import { RunStore } from "../src/store/run-store.js";
 import type { CalcPort } from "../src/ports/calc.js";
 import { CONFIG, RELEASE, SHARDS, fixtureCatalog } from "./fixtures.js";
@@ -180,5 +180,26 @@ describe("calc_evaluate and not calculated lines", () => {
     });
     expect(out.isError).toBe(true);
     expect(JSON.stringify(out)).not.toContain("unsupportedModsFrom");
+  });
+});
+
+describe("checkedEvaluateOutput", () => {
+  it("fails visibly with the schema error as cause when the answer breaks the contract", () => {
+    const run = (): unknown => checkedEvaluateOutput({ status: "rejected", findings: [] });
+    expect(run).toThrow(/does not match the CalcEvaluateOutput contract/);
+    try {
+      run();
+    } catch (error) {
+      expect((error as Error).cause).toBeInstanceOf(Error);
+    }
+  });
+
+  it("rejects an ok entry from an engine the contract does not allow", () => {
+    expect(() =>
+      checkedEvaluateOutput({
+        status: "calculated",
+        results: [{ profile: "mapping", status: "ok", engine: "none", stats: {} }],
+      }),
+    ).toThrow(/CalcEvaluateOutput/);
   });
 });

@@ -3,6 +3,7 @@ import { CatalogDiff, CatalogManifest, CatalogShard } from "./catalog/release.js
 import { GamePatchNotice } from "./catalog/patch-notice.js";
 import { CalcResult } from "./calc/result.js";
 import { CalcMethods } from "./calc/rpc.js";
+import { CalcTools } from "./calc/tools.js";
 import { BuildRequest } from "./build/request.js";
 import { CandidateComparisonView } from "./build/candidate-view.js";
 import { GuideDocument } from "./guide/document.js";
@@ -40,6 +41,12 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
     Object.entries(CalcMethods).flatMap(([name, m]) => [
       [`calc/methods/${name}.params`, m.params],
       [`calc/methods/${name}.result`, m.result],
+    ]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(CalcTools).flatMap(([name, t]) => [
+      [`calc/${name}.input`, t.input],
+      [`calc/${name}.output`, t.output],
     ]),
   ),
   "build/request": BuildRequest,

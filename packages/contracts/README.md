@@ -11,7 +11,7 @@ Andere Pakete koppeln nur hierüber; Änderungen laufen als eigener Vertrags-PR.
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `@astrolabe/contracts/common`  | Katalog-IDs (gebrandet je Art), `DataReleaseId`, `PobVersion`, `CalcProfileId`, `CalcId`, Herkunft `Source`, `sourced()`, `measured()`, `CalcRef`                                                                                                                                                                                                                                                                                                                       | alle                                |
 | `@astrolabe/contracts/catalog` | `BaseItem`, `Mod`, `UniqueItem`, `Gem`, `PassiveNode` (mit `position.point` und `arcs`), `PassiveGroup`, `CharacterClass`, `Ascendancy`, `CraftingAction`, `StatTranslation`, `DataRelease`, `CatalogManifest`, `CatalogShard`, `CatalogDiff`                                                                                                                                                                                                                           | data-pipeline, catalog-sdk, ui      |
-| `@astrolabe/contracts/calc`    | `CalcResult`, `PatchOp`, `CalcMethods` (JSON-RPC: `meta.version`, `build.*`, `calc.*`), `parseCalcParams`, `parseCalcResult`                                                                                                                                                                                                                                                                                                                                            | calc, calc-client, optimizer        |
+| `@astrolabe/contracts/calc`    | `CalcResult`, `PatchOp`, `CalcMethods` (JSON-RPC: `meta.version`, `build.*`, `calc.*`), `parseCalcParams`, `parseCalcResult`, MCP-Werkzeug `calc.evaluate` (`CalcTools`, `CalcEvaluateOutput`)                                                                                                                                                                                                                                                                                                                                            | calc, calc-client, optimizer        |
 | `@astrolabe/contracts/build`   | `BuildRequest` (S0), `BuildState`, `ItemSpec`, `RichText`, Stufen-Ergebnisse `SkillProfile` (S1), `ArchetypeCandidate`/`ArchetypeEvaluation` (S2/S3), `TargetBuild` (S5), `ProgressionPlan` (S6), `GearPlan` (S7), `CraftingPlan` (S8), `Finding` (mit `returnTo` für den gezielten Rücksprung), `ValidationReport` (S10)                                                                                                                                               | agents, optimizer, crafting-sim, ui |
 | `@astrolabe/contracts/guide`   | `GuideDocument` mit den 11 Pflichtbausteinen des Plans, `PublishedGuide` (S11, nur mit bestandenem Prüfbericht), `PatchStatus` (F-19: Revalidierung eines Guides gegen ein neues Daten-Release; Urteil folgt aus den Befunden), `GuideTools` (`guide.revalidate`: nur IDs als Eingabe, nie Pfade), `GuidePatchStatusView` (Antwort von `GET /api/guides/patch-status`: Stand der automatischen Neuprüfung gespeicherter Guides, `enabled: false` heißt „nicht geprüft“) | agents, exporters, ui               |
 | `@astrolabe/contracts/forge`   | MCP-Werkzeuge `forge.attach/next/submit/ask_user/status`, `ForgeTask`, `ForgeStep`, `UserIntervention`                                                                                                                                                                                                                                                                                                                                                                  | server, mcp-bridge, llm-gateway     |
@@ -160,6 +160,20 @@ welcher Knoten nicht mitgerechnet ist. Ältere gespeicherte Ergebnisse haben das
 Feld nicht. `calc.validate` (Gate G2) prüft einen Build-Zustand ohne Profil:
 lädt und rechnet er, PoB-Hinweise als `pob_warning`, nicht gerechnete Zeilen
 mit Quelle; `ok` heißt weder Befund noch nicht gerechnete Zeile.
+
+Das MCP-Werkzeug `calc.evaluate` (für Claude `calc_evaluate`) hat seit 0.39.0
+Ein- und Ausgabeschema im Vertrag (`CalcTools`, `calc/tools.ts`). Die Antwort
+`CalcEvaluateOutput` ist `rejected` (G1-Befunde, unbekannte Katalog-IDs, nichts
+gerechnet) oder `calculated` mit genau einem Eintrag je Calc-Profil: `ok`
+(`calcId`, `engine` `pob`/`fake`, `pobVersion`, `dataReleaseId`, `stats`,
+`warnings`, `unsupportedMods` wie im gespeicherten `CalcResult`, dazu optional
+`unsupportedModSources` und `unsupportedModsFrom`, eine lesbare Quelle je Zeile
+mit Katalog-Namen) oder `failed` mit `error`. Zahlen stehen nur mit `calcId`,
+PoB-Version und Daten-Release in der Antwort, damit Claude sie per `calcRef`
+einbindet. Der Vertrag prüft, dass `unsupportedModsFrom` genau dann vorhanden
+ist, wenn `unsupportedModSources` es ist, und dieselben Zeilen in derselben
+Reihenfolge nennt; Katalog-only-Modus liefert kein `ok`, das Werkzeug meldet
+dort einen Fehler.
 
 `build.export` nimmt seit 0.32.0 optional `profile`, `overrides` und `mainSkill`:
 Der Worker schreibt sie wie bei `calc.stats` in den Config-Tab und den Hauptskill
