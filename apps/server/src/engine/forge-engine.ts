@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { compactProvenance } from "./task-context.js";
 import { z } from "zod";
 import type { BuildRequest, CalcOutcome, Finding, RichText } from "@astrolabe/contracts/build";
 import type { CalcProfileId, JsonValue } from "@astrolabe/contracts/common";
@@ -712,7 +713,7 @@ export class ForgeEngine {
         ? `${spec.instructions} ${COMMENT_INSTRUCTIONS}`
         : spec.instructions,
       promptVersion: spec.promptVersion,
-      context: spec.context,
+      context: compactProvenance(spec.context),
       feedback: r.current.feedback,
       findings: r.current.findings,
       responseSchema: toJsonRecord(z.toJSONSchema(spec.schema, { io: "input" })),
