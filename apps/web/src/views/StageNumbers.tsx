@@ -1,7 +1,14 @@
-import type { ProgressionStage, RespecSkipReason } from "@astrolabe/contracts/build";
+import type {
+  ProgressionStage,
+  RespecDeclined,
+  RespecDeclineReason,
+  RespecSkipReason,
+} from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
 import { Callout, Panel, StatGrid, StatValue } from "@astrolabe/ui";
-import { shownCalc } from "../guide/guide-stats";
+import { EntityMention } from "../guide/EntityMention";
+import { GUIDE_STATS, shownCalc } from "../guide/guide-stats";
+import { measuredState } from "../guide/measured";
 import { type Measurement, shownStats, statState } from "../guide/stat-state";
 import { priceLabel, priceState } from "../guide/price";
 
@@ -17,6 +24,80 @@ const RESPEC_SKIP_TEXT: Readonly<Record<RespecSkipReason, string>> = {
   evaluation_failed: "Path of Building could not calculate the re-pick of the tree.",
   evaluation_budget: "The evaluation budget ran out before the re-pick of the tree was calculated.",
 };
+
+/** Why a measured respec was turned down, in the player's words (one line per reason). */
+const RESPEC_DECLINE_TEXT: Readonly<Record<RespecDeclineReason, string>> = {
+  gain_below_threshold: "The re-pick does not gain enough on the measured stat for this stage.",
+  score_not_better: "The re-picked tree does not score better overall than the current one.",
+  adds_floor_violation: "The re-picked tree misses a minimum the current tree meets.",
+  refund_too_large: "The re-pick would refund more passive points than a respec here allows.",
+};
+
+/** The configured label of a PoB output name, or the name itself when no stat row has it. */
+const statLabel = (stat: string): string =>
+  GUIDE_STATS.stats.find((s) => s.stat === stat)?.label ?? stat;
+
+/**
+ * A respec the stage measured and the rule turned down: the reasons, the passives the player keeps,
+ * the rule's metric in this stage's and the re-picked tree (both from their stored PoB results) and
+ * the derived gain. A missing result, a failed calculation and an uncalibrated or failed gain are
+ * each shown as what they are, never as 0 or left out.
+ */
+function RespecDeclinedNote({
+  declined,
+  stage,
+  view,
+}: {
+  declined: RespecDeclined;
+  stage: ProgressionStage;
+  view: GuideView;
+}) {
+  const label = statLabel(declined.metric);
+  return (
+    <Callout tone="info" title="Respec considered, previous tree kept">
+      <p>The re-pick of the tree was calculated and turned down:</p>
+      <ul className="stage-respec__list">
+        {declined.reasons.map((r) => (
+          <li key={r}>{RESPEC_DECLINE_TEXT[r]}</li>
+        ))}
+      </ul>
+      <p>Passives you keep instead of refunding them:</p>
+      <ul className="stage-respec__list">
+        {declined.refunds.map((id) => (
+          <li key={id}>
+            <EntityMention view={view} entity={{ kind: "passiveNode", id }} />
+          </li>
+        ))}
+      </ul>
+      <StatGrid>
+        {Object.entries(declined.alternative.calcs).flatMap(([profile, alternative]) => {
+          const current = stage.calcs[profile];
+          const currentM: Measurement =
+            current === undefined
+              ? { missing: `This stage has no calculation for profile ${profile}.` }
+              : { outcome: current };
+          return [
+            <StatValue
+              key={`${profile}:current`}
+              label={`${label} · this stage · ${profile}`}
+              state={statState(declined.metric, currentM, view)}
+            />,
+            <StatValue
+              key={`${profile}:re-pick`}
+              label={`${label} · re-picked tree · ${profile}`}
+              state={statState(declined.metric, { outcome: alternative }, view)}
+            />,
+          ];
+        })}
+        <StatValue
+          label={`Re-pick gain on ${label} (%)`}
+          format="ratio"
+          state={measuredState(declined.gain, 100)}
+        />
+      </StatGrid>
+    </Callout>
+  );
+}
 
 export function StageNumbers({ stage, view }: { stage: ProgressionStage; view: GuideView }) {
   const found = shownCalc(stage);
@@ -51,6 +132,10 @@ export function StageNumbers({ stage, view }: { stage: ProgressionStage; view: G
         <Callout tone="warning" title="Respec check could not be calculated for this stage">
           {RESPEC_SKIP_TEXT[stage.respecSkipped]}
         </Callout>
+      )}
+      {stage.respecDeclined === undefined ? null : (
+        // A considered and declined respec is a decision, not a problem: neutral, not a warning.
+        <RespecDeclinedNote declined={stage.respecDeclined} stage={stage} view={view} />
       )}
     </Panel>
   );
