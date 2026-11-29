@@ -50,8 +50,12 @@ export type PoolEvent =
       baseMs: number;
       /** Time from the end of the base calculation to the last candidate. */
       candidatesMs: number;
-      /** Time the fast chunks spent in worker requests, summed over lanes. */
+      /** Time the fast chunks spent in `calc.evalTree` worker requests, summed over lanes. */
       chunkMs: number;
+      /** Time spent calculating discarded fast chunks the slow way, summed over lanes. */
+      fallbackMs: number;
+      /** False when the batch failed as a whole (the numbers are then partial). */
+      ok: boolean;
     };
 
 const TemplateResult = z.object({ payload: z.string().min(1) });
@@ -399,7 +403,8 @@ export class CalcPool {
       );
     }
     const baseDoneAt = Date.now();
-    let chunkMs = 0;
+    const timing = { chunkMs: 0, fallbackMs: 0 };
+    let ok = false;
     const results = new Array<CalcResultOf<"calc.evalBatch">["results"][number]>(
       p.candidates.length,
     );
@@ -421,9 +426,7 @@ export class CalcPool {
     for (let at = 0; at < fast.length; at += chunkSize) {
       const chunk = fast.slice(at, at + chunkSize);
       jobs.push(async () => {
-        const chunkStart = Date.now();
-        const done = await this.evalTreeChunk(p, base, chunk);
-        chunkMs += Date.now() - chunkStart;
+        const done = await this.evalTreeChunk(p, base, chunk, timing);
         for (const [index, result] of done) {
           results[index] = result;
         }
@@ -450,16 +453,22 @@ export class CalcPool {
         }
       }
     });
-    await Promise.all(lanes);
-    this.emit({
-      type: "batch-timed",
-      candidates: p.candidates.length,
-      fast: fast.length,
-      slow: slow.length,
-      baseMs: baseDoneAt - startedAt,
-      candidatesMs: Date.now() - baseDoneAt,
-      chunkMs,
-    });
+    try {
+      await Promise.all(lanes);
+      ok = true;
+    } finally {
+      this.emit({
+        type: "batch-timed",
+        candidates: p.candidates.length,
+        fast: fast.length,
+        slow: slow.length,
+        baseMs: baseDoneAt - startedAt,
+        candidatesMs: Date.now() - baseDoneAt,
+        chunkMs: timing.chunkMs,
+        fallbackMs: timing.fallbackMs,
+        ok,
+      });
+    }
     return { base, results };
   }
 
@@ -594,17 +603,27 @@ export class CalcPool {
     p: CalcParams<"calc.evalBatch">,
     base: CalcResultOf<"calc.stats">,
     indexes: readonly number[],
+    timing: { chunkMs: number; fallbackMs: number },
   ): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]][]> {
     const chosen = indexes.map((i) => p.candidates[i] as (typeof p.candidates)[number]);
-    const slowWay = (): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]][]> =>
-      Promise.all(
-        indexes.map(
-          async (i): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]]> => [
-            i,
-            await this.evalCandidate(p, base, p.candidates[i] as (typeof p.candidates)[number]),
-          ],
-        ),
-      );
+    const slowWay = async (): Promise<
+      [number, CalcResultOf<"calc.evalBatch">["results"][number]][]
+    > => {
+      const slowStart = Date.now();
+      try {
+        return await Promise.all(
+          indexes.map(
+            async (i): Promise<[number, CalcResultOf<"calc.evalBatch">["results"][number]]> => [
+              i,
+              await this.evalCandidate(p, base, p.candidates[i] as (typeof p.candidates)[number]),
+            ],
+          ),
+        );
+      } finally {
+        timing.fallbackMs += Date.now() - slowStart;
+      }
+    };
+    const workerStart = Date.now();
     let parsed: ReturnType<typeof EvalTreeResult.safeParse>;
     try {
       const raw = await this.withBuild(p.handle, (worker, wh) =>
@@ -621,8 +640,10 @@ export class CalcPool {
           this.opts.config.requestTimeoutMs * chosen.length,
         ),
       );
+      timing.chunkMs += Date.now() - workerStart;
       parsed = EvalTreeResult.safeParse(raw);
     } catch (error) {
+      timing.chunkMs += Date.now() - workerStart;
       // One failing chunk must not fail the batch, like a failing candidate on the slow path.
       if (this.closed || !(error instanceof CalcServiceError)) throw error;
       this.emit({ type: "tree-fallback", candidates: chosen.length, reason: error.message });
@@ -682,6 +703,8 @@ export class CalcPool {
 
   /** Counts a thrown-away fast chunk; past the limit the build stays on the slow path. */
   private noteFastFailure(handle: string): void {
+    // a build released while its batch ran must not get an entry back
+    if (!this.builds.has(handle)) return;
     const failures = (this.fastFailures.get(handle) ?? 0) + 1;
     this.fastFailures.set(handle, failures);
     if (failures === this.opts.config.fastTreeMaxFailures) {

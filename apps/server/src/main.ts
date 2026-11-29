@@ -73,14 +73,17 @@ async function chooseCalc(catalogDir: string): Promise<Parameters<typeof startSe
         event.type === "slot-disabled" ||
         event.type === "worker-start-failed"
           ? "error"
-          : "info";
-      // Timing and fast-path events carry numbers that explain a slow search; log them whole.
+          : event.type === "tree-fast-disabled"
+            ? "warn"
+            : "info";
+      // Timing and fast-path events carry numbers that explain a slow search; log them whole,
+      // `tree-fast-disabled` as a warning because it is a lasting slowdown of that build.
       const numbers =
         event.type === "batch-timed" ||
         event.type === "tree-drift" ||
         event.type === "tree-fallback" ||
         event.type === "tree-fast-disabled"
-          ? event
+          ? { ...event, type: undefined }
           : {};
       logger[level]("calc pool", {
         ...numbers,
