@@ -1,4 +1,12 @@
-import type { ItemSpec, RespecSkipReason, RichText } from "@astrolabe/contracts/build";
+import type {
+  CalcOutcome,
+  ItemSpec,
+  ProgressionStage,
+  RespecDeclined,
+  RespecDeclineReason,
+  RespecSkipReason,
+  RichText,
+} from "@astrolabe/contracts/build";
 import type { CalcRef, EntityRef } from "@astrolabe/contracts/common";
 import type { PublishedGuide } from "@astrolabe/contracts/guide";
 
@@ -21,6 +29,14 @@ const RESPEC_SKIP_TEXT: Readonly<Record<RespecSkipReason, string>> = {
   evaluation_budget: "the evaluation budget ran out",
 };
 
+/** Why a measured respec was turned down, as said in the stage's declined-respec line. */
+const RESPEC_DECLINE_TEXT: Readonly<Record<RespecDeclineReason, string>> = {
+  gain_below_threshold: "the gain stays below the threshold for this stage",
+  score_not_better: "the re-pick does not improve the overall score",
+  adds_floor_violation: "the re-pick misses a minimum the nested tree meets",
+  refund_too_large: "the re-pick would refund more points than allowed",
+};
+
 /**
  * The guide as Markdown. Nothing is made up: a reference the resolvers cannot answer makes the
  * export fail with all of them listed, instead of printing a gap or a guess.
@@ -32,6 +48,12 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
     if (n === undefined) missing.push(`${ref.kind}:${ref.id}`);
     return n ?? ref.id;
   };
+  /** A stat of a stored calculation; an unknown one is listed as unresolved. */
+  const stat = (ref: CalcRef): string => {
+    const v = resolve.statValue(ref);
+    if (v === undefined) missing.push(`calc:${ref.calcId}/${ref.stat}`);
+    return v === undefined ? ref.stat : formatNumber(v);
+  };
   const text = (t: RichText): string =>
     t
       .map((seg) => {
@@ -42,9 +64,7 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
           if (at < 0) missing.push(`source:${seg.id}`);
           return at < 0 ? `[${seg.id}]` : `[${at + 1}]`;
         }
-        const v = resolve.statValue(seg.ref);
-        if (v === undefined) missing.push(`calc:${seg.ref.calcId}/${seg.ref.stat}`);
-        return v === undefined ? seg.ref.stat : formatNumber(v);
+        return stat(seg.ref);
       })
       .join("");
   const measured = <T>(m: Measured<T>, show: (v: T) => string): string =>
@@ -58,6 +78,38 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
       m,
       (v) => `${formatNumber(v.amount)} ${name({ kind: "baseItem", id: v.currencyItemId })}`,
     );
+  const outcome = (c: CalcOutcome | undefined, profile: string, metric: string): string => {
+    if (c === undefined) {
+      missing.push(`calcProfile:${profile}`);
+      return profile;
+    }
+    return c.status === "ok"
+      ? stat({ calcId: c.calcId, stat: metric })
+      : `failed (${c.error.message})`;
+  };
+  /**
+   * A respec the stage measured and the rule turned down: why, which nodes it would have
+   * refunded, the metric of both trees per calc profile and the derived gain with its formula.
+   */
+  const declinedRespec = (st: ProgressionStage, d: RespecDeclined): string => {
+    const reasons = d.reasons.map((r) => RESPEC_DECLINE_TEXT[r]).join("; ");
+    const refunds = d.refunds.map((id) => name({ kind: "passiveNode", id })).join(", ");
+    const compared = Object.entries(d.alternative.calcs)
+      .map(
+        ([profile, alt]) =>
+          `${profile}: this stage ${outcome(st.calcs[profile], profile, d.metric)}, re-pick ${outcome(alt, profile, d.metric)}`,
+      )
+      .join("; ");
+    const gain =
+      d.gain.status === "ok"
+        ? `${signed(d.gain.value)} (derived, ${d.gain.source.formula} ${d.gain.source.formulaVersion})`
+        : measured(d.gain, formatRatio);
+    return (
+      `Respec considered but the tree stays nested: ${reasons}. ` +
+      `The re-pick would have refunded ${refunds}; this stage keeps them. ` +
+      `${d.metric} from Path of Building: ${compared}. Gain of the re-pick on ${d.metric}: ${gain}.`
+    );
+  };
   const out: string[] = [];
   const h = (level: number, title: string): void => void out.push(`${"#".repeat(level)} ${title}`);
   const para = (t: RichText): void => void out.push(text(t));
@@ -101,6 +153,7 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
         ? respec
         : `${respec} Respec check could not be calculated for this stage (${RESPEC_SKIP_TEXT[st.respecSkipped]}).`,
     );
+    if (st.respecDeclined !== undefined) out.push(declinedRespec(st, st.respecDeclined));
     bullets(st.tasks);
     if (st.dangers.length > 0) {
       out.push("**Dangers**");
