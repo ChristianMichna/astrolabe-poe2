@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { NextUpgrades } from "@astrolabe/contracts/build";
 import { GuideView } from "@astrolabe/contracts/guide";
 import { publishedGuide } from "../fixtures/guide-fixture";
-import { GearNextUpgrades } from "./GearNextUpgrades";
+import { GearNextUpgrades, smallSafe } from "./GearNextUpgrades";
 
 afterEach(() => cleanup());
 
@@ -84,7 +84,11 @@ const list = NextUpgrades.parse({
         },
         fromTier: "tier-b",
       },
-      deltas: { status: "ok", value: { FixtureStatA: 3 }, source: derived("gear.upgrade-delta") },
+      deltas: {
+        status: "ok",
+        value: { FixtureStatA: 0.25 },
+        source: derived("gear.upgrade-delta"),
+      },
       unsupportedLines: ["Fixture line PoB skips"],
       gain: { status: "ok", value: 0.1, source: derived("gear.upgrade-gain") },
       price: { status: "uncalibrated", reason: "A rare item has no entry in the price book." },
@@ -158,6 +162,47 @@ describe("GearNextUpgrades", () => {
     expect(within(gloves).getAllByText("Unavailable: PoB gave no result").length).toBeGreaterThan(
       0,
     );
+  });
+
+  it("shows a change or price below 1 with significant digits, never as 0 or 0.0", () => {
+    render(<GearNextUpgrades list={list} view={view} />);
+    const boots = within(screen.getByRole("list")).getAllByRole("listitem")[1] as HTMLElement;
+    expect(within(boots).getByText("0.25")).toBeTruthy();
+    const ready = (value: number) =>
+      ({
+        status: "ready",
+        value,
+        provenance: { kind: "pob", pobVersion: "v", calcProfile: "p" },
+      }) as const;
+    expect(smallSafe(ready(0.05), "decimal1")).toBe("ratio");
+    expect(smallSafe(ready(-0.4), "integer")).toBe("ratio");
+    expect(smallSafe(ready(1), "decimal1")).toBe("decimal1");
+    expect(smallSafe(ready(-1500), "integer")).toBe("integer");
+    // zero is exact and stays in the usual format
+    expect(smallSafe(ready(0), "integer")).toBe("integer");
+    expect(smallSafe({ status: "uncalibrated", reason: "x" }, "integer")).toBe("integer");
+  });
+
+  it("names a slot the next tier leaves empty", () => {
+    const emptied = NextUpgrades.parse({
+      status: "ok",
+      calcProfile: "fixture-profile",
+      metrics: ["FixtureStatA"],
+      entries: [
+        {
+          slot: "Weapon",
+          candidate: { kind: "item", fromTier: "tier-b", with: [{ slot: "Off Hand" }] },
+          deltas: { status: "uncalibrated", reason: "The tier-b tier leaves Weapon empty." },
+          gain: { status: "uncalibrated", reason: "The tier-b tier leaves Weapon empty." },
+          price: { status: "uncalibrated", reason: "Nothing is bought." },
+          gainPerCost: { status: "uncalibrated", reason: "The tier-b tier leaves Weapon empty." },
+        },
+      ],
+    });
+    render(<GearNextUpgrades list={emptied} view={view} />);
+    const item = within(screen.getByRole("list")).getByRole("listitem");
+    expect(item.textContent).toContain("Weapon left empty from the tier-b budget");
+    expect(item.textContent).toContain("Off Hand: left empty");
   });
 
   it("says why a tier has no list and shows nothing for older guides", () => {

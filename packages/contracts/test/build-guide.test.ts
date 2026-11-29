@@ -420,6 +420,19 @@ describe("next upgrades of a gear tier (S7)", () => {
       ["FixtureOther", false],
     ]);
     expect(NextUpgrade.parse(upgrade).candidate.with).toEqual([]);
+    // a slot the next tier leaves empty is listed with a reason, never with measured deltas
+    const emptied = { ...upgrade.candidate, item: undefined, with: [{ slot: "FixtureOffHand" }] };
+    expect(NextUpgrade.safeParse({ ...upgrade, candidate: emptied }).success).toBe(false);
+    const why = { status: "uncalibrated", reason: "The next tier leaves FixtureSlot empty." };
+    const listed = {
+      ...upgrade,
+      candidate: emptied,
+      deltas: why,
+      gain: why,
+      price: uncal,
+      gainPerCost: why,
+    };
+    expect(NextUpgrade.safeParse(listed).error).toBeUndefined();
   });
 });
 

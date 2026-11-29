@@ -265,6 +265,16 @@ describe("guideToMarkdown", () => {
                   price: uncal,
                   gainPerCost: { status: "uncalibrated", reason: "not an upgrade" },
                 },
+                {
+                  slot: "Weapon",
+                  candidate: { kind: "item", fromTier: "mid", with: [{ slot: "Off Hand" }] },
+                  deltas: { status: "uncalibrated", reason: "mid leaves Weapon empty" },
+                  unsupportedLines: [],
+                  gain: { status: "uncalibrated", reason: "mid leaves Weapon empty" },
+                  notAnUpgrade: false,
+                  price: uncal,
+                  gainPerCost: { status: "uncalibrated", reason: "mid leaves Weapon empty" },
+                },
               ],
               notMeasured: 2,
             },
@@ -290,6 +300,9 @@ describe("guideToMarkdown", () => {
     );
     expect(md).toContain(
       "3. **Belt**: Name of U4 (from mid), not an upgrade for this tier; gain per cost uncalibrated (not an upgrade); gain -0.01; change CombinedDPS -3, TotalEHP 0;",
+    );
+    expect(md).toContain(
+      "4. **Weapon**: left empty together with Off Hand left empty (from mid); gain per cost uncalibrated (mid leaves Weapon empty);",
     );
     expect(md).toContain("2 more candidate(s) ranked lower in the screen and were not measured.");
     expect(md).toContain("No list for this tier: This is the highest budget tier.");

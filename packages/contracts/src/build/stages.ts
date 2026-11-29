@@ -235,12 +235,13 @@ export const MeasuredDeltas = measuredFrom(z.record(z.string().min(1), z.number(
  * in `slot` (`fromTier`), so the candidate is S7 output and every id in it was checked against
  * the catalog there. `with`: slots that depend on `slot` in the data release (`dependsOnSlot`,
  * e.g. the off-hand of a weapon) and change together with it; an absent `item` leaves that slot
- * empty. Further kinds (a single mod line) may follow.
+ * empty. Without its own `item` the next tier leaves `slot` empty: such an entry is listed with
+ * the reason and never measured. Further kinds (a single mod line) may follow.
  */
 export const UpgradeCandidate = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("item"),
-    item: ItemSpec,
+    item: ItemSpec.optional(),
     fromTier: BudgetTierId,
     with: z.array(z.object({ slot: z.string().min(1), item: ItemSpec.optional() })).default([]),
   }),
@@ -274,6 +275,13 @@ export const NextUpgrade = z
   .superRefine((u, ctx) => {
     if (u.gain.status === "ok" && u.deltas.status !== "ok") {
       ctx.addIssue({ code: "custom", path: ["gain"], message: "a gain needs measured deltas" });
+    }
+    if (u.candidate.item === undefined && u.deltas.status === "ok") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["deltas"],
+        message: "a candidate that leaves its slot empty is not measured",
+      });
     }
     const positive = u.gain.status === "ok" && u.gain.value > 0;
     if (u.notAnUpgrade !== (u.gain.status === "ok" && !positive)) {

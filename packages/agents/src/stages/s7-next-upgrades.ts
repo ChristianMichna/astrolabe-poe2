@@ -133,7 +133,7 @@ function priceObjection(price: MeasuredPrice, config: NextConfig): string | unde
  * (derived) when all are measured in the same currency. Any gap leaves the sum uncalibrated or
  * failed, never partial.
  */
-function combinedPrice(prices: readonly MeasuredPrice[]): MeasuredPrice {
+export function combinedPrice(prices: readonly MeasuredPrice[]): MeasuredPrice {
   if (prices.length === 0) {
     return {
       status: "uncalibrated",
@@ -189,15 +189,16 @@ function rootsOf(slots: readonly SlotRule[]): (slot: string) => string {
 /** A candidate that cannot be measured, with the reason; it is listed, never dropped silently. */
 function unmeasurable(
   slot: string,
-  item: ItemSpec,
   fromTier: string,
+  changes: { slot: string; item?: ItemSpec }[],
   reason: string,
   price: MeasuredPrice,
 ): NextUpgrade {
   const u = { status: "uncalibrated" as const, reason };
+  // no `item`: the next tier leaves `slot` empty
   return {
     slot,
-    candidate: { kind: "item", item, fromTier, with: [] },
+    candidate: { kind: "item", fromTier, with: changes },
     deltas: u,
     unsupportedLines: [],
     gain: u,
@@ -278,31 +279,32 @@ export async function nextUpgradesOf(input: NextUpgradesInput): Promise<NextUpgr
       const e = nextIn(slot);
       return e === undefined ? [] : [input.priceOf(e.target, e.acquisition)];
     });
+    const dependents = changed
+      .filter((slot) => slot !== root)
+      .map((slot) => {
+        const e = nextIn(slot);
+        return e === undefined ? { slot } : { slot, item: e.target };
+      });
     if (rootNext === undefined) {
-      // The next tier empties the main slot but changes a dependent one: nothing to put in.
-      const dep = changed.map(nextIn).find((e) => e !== undefined);
-      if (dep !== undefined) {
-        listed.push(
-          unmeasurable(
-            dep.slot,
-            dep.target,
-            next.id,
-            `The ${next.id} tier leaves ${root} empty, which ${dep.slot} depends on, so the item cannot be measured on its own.`,
-            combinedPrice(changedPrices),
-          ),
-        );
-      }
+      // The next tier empties the main slot: listed with the reason, never dropped or measured.
+      const filled = dependents.filter((d) => d.item !== undefined).map((d) => d.slot);
+      listed.push(
+        unmeasurable(
+          root,
+          next.id,
+          dependents,
+          filled.length === 0
+            ? `The ${next.id} tier leaves ${root} empty, so there is no item to put in and nothing to measure.`
+            : `The ${next.id} tier leaves ${root} empty, which ${filled.join(", ")} ${filled.length === 1 ? "depends" : "depend"} on, so the items cannot be measured as an upgrade.`,
+          combinedPrice(changedPrices),
+        ),
+      );
       continue;
     }
     candidates.push({
       slot: root,
       item: rootNext.target,
-      with: changed
-        .filter((slot) => slot !== root)
-        .map((slot) => {
-          const e = nextIn(slot);
-          return e === undefined ? { slot } : { slot, item: e.target };
-        }),
+      with: dependents,
       fromTier: next.id,
       price: combinedPrice(changedPrices),
     });

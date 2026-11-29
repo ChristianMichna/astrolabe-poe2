@@ -6387,7 +6387,6 @@
                                   },
                                   "required": [
                                     "kind",
-                                    "item",
                                     "fromTier"
                                   ]
                                 }

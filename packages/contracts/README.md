@@ -192,7 +192,8 @@ Der Vertrag lehnt einen `gainPerCost` `ok` ohne positiven gemessenen Gewinn und 
 Preis ab, ebenso einen Gewinn ohne Deltas, Deltas mit weniger als zwei `pob`-Eingaben und
 Deltas, denen eine Metrik der Liste fehlt. `notAnUpgrade` ist genau bei einem Gewinn ≤ 0
 gesetzt; solche Einträge stehen nach allen Upgrades. `candidate.with` nennt abhängige Slots,
-die mit dem Slot getauscht werden; `notMeasured` zählt vorsortierte, nicht gemessene
+die mit dem Slot getauscht werden; ohne `candidate.item` leert die nächste Stufe den Slot,
+ein solcher Eintrag hat nie gemessene Deltas; `notMeasured` zählt vorsortierte, nicht gemessene
 Kandidaten.
 
 ## Befehle

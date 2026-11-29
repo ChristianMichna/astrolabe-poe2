@@ -13,6 +13,7 @@ import {
   type Measurement,
   type MeasuredTier,
   type NextUpgradesInput,
+  combinedPrice,
   nextUpgradesOf,
 } from "../src/stages/s7-next-upgrades.js";
 import { planJob } from "../src/stages/s7-plan.js";
@@ -303,20 +304,90 @@ describe("S7 next upgrades", () => {
     expect(list.entries[0]?.price).toMatchObject({ status: "ok", value: { amount: 4 } });
   });
 
-  it("lists a dependent item without its main slot as uncalibrated, with the reason", async () => {
-    const slots = [{ id: "Weapon" }, { id: "OffHand", dependsOnSlot: "Weapon" }];
+  it("lists dependent items without their main slot as uncalibrated, all of them", async () => {
+    const slots = [
+      { id: "Weapon" },
+      { id: "OffHand", dependsOnSlot: "Weapon" },
+      { id: "Quiver", dependsOnSlot: "Weapon" },
+    ];
     const low: GearChoice = {
       slots: [entry("Weapon", unique("FixU1")), entry("OffHand", unique("FixU3"))],
     };
-    const high: GearChoice = { slots: [entry("OffHand", unique("FixU2"))] };
+    const high: GearChoice = {
+      slots: [entry("OffHand", unique("FixU2")), entry("Quiver", unique("FixU3"))],
+    };
+    const measure = fakeMeasure();
+    const list = await listFor({ low, high, slots, measure });
+    if (list.status !== "ok") throw new Error(list.reason);
+    expect(list.entries).toHaveLength(1);
+    const [e] = list.entries;
+    expect(e?.slot).toBe("Weapon");
+    expect(e?.candidate.item).toBeUndefined();
+    expect(e?.candidate.with).toEqual([
+      { slot: "OffHand", item: unique("FixU2") },
+      { slot: "Quiver", item: unique("FixU3") },
+    ]);
+    expect(e?.deltas.status).toBe("uncalibrated");
+    expect(e?.gainPerCost).toMatchObject({
+      status: "uncalibrated",
+      reason: expect.stringContaining(
+        "leaves Weapon empty, which OffHand, Quiver depend",
+      ) as unknown,
+    });
+    expect(measure).not.toHaveBeenCalled();
+  });
+
+  it("lists a main slot the next tier leaves empty, instead of dropping it", async () => {
+    const slots = [{ id: "Weapon" }, { id: "OffHand", dependsOnSlot: "Weapon" }];
+    // the only change: weapon and off-hand are gone
+    const low: GearChoice = {
+      slots: [
+        entry("Weapon", unique("FixU1")),
+        entry("OffHand", unique("FixU3")),
+        entry("SlotZ", crafted, "craft"),
+      ],
+    };
+    const high: GearChoice = { slots: [entry("SlotZ", crafted, "craft")] };
     const list = await listFor({ low, high, slots });
     if (list.status !== "ok") throw new Error(list.reason);
-    expect(list.entries[0]?.slot).toBe("OffHand");
-    expect(list.entries[0]?.deltas.status).toBe("uncalibrated");
-    expect(list.entries[0]?.gainPerCost).toMatchObject({
-      status: "uncalibrated",
-      reason: expect.stringContaining("leaves Weapon empty") as unknown,
+    expect(list.entries.map((u) => [u.slot, u.candidate.item, u.candidate.with])).toEqual([
+      ["Weapon", undefined, [{ slot: "OffHand" }]],
+    ]);
+    const first = list.entries[0];
+    const reason = first?.deltas.status === "uncalibrated" ? first.deltas.reason : "";
+    expect(reason).toContain("leaves Weapon empty");
+    expect(reason).not.toContain("same items");
+    expect(first?.price.status).toBe("uncalibrated");
+  });
+
+  it("sums the prices of several items only when all are measured in one currency", () => {
+    const ok = (amount: number, currency = "FixCurrency") =>
+      ({
+        status: "ok",
+        value: { amount, currencyItemId: currency as never },
+        source: market,
+      }) as const;
+    expect(combinedPrice([ok(4), ok(1.5)])).toMatchObject({
+      status: "ok",
+      value: { amount: 5.5, currencyItemId: "FixCurrency" },
+      source: { kind: "derived", formula: "gear.upgrade-price-sum", inputs: [market, market] },
     });
+    // one item keeps its own price and source
+    expect(combinedPrice([ok(4)])).toEqual(ok(4));
+    expect(combinedPrice([ok(4), ok(1, "FixOtherCurrency")])).toMatchObject({
+      status: "uncalibrated",
+      reason: expect.stringContaining("different currencies") as unknown,
+    });
+    const failed = {
+      status: "failed",
+      error: { code: "price_fetch_failed", message: "offline" },
+    } as const;
+    expect(combinedPrice([ok(4), failed])).toEqual(failed);
+    expect(combinedPrice([ok(4), { status: "uncalibrated", reason: "no quote" }])).toMatchObject({
+      status: "uncalibrated",
+      reason: expect.stringContaining("no quote") as unknown,
+    });
+    expect(combinedPrice([]).status).toBe("uncalibrated");
   });
 
   it("puts a candidate that does not improve the tier after every upgrade, flagged", async () => {

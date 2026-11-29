@@ -6390,7 +6390,6 @@
                                       },
                                       "required": [
                                         "kind",
-                                        "item",
                                         "fromTier"
                                       ]
                                     }

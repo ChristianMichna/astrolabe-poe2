@@ -140,7 +140,7 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
             )
             .join(", ");
           return (
-            `${String(i + 1)}. **${u.slot}**: ${itemName(u.candidate.item)}` +
+            `${String(i + 1)}. **${u.slot}**: ${u.candidate.item === undefined ? "left empty" : itemName(u.candidate.item)}` +
             `${together === "" ? "" : ` together with ${together}`} (from ${u.candidate.fromTier})` +
             `${u.notAnUpgrade ? ", not an upgrade for this tier" : ""}; ` +
             `gain per cost ${measured(u.gainPerCost, formatRatio)}; gain ${measured(u.gain, formatRatio)}; ` +

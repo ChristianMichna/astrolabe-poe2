@@ -1,6 +1,6 @@
 import type { ItemSpec, NextUpgrade, NextUpgrades } from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
-import { Badge, Ledger, type LedgerRow, type ValueState } from "@astrolabe/ui";
+import { Badge, Ledger, type LedgerRow, type NumberFormat, type ValueState } from "@astrolabe/ui";
 import { GUIDE_STATS } from "../guide/guide-stats";
 import { measuredState } from "../guide/measured";
 import { priceLabel, priceState } from "../guide/price";
@@ -27,7 +27,18 @@ function deltaState(deltas: NextUpgrade["deltas"], metric: string): ValueState {
   return measuredState({ status: "ok", value, source: deltas.source });
 }
 
+/**
+ * The usual format from 1 up, three significant digits below, so a small change or price never
+ * reads as 0 or 0.0. Formatting only: the value itself is not touched.
+ */
+export function smallSafe(state: ValueState, format: NumberFormat): NumberFormat {
+  return state.status === "ready" && state.value !== 0 && Math.abs(state.value) < 1
+    ? "ratio"
+    : format;
+}
+
 function rows(u: NextUpgrade, metrics: readonly string[], view: GuideView): LedgerRow[] {
+  const price = priceState(u.price);
   return [
     {
       id: "gain-per-cost",
@@ -37,17 +48,21 @@ function rows(u: NextUpgrade, metrics: readonly string[], view: GuideView): Ledg
       emphasis: true,
     },
     { id: "gain", label: "Weighted gain", state: measuredState(u.gain), format: "ratio" },
-    ...metrics.map((m): LedgerRow => ({
-      id: `delta-${m}`,
-      label: `Change in ${metricLabel(m)}`,
-      state: deltaState(u.deltas, m),
-    })),
+    ...metrics.map((m): LedgerRow => {
+      const state = deltaState(u.deltas, m);
+      return {
+        id: `delta-${m}`,
+        label: `Change in ${metricLabel(m)}`,
+        state,
+        format: smallSafe(state, "integer"),
+      };
+    }),
     // the same format as the other prices of the guide (crafting)
     {
       id: "price",
       label: priceLabel(u.price, view),
-      state: priceState(u.price),
-      format: "decimal1",
+      state: price,
+      format: smallSafe(price, "decimal1"),
     },
   ];
 }
@@ -82,7 +97,11 @@ export function GearNextUpgrades({
             <li key={`${u.slot}:${u.candidate.fromTier}`} className="gear-next__entry">
               <p className="gear-next__head">
                 <span className="gear-next__slot">{u.slot}</span>{" "}
-                <ItemName item={u.candidate.item} view={view} />{" "}
+                {u.candidate.item === undefined ? (
+                  "left empty"
+                ) : (
+                  <ItemName item={u.candidate.item} view={view} />
+                )}{" "}
                 <span className="gear-next__from">from the {u.candidate.fromTier} budget</span>
                 {u.notAnUpgrade ? (
                   <>
