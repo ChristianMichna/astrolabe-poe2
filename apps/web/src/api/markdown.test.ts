@@ -46,7 +46,11 @@ describe("loadGuideMarkdown", () => {
   });
 
   it("names the file guide.md when the answer has no Content-Disposition", async () => {
-    vi.stubGlobal("fetch", () => Promise.resolve(new Response("# Guide\n", { status: 200 })));
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response("# Guide\n", { status: 200, headers: { "content-type": "text/markdown" } }),
+      ),
+    );
     await expect(loadGuideMarkdown(GUIDE_ID)).resolves.toMatchObject({ fileName: "guide.md" });
   });
 
@@ -72,5 +76,20 @@ describe("loadGuideMarkdown", () => {
     vi.stubGlobal("fetch", () => Promise.resolve(new Response("oops", { status: 401 })));
     const error = await loadGuideMarkdown(GUIDE_ID).catch((e: unknown) => e);
     expect(error).toMatchObject({ code: undefined, message: "The server answered HTTP 401." });
+  });
+
+  it("refuses a 200 that is not Markdown or is empty instead of saving it", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } }),
+      ),
+    );
+    await expect(loadGuideMarkdown(GUIDE_ID)).rejects.toMatchObject({ status: 502 });
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response("  \n", { status: 200, headers: { "content-type": "text/markdown" } }),
+      ),
+    );
+    await expect(loadGuideMarkdown(GUIDE_ID)).rejects.toMatchObject({ status: 502 });
   });
 });

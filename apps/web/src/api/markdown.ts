@@ -53,8 +53,20 @@ export async function loadGuideMarkdown(
         : undefined,
     );
   }
+  // a 200 that is not Markdown (e.g. an HTML fallback page) or is empty must not be saved as a guide
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.startsWith("text/markdown")) {
+    throw new ApiError(
+      `The server answered with ${contentType || "no content type"}, not Markdown.`,
+      502,
+    );
+  }
+  const text = await response.text();
+  if (text.trim() === "") {
+    throw new ApiError("The server answered with an empty Markdown export.", 502);
+  }
   return {
     fileName: markdownFileNameOf(response.headers.get("content-disposition")),
-    text: await response.text(),
+    text,
   };
 }
