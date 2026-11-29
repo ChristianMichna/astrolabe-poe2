@@ -501,7 +501,7 @@ async function loadOptimizerConfig(path: string): Promise<ReturnType<typeof pars
  * the skeletons take no ascendancy nodes, which the log says (candidates of one class then measure
  * alike).
  */
-function s3AscendancyPoints(
+export function s3AscendancyPoints(
   stages: StageConfig,
   catalog: Pick<CatalogPort, "release">,
   logger: Logger,

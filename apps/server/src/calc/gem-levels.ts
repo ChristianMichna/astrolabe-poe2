@@ -70,3 +70,19 @@ export function lowerGemsAskingFor(
     return lower.length > 0 ? Math.max(...lower) : ref.level;
   });
 }
+
+/** The state with every gem at its lowest catalog level. */
+export function lowestGemLevels(state: BuildState, catalog: CatalogPort): BuildState {
+  return mapGems(state, (ref) => Math.min(...gemOf(catalog, ref.gemId).levels.map((l) => l.level)));
+}
+
+/** How many catalog levels the state's gems have below their current level, all gems together. */
+export function countLowerableLevels(state: BuildState, catalog: CatalogPort): number {
+  return state.skills
+    .flatMap((s) => [s.gem, ...s.supports])
+    .reduce(
+      (sum, ref) =>
+        sum + gemOf(catalog, ref.gemId).levels.filter((l) => l.level < ref.level).length,
+      0,
+    );
+}

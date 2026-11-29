@@ -229,6 +229,19 @@ Charakterlevel der Stufe erfüllt (nie über dem Ziellevel). Ein Gem, das in der
 nutzbar ist, behält sein niedrigstes Level, damit G3 es benennen kann. Die Berechnungen der Stufen
 laufen mit diesen Leveln.
 
+Das S3-Skelett (`PobSkeleton.evaluate`) startet jedes Gem auf der höchsten Katalogstufe, die
+`s3.level` erlaubt (höchstens `maxGemLevel` aus `config/agents/stages.json`). Danach misst PoB
+die Attribute: `fitGemLevelsToAttributes` senkt jedes Gem auf die höchste Stufe, deren
+Katalog-Anforderung die gemessenen Summen erfüllen (`attributes`: Release-Id, PoB-Summe,
+PoB-Anforderung); meldet PoB danach noch eine Lücke, senkt `lowerGemsAskingFor` die Gems, die
+das fehlende Attribut verlangen, je eine Stufe. Bleibt eine Lücke, die kein Gem verursacht, schlägt
+S3 sichtbar fehl. Vorher sucht das Skelett die Ascendancy des Kandidaten (Punkte:
+`s3.ascendancyPoints`, sonst `passivePoints.ascendancy` der Release, `s3AscendancyPoints` in
+`start.ts`; fehlt beides, warnt der Start) und dann den Hauptbaum darauf; beide Suchen meiden
+Knoten, deren Mods PoB nicht rechnet (`s5.unsupportedMods`), und sehen die Passives aus den
+`keyEntities` des Kandidaten zuerst. Die Platzhalter-Waffe fällt nur heraus, wenn sie eine
+unerfüllte Attribut-Anforderung über den Stand ohne Waffe hebt.
+
 ## Respecs zwischen Stufen (F-06)
 
 `start.ts` reicht `s6.respec` aus `config/agents/stages.json` (`maxRespecs`, `maxRefund`,

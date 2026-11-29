@@ -30,7 +30,6 @@ import type {
   Ascendancy,
   BaseItem,
   CharacterClass,
-  Gem,
   PassiveNode,
 } from "@astrolabe/contracts/catalog";
 import type { AscendancyId, PassiveNodeId } from "@astrolabe/contracts/common";
@@ -39,7 +38,13 @@ import type { CalcResult } from "@astrolabe/contracts/calc";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
 import type { Logger } from "../logger.js";
-import { fitGemLevelsToAttributes, lowerGemsAskingFor, scaleGemLevels } from "./gem-levels.js";
+import {
+  countLowerableLevels,
+  fitGemLevelsToAttributes,
+  lowerGemsAskingFor,
+  lowestGemLevels,
+  scaleGemLevels,
+} from "./gem-levels.js";
 import type { PobCalc } from "./pob-calc.js";
 
 /** An attribute of the release with PoB's output names for its total and its highest requirement. */
@@ -49,12 +54,6 @@ export interface AttributeStat {
   have: string;
   need: string;
 }
-
-/**
- * Upper bound of measurement rounds that lower the skeleton's gem levels until PoB reports every
- * attribute requirement as met (each round lowers at least one gem by a catalog level).
- */
-const MAX_ATTRIBUTE_FIT_ROUNDS = 40;
 
 /** Settings of the skeleton build (config/agents/stages.json → s3, maxGemLevel, attributes). */
 export interface SkeletonSettings {
@@ -198,13 +197,23 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       this.options.settings.objective,
       job.profile.mainSkillId,
     ).weights;
+    // PoB's requirement stat is the highest of all items and gems, so a weapon is left out only
+    // when it raises an unmet requirement above what the build without a weapon already asks.
+    let unarmedStats: Record<string, number> | undefined;
     const score = async (items: EquippedItem[]): Promise<number | undefined> => {
       const loaded = await this.measure(
         BuildState.parse({ ...base, items }),
         job,
         "the placeholder weapon",
       );
-      if (items.length > 0 && this.unmetAttributes(loaded.stats).length > 0) return undefined;
+      if (items.length === 0) unarmedStats = loaded.stats;
+      else if (
+        this.unmetAttributes(loaded.stats).some(
+          (a) => (loaded.stats[a.need] ?? 0) > (unarmedStats?.[a.need] ?? 0),
+        )
+      ) {
+        return undefined;
+      }
       return Object.entries(weights).reduce((sum, [stat, w]) => {
         const value = loaded.stats[stat];
         if (value === undefined) {
@@ -243,8 +252,11 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       else if (value > best.score) best = { score: value, items };
     }
     if (unmet.length > 0) {
-      logger.info("placeholder weapons left out: the class does not meet their requirement", {
+      // All left out: an attack skill measures without a weapon, which the log must say loudly.
+      const log = best.items.length === 0 ? logger.warn.bind(logger) : logger.info.bind(logger);
+      log("placeholder weapons left out: the class does not meet their requirement", {
         classId: base.classId,
+        mainSkillId: job.profile.mainSkillId,
         bases: unmet,
       });
     }
@@ -384,8 +396,10 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
   ): Promise<BuildState> {
     const { attributes } = this.options.settings;
     if (attributes.length === 0) return state;
+    // Each round lowers at least one gem by a catalog level, so the levels above the lowest bound it.
+    const maxRounds = countLowerableLevels(state, this.options.catalog) + 1;
     let current = state;
-    for (let round = 0; round < MAX_ATTRIBUTE_FIT_ROUNDS; round += 1) {
+    for (let round = 0; round < maxRounds; round += 1) {
       const { stats } = await this.measure(current, job, "the skeleton's attributes");
       const unmet = this.unmetAttributes(stats);
       if (unmet.length === 0) {
@@ -421,7 +435,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       current = next;
     }
     throw new Error(
-      `The skeleton of ${job.candidateKey} still misses attribute requirements after ${String(MAX_ATTRIBUTE_FIT_ROUNDS)} rounds of lowering gem levels`,
+      `The skeleton of ${job.candidateKey} still misses attribute requirements after ${String(maxRounds)} rounds of lowering gem levels`,
     );
   }
 
@@ -613,6 +627,15 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     );
     const banned = new Set<PassiveNodeId>();
     let previous: readonly PassiveNodeId[] = [];
+    // S3 searches on top of the candidate's ascendancy: its lines are no reason to ban a main node.
+    const baseline =
+      avoid && start.tree.ascendancy.length > 0
+        ? await this.unsupportedTexts(
+            BuildState.parse({ ...start, tree: { allocated: [], ascendancy: [] } }),
+            start.tree.ascendancy,
+            job,
+          )
+        : new Set<string>();
     for (let round = 0; ; round += 1) {
       // Later rounds continue from the previous tree minus the banned nodes (and what hung on them).
       const result = await this.optimizeFrom(start, job, [...banned], previous);
@@ -628,7 +651,11 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         ...start,
         tree: { allocated: result.allocated.map((nodeId) => ({ nodeId })), ascendancy: [] },
       });
-      const unsupported = await this.unsupportedTexts(state, start.tree.ascendancy, job);
+      const unsupported = new Set(
+        [...(await this.unsupportedTexts(state, start.tree.ascendancy, job))].filter(
+          (line) => !baseline.has(line),
+        ),
+      );
       const triggers = new Map<PassiveNodeId, string[]>();
       const textless: PassiveNodeId[] = [];
       const matched = new Set<string>();
@@ -1019,23 +1046,6 @@ function candidatePassives(candidate: SkeletonRequest["candidate"]): PassiveNode
   return candidate.keyEntities
     .filter((e) => e.kind === "passiveNode")
     .map((e) => e.id as PassiveNodeId);
-}
-
-/** The state with every gem at its lowest catalog level. */
-function lowestGemLevels(state: BuildState, catalog: CatalogPort): BuildState {
-  const lowest = <T extends { gemId: string; level: number }>(ref: T): T => {
-    const entry = catalog.get({ kind: "gem", id: ref.gemId });
-    if (entry === undefined) throw new Error(`Gem ${ref.gemId} is not in the catalog`);
-    return { ...ref, level: Math.min(...(entry.entity as Gem).levels.map((l) => l.level)) };
-  };
-  return {
-    ...state,
-    skills: state.skills.map((s) => ({
-      ...s,
-      gem: lowest(s.gem),
-      supports: s.supports.map(lowest),
-    })),
-  };
 }
 
 /** Gem id to level for every gem of the state (for logs). */
