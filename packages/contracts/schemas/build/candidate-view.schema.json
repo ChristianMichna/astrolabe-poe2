@@ -1020,8 +1020,20 @@
     "unresolved": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^(baseItem|mod|uniqueItem|gem|passiveNode|passiveGroup|characterClass|ascendancy|craftingAction|statTranslation):[\\s\\S]{1,}$"
+          },
+          {
+            "type": "string",
+            "pattern": "^calc:[\\s\\S]{1,}$"
+          },
+          {
+            "type": "string",
+            "pattern": "^selection:[\\s\\S]{1,}$"
+          }
+        ]
       }
     }
   },
