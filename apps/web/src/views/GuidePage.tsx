@@ -1,7 +1,13 @@
 import { useCallback, useState } from "react";
 import { Badge, Button, Callout, GuideNotes, Panel, Tabs } from "@astrolabe/ui";
 import type { ProgressionStage, RichText } from "@astrolabe/contracts/build";
-import { stageSectionKey, type GuideListView, type GuideView } from "@astrolabe/contracts/guide";
+import {
+  stageSectionKey,
+  type ArchivedGuide,
+  type GuideListItem,
+  type GuideListView,
+  type GuideView,
+} from "@astrolabe/contracts/guide";
 import { CraftingSection } from "./GuideCrafting";
 import { useLoaded } from "../api/use-loaded";
 import { GearSection } from "./GuideGear";
@@ -58,36 +64,85 @@ function GuideList() {
           {list.message}
         </Callout>
       ) : null}
-      {list.status === "ready" && list.value.guides.length === 0 ? (
+      {list.status === "ready" ? <GuideListBody view={list.value} /> : null}
+    </div>
+  );
+}
+
+const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
+
+function GuideListEntry({ item }: { item: GuideListItem }) {
+  return (
+    <a className="guide-list__link" href={`#/guide/${encodeURIComponent(item.guideId)}`}>
+      <strong>{item.ascendancyName ?? item.ascendancyId}</strong>{" "}
+      {item.mainSkillName ?? item.mainSkillId}{" "}
+      {item.mode.hardcore ? <Badge tone="neutral">Hardcore</Badge> : null}{" "}
+      {item.mode.ssf ? <Badge tone="neutral">SSF</Badge> : null}{" "}
+      {item.origin === "imported" ? <Badge tone="neutral">Imported file</Badge> : null}{" "}
+      <span className="guide-list__date">{dateFormat.format(new Date(item.generatedAt))}</span>
+    </a>
+  );
+}
+
+const ARCHIVE_REASON: Record<ArchivedGuide["reason"], string> = {
+  superseded: "Replaced by a newer guide of the same build",
+  "older-data": "Older game data",
+};
+
+/**
+ * One guide per build, newest on the current game data; every other stored guide is kept in a
+ * closed section below, so nothing is lost and nothing outdated or doubled clutters the list.
+ */
+function GuideListBody({ view }: { view: GuideListView }) {
+  const { guides, archived } = view;
+  const readable = guides.filter((item) => !("error" in item));
+  return (
+    <>
+      {guides.length === 0 && archived.length === 0 ? (
         <Callout tone="info" title="No guide yet">
           When Claude finishes a guide in a run, it shows up here. A guide file someone gave you can
           be imported with the button above.
         </Callout>
       ) : null}
-      {list.status === "ready" ? (
+      {readable.length === 0 && archived.length > 0 ? (
+        <Callout tone="info" title="No guide on the current game data">
+          Every saved guide was built with older game data or has a newer version. They are all kept
+          below.
+        </Callout>
+      ) : null}
+      {guides.length > 0 ? (
         <ul className="guide-list">
-          {list.value.guides.map((item) => (
+          {guides.map((item) => (
             <li key={item.guideId}>
               {"error" in item ? (
                 <Callout tone="danger" title={`Guide ${item.guideId.slice(0, 8)}`}>
                   {item.error}
                 </Callout>
               ) : (
-                <a
-                  className="guide-list__link"
-                  href={`#/guide/${encodeURIComponent(item.guideId)}`}
-                >
-                  <strong>{item.ascendancyName ?? item.ascendancyId}</strong>{" "}
-                  {item.mainSkillName ?? item.mainSkillId}{" "}
-                  {item.current ? null : <Badge tone="warning">Older game data</Badge>}{" "}
-                  {item.origin === "imported" ? <Badge tone="neutral">Imported file</Badge> : null}
-                </a>
+                <GuideListEntry item={item} />
               )}
             </li>
           ))}
         </ul>
       ) : null}
-    </div>
+      {archived.length > 0 ? (
+        <details className="guide-archive" open={readable.length === 0}>
+          <summary>Earlier versions and older game data ({archived.length})</summary>
+          <p className="guide-archive__note">
+            Nothing here was deleted. These guides are older copies of a build above or were built
+            with older game data; they still open and export.
+          </p>
+          <ul className="guide-list">
+            {archived.map((item) => (
+              <li key={item.guideId}>
+                <GuideListEntry item={item} />
+                <span className="guide-archive__reason">{ARCHIVE_REASON[item.reason]}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </>
   );
 }
 

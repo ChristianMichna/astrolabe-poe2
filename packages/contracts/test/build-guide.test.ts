@@ -6,6 +6,7 @@ import {
   GUIDE_FILE_FORMAT,
   GuideDocument,
   GuideFile,
+  GuideListView,
   ItemSpec,
   NextUpgrade,
   NextUpgrades,
@@ -581,5 +582,44 @@ describe("research findings (ADR-0006)", () => {
   it("keeps the ids of a guide's findings unique", () => {
     expect(() => ResearchFindings.parse([finding, finding])).toThrow(/not unique/);
     expect(ResearchFindings.parse([finding])).toHaveLength(1);
+  });
+});
+
+describe("GuideListView archive (0.38.0)", () => {
+  const item = {
+    guideId: "g-1",
+    dataReleaseId: "poe2-1.0.0+r1",
+    generatedAt: "2026-11-29T10:00:00Z",
+    ascendancyId: "asc",
+    mainSkillId: "skill",
+    current: true,
+    origin: "run",
+    mode: { hardcore: false, ssf: false },
+  };
+
+  it("reads an answer without `archived` as an empty archive", () => {
+    expect(GuideListView.parse({ guides: [item] }).archived).toEqual([]);
+  });
+
+  it("accepts archived guides and requires the replacement for a superseded one", () => {
+    const ok = GuideListView.parse({
+      guides: [],
+      archived: [
+        { ...item, reason: "superseded", supersededBy: "g-2" },
+        { ...item, guideId: "g-3", current: false, reason: "older-data" },
+      ],
+    });
+    expect(ok.archived).toHaveLength(2);
+    expect(
+      GuideListView.safeParse({ guides: [], archived: [{ ...item, reason: "superseded" }] })
+        .success,
+    ).toBe(false);
+    expect(
+      GuideListView.safeParse({ guides: [], archived: [{ ...item, reason: "deleted" }] }).success,
+    ).toBe(false);
+  });
+
+  it("needs the game mode on a listed guide", () => {
+    expect(GuideListView.safeParse({ guides: [without(item, "mode")] }).success).toBe(false);
   });
 });

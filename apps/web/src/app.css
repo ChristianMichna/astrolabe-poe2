@@ -575,6 +575,33 @@ code {
   padding: var(--ef-space-3) var(--ef-space-4);
   border: 1px solid var(--ef-color-line);
 }
+.guide-list__date {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+  margin-left: var(--ef-space-2);
+}
+.guide-archive {
+  margin-top: var(--ef-space-5);
+  border-top: 1px solid var(--ef-color-line);
+  padding-top: var(--ef-space-4);
+}
+.guide-archive > summary {
+  cursor: pointer;
+  color: var(--ef-color-text-muted);
+}
+.guide-archive > summary:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+}
+.guide-archive__note {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+}
+.guide-archive__reason {
+  display: block;
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+  padding: var(--ef-space-1) var(--ef-space-4) 0;
+}
 .guide-columns {
   display: grid;
   gap: var(--ef-space-5);

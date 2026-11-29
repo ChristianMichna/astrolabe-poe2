@@ -80,9 +80,11 @@ describe("guide list", () => {
             mainSkillId: "Fixture/Gems/Main",
             current: false,
             origin: "imported",
+            mode: { hardcore: false, ssf: false },
           },
           { guideId: "broken-guide-id", error: "The stored guide cannot be read." },
         ],
+        archived: [],
       }),
     );
     window.location.hash = "#/guide";
@@ -90,7 +92,6 @@ describe("guide list", () => {
     expect(await screen.findByText("Fixture Ascendancy")).toBeTruthy();
     // no name for the skill: the id stays visible instead of a made-up name
     expect(screen.getByText(/Fixture\/Gems\/Main/)).toBeTruthy();
-    expect(screen.getByText("Older game data")).toBeTruthy();
     expect(screen.getByText("Imported file")).toBeTruthy();
     expect(screen.getByText("The stored guide cannot be read.")).toBeTruthy();
   });
@@ -108,6 +109,7 @@ describe("guide list", () => {
             mainSkillId: "Fixture/Gems/Main",
             current: true,
             origin: "run",
+            mode: { hardcore: false, ssf: false },
           },
         ],
       }),
@@ -116,6 +118,92 @@ describe("guide list", () => {
     render(<App />);
     expect(await screen.findByText("Fixture Ascendancy")).toBeTruthy();
     expect(screen.queryByText("Imported file")).toBeNull();
+  });
+
+  it("keeps older copies and outdated guides in a closed archive instead of the list", async () => {
+    const base = {
+      dataReleaseId: publishedGuide.metadata.dataReleaseId,
+      ascendancyId: "fixture_asc",
+      ascendancyName: "Fixture Ascendancy",
+      mainSkillId: "Fixture/Gems/Main",
+      mainSkillName: "Main Skill",
+      origin: "run",
+      mode: { hardcore: false, ssf: false },
+    };
+    vi.stubGlobal("fetch", () =>
+      json({
+        guides: [{ ...base, guideId: "new", generatedAt: "2026-11-29T10:00:00Z", current: true }],
+        archived: [
+          {
+            ...base,
+            guideId: "old",
+            generatedAt: "2026-11-20T10:00:00Z",
+            current: true,
+            reason: "superseded",
+            supersededBy: "new",
+          },
+          {
+            ...base,
+            guideId: "stale",
+            mainSkillName: "Other Skill",
+            generatedAt: "2026-11-10T10:00:00Z",
+            current: false,
+            reason: "older-data",
+          },
+        ],
+      }),
+    );
+    window.location.hash = "#/guide";
+    render(<App />);
+    const archive = (await screen.findByText(/Earlier versions and older game data \(2\)/)).closest(
+      "details",
+    );
+    expect(archive).not.toBeNull();
+    expect(archive?.open).toBe(false);
+    expect(screen.getByText(/Nothing here was deleted/)).toBeTruthy();
+    expect(
+      within(archive as HTMLElement).getByText("Replaced by a newer guide of the same build"),
+    ).toBeTruthy();
+    expect(within(archive as HTMLElement).getByText("Older game data")).toBeTruthy();
+    // The main list holds exactly the one current guide; the archived guides still open.
+    const links = screen
+      .getAllByRole("link")
+      .filter((a) => a.getAttribute("href")?.startsWith("#/guide/"));
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "#/guide/new",
+      "#/guide/old",
+      "#/guide/stale",
+    ]);
+    expect(screen.queryByText("No guide yet")).toBeNull();
+  });
+
+  it("opens the archive and says why when no guide is on the current game data", async () => {
+    vi.stubGlobal("fetch", () =>
+      json({
+        guides: [],
+        archived: [
+          {
+            guideId: "stale",
+            dataReleaseId: publishedGuide.metadata.dataReleaseId,
+            generatedAt: "2026-11-10T10:00:00Z",
+            ascendancyId: "fixture_asc",
+            ascendancyName: "Fixture Ascendancy",
+            mainSkillId: "Fixture/Gems/Main",
+            current: false,
+            origin: "run",
+            mode: { hardcore: true, ssf: false },
+            reason: "older-data",
+          },
+        ],
+      }),
+    );
+    window.location.hash = "#/guide";
+    render(<App />);
+    expect(await screen.findByText("No guide on the current game data")).toBeTruthy();
+    expect(screen.queryByText("No guide yet")).toBeNull();
+    expect(screen.getByText("Hardcore")).toBeTruthy();
+    const archive = screen.getByText(/Earlier versions and older game data/).closest("details");
+    expect(archive?.open).toBe(true);
   });
 
   it("shows the server's error", async () => {
