@@ -39,8 +39,14 @@ export class Evaluations {
     return [...nodes].sort().join("|");
   }
 
-  /** Outcomes in the order of `states`; null where the evaluation budget did not allow a call. */
-  async evaluate(states: readonly (readonly string[])[]): Promise<(EvalOutcome | null)[]> {
+  /**
+   * Outcomes in the order of `states`; null where the evaluation budget did not allow a call.
+   * `base` is the state the others were derived from (see `EvaluateOptions.base`).
+   */
+  async evaluate(
+    states: readonly (readonly string[])[],
+    base?: readonly string[],
+  ): Promise<(EvalOutcome | null)[]> {
     if (this.signal?.aborted) throw new OptimizerError("aborted", "Optimization was aborted");
     const keys = states.map((s) => Evaluations.key(s));
     const missIndex = new Map<string, number>();
@@ -59,7 +65,11 @@ export class Evaluations {
       let outcomes: EvalOutcome[];
       this.used += misses.length;
       try {
-        outcomes = await this.evaluator.evaluate(misses as PassiveNodeId[][], this.metrics);
+        outcomes = await this.evaluator.evaluate(
+          misses as PassiveNodeId[][],
+          this.metrics,
+          base === undefined ? undefined : { base: base as PassiveNodeId[] },
+        );
       } catch (cause) {
         throw new OptimizerError("evaluator_failed", "The calculation engine failed", { cause });
       }

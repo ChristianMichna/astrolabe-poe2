@@ -48,7 +48,7 @@ export class TreeSearch {
   }
 
   async score(state: readonly string[]): Promise<Scored | undefined> {
-    const [outcome] = await this.evals.evaluate([state]);
+    const [outcome] = await this.evals.evaluate([state], state);
     if (!outcome?.ok) return undefined;
     return { score: this.scorer.score(outcome.metrics), outcome };
   }
@@ -91,7 +91,10 @@ export class TreeSearch {
       const failedBefore = this.failedTargets.size;
       const targets = this.rank(reached);
       const paths = targets.map((t) => this.graph.pathTo(t, reached));
-      const outcomes = await this.evals.evaluate(paths.map((p) => [...this.order, ...p]));
+      const outcomes = await this.evals.evaluate(
+        paths.map((p) => [...this.order, ...p]),
+        this.order,
+      );
       let best: { index: number; gain: number; ratio: number } | undefined;
       for (const [i, outcome] of outcomes.entries()) {
         if (!outcome) continue;
@@ -179,15 +182,21 @@ export class TreeSearch {
       const swaps: { remove: string; add: string; state: string[] }[] = [];
       for (const remove of leaves) {
         for (const add of adds) {
-          const next = this.order.filter((id) => id !== remove).concat(add);
-          if (!this.graph.isConnected(new Set(next))) continue;
+          const kept = this.order.filter((id) => id !== remove).concat(add);
+          if (!this.graph.isConnected(new Set(kept))) continue;
+          // Removing a node can leave a later one without a neighbor before it; PoB would then
+          // allocate a path of its own to that node (a bigger tree than planned).
+          const next = this.graph.allocationOrder(kept);
           swaps.push({ remove, add, state: next });
           if (swaps.length >= this.cfg.maxSwapCandidates) break;
         }
         if (swaps.length >= this.cfg.maxSwapCandidates) break;
       }
       if (swaps.length === 0) return "converged";
-      const outcomes = await this.evals.evaluate(swaps.map((s) => s.state));
+      const outcomes = await this.evals.evaluate(
+        swaps.map((s) => s.state),
+        this.order,
+      );
       let best: { index: number; score: number } | undefined;
       for (const [i, outcome] of outcomes.entries()) {
         if (!outcome?.ok) continue;

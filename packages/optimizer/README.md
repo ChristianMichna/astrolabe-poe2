@@ -85,6 +85,43 @@ const plan = await optimizeProgression({
    Stufen (jede Stufe ⊇ vorherige, damit ohne Respec), je Stufe mit eigener
    Zielfunktion möglich; die Stufe nutzt ihre Punkte immer voll aus.
 
+## Tempo: Kandidaten als kleine Änderung des Suchbaums
+
+PoB berechnet nach jedem vergebenen Knoten alle Pfade des Baums neu. Rechnet
+man jeden Kandidaten als Patch des leeren Baums, kostet ein Kandidat mit 100
+Knoten 100 solcher Neuberechnungen (mehrere Sekunden), das eigentliche Rechnen
+nur rund 40 ms. Deshalb sagt die Suche dem Evaluator bei jeder Auswertung, von
+welchem Baum die Kandidaten abgeleitet sind (`EvaluateOptions.base`, ihr
+aktueller Baum). `createPobTreeEvaluator` legt diesen Baum per
+`build.applyPatch` als eigenen Build an (aus dem vorigen, also nur die neuen
+Knoten) und rechnet die Kandidaten als Patch weniger Knoten davon. Ein Patch
+vergibt immer zuerst und entfernt danach: PoBs `DeallocNode` entfernt auch, was
+nur am entfernten Knoten hängt, gemessen am Baum in diesem Moment; mit den neuen
+Knoten schon im Baum trifft das keinen Knoten, den der Zustand behält. Ab welcher
+Abweichung sich ein eigener Build lohnt, steht in `rebaseMinNodes`
+(`config/optimizer/tree.json`; Patch, Export und ein Laden je Worker kosten
+etwa eine Sekunde). Der Zwischenbuild wird beim nächsten Wechsel und am Ende
+der Suche freigegeben (`TreeEvaluator.close`, ruft `optimizeTree` und
+`optimizeProgression` selbst auf). Scheitert die Anfrage für den Zwischenbuild,
+meldet der Evaluator das (`onRebaseFailed`, der Server loggt es) und rechnet für
+den Rest der Suche wie vorher vom geladenen Build aus: langsamer, gleiche
+Zahlen. Baut PoB einen anderen Baum als bestellt (Patch-Warnung, siehe
+`apps/calc`), scheitert `evaluate` mit `TreePatchDivergedError`: darauf darf
+nichts gemessen werden. `rebaseMinNodes: "off"` schaltet die Zwischenbuilds ab.
+
+Die Werte hängen davon nicht ab: dieselben Zustände geben mit und ohne
+Zwischenbuild bitgenau dieselben Zahlen (gemessen 29.11.2026 an 95 Zuständen
+des Boneshatter-Endgame-Builds), und das Ergebnis wird wie immer mit einer
+vollen Rechnung vom geladenen Build aus bestätigt.
+
+Messung (29.11.2026, Container mit 4 Kernen, 3 Worker, Haupt-Tree-Suche des
+Boneshatter-Endgame-Builds aus `evals/golden`, 123 Punkte, Profil `mapping`):
+vorher 1 975 s (33 min) bei 1 614 Auswertungen, davon 96 % der Worker-Zeit im
+Neuberechnen der Pfade; nachher 187 s bei 1 566 Auswertungen, gleicher Baum mit
+und ohne `rebaseMinNodes` 1 oder 3. Der alte Lauf hatte durch die falsche
+Reihenfolge 3 Passives mehr vergeben als sein Budget (siehe `apps/calc`,
+`allocateNodes`).
+
 Alle Suchparameter stehen in `config/optimizer/tree.json`. Gleiche Eingaben
 liefern gleiche Ergebnisse; Zustände werden je Lauf nur einmal berechnet
 (Cache), `maxEvaluations` begrenzt die PoB-Last.
@@ -132,8 +169,10 @@ liefern gleiche Ergebnisse; Zustände werden je Lauf nur einmal berechnet
   Kandidaten ablehnt; bleibt nichts übrig, wird nichts vorab gemessen (nie ein
   Vollsweep).
 - `allocateNodes` vergibt in PoB den kürzesten Pfad; der Evaluator prüft das
-  nur in `confirm`. Die Suche arbeitet mit vollständigen Pfaden und ist davon
-  nicht betroffen.
+  nur in `confirm`. Die Suche arbeitet mit vollständigen Pfaden in einer
+  Reihenfolge, die PoB Knoten für Knoten vergeben kann (`TreeGraph.allocationOrder`,
+  auch nach einem Tausch in der Verfeinerung, der einen Knoten aus der Mitte
+  nimmt).
 - Tests nutzen eine synthetische Engine (Fantasiewerte, erfundene IDs). Ein
   Test gegen echtes PoB und Golden Builds folgt, sobald der Adapter im Server
   verdrahtet ist.

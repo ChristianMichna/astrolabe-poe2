@@ -22,6 +22,13 @@ export const OptimizerConfig = z.object({
   floorPenalty: z.number().positive(),
   /** Spend all points even when the best step does not raise the score. */
   spendAllPoints: z.boolean(),
+  /**
+   * PoB evaluator: smallest difference (nodes) between its current build and the search's tree
+   * at which that tree gets a build of its own, so candidates are small patches of it (see
+   * `createPobTreeEvaluator`). "off" patches every candidate from the loaded build (the old,
+   * slow way). Absent: `DEFAULT_REBASE_MIN_NODES`.
+   */
+  rebaseMinNodes: z.union([z.int().positive(), z.literal("off")]).optional(),
 });
 export type OptimizerConfig = z.infer<typeof OptimizerConfig>;
 

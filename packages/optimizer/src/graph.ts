@@ -141,6 +141,32 @@ export class TreeGraph {
     return path.reverse();
   }
 
+  /**
+   * `nodes` in an order PoB can allocate one by one: each node next to the start or to a node
+   * before it. Keeps the given order where it already works (stable), so an allocation order
+   * changes only where a removed node broke it. Nodes that never connect stay at the end.
+   */
+  allocationOrder(nodes: readonly string[]): string[] {
+    const placed = new Set<string>([this.start]);
+    const out: string[] = [];
+    let rest = [...nodes];
+    for (;;) {
+      const next: string[] = [];
+      let progressed = false;
+      for (const id of rest) {
+        if (this.neighbors(id).some((n) => placed.has(n))) {
+          placed.add(id);
+          out.push(id);
+          progressed = true;
+        } else {
+          next.push(id);
+        }
+      }
+      rest = next;
+      if (rest.length === 0 || !progressed) return [...out, ...rest];
+    }
+  }
+
   /** Whether every node of `nodes` is connected to the start through nodes of `nodes`. */
   isConnected(nodes: ReadonlySet<string>): boolean {
     const seen = new Set<string>([this.start]);

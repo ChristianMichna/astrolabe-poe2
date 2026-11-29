@@ -31,7 +31,9 @@ function result(stats: Record<string, number>, calcId: string): CalcResult {
 class FakePool {
   calls: { method: string; params: unknown }[] = [];
   patchWarnings: string[] = [];
+  patchError: unknown;
   nodePowerError: unknown;
+  private patched = 0;
   request<M extends CalcMethodName>(method: M, params: CalcParams<M>): Promise<CalcResultOf<M>> {
     this.calls.push({ method, params });
     const out = this.answer(method, params as never);
@@ -53,7 +55,12 @@ class FakePool {
         };
       }
       case "build.applyPatch":
-        return { handle: "h-temp", warnings: this.patchWarnings };
+        if (this.patchError instanceof Error) return this.patchError;
+        this.patched += 1;
+        return {
+          handle: this.patched === 1 ? "h-temp" : `h-temp${String(this.patched)}`,
+          warnings: this.patchWarnings,
+        };
       case "build.release":
         return {};
       case "calc.nodePower":
@@ -86,9 +93,11 @@ describe("createPobTreeEvaluator", () => {
       candidates: { key: string; ops: unknown[] }[];
     };
     expect(batch.candidates[0]?.ops).toEqual([{ op: "allocateNodes", nodeIds: ["c"] }]);
+    // allocate before deallocating: PoB's DeallocNode drops what hangs only on the removed node,
+    // judged by the tree at that moment
     expect(batch.candidates[1]?.ops).toEqual([
-      { op: "deallocateNodes", nodeIds: ["b"] },
       { op: "allocateNodes", nodeIds: ["d"] },
+      { op: "deallocateNodes", nodeIds: ["b"] },
     ]);
     expect(out[0]).toEqual({ ok: true, metrics: { Life: 105, Dps: 48 }, calcId: "c0" });
     expect(out[1]).toEqual({ ok: false, error: { kind: "calc_failed", detail: "boom" } });
@@ -181,5 +190,205 @@ describe("createPobTreeEvaluator", () => {
       "calc.stats",
       "build.release",
     ]);
+  });
+});
+
+describe("createPobTreeEvaluator with the search's tree as base", () => {
+  type Call = { method: string; params: Record<string, unknown> };
+  const callsOf = (pool: FakePool): Call[] => pool.calls as Call[];
+  const batches = (pool: FakePool): Call[] =>
+    callsOf(pool).filter((c) => c.method === "calc.evalBatch");
+
+  it("patches the states from a build of the hinted tree, not from the loaded build", async () => {
+    const pool = new FakePool();
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: [],
+      rebaseMinNodes: 1,
+    });
+    const out = await evaluator.evaluate([ids("a", "b", "c"), ids("a", "b", "d")], ["Life"], {
+      base: ids("a", "b"),
+    });
+    const patch = callsOf(pool).find((c) => c.method === "build.applyPatch");
+    expect(patch?.params).toEqual({
+      handle,
+      ops: [{ op: "allocateNodes", nodeIds: ["a", "b"] }],
+    });
+    const [batch] = batches(pool);
+    expect(batch?.params["handle"]).toBe("h-temp");
+    expect(batch?.params["candidates"]).toEqual([
+      { key: "0", ops: [{ op: "allocateNodes", nodeIds: ["c"] }] },
+      { key: "1", ops: [{ op: "allocateNodes", nodeIds: ["d"] }] },
+    ]);
+    // the values are still base + delta of that batch
+    expect(out[0]).toEqual({ ok: true, metrics: { Life: 105 }, calcId: "c0" });
+  });
+
+  it("moves the base along with the hint and releases the build it leaves", async () => {
+    const pool = new FakePool();
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: [],
+      rebaseMinNodes: 1,
+    });
+    await evaluator.evaluate([ids("a", "b")], ["Life"], { base: ids("a") });
+    await evaluator.evaluate([ids("a", "c", "d")], ["Life"], { base: ids("a", "c") });
+    const methods = callsOf(pool).map((c) => `${c.method} ${String(c.params["handle"])}`);
+    expect(methods).toEqual([
+      `build.applyPatch ${handle}`,
+      "calc.evalBatch h-temp",
+      // the second base is a patch of the first one: only the new node is allocated
+      "build.applyPatch h-temp",
+      "build.release h-temp",
+      "calc.evalBatch h-temp2",
+    ]);
+    expect(callsOf(pool)[2]?.params["ops"]).toEqual([{ op: "allocateNodes", nodeIds: ["c"] }]);
+  });
+
+  it("answers the hinted tree itself from its build's own result", async () => {
+    const pool = new FakePool();
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: [],
+      rebaseMinNodes: 1,
+    });
+    const [out] = await evaluator.evaluate([ids("a", "b")], ["Life"], { base: ids("a", "b") });
+    expect(out).toEqual({ ok: true, metrics: { Life: 100 }, calcId: "patched" });
+    expect(batches(pool)).toEqual([]);
+  });
+
+  it("close releases the intermediate build; later states start from the loaded build", async () => {
+    const pool = new FakePool();
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: [],
+      rebaseMinNodes: 1,
+    });
+    await evaluator.evaluate([ids("a", "b")], ["Life"], { base: ids("a") });
+    await evaluator.close?.();
+    expect(callsOf(pool).at(-1)).toEqual({ method: "build.release", params: { handle: "h-temp" } });
+    await evaluator.evaluate([ids("a", "b")], ["Life"]);
+    expect(batches(pool).at(-1)?.params["handle"]).toBe(handle);
+    // closing twice does nothing
+    const count = pool.calls.length;
+    await evaluator.close?.();
+    expect(pool.calls.length).toBe(count);
+  });
+
+  it("goes back to the loaded build when the hint is its tree", async () => {
+    const pool = new FakePool();
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: ids("a"),
+      rebaseMinNodes: 1,
+    });
+    await evaluator.evaluate([ids("a", "b", "c")], ["Life"], { base: ids("a", "b") });
+    await evaluator.evaluate([ids("a", "c")], ["Life"], { base: ids("a") });
+    expect(callsOf(pool).filter((c) => c.method === "build.applyPatch")).toHaveLength(1);
+    expect(batches(pool).at(-1)?.params["handle"]).toBe(handle);
+    expect(callsOf(pool).some((c) => c.method === "build.release")).toBe(true);
+  });
+
+  it("keeps the current build when the difference is below rebaseMinNodes", async () => {
+    const pool = new FakePool();
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: [],
+      rebaseMinNodes: 3,
+    });
+    await evaluator.evaluate([ids("a", "b", "c")], ["Life"], { base: ids("a", "b") });
+    expect(callsOf(pool).some((c) => c.method === "build.applyPatch")).toBe(false);
+    expect(batches(pool)[0]?.params["candidates"]).toEqual([
+      { key: "0", ops: [{ op: "allocateNodes", nodeIds: ["a", "b", "c"] }] },
+    ]);
+  });
+
+  it("patches from the current build and reports it when the request for the tree fails", async () => {
+    const pool = new FakePool();
+    pool.patchError = new Error("invalid_params");
+    const reported: unknown[] = [];
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: [],
+      rebaseMinNodes: 1,
+      onRebaseFailed: (e) => reported.push(e),
+    });
+    await evaluator.evaluate([ids("a", "b")], ["Life"], { base: ids("a") });
+    // a second hint is not tried again: the failure would repeat for every batch
+    await evaluator.evaluate([ids("a", "b", "c")], ["Life"], { base: ids("a", "b") });
+    expect(callsOf(pool).filter((c) => c.method === "build.applyPatch")).toHaveLength(1);
+    expect(batches(pool).map((b) => b.params["handle"])).toEqual([handle, handle]);
+    expect(reported).toEqual([pool.patchError]);
+    // after close the next search tries again
+    await evaluator.close?.();
+    pool.patchError = undefined;
+    await evaluator.evaluate([ids("a", "b")], ["Life"], { base: ids("a") });
+    expect(batches(pool).at(-1)?.params["handle"]).toBe("h-temp");
+  });
+
+  it("fails when PoB builds another tree than the hinted one", async () => {
+    const pool = new FakePool();
+    pool.patchWarnings = ["Path of Building's passive tree differs from the patch"];
+    const reported: unknown[] = [];
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: [],
+      rebaseMinNodes: 1,
+      onRebaseFailed: (e) => reported.push(e),
+    });
+    await expect(
+      evaluator.evaluate([ids("a", "b")], ["Life"], { base: ids("a") }),
+    ).rejects.toBeInstanceOf(TreePatchDivergedError);
+    // the build PoB made is released, nothing was measured on it
+    expect(callsOf(pool).at(-1)).toEqual({ method: "build.release", params: { handle: "h-temp" } });
+    expect(batches(pool)).toEqual([]);
+    expect(reported).toEqual([]);
+  });
+
+  it("orders the move to a new base as allocate, then deallocate", async () => {
+    const pool = new FakePool();
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: ids("a", "r"),
+      rebaseMinNodes: 1,
+    });
+    await evaluator.evaluate([ids("a", "x")], ["Life"], { base: ids("a", "x") });
+    expect(callsOf(pool).find((c) => c.method === "build.applyPatch")?.params["ops"]).toEqual([
+      { op: "allocateNodes", nodeIds: ["x"] },
+      { op: "deallocateNodes", nodeIds: ["r"] },
+    ]);
+  });
+
+  it('never builds a tree of its own with rebaseMinNodes "off"', async () => {
+    const pool = new FakePool();
+    const evaluator = createPobTreeEvaluator({
+      pool,
+      handle,
+      profile,
+      baseAllocated: [],
+      rebaseMinNodes: "off",
+    });
+    await evaluator.evaluate([ids("a", "b", "c", "d", "e")], ["Life"], {
+      base: ids("a", "b", "c", "d"),
+    });
+    expect(callsOf(pool).some((c) => c.method === "build.applyPatch")).toBe(false);
   });
 });
