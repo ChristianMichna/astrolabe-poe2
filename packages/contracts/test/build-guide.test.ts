@@ -234,6 +234,101 @@ describe("stages", () => {
     expect(ProgressionStage.safeParse({ ...stage, respecSkipped: "unknown" }).success).toBe(false);
   });
 
+  describe("respecDeclined (0.40.0)", () => {
+    const altCalc = "calc-alt";
+    const gain = {
+      status: "ok",
+      value: 0.5,
+      source: {
+        kind: "derived",
+        formula: "fixture.respec-gain",
+        formulaVersion: "1",
+        inputs: [pob, { ...pob, calcId: altCalc }],
+      },
+    } as const;
+    const declined = {
+      reasons: ["refund_too_large", "gain_below_threshold"],
+      metric: "FixtureMetric",
+      refunds: ["fixture_node_1"],
+      alternative: { calcs: { "fixture-profile": { status: "ok", calcId: altCalc } } },
+      gain,
+    };
+    const withDeclined = (d: unknown, extra: object = {}) =>
+      ProgressionStage.safeParse({ ...stage, ...extra, respecDeclined: d });
+
+    it("a stage may say that the rule turned a measured respec down", () => {
+      expect(ProgressionStage.parse(stage).respecDeclined).toBeUndefined();
+      const parsed = withDeclined(declined);
+      expect(parsed.error).toBeUndefined();
+      expect(parsed.data?.respecDeclined?.reasons).toEqual([
+        "refund_too_large",
+        "gain_below_threshold",
+      ]);
+      const uncalibrated = { status: "uncalibrated", reason: "fixture" };
+      expect(withDeclined({ ...declined, gain: uncalibrated }).success).toBe(true);
+    });
+
+    it("needs known, unique reasons and unique refunds", () => {
+      expect(withDeclined({ ...declined, reasons: [] }).success).toBe(false);
+      expect(withDeclined({ ...declined, reasons: ["unknown"] }).success).toBe(false);
+      const twice = ["refund_too_large", "refund_too_large"];
+      expect(withDeclined({ ...declined, reasons: twice }).success).toBe(false);
+      expect(withDeclined({ ...declined, refunds: [] }).success).toBe(false);
+      const refunds = ["fixture_node_1", "fixture_node_1"];
+      expect(withDeclined({ ...declined, refunds }).success).toBe(false);
+    });
+
+    it("has no free number: the gain is derived from the stage's and the alternative's PoB calcs", () => {
+      expect(withDeclined({ ...declined, gain: 0.5 }).success).toBe(false);
+      const onePob = { ...gain, source: { ...gain.source, inputs: [pob] } };
+      expect(withDeclined({ ...declined, gain: onePob }).success).toBe(false);
+      const notAlternative = {
+        ...gain,
+        source: { ...gain.source, inputs: [pob, { ...pob, calcId: "calc-other" }] },
+      };
+      expect(withDeclined({ ...declined, gain: notAlternative }).success).toBe(false);
+      const notStage = {
+        ...gain,
+        source: {
+          ...gain.source,
+          inputs: [{ ...pob, calcId: "calc-other" }, gain.source.inputs[1]],
+        },
+      };
+      expect(withDeclined({ ...declined, gain: notStage }).success).toBe(false);
+      const fromPob = { status: "ok", value: 0.5, source: pob };
+      expect(withDeclined({ ...declined, gain: fromPob }).success).toBe(false);
+    });
+
+    it("needs the stage's own calculation to be ok and different from the re-pick's", () => {
+      const failed = { status: "failed", error: { code: "fixture", message: "fixture" } };
+      expect(withDeclined(declined, { calcs: { "fixture-profile": failed } }).success).toBe(false);
+      // The re-pick measured under the stage's calcId: one calculation counted twice.
+      const sameCalc = {
+        ...declined,
+        alternative: { calcs: { "fixture-profile": calcOk } },
+        gain: { ...gain, source: { ...gain.source, inputs: [pob, pob] } },
+      };
+      expect(withDeclined(sameCalc).success).toBe(false);
+    });
+
+    it("measures the re-pick at least once, only with profiles of the stage", () => {
+      expect(withDeclined({ ...declined, alternative: { calcs: {} } }).success).toBe(false);
+      const otherProfile = {
+        ...declined,
+        alternative: { calcs: { "other-profile": { status: "ok", calcId: altCalc } } },
+      };
+      expect(withDeclined(otherProfile).success).toBe(false);
+      const uncalibrated = { status: "uncalibrated", reason: "fixture" };
+      expect(withDeclined({ ...otherProfile, gain: uncalibrated }).success).toBe(false);
+    });
+
+    it("refunds stay allocated and exclude respecs or a skipped check in the stage", () => {
+      expect(withDeclined({ ...declined, refunds: ["fixture_node_9"] }).success).toBe(false);
+      expect(withDeclined(declined, { respecs: ["fixture_node_1"] }).success).toBe(false);
+      expect(withDeclined(declined, { respecSkipped: "evaluation_budget" }).success).toBe(false);
+    });
+  });
+
   it("a crafting plan may name the gear tier it belongs to", () => {
     expect(CraftingPlan.safeParse({ ...crafting, tier: "mid" }).error).toBeUndefined();
     expect(CraftingPlan.safeParse({ ...crafting, tier: "" }).success).toBe(false);

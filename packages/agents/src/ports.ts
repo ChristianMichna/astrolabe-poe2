@@ -10,6 +10,7 @@ import type {
   BuildState,
   CalcOutcome,
   ItemSpec,
+  RespecDeclined,
   RespecSkipReason,
 } from "@astrolabe/contracts/build";
 import type {
@@ -161,6 +162,8 @@ export interface ProgressionStageTree {
   unspent: number;
   /** Set when the stage may respec but its respec check could not be calculated. */
   respecSkipped?: RespecSkipReason;
+  /** Set when the stage measured a respec and the rule turned it down (contracts 0.40.0). */
+  respecDeclined?: RespecDeclined;
   calcs: Record<CalcProfileId, CalcOutcome>;
 }
 
