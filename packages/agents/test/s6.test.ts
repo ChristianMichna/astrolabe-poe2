@@ -184,4 +184,46 @@ describe("S6 stages", () => {
       ["late", "evaluation_budget"],
     ]);
   });
+
+  it("carries a respec the rule turned down into the plan and the notes context", async () => {
+    const respecDeclined = {
+      reasons: ["respecs_disabled"],
+      metric: "FakeMetric",
+      refunds: ["a"],
+      alternative: { calcs: { default: { status: "ok", calcId: "calc-alt" } } },
+      gain: { status: "uncalibrated", reason: "fixture" },
+    };
+    const declined = [tree("early", ["a"]), { ...tree("late", ["a", "b"]), respecDeclined }];
+    const stored = StoredStages.parse(JSON.parse(JSON.stringify(declined)));
+    expect(stored.map((t) => t.respecDeclined?.reasons)).toEqual([undefined, ["respecs_disabled"]]);
+    const notes = {
+      stages: ["early", "late"].map((key) => ({
+        key,
+        tasks: [text("Do it")],
+        dangers: [],
+        rationale: [],
+      })),
+    };
+    const step = planStep(s6, stored as ProgressionStageTree[], notes);
+    if (step.kind !== "server") throw new Error("expected a server step");
+    const plan = (await step.run({} as never)) as {
+      stages: { key: string; respecDeclined?: unknown }[];
+    };
+    expect(plan.stages.map((s) => [s.key, s.respecDeclined])).toEqual([
+      ["early", undefined],
+      ["late", respecDeclined],
+    ]);
+    // Claude writes the stage notes knowing why the stage stays nested.
+    const spec = notesTask(
+      { run: { request: {} }, result: () => undefined, catalog: {} } as never,
+      config,
+      s6,
+      stored as ProgressionStageTree[],
+    );
+    const context = spec.context as { stages: { key: string; respecDeclined?: unknown }[] };
+    expect(context.stages.map((s) => [s.key, s.respecDeclined])).toEqual([
+      ["early", undefined],
+      ["late", respecDeclined],
+    ]);
+  });
 });

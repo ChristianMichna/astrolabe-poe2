@@ -7,6 +7,7 @@ import {
   type Finding,
   ProgressionPlan,
   Rationale,
+  RespecDeclined,
   RespecSkipReason,
   RichText,
   type SkillProfile,
@@ -35,6 +36,7 @@ export const StoredStages = z.array(
     respecs: z.array(PassiveNodeId),
     unspent: z.int().nonnegative(),
     respecSkipped: RespecSkipReason.optional(),
+    respecDeclined: RespecDeclined.optional(),
     calcs: z.record(CalcProfileId, CalcOutcome),
   }),
 );
@@ -118,14 +120,20 @@ export function notesTask(
       request: requestContext(ctx),
       stages: JSON.parse(
         JSON.stringify(
-          s6.stages.map((s) => ({
-            key: s.key,
-            label: s.label,
-            kind: s.kind,
-            act: s.act,
-            levelRange: s.levelRange,
-            newNodes: trees.find((t) => t.key === s.key)?.allocationOrder,
-          })),
+          s6.stages.map((s) => {
+            const tree = trees.find((t) => t.key === s.key);
+            // The respec outcome goes along, so the notes can say why the stage stays nested.
+            return {
+              key: s.key,
+              label: s.label,
+              kind: s.kind,
+              act: s.act,
+              levelRange: s.levelRange,
+              newNodes: tree?.allocationOrder,
+              respecSkipped: tree?.respecSkipped,
+              respecDeclined: tree?.respecDeclined,
+            };
+          }),
         ),
       ) as JsonValue,
     },
@@ -207,6 +215,7 @@ export function planStep(
           allocationOrder: tree.allocationOrder,
           respecs: tree.respecs,
           ...(tree.respecSkipped === undefined ? {} : { respecSkipped: tree.respecSkipped }),
+          ...(tree.respecDeclined === undefined ? {} : { respecDeclined: tree.respecDeclined }),
           tasks: note.tasks,
           dangers: note.dangers,
           rationale: note.rationale,

@@ -158,6 +158,9 @@ export function detailTask(
             levelRange: stage.levelRange,
             newNodes: stage.allocationOrder,
             respecs: stage.respecs,
+            // Why the stage stays nested; absent keys keep the context of stages without them.
+            ...(stage.respecSkipped === undefined ? {} : { respecSkipped: stage.respecSkipped }),
+            ...(stage.respecDeclined === undefined ? {} : { respecDeclined: stage.respecDeclined }),
             skills: stage.state.skills,
             tasks: stage.tasks,
             dangers: stage.dangers,

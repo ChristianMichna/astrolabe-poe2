@@ -112,6 +112,33 @@ describe("S9 detail pass", () => {
     ).toEqual(["too_few_tree_notes"]);
   });
 
+  it("shows the stage guide why the stage stays nested, and nothing for a stage without it", () => {
+    const respecDeclined = { reasons: ["respecs_disabled"], metric: "FakeMetric" };
+    const withRespec = {
+      ...plans,
+      progression: {
+        stages: [
+          plans.progression.stages[0],
+          { ...plans.progression.stages[1], respecDeclined, respecSkipped: "evaluation_budget" },
+        ],
+      } as ProgressionPlan,
+    };
+    const contextOf = (key: string) => {
+      const item = detailItems(withRespec).find((i) => i.key === stageDetailKey(key));
+      if (item === undefined) throw new Error("stage item missing");
+      const spec = detailTask(ctx(), config, item, { plans: withRespec, target }) as never as {
+        context: { stage: Record<string, unknown> };
+      };
+      return spec.context.stage;
+    };
+    expect(contextOf("s-two")).toMatchObject({
+      respecDeclined,
+      respecSkipped: "evaluation_budget",
+    });
+    expect(contextOf("s-one")).not.toHaveProperty("respecDeclined");
+    expect(contextOf("s-one")).not.toHaveProperty("respecSkipped");
+  });
+
   it("merges stored detail prose into the plans, and leaves them alone when the pass is off", () => {
     const results = {
       [stageDetailKey("s-one")]: { intro: text("one") },
