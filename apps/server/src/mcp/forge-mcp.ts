@@ -174,7 +174,8 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
     ({ state, runId }) =>
       run(async () => {
         const unknown = entityFindings(deps.catalog, stateEntities(state));
-        if (unknown.length > 0) return { status: "rejected", findings: unknown };
+        if (unknown.length > 0)
+          return checkedEvaluateOutput({ status: "rejected", findings: unknown });
         const overrides =
           runId === undefined ? {} : (await engine.view(runId)).request.calcOverrides;
         const outcomes = await deps.calc.calculate({
@@ -224,14 +225,7 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
             };
           }),
         );
-        // The answer goes to Claude only as the contract defines it; a mismatch fails visibly.
-        const output = CalcEvaluateOutput.safeParse({ status: "calculated", results });
-        if (!output.success) {
-          throw new Error("calc_evaluate answer does not match the CalcEvaluateOutput contract", {
-            cause: output.error,
-          });
-        }
-        return output.data;
+        return checkedEvaluateOutput({ status: "calculated", results });
       }),
   );
 
@@ -380,4 +374,15 @@ export function parseStringifiedArguments(body: unknown): unknown {
     Object.entries(args).map(([key, value]) => [key, payloadValue(value as JsonValue)]),
   );
   return { ...message, params: { ...params, arguments: fixed } };
+}
+
+/** The calc_evaluate answer goes to Claude only as the contract defines it; a mismatch fails visibly. */
+export function checkedEvaluateOutput(answer: unknown): CalcEvaluateOutput {
+  const output = CalcEvaluateOutput.safeParse(answer);
+  if (!output.success) {
+    throw new Error("calc_evaluate answer does not match the CalcEvaluateOutput contract", {
+      cause: output.error,
+    });
+  }
+  return output.data;
 }
