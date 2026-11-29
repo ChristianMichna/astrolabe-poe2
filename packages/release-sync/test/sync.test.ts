@@ -168,6 +168,89 @@ describe("listRemoteReleases", () => {
       listRemoteReleases({ fetch: listFetch([]), repo: "../x", userAgent: UA }),
     ).rejects.toThrow(/Invalid repository/);
   });
+  it("reads further pages until a short one, each release once", async () => {
+    const full = Array.from({ length: 100 }, (_, i) =>
+      release(`data-poe2-9.8.8-r${200 - i}`, `poe2-9.8.8-r${200 - i}`),
+    );
+    // a release published meanwhile pushes r101 onto page 2 as well
+    const pages: Record<string, unknown[]> = {
+      "1": full,
+      "2": [full[99], release("data-poe2-9.8.8-r7", "poe2-9.8.8-r7")],
+    };
+    const asked: string[] = [];
+    const fetch: FetchLike = async (url) => {
+      const page = new URL(url).searchParams.get("page") ?? "?";
+      asked.push(`${new URL(url).searchParams.get("per_page")}/${page}`);
+      return new Response(JSON.stringify(pages[page] ?? []));
+    };
+    const list = await listRemoteReleases({ fetch, repo: REPO, userAgent: UA });
+    expect(asked).toEqual(["100/1", "100/2"]);
+    expect(list).toHaveLength(101);
+    expect(list.at(-1)?.id).toBe("poe2-9.8.8+r7");
+    expect(list.filter((r) => r.id === "poe2-9.8.8+r101")).toHaveLength(1);
+  });
+  it("stops after maxPages and fails when a later page fails", async () => {
+    const full = Array.from({ length: 100 }, (_, i) =>
+      release(`data-poe2-9.8.8-r${300 - i}`, `poe2-9.8.8-r${300 - i}`),
+    );
+    let calls = 0;
+    const always: FetchLike = async () => {
+      calls += 1;
+      return new Response(JSON.stringify(full));
+    };
+    await listRemoteReleases({ fetch: always, repo: REPO, userAgent: UA, maxPages: 3 });
+    expect(calls).toBe(3);
+    const failing: FetchLike = async (url) =>
+      new URL(url).searchParams.get("page") === "1"
+        ? new Response(JSON.stringify(full))
+        : new Response("{}", { status: 502 });
+    await expect(listRemoteReleases({ fetch: failing, repo: REPO, userAgent: UA })).rejects.toThrow(
+      /502 when listing data releases \(page 2\)/,
+    );
+    const later =
+      (answer: () => Response): FetchLike =>
+      async (url) => {
+        if (new URL(url).searchParams.get("page") === "1")
+          return new Response(JSON.stringify(full));
+        return answer();
+      };
+    await expect(
+      listRemoteReleases({
+        fetch: later(() => {
+          throw new Error("aborted");
+        }),
+        repo: REPO,
+        userAgent: UA,
+      }),
+    ).rejects.toThrow(/Could not reach GitHub .*\(page 2\)/);
+    await expect(
+      listRemoteReleases({ fetch: later(() => new Response("{")), repo: REPO, userAgent: UA }),
+    ).rejects.toThrow(/not valid JSON \(page 2\)/);
+    await expect(
+      listRemoteReleases({
+        fetch: later(() => Response.json({ a: 1 })),
+        repo: REPO,
+        userAgent: UA,
+      }),
+    ).rejects.toThrow(/unexpected shape \(page 2\)/);
+  });
+  it("keeps the newest releases when it stops at maxPages and refuses a bad maxPages", async () => {
+    const page = (n: number) =>
+      Array.from({ length: 100 }, (_, i) =>
+        release(`data-poe2-9.8.8-r${1000 - n * 100 - i}`, `poe2-9.8.8-r${1000 - n * 100 - i}`),
+      );
+    const fetch: FetchLike = async (url) =>
+      new Response(JSON.stringify(page(Number(new URL(url).searchParams.get("page")))));
+    const list = await listRemoteReleases({ fetch, repo: REPO, userAgent: UA, maxPages: 2 });
+    expect(list).toHaveLength(200);
+    expect(list[0]?.id).toBe("poe2-9.8.8+r900");
+    expect(list.at(-1)?.id).toBe("poe2-9.8.8+r701");
+    for (const maxPages of [0, -1, 2.5, Number.NaN]) {
+      await expect(
+        listRemoteReleases({ fetch, repo: REPO, userAgent: UA, maxPages }),
+      ).rejects.toThrow(/maxPages must be a whole number/);
+    }
+  });
   it("sends the identifiable user agent", async () => {
     let seen: string | undefined;
     await listRemoteReleases({

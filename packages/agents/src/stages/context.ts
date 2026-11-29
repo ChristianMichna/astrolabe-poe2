@@ -10,7 +10,8 @@ export function requestView(r: BuildRequest): JsonValue {
     mainSkillId: r.mainSkillId ?? null,
     mode: r.mode,
     budget: r.budget,
-    preferences: r.preferences,
+    // Absent in some partial requests (tests); JSON leaves it out then, as before.
+    ...(r.preferences === undefined ? {} : { preferences: preferencesView(r.preferences) }),
     exclusions: r.exclusions,
     notes: r.notes ?? null,
   };
@@ -19,4 +20,10 @@ export function requestView(r: BuildRequest): JsonValue {
 /** The request of the run as task context. */
 export function requestContext(ctx: PipelineContext): JsonValue {
   return requestView(ctx.run.request);
+}
+
+/** The preferences as JSON: `pace` is optional since the target build sliders replaced it. */
+function preferencesView(p: BuildRequest["preferences"]): JsonValue {
+  const { pace, ...rest } = p;
+  return pace === undefined ? rest : { ...rest, pace };
 }

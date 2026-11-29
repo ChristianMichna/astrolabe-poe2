@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { compactProvenance } from "./task-context.js";
 import { z } from "zod";
 import type { BuildRequest, CalcOutcome, Finding, RichText } from "@astrolabe/contracts/build";
 import type { CalcProfileId, JsonValue } from "@astrolabe/contracts/common";
@@ -25,6 +26,7 @@ import {
   type TargetPort,
   S5_STEER_KEY,
   S5_TREE_KEY,
+  isGuideSectionKey,
 } from "@astrolabe/agents";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
@@ -659,7 +661,8 @@ export class ForgeEngine {
       type.startsWith(`${stage}.`) ||
       (from !== undefined && (stageNumber(type) ?? -1) > from);
     // Parts of a stage build on each other in order (e.g. S6.stages → S6.notes → S6.plan):
-    // redoing one part drops the parts stored after it.
+    // redoing one part drops the parts stored after it. Guide sections (S9.<section>) are the
+    // exception: each is redone on its own, as with a comment.
     let partDropped = false;
     r.results = Object.fromEntries(
       Object.entries(r.results).filter(([, result]) => {
@@ -667,7 +670,12 @@ export class ForgeEngine {
           partDropped = partDropped || stageNumber(result.type) === from;
           return false;
         }
-        if (partDropped && stage.includes(".") && stageNumber(result.type) === from) {
+        if (
+          partDropped &&
+          stage.includes(".") &&
+          !isGuideSectionKey(stage) &&
+          stageNumber(result.type) === from
+        ) {
           return false;
         }
         return true;
@@ -712,7 +720,7 @@ export class ForgeEngine {
         ? `${spec.instructions} ${COMMENT_INSTRUCTIONS}`
         : spec.instructions,
       promptVersion: spec.promptVersion,
-      context: spec.context,
+      context: compactProvenance(spec.context),
       feedback: r.current.feedback,
       findings: r.current.findings,
       responseSchema: toJsonRecord(z.toJSONSchema(spec.schema, { io: "input" })),

@@ -564,6 +564,182 @@ code {
   color: var(--ef-color-text);
 }
 
+/* Target build priorities: engraved scales, one per slider of config/agents/priorities.json */
+.priorities {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-3);
+  margin: 0;
+  padding: var(--ef-space-4);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  background: var(--ef-color-inset);
+}
+
+.priorities__title {
+  padding: 0 var(--ef-space-2);
+  font-family: var(--ef-font-display);
+  font-size: var(--ef-text-lg);
+  color: var(--ef-color-text-strong);
+}
+
+.priorities__hint {
+  margin: 0;
+  max-width: var(--ef-measure);
+  color: var(--ef-color-text-muted);
+}
+
+.priorities__balance {
+  display: flex;
+  min-height: var(--ef-space-6);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+}
+
+.priorities__segment {
+  flex-basis: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--ef-space-1) var(--ef-space-2);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: flex-grow var(--ef-duration-fast) var(--ef-ease);
+}
+
+.priorities__segment + .priorities__segment {
+  border-left: var(--ef-hairline) solid var(--ef-color-ground);
+}
+
+.priorities__segment--0 {
+  background: var(--ef-color-verdigris);
+  color: var(--ef-color-text-on-accent);
+}
+
+.priorities__segment--1 {
+  background: var(--ef-color-verdigris-dim);
+  color: var(--ef-color-text-on-accent);
+}
+
+.priorities__segment--2 {
+  background: var(--ef-color-verdigris-deep);
+  color: var(--ef-color-text-strong);
+}
+
+.priorities__segment--3 {
+  background: var(--ef-color-surface-3);
+  color: var(--ef-color-text-strong);
+}
+
+.priorities__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--ef-space-4) var(--ef-space-6);
+}
+
+.priority {
+  display: grid;
+  grid-template-columns: minmax(8rem, auto) minmax(8rem, 1fr) 3ch;
+  grid-template-areas:
+    "label range value"
+    "desc desc desc";
+  align-items: center;
+  gap: var(--ef-space-1) var(--ef-space-3);
+  padding-top: var(--ef-space-2);
+  border-top: var(--ef-hairline) solid var(--ef-color-engraving);
+}
+
+.priority__label {
+  grid-area: label;
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text);
+}
+
+.priority__value {
+  grid-area: value;
+  font-family: var(--ef-font-mono);
+  text-align: right;
+  color: var(--ef-color-verdigris-bright);
+}
+
+.priority__desc {
+  grid-area: desc;
+  margin: 0;
+  font-size: var(--ef-text-sm);
+  color: var(--ef-color-text-muted);
+}
+
+/* The scale: a hairline track filled with verdigris up to the position, ticks every tenth. */
+.priority__range {
+  grid-area: range;
+  width: 100%;
+  height: var(--ef-space-6);
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.priority__range::-webkit-slider-runnable-track {
+  height: var(--ef-space-2);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(10% - 1px),
+      var(--ef-color-line) calc(10% - 1px) 10%
+    ),
+    linear-gradient(
+      90deg,
+      var(--ef-color-verdigris-dim) 0 var(--priority-fill, 0%),
+      var(--ef-color-surface-1) var(--priority-fill, 0%) 100%
+    );
+}
+
+.priority__range::-moz-range-track {
+  height: var(--ef-space-2);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: var(--ef-color-surface-1);
+}
+
+.priority__range::-moz-range-progress {
+  height: var(--ef-space-2);
+  background: var(--ef-color-verdigris-dim);
+}
+
+/* Thumb: a lozenge (rotated square), the instrument's pointer; no rounding. */
+.priority__range::-webkit-slider-thumb {
+  width: var(--ef-space-4);
+  height: var(--ef-space-4);
+  margin-top: calc((var(--ef-space-2) - var(--ef-space-4)) / 2 - var(--ef-hairline));
+  border: var(--ef-hairline) solid var(--ef-color-verdigris-bright);
+  background: var(--ef-color-ground);
+  transform: rotate(45deg);
+  appearance: none;
+}
+
+.priority__range::-moz-range-thumb {
+  width: var(--ef-space-3);
+  height: var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-verdigris-bright);
+  border-radius: 0;
+  background: var(--ef-color-ground);
+  transform: rotate(45deg);
+}
+
+.priority__range:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+  outline-offset: 2px;
+}
+
+.priority__range:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--ef-glow-verdigris);
+}
+
 .connect__hint {
   color: var(--ef-color-text-muted);
 }

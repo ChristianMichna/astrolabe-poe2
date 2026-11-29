@@ -106,7 +106,19 @@ liefern gleiche Ergebnisse; Zustände werden je Lauf nur einmal berechnet
   `maxEvaluations`-Budget wie die verschachtelte Suche. Kann sie nicht
   berechnet werden (Fehler oder Budget erschöpft), bleibt die Stufe
   verschachtelt und steht mit Grund in `respecSkipped` des Ergebnisses, statt
-  stillschweigend ohne Prüfung durchzugehen. „Keine Floor-Verletzung dazu"
+  stillschweigend ohne Prüfung durchzugehen. Ist die Neuwahl gemessen, gibt
+  sie mindestens einen Punkt zurück und lehnt die Regel sie ab, steht sie in
+  `respecDeclined` (`RespecDecline`): `stageKey`, `reasons` (jeder verfehlte
+  Teil der Regel als `RespecDeclineReason` aus `@astrolabe/contracts`, in
+  dessen Reihenfolge: `gain_below_threshold`, `score_not_better`,
+  `adds_floor_violation`, `refund_too_large`), `metric` (`rule.metric`),
+  `refunds` (Knoten der Vorstufe, die die Stufe behält) und `allocated` (der
+  Baum der Neuwahl). Zahlen stehen darin nicht, auch nicht der Gewinn: Der
+  Server misst `allocated` in seinen Profilen und bildet den Gewinn als
+  `derived`. Der Eintrag kostet keine zusätzliche Bewertung und ändert keinen
+  Baum; ein angenommener Respec, eine Neuwahl ohne zurückgegebenen Punkt, eine
+  übersprungene Prüfung und eine abgeschaltete oder ausgeschöpfte Regel
+  (`maxRespecs`) erzeugen keinen. „Keine Floor-Verletzung dazu"
   heißt: jede Floor-Metrik, die die Neuwahl verfehlt, verfehlt auch der
   verschachtelte Baum. Leveling-
   Knoten außerhalb des Ziel-Trees gibt es weiter nicht.
