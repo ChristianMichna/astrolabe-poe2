@@ -11,7 +11,12 @@ import { PassiveTreeData, TreeIconAtlas } from "./guide/tree.js";
 import { GuideCommentRequest, GuideCommentsView } from "./guide/comments.js";
 import { GuideFile } from "./guide/file.js";
 import { GuideListView } from "./guide/list.js";
-import { GuidePatchStatusView, GuideTools, PatchStatus } from "./guide/patch-status.js";
+import {
+  GuidePatchStatusView,
+  GuideRemeasure,
+  GuideTools,
+  PatchStatus,
+} from "./guide/patch-status.js";
 import { ForgeTools } from "./forge/tools.js";
 import { EconomyTools, PriceBook } from "./economy/price.js";
 import { CraftTools } from "./craft/sim.js";
@@ -42,6 +47,7 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
   "guide/document": GuideDocument,
   "guide/patch-status": PatchStatus,
   "guide/patch-status-view": GuidePatchStatusView,
+  "guide/remeasure": GuideRemeasure,
   "guide/list": GuideListView,
   "guide/comment-request": GuideCommentRequest,
   "guide/comments-view": GuideCommentsView,

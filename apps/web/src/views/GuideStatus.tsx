@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Badge } from "@astrolabe/ui";
 import type { GuidePatchStatusView, GuideView } from "@astrolabe/contracts/guide";
 import { loadPatchCheck } from "../api/patch-status";
-import { VERDICT } from "./GuidePatchCheck";
+import { REMEASURE_VERDICT, VERDICT } from "./GuidePatchCheck";
 
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
 const formatDate = (iso: string): string => {
@@ -93,6 +93,26 @@ function PatchCheck({
       <>Built on the current game data</>
     ) : (
       <>Not checked yet against {view.releaseId}</>
+    );
+  }
+  if (entry.outcome === undefined) {
+    // Same game data, only Path of Building changed: the line shows the new measurement.
+    const remeasure = entry.remeasure;
+    if (remeasure === undefined) return <>Built on the current game data</>;
+    if (remeasure.kind === "error") {
+      return (
+        <span title={remeasure.message}>
+          <Badge tone="danger">Numbers could not be measured again</Badge>{" "}
+          {formatDate(entry.checkedAt)}
+        </span>
+      );
+    }
+    const measured = REMEASURE_VERDICT[remeasure.status.verdict];
+    return (
+      <>
+        <Badge tone={measured.tone}>{measured.label}</Badge> with Path of Building{" "}
+        {remeasure.status.toPobVersion}, {formatDate(entry.checkedAt)}
+      </>
     );
   }
   if (entry.outcome.kind === "error") {

@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { EntityRef } from "../common/ids.js";
-import { DataReleaseId, IsoDateTime } from "../common/version.js";
+import {
+  CalcId,
+  CalcProfileId,
+  DataReleaseId,
+  IsoDateTime,
+  PobVersion,
+} from "../common/version.js";
 import { FieldChange } from "../catalog/release.js";
 
 /** Version of the PatchStatus layout; bump with a migration. */
@@ -179,11 +185,195 @@ export const PatchCheckOutcome = z.discriminatedUnion("kind", [
 ]);
 export type PatchCheckOutcome = z.infer<typeof PatchCheckOutcome>;
 
-export const GuidePatchCheck = z.object({
-  guideId: z.uuid(),
-  outcome: PatchCheckOutcome,
-  checkedAt: IsoDateTime,
+/** Version of the GuideRemeasure layout; bump with a migration. */
+export const GUIDE_REMEASURE_SCHEMA_VERSION = 1;
+
+/** PoB release tags compare without the leading `v` (`v0.4.0` and `0.4.0` are the same release). */
+export function samePobVersion(a: string, b: string): boolean {
+  return a.replace(/^v/, "") === b.replace(/^v/, "");
+}
+
+/**
+ * How one compared stat differs between the stored and the new result. Only the stat name is
+ * named: both values stay in the two results, which the measurement references by calc id.
+ */
+export const StatDrift = z.object({
+  /** Path of Building output name; which stats are compared comes from config/calc/remeasure.json. */
+  stat: z.string().min(1),
+  /**
+   * `moved`: both results have the stat and it differs beyond the tolerance. `onlyBefore` /
+   * `onlyAfter`: only one of the two results reports the stat.
+   */
+  kind: z.enum(["moved", "onlyBefore", "onlyAfter"]),
 });
+export type StatDrift = z.infer<typeof StatDrift>;
+
+const measured = {
+  /** `ProgressionStage.key` of the measured stage. */
+  stageKey: z.string().min(1),
+  calcProfile: CalcProfileId,
+};
+
+/**
+ * One stored measurement of a stage (one calc profile) calculated again with the current Path of
+ * Building. `failed` when the stored result is missing or the new calculation failed: never a
+ * silent `unchanged`.
+ */
+export const StageRemeasure = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("unchanged"),
+    ...measured,
+    beforeCalcId: CalcId,
+    afterCalcId: CalcId,
+  }),
+  z.object({
+    status: z.literal("moved"),
+    ...measured,
+    beforeCalcId: CalcId,
+    afterCalcId: CalcId,
+    drifts: z.array(StatDrift).min(1),
+  }),
+  z.object({
+    status: z.literal("failed"),
+    ...measured,
+    /** The stored result, if the stage had one. */
+    beforeCalcId: CalcId.optional(),
+    error: z.object({ code: z.string().min(1), message: z.string().min(1) }),
+  }),
+]);
+export type StageRemeasure = z.infer<typeof StageRemeasure>;
+
+/**
+ * Verdict of a re-measurement, derived from the stages: `failed` if any measurement failed (the
+ * guide cannot be confirmed), else `outdated` if any moved, else `current`.
+ */
+export const RemeasureVerdict = z.enum(["current", "outdated", "failed"]);
+export type RemeasureVerdict = z.infer<typeof RemeasureVerdict>;
+
+/** What counted as "moved": the settings of config/calc/remeasure.json the check ran with. */
+export const RemeasureSettings = z.object({
+  version: z.string().min(1),
+  compareStats: z.array(z.string().min(1)).min(1),
+  /** A stat moved when `|after - before| > max(absolute, relative * |before|)`. */
+  tolerance: z.object({
+    relative: z.number().nonnegative(),
+    absolute: z.number().nonnegative(),
+  }),
+});
+export type RemeasureSettings = z.infer<typeof RemeasureSettings>;
+
+/**
+ * The stored measurements of a guide calculated again after the Path of Building version changed
+ * (F-19). The old results stay as they are; the new ones are stored and referenced by calc id.
+ */
+export const GuideRemeasure = z
+  .object({
+    schemaVersion: z.literal(GUIDE_REMEASURE_SCHEMA_VERSION),
+    guideId: z.uuid(),
+    guideRevision: z.int().nonnegative(),
+    /** The version the guide was measured with (`GuideMetadata.pobVersion`). */
+    fromPobVersion: PobVersion,
+    /** The version the app measures with now. */
+    toPobVersion: PobVersion,
+    checkedAt: IsoDateTime,
+    settings: RemeasureSettings,
+    verdict: RemeasureVerdict,
+    stages: z.array(StageRemeasure).min(1),
+  })
+  .superRefine((r, ctx) => {
+    if (samePobVersion(r.fromPobVersion, r.toPobVersion))
+      ctx.addIssue({
+        code: "custom",
+        path: ["toPobVersion"],
+        message: "must differ from fromPobVersion",
+      });
+    const expected: RemeasureVerdict = r.stages.some((s) => s.status === "failed")
+      ? "failed"
+      : r.stages.some((s) => s.status === "moved")
+        ? "outdated"
+        : "current";
+    if (r.verdict !== expected)
+      ctx.addIssue({
+        code: "custom",
+        path: ["verdict"],
+        message: `must be ${expected} for these stages`,
+      });
+    const seen = new Set<string>();
+    r.stages.forEach((s, i) => {
+      const key = `${s.stageKey}\u0000${s.calcProfile}`;
+      if (seen.has(key))
+        ctx.addIssue({
+          code: "custom",
+          path: ["stages", i],
+          message: "stage and calc profile listed twice",
+        });
+      seen.add(key);
+    });
+  });
+export type GuideRemeasure = z.infer<typeof GuideRemeasure>;
+
+/** Why a guide could not be re-measured at all. */
+export const GuideRemeasureErrorCode = z.enum([
+  /** No stored guide with this id. */
+  "guide_not_found",
+  /** The stored guide does not match the contract of this version. */
+  "guide_invalid",
+  /** The app has no Path of Building that fits its data release (catalog-only mode). */
+  "calc_unavailable",
+  /** No stage of the guide has a stored measurement to compare with. */
+  "no_measurements",
+]);
+export type GuideRemeasureErrorCode = z.infer<typeof GuideRemeasureErrorCode>;
+
+/**
+ * Result of the re-measurement of one guide, or the error that stopped it (`internal`: details
+ * only in the app log). An error names what was attempted (PoB version, settings version and,
+ * if the guide could be read, its revision), so the app tries again only when one of them changes
+ * or the player asks for a new check; a result names the same in `status`. Only an `internal`
+ * error for a damaged stored row lacks the attempt; it is tried again on the next check.
+ */
+export const RemeasureOutcome = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("status"), status: GuideRemeasure }),
+  z
+    .object({
+      kind: z.literal("error"),
+      code: z.union([GuideRemeasureErrorCode, z.literal("internal")]),
+      message: z.string().min(1),
+      /** The version the app tried to measure with. */
+      pobVersion: PobVersion.optional(),
+      /** `RemeasureSettings.version` of the attempt. */
+      settingsVersion: z.string().min(1).optional(),
+      /** The revision of the stored guide; absent when the guide could not be read. */
+      guideRevision: z.int().nonnegative().optional(),
+    })
+    .refine(
+      (e) =>
+        e.code === "internal" || (e.pobVersion !== undefined && e.settingsVersion !== undefined),
+      { message: "an error names the attempted PoB and settings version", path: ["pobVersion"] },
+    ),
+]);
+export type RemeasureOutcome = z.infer<typeof RemeasureOutcome>;
+
+export const GuidePatchCheck = z
+  .object({
+    guideId: z.uuid(),
+    /**
+     * The check of the catalog references against the release. Since 0.34.0 absent when the
+     * guide was built with this release and only the Path of Building version changed.
+     */
+    outcome: PatchCheckOutcome.optional(),
+    /**
+     * Since 0.34.0: the stored numbers measured again, present when the guide was measured with
+     * another Path of Building version than the app runs with. Absent: same version (or a check
+     * stored before 0.34.0).
+     */
+    remeasure: RemeasureOutcome.optional(),
+    checkedAt: IsoDateTime,
+  })
+  .refine((c) => c.outcome !== undefined || c.remeasure !== undefined, {
+    message: "a check holds the catalog check, the re-measurement or both",
+    path: ["outcome"],
+  });
 export type GuidePatchCheck = z.infer<typeof GuidePatchCheck>;
 
 /**

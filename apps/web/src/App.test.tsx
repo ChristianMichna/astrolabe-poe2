@@ -291,6 +291,67 @@ describe("saved guide check", () => {
     expect(screen.getByText(/1 removed, 0 changed of 12 entities/)).toBeTruthy();
   });
 
+  it("shows the re-measurement after a Path of Building update, also without a catalog check", async () => {
+    const remeasured = (guideId: string, verdict: string, stages: unknown[]) => ({
+      kind: "status",
+      status: {
+        schemaVersion: 1,
+        guideId,
+        guideRevision: 0,
+        fromPobVersion: "v0.4.0",
+        toPobVersion: "v0.5.0",
+        checkedAt: "2026-11-26T09:00:00.000Z",
+        settings: {
+          version: "remeasure-1",
+          compareStats: ["CombinedDPS"],
+          tolerance: { relative: 0.01, absolute: 0.5 },
+        },
+        verdict,
+        stages,
+      },
+    });
+    openPlanPage(
+      vi.fn(() =>
+        json({
+          ...base,
+          guides: [
+            {
+              ...status(G1, "unaffected"),
+              remeasure: remeasured(G1, "outdated", [
+                {
+                  status: "moved",
+                  stageKey: "act-1",
+                  calcProfile: "mapping",
+                  beforeCalcId: "c1",
+                  afterCalcId: "c2",
+                  drifts: [{ stat: "CombinedDPS", kind: "moved" }],
+                },
+              ]),
+            },
+            {
+              guideId: G2,
+              checkedAt: "2026-11-26T09:00:00.000Z",
+              remeasure: remeasured(G2, "failed", [
+                {
+                  status: "failed",
+                  stageKey: "act-2",
+                  calcProfile: "mapping",
+                  error: { code: "calc_failed", message: "PoB crashed." },
+                },
+              ]),
+            },
+          ],
+        }),
+      ),
+    );
+    expect(await screen.findByText("Numbers outdated")).toBeTruthy();
+    expect(screen.getByText(/act-1 \(mapping\): CombinedDPS/)).toBeTruthy();
+    expect(screen.getByText("Numbers could not be confirmed")).toBeTruthy();
+    expect(
+      screen.getByText(/act-2 \(mapping\) failed: PoB crashed\. \(calc_failed\)/),
+    ).toBeTruthy();
+  });
+
   it("says when the check is switched off instead of showing an empty list", async () => {
     openPlanPage(vi.fn(() => json({ ...base, enabled: false })));
     expect(await screen.findByText("Saved guides are not checked")).toBeTruthy();

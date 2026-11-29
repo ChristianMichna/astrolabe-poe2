@@ -22,6 +22,7 @@ const { values } = parseArgs({
     "pob-root": { type: "string", default: "." },
     optimizer: { type: "string", default: "config/optimizer/tree.json" },
     "craft-config": { type: "string", default: "config/crafting/sim.json" },
+    "remeasure-config": { type: "string", default: "config/calc/remeasure.json" },
     "synergy-config": { type: "string", default: "config/synergy/candidates.json" },
     "synergy-discovery-config": { type: "string", default: "config/synergy/discovery.json" },
     economy: { type: "string" },
@@ -100,6 +101,7 @@ chooseCalc(catalogDir)
       stagesConfigPath: values.stages,
       calc,
       craftConfigPath: values["craft-config"],
+      remeasureConfigPath: values["remeasure-config"],
       synergyConfigPath: values["synergy-config"],
       synergyDiscoveryConfigPath: values["synergy-discovery-config"],
       ...(values.economy === undefined

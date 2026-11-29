@@ -127,6 +127,29 @@ describe("guide status", () => {
     expect(await screen.findByText("Could not be checked")).toBeTruthy();
   });
 
+  it("shows the new measurement when only Path of Building changed", async () => {
+    status({
+      enabled: true,
+      releaseId: view.guide.metadata.dataReleaseId,
+      running: false,
+      guides: [
+        {
+          guideId: view.guide.metadata.guideId,
+          checkedAt: "2026-11-28T10:00:00Z",
+          remeasure: {
+            kind: "error",
+            code: "calc_unavailable",
+            message: "Fixture: no engine",
+            pobVersion: "9.9.9",
+            settingsVersion: "1",
+          },
+        },
+      ],
+    });
+    render(<GuideStatus view={view} />);
+    expect(await screen.findByText("Numbers could not be measured again")).toBeTruthy();
+  });
+
   it("says when the guide has not been checked against newer data", async () => {
     status({ enabled: true, releaseId: "poe2-9.9.9+r9", running: false, guides: [] });
     render(<GuideStatus view={view} />);

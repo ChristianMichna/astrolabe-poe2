@@ -393,6 +393,54 @@ automatisch nach einem Patch.
   nach dem laufenden Guide, bevor er die Datenbank schließt.
 - Die Antwortform ist `GuidePatchStatusView` aus `@astrolabe/contracts` (0.16.0). Eine gespeicherte Zeile, die nicht zum Vertrag passt, erscheint als `internal`-Fehler dieses Guides.
 
+### Neu messen nach einem PoB-Update (contracts 0.34.0)
+
+Wurde ein Guide mit einer anderen Path-of-Building-Version gemessen
+(`GuideMetadata.pobVersion`, `v` am Anfang zählt nicht) als die, mit der die App
+jetzt rechnet, rechnet der Sweep jede gespeicherte Stufen-Messung neu
+(`createGuideRemeasure` in `src/tools/guide-remeasure.ts`): derselbe `BuildState`,
+dasselbe Calc-Profil und die Overrides des gespeicherten Ergebnisses. Das gilt auch,
+wenn das Daten-Release gleich blieb und nur PoB wechselte; dann gibt es keine
+Katalog-Prüfung (`GuidePatchCheck.outcome` fehlt). Verglichen werden die Stats aus
+`config/calc/remeasure.json` (`compareStats`); ein Stat gilt als verschoben, wenn
+`|neu - alt| > max(absolute, relative * |alt|)`, oder wenn ihn nur eines der beiden
+Ergebnisse meldet. Das Ergebnis steht als `GuidePatchCheck.remeasure` neben der
+Katalog-Prüfung (`GuideRemeasure`, Urteil `current`/`outdated`/`failed`, je Stufe und
+Profil `unchanged`/`moved` mit den verschobenen Stats/`failed` mit Code). Werte stehen
+nicht im Befund, nur `beforeCalcId` und `afterCalcId`; die neuen Ergebnisse speichert
+`PersistedCalc`. Die Seite „Plan with Claude" zeigt das Urteil und je Stufe die
+verschobenen Stats oder den Fehler.
+
+- Ohne Vergleich kein „unverändert": Fehlt das gespeicherte Ergebnis
+  (`stored_result_missing`) oder ist es nicht lesbar (`calc_failed`), war die Stufe
+  schon nicht gemessen (`no_stored_result`), nennt das gespeicherte Ergebnis eine
+  andere PoB-Version als der Guide (`stored_version_mismatch`), scheitert die neue
+  Rechnung (Code der Engine), rechnet die Engine mit einer anderen Version
+  (`engine_version_mismatch`), meldet keines der beiden Ergebnisse einen der
+  verglichenen Stats (`no_comparable_stats`, z. B. Tippfehler oder von PoB
+  umbenannt) oder ist ein Wert nicht endlich (`non_finite_stat`), ist die Stufe
+  `failed` und der Guide `failed`, nie `current`. Jeder Stufen-Fehler steht mit
+  Guide, Stufe, Profil und Code im Log (`warn`).
+- Geht es gar nicht, steht ein Fehler da: `calc_unavailable` im Nur-Katalog-Modus
+  (Ziel ist dann die PoB-Version des Daten-Release), `guide_invalid`,
+  `guide_not_found`, `no_measurements`; Unerwartetes als `internal` (Details im Log).
+  Der Fehler nennt den Versuch (`pobVersion`, `settingsVersion`, `guideRevision`).
+- Wiederholt wird eine Neu-Messung nur, wenn sich PoB-Version, Guide-Revision oder
+  `version` der Settings geändert haben, auch nach Fehler oder Urteil `failed`
+  (sonst liefe sie bei jedem Start erneut); `POST /api/guides/patch-status/refresh`
+  erzwingt sie. Eine ältere Zeile ohne Neu-Messung wird nachgeholt, die
+  Katalog-Prüfung bleibt dabei stehen. Umgekehrt bleibt eine gespeicherte
+  Neu-Messung erhalten, wenn nur die Katalog-Prüfung wiederholt wird.
+- Beim Beenden endet die Neu-Messung nach der laufenden Stufe; gespeichert wird dann nichts.
+- Mit calc-fake wird nie neu gemessen (keine PoB-Version). Der Guide selbst bleibt
+  unverändert (keine neue Revision).
+- Die Spalte `patch_checks.remeasure` legt der Store bei alten Datenbanken an (auch
+  wenn zwei Starts es gleichzeitig versuchen). Eine fehlende Katalog-Prüfung steht als
+  JSON `null` in `outcome`.
+- Aktiv mit `--releases-dir` und `--remeasure-config` (Standard
+  `config/calc/remeasure.json`); in `startServer` über `remeasureConfigPath`.
+  Die Desktop-App reicht den Pfad noch nicht durch (eigenes Paket, offen).
+
 ## Abschnitts-Kommentare (F-07)
 
 `GET/POST /api/guides/:guideId/comments` (`GuideCommentsView`, `GuideCommentRequest`). Ein Kommentar

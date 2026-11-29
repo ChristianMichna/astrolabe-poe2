@@ -3,8 +3,11 @@ import { Badge, Button, Callout, Panel, type BadgeTone } from "@astrolabe/ui";
 import type {
   GuidePatchCheck,
   GuidePatchStatusView,
+  PatchCheckOutcome,
   PatchVerdict,
   ReleaseFactChange,
+  RemeasureOutcome,
+  RemeasureVerdict,
 } from "@astrolabe/contracts/guide";
 import { loadPatchCheck, refreshPatchCheck } from "../api/patch-status";
 
@@ -22,6 +25,12 @@ export const VERDICT: Record<PatchVerdict, { tone: BadgeTone; label: string }> =
   unaffected: { tone: "success", label: "Unaffected by the patch" },
   "needs-recalc": { tone: "warning", label: "Needs recalculation" },
   broken: { tone: "danger", label: "Broken: uses removed content" },
+};
+
+export const REMEASURE_VERDICT: Record<RemeasureVerdict, { tone: BadgeTone; label: string }> = {
+  current: { tone: "success", label: "Numbers unchanged" },
+  outdated: { tone: "warning", label: "Numbers outdated" },
+  failed: { tone: "danger", label: "Numbers could not be confirmed" },
 };
 
 const FACT_LABEL: Record<ReleaseFactChange, string> = {
@@ -131,26 +140,75 @@ export function GuidePatchCheckPanel() {
 
 function GuideRow({ guide }: { guide: GuidePatchCheck }) {
   const label = `Guide ${guide.guideId.slice(0, 8)}`;
-  if (guide.outcome.kind === "error") {
+  return (
+    <span>
+      {label} {guide.outcome === undefined ? null : <CatalogCheck outcome={guide.outcome} />}
+      {guide.remeasure === undefined ? null : (
+        <>
+          {" "}
+          <Remeasure outcome={guide.remeasure} />
+        </>
+      )}
+    </span>
+  );
+}
+
+function CatalogCheck({ outcome }: { outcome: PatchCheckOutcome }) {
+  if (outcome.kind === "error") {
     return (
-      <span>
-        {label} <Badge tone="danger">Could not be checked</Badge> {guide.outcome.message} (
-        {guide.outcome.code})
-      </span>
+      <>
+        <Badge tone="danger">Could not be checked</Badge> {outcome.message} ({outcome.code})
+      </>
     );
   }
-  const { status } = guide.outcome;
+  const { status } = outcome;
   const verdict = VERDICT[status.verdict];
   const removed = status.findings.filter((f) => f.impact === "removed").length;
   const changed = status.findings.filter((f) => f.impact === "changed").length;
   const facts = status.factChanges.map((f) => FACT_LABEL[f]);
   return (
-    <span>
-      {label} <Badge tone={verdict.tone}>{verdict.label}</Badge>{" "}
+    <>
+      <Badge tone={verdict.tone}>{verdict.label}</Badge>{" "}
       {status.findings.length > 0
         ? `${number.format(removed)} removed, ${number.format(changed)} changed of ${number.format(status.checkedReferences)} entities.`
         : `${number.format(status.checkedReferences)} entities checked.`}
       {facts.length > 0 ? ` Changed in the game data: ${facts.join(", ")}.` : null}
-    </span>
+    </>
+  );
+}
+
+/** The stored numbers measured again with the new Path of Building; which stats moved, per stage. */
+function Remeasure({ outcome }: { outcome: RemeasureOutcome }) {
+  if (outcome.kind === "error") {
+    return (
+      <>
+        <Badge tone="danger">Numbers could not be measured again</Badge> {outcome.message} (
+        {outcome.code})
+      </>
+    );
+  }
+  const { status } = outcome;
+  const verdict = REMEASURE_VERDICT[status.verdict];
+  const moved = status.stages.filter((s) => s.status === "moved");
+  const failed = status.stages.filter((s) => s.status === "failed");
+  return (
+    <>
+      <Badge tone={verdict.tone}>{verdict.label}</Badge> Path of Building {status.fromPobVersion} to{" "}
+      {status.toPobVersion}.
+      {moved.map((s) => (
+        <span key={`${s.stageKey}:${s.calcProfile}`}>
+          {" "}
+          {s.stageKey} ({s.calcProfile}): {s.drifts.map((d) => d.stat).join(", ")}.
+        </span>
+      ))}
+      {failed.map((s) =>
+        s.status === "failed" ? (
+          <span key={`${s.stageKey}:${s.calcProfile}`}>
+            {" "}
+            {s.stageKey} ({s.calcProfile}) failed: {s.error.message} ({s.error.code}).
+          </span>
+        ) : null,
+      )}
+    </>
   );
 }
