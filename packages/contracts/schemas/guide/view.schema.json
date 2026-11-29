@@ -2670,8 +2670,6 @@
                         "items": {
                           "type": "string",
                           "enum": [
-                            "respecs_disabled",
-                            "respec_limit_reached",
                             "gain_below_threshold",
                             "score_not_better",
                             "adds_floor_violation",

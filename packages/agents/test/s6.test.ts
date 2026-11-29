@@ -187,7 +187,7 @@ describe("S6 stages", () => {
 
   it("carries a respec the rule turned down into the plan and the notes context", async () => {
     const respecDeclined = {
-      reasons: ["respecs_disabled"],
+      reasons: ["gain_below_threshold"],
       metric: "FakeMetric",
       refunds: ["a"],
       alternative: { calcs: { default: { status: "ok", calcId: "calc-alt" } } },
@@ -195,7 +195,10 @@ describe("S6 stages", () => {
     };
     const declined = [tree("early", ["a"]), { ...tree("late", ["a", "b"]), respecDeclined }];
     const stored = StoredStages.parse(JSON.parse(JSON.stringify(declined)));
-    expect(stored.map((t) => t.respecDeclined?.reasons)).toEqual([undefined, ["respecs_disabled"]]);
+    expect(stored.map((t) => t.respecDeclined?.reasons)).toEqual([
+      undefined,
+      ["gain_below_threshold"],
+    ]);
     const notes = {
       stages: ["early", "late"].map((key) => ({
         key,

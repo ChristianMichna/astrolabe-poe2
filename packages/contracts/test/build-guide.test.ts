@@ -245,7 +245,7 @@ describe("stages", () => {
       },
     } as const;
     const declined = {
-      reasons: ["respecs_disabled", "gain_below_threshold"],
+      reasons: ["refund_too_large", "gain_below_threshold"],
       metric: "FixtureMetric",
       refunds: ["fixture_node_1"],
       alternative: { calcs: { "fixture-profile": { status: "ok", calcId: altCalc } } },
@@ -259,7 +259,7 @@ describe("stages", () => {
       const parsed = withDeclined(declined);
       expect(parsed.error).toBeUndefined();
       expect(parsed.data?.respecDeclined?.reasons).toEqual([
-        "respecs_disabled",
+        "refund_too_large",
         "gain_below_threshold",
       ]);
       const uncalibrated = { status: "uncalibrated", reason: "fixture" };
@@ -285,8 +285,39 @@ describe("stages", () => {
         source: { ...gain.source, inputs: [pob, { ...pob, calcId: "calc-other" }] },
       };
       expect(withDeclined({ ...declined, gain: notAlternative }).success).toBe(false);
+      const notStage = {
+        ...gain,
+        source: {
+          ...gain.source,
+          inputs: [{ ...pob, calcId: "calc-other" }, gain.source.inputs[1]],
+        },
+      };
+      expect(withDeclined({ ...declined, gain: notStage }).success).toBe(false);
       const fromPob = { status: "ok", value: 0.5, source: pob };
       expect(withDeclined({ ...declined, gain: fromPob }).success).toBe(false);
+    });
+
+    it("needs the stage's own calculation to be ok and different from the re-pick's", () => {
+      const failed = { status: "failed", error: { code: "fixture", message: "fixture" } };
+      expect(withDeclined(declined, { calcs: { "fixture-profile": failed } }).success).toBe(false);
+      // The re-pick measured under the stage's calcId: one calculation counted twice.
+      const sameCalc = {
+        ...declined,
+        alternative: { calcs: { "fixture-profile": calcOk } },
+        gain: { ...gain, source: { ...gain.source, inputs: [pob, pob] } },
+      };
+      expect(withDeclined(sameCalc).success).toBe(false);
+    });
+
+    it("measures the re-pick at least once, only with profiles of the stage", () => {
+      expect(withDeclined({ ...declined, alternative: { calcs: {} } }).success).toBe(false);
+      const otherProfile = {
+        ...declined,
+        alternative: { calcs: { "other-profile": { status: "ok", calcId: altCalc } } },
+      };
+      expect(withDeclined(otherProfile).success).toBe(false);
+      const uncalibrated = { status: "uncalibrated", reason: "fixture" };
+      expect(withDeclined({ ...otherProfile, gain: uncalibrated }).success).toBe(false);
     });
 
     it("refunds stay allocated and exclude respecs or a skipped check in the stage", () => {

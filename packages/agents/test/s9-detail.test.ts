@@ -7,7 +7,7 @@ import type {
 } from "@astrolabe/contracts/build";
 import type { PipelineContext } from "../src/pipeline.js";
 import type { StageConfig } from "../src/config.js";
-import { StageGuide } from "@astrolabe/contracts/build";
+import { RespecDeclined, StageGuide } from "@astrolabe/contracts/build";
 import { GuideBlock } from "@astrolabe/contracts/guide";
 import { depthCheck } from "../src/stages/s9-guide.js";
 import {
@@ -113,13 +113,22 @@ describe("S9 detail pass", () => {
   });
 
   it("shows the stage guide why the stage stays nested, and nothing for a stage without it", () => {
-    const respecDeclined = { reasons: ["respecs_disabled"], metric: "FakeMetric" };
+    // A complete declined respec; a stage carries either it or a skipped check, never both.
+    const respecDeclined = RespecDeclined.parse({
+      reasons: ["gain_below_threshold"],
+      metric: "FakeMetric",
+      refunds: ["fixture_node"],
+      alternative: { calcs: { default: { status: "ok", calcId: "calc-alt" } } },
+      gain: { status: "uncalibrated", reason: "fixture" },
+    });
+    const [first, second] = plans.progression.stages;
     const withRespec = {
       ...plans,
       progression: {
         stages: [
-          plans.progression.stages[0],
-          { ...plans.progression.stages[1], respecDeclined, respecSkipped: "evaluation_budget" },
+          { ...first, respecSkipped: "evaluation_budget" },
+          { ...second, respecDeclined },
+          stage("s-three", [skill("a", "GemA")]),
         ],
       } as ProgressionPlan,
     };
@@ -131,12 +140,12 @@ describe("S9 detail pass", () => {
       };
       return spec.context.stage;
     };
-    expect(contextOf("s-two")).toMatchObject({
-      respecDeclined,
-      respecSkipped: "evaluation_budget",
-    });
+    expect(contextOf("s-one")).toMatchObject({ respecSkipped: "evaluation_budget" });
     expect(contextOf("s-one")).not.toHaveProperty("respecDeclined");
-    expect(contextOf("s-one")).not.toHaveProperty("respecSkipped");
+    expect(contextOf("s-two")).toMatchObject({ respecDeclined });
+    expect(contextOf("s-two")).not.toHaveProperty("respecSkipped");
+    expect(contextOf("s-three")).not.toHaveProperty("respecDeclined");
+    expect(contextOf("s-three")).not.toHaveProperty("respecSkipped");
   });
 
   it("merges stored detail prose into the plans, and leaves them alone when the pass is off", () => {
