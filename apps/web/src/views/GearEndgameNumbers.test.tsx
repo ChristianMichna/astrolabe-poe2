@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { GearPlan } from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
-import { GearEndgameNumbers } from "./GearEndgameNumbers";
+import { GearEndgameNumbers, isEndgameGearTier } from "./GearEndgameNumbers";
 import { GUIDE_STATS, GuideStatsConfig } from "../guide/guide-stats";
 import raw from "../../../../config/web/guide-stats.json";
 
@@ -83,5 +83,12 @@ describe("guide-stats config", () => {
     expect(GuideStatsConfig.safeParse({ ...raw, calcProfiles: ["not-a-profile"] }).success).toBe(
       false,
     );
+  });
+
+  it("belongs to the last gear tier only, never to an earlier budget tier", () => {
+    const tiers = [tierWith({}), { ...tierWith({}), budgetTier: "fixture-next" }];
+    expect(isEndgameGearTier(tiers, "fixture-next")).toBe(true);
+    expect(isEndgameGearTier(tiers, "fixture-top")).toBe(false);
+    expect(isEndgameGearTier([], "fixture-top")).toBe(false);
   });
 });

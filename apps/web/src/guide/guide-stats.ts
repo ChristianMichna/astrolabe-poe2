@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { CalcOutcome, ProgressionStage } from "@astrolabe/contracts/build";
+import { CalcProfileId } from "@astrolabe/contracts/common";
 import raw from "../../../../config/web/guide-stats.json";
 
 /** Ids of the calc profiles in config/calc-profiles/ (read at build time, no other coupling). */
@@ -10,14 +11,11 @@ const KNOWN_PROFILES: readonly string[] = Object.values(
   }),
 );
 
-/** The engine numbers shown per stage (config/web/guide-stats.json), checked when the app starts. */
-const KnownProfile = z
-  .string()
-  .min(1)
-  .refine((id) => KNOWN_PROFILES.includes(id), {
-    message: "is not a calc profile of config/calc-profiles/",
-  });
+const KnownProfile = CalcProfileId.refine((id) => KNOWN_PROFILES.includes(id), {
+  message: "is not a calc profile of config/calc-profiles/",
+});
 
+/** The engine numbers shown per stage (config/web/guide-stats.json), checked when the app starts. */
 const GuideStatsConfig = z.object({
   calcProfiles: z.array(KnownProfile).min(1),
   /**

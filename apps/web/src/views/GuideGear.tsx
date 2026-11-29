@@ -15,7 +15,7 @@ import {
 import { SectionComments } from "./SectionComments";
 import { GearMatrix } from "./GearMatrix";
 import { GearNextUpgrades } from "./GearNextUpgrades";
-import { GearEndgameNumbers } from "./GearEndgameNumbers";
+import { GearEndgameNumbers, isEndgameGearTier } from "./GearEndgameNumbers";
 import { stageSpan, stagesOfTier } from "../guide/stage-budget";
 
 /*
@@ -154,8 +154,6 @@ export function GearSection({
     );
   }
   const stage = stages.find((s) => s.key === stageKey);
-  // The last tier is the endgame build with its gear; S7 measures only it with the extra profiles.
-  const lastTier = view.guide.gear.tiers.at(-1)?.budgetTier;
   return (
     <Panel title="Gear" kicker="By budget">
       {stage === undefined || stageTier === undefined ? null : (
@@ -209,7 +207,7 @@ export function GearSection({
                     </p>
                   )}
                   <TierGear entries={view.gear.filter((g) => g.budgetTier === id)} view={view} />
-                  {id === lastTier && plan !== undefined ? (
+                  {plan !== undefined && isEndgameGearTier(view.guide.gear.tiers, id) ? (
                     <GearEndgameNumbers tier={plan} view={view} />
                   ) : null}
                   <GearNextUpgrades list={plan?.nextUpgrades} view={view} />

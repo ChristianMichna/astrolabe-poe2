@@ -13,6 +13,11 @@ import { type Measurement, shownStats, statState } from "../guide/stat-state";
 
 type Tier = GearPlan["tiers"][number];
 
+/** Only the last gear tier is the endgame build with its gear; S7 measures only it with these. */
+export function isEndgameGearTier(tiers: readonly Tier[], budgetTier: string): boolean {
+  return tiers.length > 0 && tiers.at(-1)?.budgetTier === budgetTier;
+}
+
 export function GearEndgameNumbers({ tier, view }: { tier: Tier; view: GuideView }) {
   return (
     <>
@@ -22,6 +27,7 @@ export function GearEndgameNumbers({ tier, view }: { tier: Tier; view: GuideView
         return (
           <Panel
             key={extra.profile}
+            variant="recessed"
             title={extra.label}
             kicker={`Profile ${extra.profile} · measured with the ${tier.budgetTier} gear`}
           >
