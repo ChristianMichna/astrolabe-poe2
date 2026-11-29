@@ -44,6 +44,8 @@ export interface StartServicesOptions {
   exampleGuidesDir?: string;
   /** Crafting simulator settings; enables craft_simulate. */
   craftConfigPath?: string;
+  /** Tolerances for measuring stored guides again after a Path of Building update; without them the patch check skips that. */
+  remeasureConfigPath?: string;
   /** Synergy candidate search settings; synergy_lookup returns candidates only with them. */
   synergyConfigPath?: string;
   /** Thresholds of the S7 synergy measurement; without them S7 measures no synergies. */
@@ -167,6 +169,9 @@ export async function startServices(options: StartServicesOptions): Promise<Serv
       ...(options.craftConfigPath === undefined
         ? {}
         : { craftConfigPath: options.craftConfigPath }),
+      ...(options.remeasureConfigPath === undefined
+        ? {}
+        : { remeasureConfigPath: options.remeasureConfigPath }),
       ...(options.synergyConfigPath === undefined
         ? {}
         : { synergyConfigPath: options.synergyConfigPath }),
