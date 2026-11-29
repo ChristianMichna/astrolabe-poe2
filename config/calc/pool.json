@@ -8,6 +8,7 @@
   "recycleAfterRequests": 2000,
   "fastTreeEval": true,
   "fastTreeChunk": 8,
+  "fastTreeMaxFailures": 3,
   "maxStartFailures": 3,
   "restartBackoffMs": 1000,
   "stopGraceMs": 5000,

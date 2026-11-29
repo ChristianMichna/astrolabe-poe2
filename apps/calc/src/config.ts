@@ -27,6 +27,11 @@ export const PoolConfig = z
     fastTreeEval: z.boolean(),
     /** Candidates per worker request on the fast path (one request = one build restore check batch). */
     fastTreeChunk: z.int().positive(),
+    /**
+     * Fast-path chunks of one build that may drift or fail before that build stays on the slow
+     * path for good: a chunk that is thrown away costs its fast attempt on top of the slow run.
+     */
+    fastTreeMaxFailures: z.int().positive(),
     /** LuaJIT collector settings (collectgarbage setpause/setstepmul): memory vs. speed. */
     luaGc: z.object({ pause: z.int().positive(), stepmul: z.int().positive() }).strict(),
   })

@@ -37,7 +37,22 @@ export type PoolEvent =
   /** A fast-path chunk did not restore the tree exactly; its candidates were calculated the slow way. */
   | { type: "tree-drift"; candidates: number }
   /** A fast-path chunk failed (worker error or unreadable answer); calculated the slow way. */
-  | { type: "tree-fallback"; candidates: number; reason: string };
+  | { type: "tree-fallback"; candidates: number; reason: string }
+  /** A build drifted or failed on the fast path too often; its tree candidates now take the slow path. */
+  | { type: "tree-fast-disabled"; handle: string; failures: number }
+  /** Timing of one `calc.evalBatch`, to see where a slow search spends its time. */
+  | {
+      type: "batch-timed";
+      candidates: number;
+      fast: number;
+      slow: number;
+      /** Time for the base calculation (includes loading the build into a worker). */
+      baseMs: number;
+      /** Time from the end of the base calculation to the last candidate. */
+      candidatesMs: number;
+      /** Time the fast chunks spent in worker requests, summed over lanes. */
+      chunkMs: number;
+    };
 
 const TemplateResult = z.object({ payload: z.string().min(1) });
 
@@ -137,6 +152,8 @@ export class CalcPool {
   private readonly slots: Slot[] = [];
   private readonly waiters: Waiter[] = [];
   private readonly builds = new Map<string, StoredBuild>();
+  /** Fast-path chunks that drifted or failed, per build handle. */
+  private readonly fastFailures = new Map<string, number>();
   private nextHandle = 1;
   private closed = false;
   private readonly timers = new Set<NodeJS.Timeout>();
@@ -360,6 +377,7 @@ export class CalcPool {
    * A failing candidate is reported on its own and does not fail the batch.
    */
   private async evalBatch(p: CalcParams<"calc.evalBatch">): Promise<unknown> {
+    const startedAt = Date.now();
     const keys = p.candidates.map((c) => c.key);
     const dup = [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
     if (dup.length > 0) {
@@ -378,6 +396,8 @@ export class CalcPool {
         missing.join(", "),
       );
     }
+    const baseDoneAt = Date.now();
+    let chunkMs = 0;
     const results = new Array<CalcResultOf<"calc.evalBatch">["results"][number]>(
       p.candidates.length,
     );
@@ -385,18 +405,24 @@ export class CalcPool {
     // is patched into its own build state.
     const fast: number[] = [];
     const slow: number[] = [];
+    const fastAllowed =
+      this.opts.config.fastTreeEval &&
+      (this.fastFailures.get(p.handle) ?? 0) < this.opts.config.fastTreeMaxFailures;
     for (const [i, candidate] of p.candidates.entries()) {
       const treeOnly = candidate.ops.every(
         (op) => op.op === "allocateNodes" || op.op === "deallocateNodes",
       );
-      (this.opts.config.fastTreeEval && treeOnly ? fast : slow).push(i);
+      (fastAllowed && treeOnly ? fast : slow).push(i);
     }
     const chunkSize = this.opts.config.fastTreeChunk;
     const jobs: (() => Promise<void>)[] = [];
     for (let at = 0; at < fast.length; at += chunkSize) {
       const chunk = fast.slice(at, at + chunkSize);
       jobs.push(async () => {
-        for (const [index, result] of await this.evalTreeChunk(p, base, chunk)) {
+        const chunkStart = Date.now();
+        const done = await this.evalTreeChunk(p, base, chunk);
+        chunkMs += Date.now() - chunkStart;
+        for (const [index, result] of done) {
           results[index] = result;
         }
       });
@@ -423,6 +449,15 @@ export class CalcPool {
       }
     });
     await Promise.all(lanes);
+    this.emit({
+      type: "batch-timed",
+      candidates: p.candidates.length,
+      fast: fast.length,
+      slow: slow.length,
+      baseMs: baseDoneAt - startedAt,
+      candidatesMs: Date.now() - baseDoneAt,
+      chunkMs,
+    });
     return { base, results };
   }
 
@@ -571,6 +606,7 @@ export class CalcPool {
       // One failing chunk must not fail the batch, like a failing candidate on the slow path.
       if (this.closed || !(error instanceof CalcServiceError)) throw error;
       this.emit({ type: "tree-fallback", candidates: chosen.length, reason: error.message });
+      this.noteFastFailure(p.handle);
       return slowWay();
     }
     if (!parsed.success || parsed.data.results.length !== chosen.length) {
@@ -579,11 +615,13 @@ export class CalcPool {
         candidates: chosen.length,
         reason: parsed.success ? "wrong number of results" : parsed.error.message,
       });
+      this.noteFastFailure(p.handle);
       return slowWay();
     }
     if (parsed.data.drifted) {
       // The worker reloaded the build. Nothing from this chunk is used: calculate it the slow way.
       this.emit({ type: "tree-drift", candidates: chosen.length });
+      this.noteFastFailure(p.handle);
       return slowWay();
     }
     return parsed.data.results.map(
@@ -620,6 +658,15 @@ export class CalcPool {
         return [index, { key: candidate.key, ok: true, calcId: `calc-${id}` as CalcId, deltas }];
       },
     );
+  }
+
+  /** Counts a thrown-away fast chunk; past the limit the build stays on the slow path. */
+  private noteFastFailure(handle: string): void {
+    const failures = (this.fastFailures.get(handle) ?? 0) + 1;
+    this.fastFailures.set(handle, failures);
+    if (failures === this.opts.config.fastTreeMaxFailures) {
+      this.emit({ type: "tree-fast-disabled", handle, failures });
+    }
   }
 
   private async evalCandidate(
@@ -668,6 +715,7 @@ export class CalcPool {
   }
 
   private release(p: CalcParams<"build.release">): unknown {
+    this.fastFailures.delete(p.handle);
     if (!this.builds.delete(p.handle)) {
       throw new CalcServiceError("unknown_handle", "Unknown build handle", p.handle);
     }

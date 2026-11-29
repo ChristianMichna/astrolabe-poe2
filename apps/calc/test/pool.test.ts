@@ -26,6 +26,7 @@ const BASE_CONFIG: CalcPoolOptions["config"] = {
   recycleAfterRequests: 1_000,
   fastTreeEval: true,
   fastTreeChunk: 4,
+  fastTreeMaxFailures: 3,
   maxStartFailures: 2,
   restartBackoffMs: 10,
   stopGraceMs: 1_000,
@@ -340,6 +341,37 @@ describe("CalcPool with the fake worker", () => {
       expect(events.filter((e) => e.type === "tree-drift")).toHaveLength(1);
       for (const r of res.results) expect(r.ok && r.deltas.FakeFast).toBe(0);
       expect(pool.status().builds).toBe(1);
+    });
+
+    it("keeps a build on the slow path after too many drifted chunks, with the same results", async () => {
+      const { pool, events } = await fakePool({ fastTreeMaxFailures: 2 }, { size: 2 });
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      const batch = () =>
+        pool.request("calc.evalBatch", {
+          handle,
+          profile: "as-saved",
+          metrics: ["FakeLength", "FakeFast"],
+          candidates: [tree("ok", "31"), tree("drift", "driftNode")],
+        });
+      const first = await batch();
+      const second = await batch();
+      // the second failure reaches the limit; from then on the fast path is not tried
+      const third = await batch();
+      const fourth = await batch();
+      expect(events.filter((e) => e.type === "tree-drift")).toHaveLength(2);
+      expect(events.filter((e) => e.type === "tree-fast-disabled")).toHaveLength(1);
+      expect(third.results).toEqual(first.results);
+      expect(fourth.results).toEqual(second.results);
+      for (const r of third.results) expect(r.ok && r.deltas.FakeFast).toBe(0);
+      // another build starts with a clean count
+      const other = await pool.request("build.load", { format: "xml", payload: XML });
+      await pool.request("calc.evalBatch", {
+        handle: other.handle,
+        profile: "as-saved",
+        metrics: ["FakeFast"],
+        candidates: [tree("drift", "driftNode")],
+      });
+      expect(events.filter((e) => e.type === "tree-drift")).toHaveLength(3);
     });
 
     it("does not fail the batch when a fast chunk fails; its candidates are calculated the slow way", async () => {
