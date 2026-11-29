@@ -62,13 +62,33 @@ export const RubricRule = z
   });
 export type RubricRule = z.infer<typeof RubricRule>;
 
-export const RubricQuestion = z.object({
-  id,
-  section: z.enum(RUBRIC_SECTIONS),
-  /** What the judge decides, as a yes/no question about the section. */
-  question: z.string().min(1).max(400),
-  returnTo: ReturnTo,
+/**
+ * A calibration example of a question: a short invented passage with the verdict a careful reviewer
+ * gives and why. Examples use placeholders such as <MainSkill> instead of game entities and never
+ * hold digits, so they carry no game knowledge and no numbers; they only show where the bar is.
+ */
+export const RubricExample = z.object({
+  met: z.boolean(),
+  text: z.string().min(1).max(700).regex(/^\D*$/, { message: "no digits in examples" }),
+  why: z.string().min(1).max(300).regex(/^\D*$/, { message: "no digits in examples" }),
 });
+export type RubricExample = z.infer<typeof RubricExample>;
+
+export const RubricQuestion = z
+  .object({
+    id,
+    section: z.enum(RUBRIC_SECTIONS),
+    /** What the judge decides, as a yes/no question about the section. */
+    question: z.string().min(1).max(400),
+    returnTo: ReturnTo,
+    /** Calibration: at least one passage that meets the question and one that does not. */
+    examples: z.array(RubricExample).max(4).optional(),
+  })
+  .refine(
+    (q) =>
+      q.examples === undefined || (q.examples.some((e) => e.met) && q.examples.some((e) => !e.met)),
+    { message: "examples need one passage that meets the question and one that does not" },
+  );
 export type RubricQuestion = z.infer<typeof RubricQuestion>;
 
 export const QualityRubric = z
@@ -177,6 +197,37 @@ export function returnTarget(
   }
 }
 
+/** One measured rule held against one place of a draft (every place a rule's path matches). */
+export interface RubricCheck {
+  readonly rule: RubricRule;
+  /** JSON pointer of the matched place. */
+  readonly pointer: string;
+  /** Entries or words found there. */
+  readonly have: number;
+  readonly met: boolean;
+  /** The objects on the way down, outermost first. */
+  readonly ancestors: readonly unknown[];
+}
+
+/**
+ * Every place each measured rule applies to, met or not. The base of the G7 findings and of the
+ * quality share in the guide benchmark (evals/guides): met checks over all checks.
+ */
+export function rubricChecks(
+  draft: unknown,
+  rubric: QualityRubric,
+  only?: (rule: RubricRule) => boolean,
+): RubricCheck[] {
+  return rubric.rules
+    .filter((r) => only === undefined || only(r))
+    .flatMap((rule) =>
+      matchPath(draft, rule.path).map((m) => {
+        const have = rule.measure === "count" ? countOf(m.value) : wordsOf(m.value);
+        return { rule, pointer: m.pointer, have, met: have >= rule.min, ancestors: m.ancestors };
+      }),
+    );
+}
+
 /**
  * The measured rules against a draft (or a part of one). `only` limits the rules to a path prefix,
  * so a task can hold its own answer to the rules for its part. Findings are gate G7.
@@ -187,26 +238,20 @@ export function measureRubric(
   keys: Parameters<typeof returnTarget>[2],
   only?: (rule: RubricRule) => boolean,
 ): Finding[] {
-  return rubric.rules
-    .filter((r) => only === undefined || only(r))
-    .flatMap((rule) =>
-      matchPath(draft, rule.path).flatMap((m) => {
-        const have = rule.measure === "count" ? countOf(m.value) : wordsOf(m.value);
-        if (have >= rule.min) return [];
-        const returnTo = returnTarget(rule.returnTo, m.ancestors, keys);
-        const unit = rule.measure === "count" ? "entries" : "words";
-        return [
-          {
-            gate: "G7" as const,
-            severity: "error" as const,
-            code: `rubric-${rule.id}`.slice(0, 64),
-            message: `${rule.description} It has ${String(have)} ${unit}; the guide quality rubric asks for at least ${String(rule.min)}.`,
-            path: m.pointer,
-            ...(returnTo === undefined ? {} : { returnTo }),
-          },
-        ];
-      }),
-    );
+  return rubricChecks(draft, rubric, only)
+    .filter((c) => !c.met)
+    .map(({ rule, have, ancestors, pointer }) => {
+      const returnTo = returnTarget(rule.returnTo, ancestors, keys);
+      const unit = rule.measure === "count" ? "entries" : "words";
+      return {
+        gate: "G7" as const,
+        severity: "error" as const,
+        code: `rubric-${rule.id}`.slice(0, 64),
+        message: `${rule.description} It has ${String(have)} ${unit}; the guide quality rubric asks for at least ${String(rule.min)}.`,
+        path: pointer,
+        ...(returnTo === undefined ? {} : { returnTo }),
+      };
+    });
 }
 
 const NO_KEYS = {

@@ -127,6 +127,25 @@ describe.skipIf(!havePob)("calc pool with headless Path of Building", () => {
     await pool.request("build.release", { handle });
   });
 
+  it("names the item slot or passive behind each unsupported line", async () => {
+    const xml = await golden("pobb-ljOBlCON5WGB");
+    const { handle } = await pool.request("build.load", { format: "xml", payload: xml });
+    const res = await pool.request("calc.stats", { handle, profile: "as-saved" });
+    expect(res.unsupportedModSources).toBeDefined();
+    const sourced = res.unsupportedModSources ?? [];
+    expect(sourced.map((m) => m.line)).toEqual(res.unsupportedMods);
+    for (const m of sourced) expect(m.sources.length).toBeGreaterThan(0);
+    // This golden build has unsupported lines, so the gate does not pass.
+    expect(sourced.length).toBeGreaterThan(0);
+    const kinds = new Set(sourced.flatMap((m) => m.sources.map((s) => s.kind)));
+    expect(kinds.size).toBeGreaterThan(0);
+    const validated = await pool.request("calc.validate", { handle });
+    expect(validated.unsupportedMods).toEqual(sourced);
+    expect(validated.ok).toBe(false);
+    for (const f of validated.findings) expect(["pob_warning", "calc_notice"]).toContain(f.code);
+    await pool.request("build.release", { handle });
+  });
+
   it("rejects bad builds and bad profiles with clear kinds", async () => {
     await expect(
       pool.request("build.load", {

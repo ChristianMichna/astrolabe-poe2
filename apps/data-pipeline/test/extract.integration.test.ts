@@ -91,6 +91,40 @@ describe.skipIf(!hasPob)("extractRaw (real PoB)", () => {
     }
   });
 
+  it("extracts PoB's parsed modifiers with signs and names, never values", async () => {
+    const out = await mkdtemp(join(tmpdir(), "ef-mods-"));
+    const modSources = pobSourcesSchema.parse({
+      kinds: [
+        { kind: "modModifiers", sources: [{ loader: "modModifiers", file: "Data/ModItem.lua" }] },
+        { kind: "uniqueModifiers", sources: [{ loader: "uniqueModifiers" }] },
+      ],
+    });
+    await extractRaw(pob, modSources, out);
+    const signs = new Set<unknown>();
+    const numbersOutsideLine: string[] = [];
+    const walk = (v: unknown, path: string): void => {
+      // line positions and variant indices are ids, not game values
+      if (typeof v === "number" && !/\.line$|\.variants\[\d+\]$/.test(path))
+        numbersOutsideLine.push(path);
+      if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${String(i)}]`));
+      else if (typeof v === "object" && v !== null)
+        for (const [k, x] of Object.entries(v)) {
+          if (k === "sign") signs.add(x);
+          walk(x, `${path}.${k}`);
+        }
+    };
+    for (const kind of ["modModifiers", "uniqueModifiers"]) {
+      const shard = JSON.parse(await readFile(join(out, `${kind}.json`), "utf8")) as {
+        entities: Record<string, unknown>;
+      };
+      expect(Object.keys(shard.entities).length).toBeGreaterThan(0);
+      walk(shard.entities, kind);
+    }
+    expect(numbersOutsideLine.slice(0, 5)).toEqual([]);
+    for (const s of signs) expect(["positive", "negative", "zero", "mixed"]).toContain(s);
+    expect(signs.has("positive")).toBe(true);
+  });
+
   it("reports PoB errors instead of writing partial output", async () => {
     const out = await mkdtemp(join(tmpdir(), "ef-err-"));
     const broken = pobSourcesSchema.parse({

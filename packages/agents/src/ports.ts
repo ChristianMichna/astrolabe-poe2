@@ -135,7 +135,7 @@ export interface ProgressionRequest {
   candidate: ArchetypeCandidate;
   target: TargetBuild;
   /** `level` is the stage's character level; each stage is measured at it. */
-  stages: readonly { key: string; budget: number; level: number }[];
+  stages: readonly { key: string; budget: number; level: number; respecMinGainRatio?: number }[];
 }
 
 /** One stage of the progression: nested tree, allocation order and a measurement per profile. */

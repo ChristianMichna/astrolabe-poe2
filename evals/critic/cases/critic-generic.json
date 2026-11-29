@@ -1,0 +1,15 @@
+{
+  "id": "critic-generic",
+  "kind": "critic",
+  "description": "Advice that would fit any build.",
+  "section": "playstyle",
+  "content": {
+    "rotation": [
+      {
+        "type": "text",
+        "text": "Stay mobile, avoid big hits and kill enemies quickly."
+      }
+    ]
+  },
+  "expectedKinds": ["generic"]
+}

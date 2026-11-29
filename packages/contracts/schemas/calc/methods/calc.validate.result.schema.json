@@ -31,7 +31,61 @@
     "unsupportedMods": {
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sources": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "item"
+                    },
+                    "slot": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "slot"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "passive"
+                    },
+                    "nodeId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512,
+                      "description": "Passive skill id – internal game id from the data release"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "nodeId"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "line",
+          "sources"
+        ]
       }
     }
   },

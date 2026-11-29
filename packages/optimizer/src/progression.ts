@@ -13,6 +13,25 @@ export interface ProgressionStageInput {
   budget: number;
   /** Replaces the plan's objective for this stage (e.g. more life early on). */
   objective?: Objective;
+  /**
+   * Relative gain on the rule's metric that lets this stage respec (1 = double).
+   * Without it the stage never respecs. Only used when the input has a `respec` rule.
+   */
+  respecMinGainRatio?: number;
+}
+
+/**
+ * When a respec is worth it. The default is none: stages extend the previous
+ * one. A stage may only respec when the freely re-picked tree is better by
+ * the stage's `respecMinGainRatio` on `metric` and in the objective's total,
+ * adds no floor violation, refunds at most `maxRefund` points, and fewer than
+ * `maxRespecs` respecs were used before.
+ */
+export interface RespecRule {
+  maxRespecs: number;
+  maxRefund: number;
+  /** PoB output the gain is measured on, e.g. the one the plan's objective weighs most. */
+  metric: string;
 }
 
 export interface ProgressionInput {
@@ -25,6 +44,7 @@ export interface ProgressionInput {
   evaluator: TreeEvaluator;
   config: OptimizerConfig;
   priorityNodeIds?: readonly PassiveNodeId[];
+  respec?: RespecRule;
   signal?: AbortSignal;
 }
 
@@ -35,7 +55,7 @@ export interface ProgressionStageResult {
   allocated: PassiveNodeId[];
   /** Nodes new in this stage, in the order to allocate them. */
   allocationOrder: PassiveNodeId[];
-  /** Always empty: stages are nested, nothing is respecced. */
+  /** Nodes of the previous stage given up here; empty unless the respec rule allowed it. */
   respecs: PassiveNodeId[];
   unspent: number;
   metrics: Metrics;
@@ -45,8 +65,16 @@ export interface ProgressionStageResult {
   stoppedBy: StopReason;
 }
 
+/** A stage whose respec check could not run; it stays nested, but the result says so. */
+export interface RespecSkip {
+  stageKey: string;
+  reason: "evaluation_failed" | "evaluation_budget";
+}
+
 export interface ProgressionResult {
   stages: ProgressionStageResult[];
+  /** Stages that may respec but whose free re-pick could not be calculated. */
+  respecSkipped: RespecSkip[];
   evaluations: number;
   failedEvaluations: { nodeCount: number; error: { kind: string; detail?: string } }[];
   failedEvaluationCount: number;
@@ -55,7 +83,8 @@ export interface ProgressionResult {
 /**
  * Orders the endgame tree into stages: each stage extends the previous one
  * by the nodes of the target tree that PoB measures as most valuable for the
- * stage's objective, so no respec is needed.
+ * stage's objective, so no respec is needed. A `respec` rule lets a stage
+ * re-pick its tree when that gains a lot (see `RespecRule`).
  */
 export async function optimizeProgression(input: ProgressionInput): Promise<ProgressionResult> {
   const { graph, config } = input;
@@ -89,12 +118,27 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
     previous = stage.budget;
   }
 
+  const rule = input.respec;
+  if (
+    rule !== undefined &&
+    (!Number.isInteger(rule.maxRespecs) ||
+      rule.maxRespecs < 0 ||
+      !Number.isInteger(rule.maxRefund) ||
+      rule.maxRefund < 0 ||
+      input.stages.some((s) => s.respecMinGainRatio !== undefined && !(s.respecMinGainRatio > 0)))
+  ) {
+    throw new OptimizerError(
+      "invalid_input",
+      "respec rule: counts must be whole numbers, stage gains > 0",
+    );
+  }
   const metrics = [
-    ...new Set(
-      [input.objective, ...input.stages.map((s) => s.objective ?? input.objective)].flatMap(
+    ...new Set([
+      ...(rule === undefined || rule.maxRespecs === 0 ? [] : [rule.metric]),
+      ...[input.objective, ...input.stages.map((s) => s.objective ?? input.objective)].flatMap(
         objectiveMetrics,
       ),
-    ),
+    ]),
   ];
   if (metrics.length === 0) {
     throw new OptimizerError("invalid_input", "The objective has no weights or floors");
@@ -104,6 +148,8 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
 
   const results: ProgressionStageResult[] = [];
   let state: string[] = [];
+  let respecsUsed = 0;
+  const respecSkipped: RespecSkip[] = [];
   for (const stage of input.stages) {
     const objective = stage.objective ?? input.objective;
     const [startOutcome] = await evals.evaluate([state]);
@@ -125,8 +171,65 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
     const budget = Math.min(stage.budget, target.length);
     // Nested stages must spend their points, even when the best step is not an improvement.
     const grown = await search.grow(budget, { eligible: targetSet, spendAll: true });
-    const stoppedBy: StopReason = search.order.length === target.length ? "target_complete" : grown;
-    const final = await search.score(search.order);
+    let stoppedBy: StopReason = search.order.length === target.length ? "target_complete" : grown;
+    let order: string[] = [...search.order];
+    let final = await search.score(order);
+    let respecs: string[] = [];
+    if (
+      rule !== undefined &&
+      stage.respecMinGainRatio !== undefined &&
+      rule.maxRespecs > 0 &&
+      respecsUsed < rule.maxRespecs &&
+      state.length > 0 &&
+      final !== undefined
+    ) {
+      // What would the best tree of this size be if nothing were kept?
+      const free = new TreeSearch(
+        graph,
+        evals,
+        scorer,
+        config,
+        { blocked: new Set(), locked: new Set(), priority },
+        [],
+      );
+      const freeStop = await free.grow(budget, { eligible: targetSet, spendAll: true });
+      // A re-pick cut short by the evaluation budget is no fair comparison either.
+      const cut = freeStop === "evaluation_budget" || (evals.truncated && evals.remaining <= 0);
+      const alt =
+        cut || freeStop === "evaluation_failed" ? undefined : await free.score(free.order);
+      if (alt === undefined) {
+        respecSkipped.push({
+          stageKey: stage.key,
+          reason: cut || evals.remaining <= 0 ? "evaluation_budget" : "evaluation_failed",
+        });
+      } else {
+        const kept = new Set(free.order);
+        const refunded = state.filter((id) => !kept.has(id));
+        const nestedValue = final.outcome.metrics[rule.metric];
+        const altValue = alt.outcome.metrics[rule.metric];
+        if (nestedValue === undefined || altValue === undefined) {
+          throw new OptimizerError(
+            "evaluator_failed",
+            `Stage ${stage.key}: the respec metric ${rule.metric} was not measured`,
+          );
+        }
+        const big =
+          nestedValue > 0 ? altValue / nestedValue - 1 >= stage.respecMinGainRatio : altValue > 0;
+        if (
+          refunded.length > 0 &&
+          refunded.length <= rule.maxRefund &&
+          big &&
+          alt.score >= final.score &&
+          addsNoViolatedFloor(scorer, alt.outcome.metrics, final.outcome.metrics)
+        ) {
+          respecsUsed += 1;
+          respecs = refunded;
+          order = [...free.order];
+          final = alt;
+          stoppedBy = free.order.length === target.length ? "target_complete" : freeStop;
+        }
+      }
+    }
     if (final === undefined) {
       throw new OptimizerError(
         "evaluator_failed",
@@ -137,7 +240,7 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
     if (input.evaluator.confirm !== undefined) {
       let confirmedOutcome;
       try {
-        confirmedOutcome = await input.evaluator.confirm(search.order as PassiveNodeId[], metrics);
+        confirmedOutcome = await input.evaluator.confirm(order as PassiveNodeId[], metrics);
       } catch (cause) {
         throw new OptimizerError("evaluator_failed", `Stage ${stage.key}: confirming failed`, {
           cause,
@@ -156,22 +259,29 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
     results.push({
       key: stage.key,
       budget: stage.budget,
-      allocated: [...search.order] as PassiveNodeId[],
-      allocationOrder: search.order.filter((id) => !before.has(id)) as PassiveNodeId[],
-      respecs: [],
-      unspent: stage.budget - search.order.length,
+      allocated: order as PassiveNodeId[],
+      allocationOrder: order.filter((id) => !before.has(id)) as PassiveNodeId[],
+      respecs: respecs as PassiveNodeId[],
+      unspent: stage.budget - order.length,
       metrics: finalOutcome.metrics,
       calcId: finalOutcome.calcId,
       violations,
       feasible: violations.length === 0,
       stoppedBy,
     });
-    state = [...search.order];
+    state = order;
   }
   return {
     stages: results,
+    respecSkipped,
     evaluations: evals.evaluations,
     failedEvaluations: evals.failures,
     failedEvaluationCount: evals.failedCount,
   };
+}
+
+/** Whether every floor the re-picked tree misses is one the nested tree misses as well. */
+function addsNoViolatedFloor(scorer: Scorer, alt: Metrics, nested: Metrics): boolean {
+  const before = new Set(scorer.violations(nested).map((v) => v.metric));
+  return scorer.violations(alt).every((v) => before.has(v.metric));
 }

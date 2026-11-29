@@ -27,6 +27,54 @@ export function readPinnedCommit(pinFileText: string, pattern: string): string {
   return sha;
 }
 
+/**
+ * The pin file with the PoB commit replaced by `sha`. Whatever follows the pin on its line as a
+ * shell comment is replaced by `note`, so the line keeps naming the release it pins. Throws when the
+ * file does not contain exactly one pin, or for a malformed commit or note.
+ */
+export function bumpPin(pinFileText: string, pattern: string, sha: string, note: string): string {
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`Not a 40-character commit: ${sha}`);
+  if (/[\r\n]/.test(note) || note.trim() === "") throw new Error("The pin note must be one line");
+  readPinnedCommit(pinFileText, pattern);
+  const pin = new RegExp(pattern);
+  const lines = pinFileText.split("\n");
+  const index = lines.findIndex((line) => pin.test(line));
+  const line = lines[index];
+  const match = line === undefined ? null : pin.exec(line);
+  const old = match?.[1];
+  if (line === undefined || match === null || old === undefined) {
+    throw new Error("The PoB pin is not on a line of its own");
+  }
+  const end = match.index + match[0].length;
+  const pinned = line.slice(0, end).replace(old, sha);
+  const rest = line.slice(end);
+  const padding = /^\s*/.exec(rest)?.[0] ?? "";
+  lines[index] = `${pinned}${padding === "" ? "   " : padding}# ${note}`;
+  return lines.join("\n");
+}
+
+/** Line comment of a bumped pin: which PoB release it is, in the words the file used so far. */
+export const pinNote = (tag: string): string => `PoB-PoE2 release ${tag} = what players run`;
+
+/** Name of the branch the watcher prepares for a PoB release; one per release, so reruns find it. */
+export const bumpBranchFor = (tag: string): string => `pob-bump/${tag}`;
+
+/** What the workflow needs to prepare a bump: absent when the pin already is the latest release. */
+export interface BumpPlan {
+  tag: string;
+  sha: string;
+  branch: string;
+}
+
+export function bumpPlanOf(input: WatchInput): BumpPlan | undefined {
+  if (input.pob.latestSha === input.pob.pinnedSha) return undefined;
+  return {
+    tag: input.pob.latestTag,
+    sha: input.pob.latestSha,
+    branch: bumpBranchFor(input.pob.latestTag),
+  };
+}
+
 export interface WatchInput {
   /** Game version the update server announces now, e.g. "0.5.5.10". */
   gamePatch: string;
@@ -68,8 +116,7 @@ export function decide(input: WatchInput): WatchReport {
       kind: "new-pob-release",
       title: `New PoB-PoE2 release ${input.pob.latestTag}`,
       steps: [
-        `Bump POB_REF in the pin file to ${input.pob.latestSha} (release ${input.pob.latestTag}).`,
-        "Let CI run the golden builds and compare the values; release notes list mechanics that changed.",
+        `The watcher prepares branch ${bumpBranchFor(input.pob.latestTag)}: POB_REF bumped to ${input.pob.latestSha} (release ${input.pob.latestTag}) and the golden builds re-recorded with it, with a table of every value that moved. Review that table against the PoB release notes and merge the pull request (or open one from the branch).`,
         newGamePatch
           ? `Then run the "Data release" workflow with game-version ${input.gamePatch}.`
           : 'Then run the "Data release" workflow with the next revision of the current game version.',

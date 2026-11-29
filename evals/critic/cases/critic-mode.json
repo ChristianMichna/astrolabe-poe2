@@ -1,0 +1,29 @@
+{
+  "id": "critic-mode",
+  "kind": "critic",
+  "description": "Trade advice for a self-found player.",
+  "section": "gear",
+  "content": [
+    {
+      "tier": "start",
+      "description": [
+        {
+          "type": "text",
+          "text": "Buy <KeyUnique> from the trade site as soon as you reach maps."
+        }
+      ],
+      "slots": []
+    }
+  ],
+  "expectedKinds": ["mode-or-budget"],
+  "request": {
+    "mode": {
+      "hardcore": false,
+      "ssf": true
+    },
+    "budget": {
+      "leveling": "start",
+      "endgame": "start"
+    }
+  }
+}

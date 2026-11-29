@@ -95,6 +95,7 @@ export function writeFixtureRelease(): string {
       createdAt: "2026-01-01T00:00:00Z",
     },
     shards,
+    indexes: [],
   } satisfies Record<keyof CatalogManifest, unknown>;
   writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest));
   return dir;

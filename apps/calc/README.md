@@ -22,7 +22,8 @@ den Vertrag.
 | `build.applyPatch` | fertig (alle Ops aus `PatchOp`, siehe unten) |
 | `calc.evalBatch` | fertig: Kandidaten (Patch-Ops) gegen einen Basis-Zustand, nur Deltas der gewünschten Metriken |
 | `calc.nodePower` | fertig: Wert jedes erreichbaren Passives (Deltas, Pfadkosten); der Worker kennt dafür intern `tree.reachable` |
-| `calc.itemPower`, `calc.validate` | folgen in eigenen PRs; bis dahin Fehler `unknown_method` |
+| `calc.validate` | fertig: Gate G2 für einen Zustand ohne Profil (lädt und rechnet er, PoB-Hinweise als `pob_warning`, eigene Hinweise des Workers wie nicht endliche Werte als `calc_notice`, nicht gerechnete Zeilen mit Quelle) |
+| `calc.itemPower` | folgt in eigenem PR; bis dahin Fehler `unknown_method` |
 
 ## Benutzung
 
@@ -106,6 +107,9 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
 - `unsupportedMods`: Item-Zeilen, die PoB nicht oder nur teilweise versteht
   (`modLine.extra`, rot in PoB), und Zeilen verteilter Passives, für die PoB
   keine oder nur teilweise Mods hat (dieselbe Regel wie PoBs Tree-Tooltip).
+- `unsupportedModSources`: dieselben Zeilen, je mit jeder Quelle (`item` mit
+  PoB-Slot-Name oder `passive` mit Knoten-Id), sortiert; so kann der Guide sagen,
+  welches Item oder welcher Knoten nicht mitgerechnet ist.
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.

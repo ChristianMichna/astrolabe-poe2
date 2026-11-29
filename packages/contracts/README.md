@@ -18,6 +18,7 @@ Andere Pakete koppeln nur hierüber; Änderungen laufen als eigener Vertrags-PR.
 | `@astrolabe/contracts/economy` | `PriceBook`, `PriceQuote`, Werkzeug `economy.price` (liefert auch `fetchedAt`, `freshness` fresh/stale und bei stale `refreshError`; Preise als `measured`: `market`, bei Umrechnung `derived`; Items per `PricedItemRef` (Basis oder Unique))                                                                                                                                                                                                                          | economy, server, crafting-sim       |
 | `@astrolabe/contracts/craft`   | `CraftSimRequest`/`CraftSimResult`, `CraftStrategy`, `CraftGoal`, Werkzeug `craft.simulate`                                                                                                                                                                                                                                                                                                                                                                             | crafting-sim, server, agents        |
 | `@astrolabe/contracts/events`  | `RunEvent` (Live-Status per SSE, `seq` je Lauf)                                                                                                                                                                                                                                                                                                                                                                                                                         | server, web                         |
+| `@astrolabe/contracts/synergy` | (seit 0.31.0, ADR-0008, F-26) `SynergyCandidate` (Beziehung, Mechanik-Schlüssel, Mitglieder mit Rolle und Zeilen, `pobSupport`, Herkunft Index oder Recherche), `SynergyNote` (Recherche-Notiz ohne Zahlen, `valid`/`stale` je Daten-Release), `SynergyMeasurement` (Urteil `synergy`/`additive`/`noGain` nur mit `calcRef` von Basis und Varianten, sonst `uncalibrated`/`failed`), Werkzeug `synergy.lookup`. Im Katalog dazu `MechanicsIndex` (`catalog/mechanics.ts`: je Zeile PoB-Unterstützung und Facetten `effect`/`grants`/`requires`/`scalesWith`/`overrides`/`mentions` auf Schlüssel `<namespace>:<name>`, Vorzeichen statt Werte, `usualPolarity` je Schlüssel) und `CatalogManifest.indexes` | data-pipeline, synergy, server, agents |
 
 Fehlende Quelldaten werden nicht erfunden: `BaseItem.dropLevel` und
 `Ascendancy.pointUnlocks` sind optional; Mod-Zeilen, deren Werte sich nicht
@@ -130,6 +131,15 @@ Cache; sie ist kein Ziel eines `CalcRef`. Zahlen im Guide stammen immer aus
 einem vollen `calc.stats`. `meta.version` liefert zusätzlich `dataHash` der
 geladenen PoB-Daten für Cache-Schlüssel. Feste Protokollgrenzen:
 `MAX_BUILD_PAYLOAD_CHARS` (Build-Payload) und 20 000 Zeichen je Item-Text.
+
+Zeilen, die PoB nicht oder nur teilweise rechnet, stehen in
+`CalcResult.unsupportedMods`; seit 0.31.0 zusätzlich in
+`unsupportedModSources` (`UnsupportedMod`: Zeile plus jede Quelle, Item-Slot
+oder Passive), damit Gate G2 und der Guide sagen können, welches Item oder
+welcher Knoten nicht mitgerechnet ist. Ältere gespeicherte Ergebnisse haben das
+Feld nicht. `calc.validate` (Gate G2) prüft einen Build-Zustand ohne Profil:
+lädt und rechnet er, PoB-Hinweise als `pob_warning`, nicht gerechnete Zeilen
+mit Quelle; `ok` heißt weder Befund noch nicht gerechnete Zeile.
 
 ## Befehle
 
