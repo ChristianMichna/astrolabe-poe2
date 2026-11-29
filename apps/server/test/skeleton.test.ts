@@ -63,6 +63,7 @@ function setup(
   } = {},
   extra: {
     refineRounds?: number;
+    rebaseMinNodes?: number;
     minion?: { skillKinds: string[]; statMap: Record<string, string> };
     placeholderWeapon?: { slot: string; rarity: string };
     calc?: { calculate: unknown; getResult: unknown };
@@ -87,9 +88,10 @@ function setup(
     pool: { request: () => Promise.reject(new Error("not used")) } as never,
     calc: { engine: "pob", calculate, getResult, ...extra.calc } as never,
     catalog: usedCatalog,
-    optimizerConfig: (extra.refineRounds === undefined
-      ? {}
-      : { maxRefineRounds: extra.refineRounds }) as never,
+    optimizerConfig: {
+      ...(extra.refineRounds === undefined ? {} : { maxRefineRounds: extra.refineRounds }),
+      ...(extra.rebaseMinNodes === undefined ? {} : { rebaseMinNodes: extra.rebaseMinNodes }),
+    } as never,
     settings: {
       level: 10,
       passivePoints: 2,
@@ -156,6 +158,42 @@ describe("PobSkeleton", () => {
     expect(out.calcs).toEqual({ "as-saved": { status: "ok", calcId: "calc-1" } });
     // one measurement to find nodes PoB does not calculate, then the final one
     expect(calculate).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands the tree search's evaluator rebaseMinNodes and logs a failed build of the search's tree", async () => {
+    const { skeleton, optimize, logger } = setup(
+      {
+        allocated: ["FixN1", "FixN2"],
+        feasible: true,
+        violations: [],
+        failedEvaluationCount: 0,
+        failedEvaluations: [],
+        stoppedBy: "budget_spent",
+      },
+      {},
+      undefined,
+      {},
+      { rebaseMinNodes: 1 },
+    );
+    optimize.mockImplementationOnce(async (input) => {
+      // the pool of this setup answers nothing: the build of the hinted tree fails, then the batch
+      await input.evaluator
+        .evaluate([["FixN1", "FixN2"] as never], ["FullDPS"], { base: ["FixN1"] as never })
+        .catch(() => undefined);
+      return {
+        allocated: ["FixN1", "FixN2"],
+        feasible: true,
+        violations: [],
+        failedEvaluationCount: 0,
+        failedEvaluations: [],
+        stoppedBy: "budget_spent",
+      } as never;
+    });
+    await skeleton.evaluate({ request: REQUEST, profile, candidate: cand });
+    expect(logger.entries).toContainEqual({
+      level: "warn",
+      message: "tree search patches every state from the loaded build",
+    });
   });
 
   describe("placeholder weapon", () => {
