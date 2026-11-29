@@ -110,6 +110,94 @@ const run = async (
   };
 };
 
+/** A calc-fake that answers every requested profile; `failing` profiles fail with a code. */
+function profileCalc(failing: Record<string, "failed" | "missing" | "throw"> = {}) {
+  let n = 0;
+  const calculate = vi.fn((input: { profiles: readonly string[] }) => {
+    if (input.profiles.some((p) => failing[p] === "throw")) {
+      return Promise.reject(new Error("Worker crashed"));
+    }
+    const out: Record<string, unknown> = {};
+    for (const p of input.profiles) {
+      n += 1;
+      if (failing[p] === "missing") continue;
+      out[p] =
+        failing[p] === "failed"
+          ? { status: "failed", error: { code: "pob_error", message: "Engine down" } }
+          : { status: "ok", calcId: `calc-${String(n)}` };
+    }
+    return Promise.resolve(out);
+  });
+  return {
+    engine: "fake" as const,
+    calculate,
+    getResult: (calcId: string) =>
+      Promise.resolve({
+        calcId,
+        pobVersion: "0.0.0-calc-fake",
+        dataReleaseId: "poe2-1.0.0+r1",
+        calcProfile: "default",
+        stats: { M: 1 },
+      }),
+  };
+}
+
+const twoTiers = [
+  { id: "low", label: "Low" },
+  { id: "high", label: "High" },
+];
+
+async function runExtra(calc: ReturnType<typeof profileCalc>, extra = ["uber", "default"]) {
+  const ctx = {
+    run: { request: { dataReleaseId: "poe2-1.0.0+r1" } },
+    calc,
+    result: () => ({ slots: [entry("SlotB", crafted, "craft")] }),
+  } as never as PipelineContext;
+  const cfg: S7Config = { ...s7, tiers: twoTiers, extraCalcProfiles: { endgame: extra } };
+  const step = planJob(ctx, cfg, twoTiers, {} as never, target);
+  if (step.kind !== "job") throw new Error("expected a job");
+  return (await step.run(ctx)) as { tiers: { calcs: Record<string, unknown> }[] };
+}
+
+describe("S7 plan job: extra endgame profiles", () => {
+  it("measures only the last tier (endgame gear) with them, the ranking profile once", async () => {
+    const calc = profileCalc();
+    const plan = await runExtra(calc);
+    expect(Object.keys(plan.tiers[0]?.calcs ?? {})).toEqual(["default"]);
+    expect(plan.tiers[1]?.calcs).toMatchObject({
+      default: { status: "ok" },
+      uber: { status: "ok" },
+    });
+    const withUber = calc.calculate.mock.calls.filter(([i]) => i.profiles.includes("uber"));
+    expect(withUber.map(([i]) => i.profiles)).toEqual([["uber"]]);
+  });
+
+  it("stores a failed, missing or crashed uber calculation as failed and keeps the plan", async () => {
+    for (const [mode, code] of [
+      ["failed", "pob_error"],
+      ["missing", "calc_missing"],
+      ["throw", "calc_error"],
+    ] as const) {
+      const plan = await runExtra(profileCalc({ uber: mode }));
+      expect(plan.tiers[1]?.calcs.uber).toMatchObject({ status: "failed", error: { code } });
+      expect(plan.tiers[1]?.calcs.default).toMatchObject({ status: "ok" });
+    }
+  });
+
+  it("measures nothing extra without the config block", async () => {
+    const calc = profileCalc();
+    const ctx = {
+      run: { request: { dataReleaseId: "poe2-1.0.0+r1" } },
+      calc,
+      result: () => ({ slots: [entry("SlotB", crafted, "craft")] }),
+    } as never as PipelineContext;
+    const step = planJob(ctx, { ...s7, tiers: twoTiers }, twoTiers, {} as never, target);
+    if (step.kind !== "job") throw new Error("expected a job");
+    const plan = (await step.run(ctx)) as { tiers: { calcs: Record<string, unknown> }[] };
+    expect(plan.tiers.map((t) => Object.keys(t.calcs))).toEqual([["default"], ["default"]]);
+  });
+});
+
 describe("S7 plan job", () => {
   it("prices unique items from the market and ranks them by measured gain per cost", async () => {
     const economy = {
