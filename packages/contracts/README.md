@@ -208,7 +208,7 @@ diesem Release gebaut“; der Vertrag lehnt `carriedOver` bei `current: true` od
 Ausgangs-Release ab. `PRESENTATION_ONLY_FIELDS` (`/icon`) nennt Felder, die nur das Aussehen
 ändern; die Patch-Prüfung zählt sie nicht als Änderung.
 
-Seit 0.41.0 trägt eine Gem im Katalog optional `description` (Beschreibung im Wortlaut des
+Seit 0.42.0 trägt eine Gem im Katalog optional `description` (Beschreibung im Wortlaut des
 Spiels) und jede Gem-Stufe `statSetTexts` (`GemStatSetText`: Label des Stat-Sets und die
 Zeilen, die Path of Building mit den Stat-Beschreibungen des Spiels für diese Stufe rendert;
 Default leer für ältere Releases). Das sind Spieldaten wie Mod-Texte; gemessene Werte eines

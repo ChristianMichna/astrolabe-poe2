@@ -63,7 +63,7 @@ export interface GuideSweepDeps {
 const GUIDE_ID = z.uuid();
 
 /**
- * A check stored before picture changes (contracts 0.39.0) and gem text changes (0.41.0) stopped
+ * A check stored before picture changes (contracts 0.39.0) and gem text changes (0.42.0) stopped
  * counting lists a finding that only changed one of them; it is made again so the guide does not
  * wait for a recalculation it does not need.
  */
