@@ -251,6 +251,11 @@ Charakterlevel der Stufe erfüllt (nie über dem Ziellevel). Ein Gem, das in der
 nutzbar ist, behält sein niedrigstes Level, damit G3 es benennen kann. Die Berechnungen der Stufen
 laufen mit diesen Leveln.
 
+Die Ascendancy-Knoten des Ziels gehören in S6 zu jeder Stufe, deren Charakterlevel das Ziellevel
+erreicht (in der Regel die Endgame-Stufe), und werden dort mitgerechnet. Frühere Stufen tragen
+keine: Der Daten-Release kennt die Ascendancy-Punkte nur als Summe, nicht, wann sie vergeben werden
+(`releaseFacts` in `config/data-pipeline/normalize.json`, `ascendancyByAct`).
+
 Das S3-Skelett (`PobSkeleton.evaluate`) startet jedes Gem auf der höchsten Katalogstufe, die
 `s3.level` erlaubt (höchstens `maxGemLevel` aus `config/agents/stages.json`). Danach misst PoB
 die Attribute: `fitGemLevelsToAttributes` senkt jedes Gem auf die höchste Stufe, deren
