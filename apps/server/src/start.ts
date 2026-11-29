@@ -124,6 +124,8 @@ async function startServerOwningPool(
 ): Promise<{ app: FastifyInstance; store: RunStore; url: string }> {
   const config = await loadForgeConfig(options.configPath);
   const stages = await loadStageConfig(options.stagesConfigPath);
+  // Checked before anything is written: a bad synergy config must not fail after notes moved.
+  const synergySource = await synergySourceOf(options);
   const catalog = await loadCatalogRelease(options.catalogDir);
   const accessToken = await loadOrCreateAccessToken(options.tokenFile);
   const store = new RunStore(options.databasePath, options.logger);
@@ -137,6 +139,7 @@ async function startServerOwningPool(
       accessToken,
       store,
       synergyStore,
+      synergySource,
     });
   } catch (error) {
     // Open SQLite handles would lock the database file on Windows (tests, updates).
@@ -154,10 +157,11 @@ async function startWithStores(
     accessToken: Awaited<ReturnType<typeof loadOrCreateAccessToken>>;
     store: RunStore;
     synergyStore: SynergyStore;
+    synergySource: SynergyCandidateSource | undefined;
   },
 ): Promise<{ app: FastifyInstance; store: RunStore; url: string }> {
-  const { config, stages, catalog, accessToken, store, synergyStore } = ready;
-  const synergy = await startSynergy(options, catalog, synergyStore, store, stages);
+  const { config, stages, catalog, accessToken, store, synergyStore, synergySource } = ready;
+  const synergy = await startSynergy(options, catalog, synergyStore, store, stages, synergySource);
   if (options.exampleGuidesDir !== undefined) {
     await importExampleGuides(options.exampleGuidesDir, store, options.logger, () => new Date());
   }
@@ -378,6 +382,7 @@ async function startSynergy(
   synergyStore: SynergyStore,
   runs: RunStore,
   stages: StageConfig,
+  source: SynergyCandidateSource | undefined,
 ): Promise<SynergyService> {
   const index = await loadMechanicsIndex(options.catalogDir, catalog);
   if (index.status === "unavailable") {
@@ -413,7 +418,6 @@ async function startSynergy(
     carry = { failed: error instanceof Error ? error.message : String(error) };
   }
   const hosts = stages.s9?.research?.hostAllowlist;
-  const source = await synergySourceOf(options);
   return new SynergyService({
     catalog,
     index,
