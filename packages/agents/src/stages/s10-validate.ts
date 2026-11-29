@@ -401,6 +401,9 @@ export function draftEntities(draft: GuideDraft): Found[] {
       ...stateEntities(st.state, `${base}/state`),
       ...st.allocationOrder.map((n, j) => ref("passiveNode", n, `${base}/allocationOrder/${j}`)),
       ...st.respecs.map((n, j) => ref("passiveNode", n, `${base}/respecs/${j}`)),
+      ...(st.respecDeclined?.refunds ?? []).map((n, j) =>
+        ref("passiveNode", n, `${base}/respecDeclined/refunds/${j}`),
+      ),
       ...prefixed(
         walkSection({
           tasks: st.tasks,

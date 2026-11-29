@@ -264,6 +264,62 @@ describe("S10 gates", () => {
     ).toContain("G1:unknown_entity");
   });
 
+  describe("refunds of a declined respec (G1)", () => {
+    const declined = (refunds: string[]) => ({
+      reasons: ["gain_below_threshold"],
+      metric: "TotalDPS",
+      refunds,
+      alternative: { calcs: { mapping: { status: "ok", calcId: "c2" } } },
+      gain: { status: "uncalibrated", reason: "x" },
+    });
+    const withDeclined = (over: object) =>
+      draft({ progression: { stages: [stage(), stage({ key: "st2", ...over })] } });
+    /** Every passive is known except `missing`. */
+    const missingNode = (missing: string) => {
+      const base = ctx() as never as {
+        catalog: { get: (r: { kind: string; id: string }) => unknown };
+      };
+      return {
+        ...base,
+        catalog: {
+          ...base.catalog,
+          get: (r: { kind: string; id: string }) =>
+            r.kind === "passiveNode" && r.id === missing ? undefined : base.catalog.get(r),
+        },
+      } as never as PipelineContext;
+    };
+    const g1 = async (d: GuideDraft, c: PipelineContext) =>
+      (await runGates(c, d)).find((g) => g.gate === "G1")?.findings ?? [];
+
+    it("collects the refunds as passive nodes under the stage", () => {
+      const found = draftEntities(withDeclined({ respecDeclined: declined(["R1", "R2"]) }))
+        .filter((e) => e.path.includes("/respecDeclined/"))
+        .map((e) => [e.path, e.ref]);
+      expect(found).toEqual([
+        ["/progression/stages/1/respecDeclined/refunds/0", { kind: "passiveNode", id: "R1" }],
+        ["/progression/stages/1/respecDeclined/refunds/1", { kind: "passiveNode", id: "R2" }],
+      ]);
+    });
+
+    it("flags a refund without a catalog id at its pointer", async () => {
+      const d = withDeclined({ respecDeclined: declined(["N1", "Ghost"]) });
+      expect((await g1(d, missingNode("Ghost"))).map((f) => [f.code, f.path])).toEqual([
+        ["unknown_entity", "/progression/stages/1/respecDeclined/refunds/1"],
+      ]);
+    });
+
+    it("accepts a known refund", async () => {
+      const d = withDeclined({ respecDeclined: declined(["N1"]) });
+      expect(await g1(d, missingNode("Ghost"))).toEqual([]);
+    });
+
+    it("leaves a stage without a declined respec unchanged", async () => {
+      const plain = draft();
+      expect(draftEntities(plain).some((e) => e.path.includes("respecDeclined"))).toBe(false);
+      expect(await g1(plain, missingNode("Ghost"))).toEqual([]);
+    });
+  });
+
   it("flags a failed stage calculation (G2)", async () => {
     const d = draft({
       progression: {
