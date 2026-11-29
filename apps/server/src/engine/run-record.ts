@@ -40,6 +40,17 @@ export const OpenAsk = z.object({
 });
 export type OpenAsk = z.infer<typeof OpenAsk>;
 
+/** The background job a run has started and not yet finished; survives restarts (resumed on start). */
+export const RunJob = z.object({
+  /** Pipeline key of the job, e.g. "S5.tree". */
+  key: z.string().min(1),
+  label: z.string().min(1),
+  startedAt: IsoDateTime,
+  /** How often the job was started again after an interruption. */
+  resumes: z.int().nonnegative(),
+});
+export type RunJob = z.infer<typeof RunJob>;
+
 export const RunRecord = z.object({
   runId: RunId,
   pipelineId: z.string().min(1),
@@ -61,6 +72,8 @@ export const RunRecord = z.object({
   /** Findings returned to a stage, shown to the task that redoes it. */
   returned: z.record(z.string(), z.array(Finding)).default({}),
   guideId: z.uuid().optional(),
+  /** Set while a background job runs; present after a restart = the job was interrupted. */
+  job: RunJob.optional(),
   /** Earlier published versions of the guide (S11 results), oldest first; filled by section comments. */
   revisions: z.array(JsonValue).default([]),
   error: z.object({ code: z.string().min(1), message: z.string().min(1) }).optional(),

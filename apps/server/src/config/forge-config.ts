@@ -28,6 +28,11 @@ export const ForgeConfig = z.object({
   waitRetryAfterSeconds: z.int().positive(),
   /** A background job (tree search, gear pricing) that runs longer than this fails the run; its late answer is dropped. */
   jobTimeoutMinutes: z.int().positive(),
+  /**
+   * How often a background job may be started again after an interruption (restart, update,
+   * crash) before the run fails visibly; a job that brings the app down itself must not loop.
+   */
+  jobMaxResumes: z.int().nonnegative(),
   /** Failed forge.attach calls allowed per minute before attach is refused (guessing guard). */
   attachFailuresPerMinute: z.int().positive(),
   pipelines: z.object({ poc: PocPipelineConfig }),

@@ -147,6 +147,11 @@ des exportierten Builds, damit PoB beim Öffnen dieselben Zahlen zeigt wie das
 Ergebnis mit diesem Profil (PoB-Code je Guide-Stufe). Ohne `profile` bleibt der
 Export genau der gespeicherte Zustand (gleicher `inputHash`).
 
+`RunEvent` hat seit 0.33.0 `job.state` (`running`, `resuming`, `finished`,
+`failed` mit `jobKey`, `label`, `resumes`): der Hintergrund-Job eines Laufs
+(Baumsuche, Preise) wird nach einem Neustart oder Update von selbst
+fortgesetzt; `resuming` macht das in der App sichtbar.
+
 ## Befehle
 
 ```bash

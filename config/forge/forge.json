@@ -6,6 +6,7 @@
   "waitLongPollSeconds": 20,
   "waitRetryAfterSeconds": 5,
   "jobTimeoutMinutes": 90,
+  "jobMaxResumes": 3,
   "attachFailuresPerMinute": 10,
   "pipelines": {
     "poc": {

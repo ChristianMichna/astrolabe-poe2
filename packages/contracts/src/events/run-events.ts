@@ -50,5 +50,18 @@ export const RunEvent = z.discriminatedUnion("type", [
   }),
   z.object({ ...base, type: z.literal("feedback.queued"), intervention: UserIntervention }),
   z.object({ ...base, type: z.literal("guide.ready"), guideId: z.uuid() }),
+  /**
+   * State of the run's background job (tree search, gear pricing). `resuming` = the job was
+   * interrupted by a restart or an update and runs again from its stored inputs; `resumes`
+   * counts those restarts for the job that is running now.
+   */
+  z.object({
+    ...base,
+    type: z.literal("job.state"),
+    jobKey: z.string().min(1),
+    label: z.string().min(1),
+    state: z.enum(["running", "resuming", "finished", "failed"]),
+    resumes: z.int().nonnegative(),
+  }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;

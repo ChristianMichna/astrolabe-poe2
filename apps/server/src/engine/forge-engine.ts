@@ -124,6 +124,8 @@ export class ForgeEngine {
   private readonly jobs = new Map<string, { key: string; token: symbol }>();
   /** Job time limits that have not fired yet; cleared when the jobs stop. */
   private readonly jobTimers = new Set<NodeJS.Timeout>();
+  /** Set by `stopJobs`: the server is closing, so no job starts and no job answer is stored. */
+  private stopped = false;
   private readonly now: () => Date;
   /** Times of failed attach calls inside the current window. */
   private attachFailures: number[] = [];
@@ -205,13 +207,53 @@ export class ForgeEngine {
 
   /**
    * Called before the calc pool closes: running jobs become stale, so the failure the closing
-   * pool causes is not stored in the run. The runs stay as they are and the next planning
-   * restarts the job.
+   * pool causes is not stored in the run, and no job starts any more (a forge_next that is still
+   * in flight must not start one on the closing pool). The runs keep their job marker; the next
+   * start of the app resumes the job (`resumeInterruptedJobs`).
    */
   stopJobs(): void {
+    this.stopped = true;
     this.jobs.clear();
     for (const timer of this.jobTimers) clearTimeout(timer);
     this.jobTimers.clear();
+  }
+
+  /**
+   * Called once when the app has started: every run that was running a background job when the
+   * app stopped (restart, update, crash) runs it again, without a call from Claude. The job gets
+   * the same stored inputs, so the answer is the same as without the interruption. Paused runs
+   * wait for the player; a job that was interrupted more often than `jobMaxResumes` fails the
+   * run visibly. Safe to call again: a run whose job already runs is skipped.
+   * Returns the ids of the runs whose job was started.
+   */
+  async resumeInterruptedJobs(): Promise<string[]> {
+    const resumed: string[] = [];
+    if (this.stopped) return resumed;
+    for (const runId of this.options.store.listRunIdsWithJob()) {
+      try {
+        const started = await this.mutate(runId, async (tx) => {
+          const r = tx.record;
+          if (this.jobs.has(r.runId)) return false;
+          if (r.phase === "done" || r.phase === "failed") {
+            // A finished run has no job; the marker is a leftover.
+            delete r.job;
+            return false;
+          }
+          if (r.phase !== "planning") return false;
+          await this.advance(tx);
+          // The pipeline may want something else by now (new version): the old marker is moot.
+          if (!this.jobs.has(r.runId)) delete r.job;
+          return this.jobs.has(r.runId);
+        });
+        if (started) resumed.push(runId);
+      } catch (error) {
+        this.options.logger?.error("could not resume the background job of a run", {
+          runId,
+          error,
+        });
+      }
+    }
+    return resumed;
   }
 
   /** Something the user did in the app; goes into the feedback queue of the run. */
@@ -463,7 +505,13 @@ export class ForgeEngine {
         }
         case "job": {
           tx.setPhase("planning");
-          if (this.jobs.get(r.runId)?.key !== step.key) this.startJob(r, step);
+          if (this.stopped) return this.wait("Astrolabe is closing. Call forge_next again.");
+          if (this.jobs.get(r.runId)?.key !== step.key && !this.startJob(tx, step)) {
+            return {
+              kind: "failed",
+              error: r.error ?? { code: "job_failed", message: `${step.label} failed.` },
+            };
+          }
           return this.wait(`Astrolabe is working: ${step.label}. Call forge_next again.`);
         }
         case "wait_user":
@@ -581,6 +629,7 @@ export class ForgeEngine {
     r.returned = Object.fromEntries(Object.entries(r.returned).filter(([key]) => !matches(key)));
     // A running job computed from the old results; its answer must not come back.
     this.jobs.delete(r.runId);
+    delete r.job;
     if (r.current !== null && matches(r.current.type)) {
       // Questions of the dropped task are moot; close them so the loop does not block.
       for (const ask of r.asks) {
@@ -827,7 +876,10 @@ export class ForgeEngine {
         ),
       );
       // A running price job computed from the old strategy; its answer must not come back.
-      if (dropped.has("S8.plan")) this.jobs.delete(r.runId);
+      if (dropped.has("S8.plan")) {
+        this.jobs.delete(r.runId);
+        delete r.job;
+      }
     }
     r.returns = {};
     // Findings returned to this section belong to the text that is gone; those of others stay.
@@ -879,9 +931,48 @@ export class ForgeEngine {
     }
   }
 
-  /** Runs a pipeline job outside the run lock and stores its result (or failure) when it ends. */
-  private startJob(record: RunRecord, step: Extract<PlanStep, { kind: "job" }>): void {
+  /**
+   * Runs a pipeline job outside the run lock and stores its result (or failure) when it ends.
+   * The run keeps a marker of the job until then; a marker without a running job means the app
+   * stopped meanwhile, so the job runs again (counted, bounded by `jobMaxResumes`). Returns false
+   * when the job was interrupted too often and the run failed instead.
+   */
+  private startJob(tx: Tx, step: Extract<PlanStep, { kind: "job" }>): boolean {
+    const record = tx.record;
     const runId = record.runId;
+    const interrupted = record.job?.key === step.key ? record.job : undefined;
+    const maxResumes = this.options.config.jobMaxResumes;
+    if (interrupted !== undefined && interrupted.resumes >= maxResumes) {
+      record.error = {
+        code: "job_failed",
+        message: `${step.label} was interrupted ${String(interrupted.resumes)} times by restarts and did not finish. Resume the run to start it again.`,
+      };
+      record.current = null;
+      delete record.job;
+      tx.emit({
+        type: "job.state",
+        jobKey: step.key,
+        label: step.label,
+        state: "failed",
+        resumes: interrupted.resumes,
+      });
+      tx.setPhase("failed");
+      return false;
+    }
+    const resumes = interrupted === undefined ? 0 : interrupted.resumes + 1;
+    record.job = {
+      key: step.key,
+      label: step.label,
+      startedAt: this.now().toISOString(),
+      resumes,
+    };
+    tx.emit({
+      type: "job.state",
+      jobKey: step.key,
+      label: step.label,
+      state: interrupted === undefined ? "running" : "resuming",
+      resumes,
+    });
     // The job sees a snapshot; its result comes back through a normal locked mutation.
     const ctx = this.snapshotContext(structuredClone(record));
     const token = Symbol(step.key);
@@ -891,7 +982,7 @@ export class ForgeEngine {
       this.mutate(runId, async (tx) => {
         const current = this.jobs.get(runId)?.token === token;
         const phase = tx.record.phase;
-        if (!current || phase === "done" || phase === "failed") return;
+        if (this.stopped || !current || phase === "done" || phase === "failed") return;
         apply(tx);
         tx.wake = true;
       });
@@ -917,6 +1008,14 @@ export class ForgeEngine {
       .then(
         (value) =>
           finish((tx) => {
+            delete tx.record.job;
+            tx.emit({
+              type: "job.state",
+              jobKey: step.key,
+              label: step.label,
+              state: "finished",
+              resumes,
+            });
             tx.record.results[step.key] = {
               type: step.type,
               by: "server",
@@ -927,6 +1026,14 @@ export class ForgeEngine {
         (error: unknown) => {
           this.options.logger?.error("background job failed", { runId, job: step.key, error });
           return finish((tx) => {
+            delete tx.record.job;
+            tx.emit({
+              type: "job.state",
+              jobKey: step.key,
+              label: step.label,
+              state: "failed",
+              resumes,
+            });
             tx.record.error = {
               code: "job_failed",
               message: `${step.label} failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -946,6 +1053,7 @@ export class ForgeEngine {
         }
         if (this.jobs.get(runId)?.token === token) this.jobs.delete(runId);
       });
+    return true;
   }
 
   private wait(text: string): ForgeStep {

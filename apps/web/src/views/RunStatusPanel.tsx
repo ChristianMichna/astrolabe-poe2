@@ -67,6 +67,21 @@ export function RunStatusPanel({
             <dd>{run.calcCompleted}</dd>
           </div>
         </dl>
+        {run.job ? (
+          <Callout
+            tone="info"
+            title={
+              run.job.state === "resuming"
+                ? "Continuing after a restart"
+                : "Astrolabe is calculating"
+            }
+            live
+          >
+            {run.job.state === "resuming"
+              ? `Astrolabe was closed or updated while it was working (${run.job.label}). It continues by itself with the same inputs; nothing is lost and you do not need to do anything.`
+              : `Working on: ${run.job.label}. This can take several minutes; if Astrolabe is closed meanwhile, it continues on the next start.`}
+          </Callout>
+        ) : null}
         {run.lastFindings.length > 0 ? (
           <Callout tone="warning" title="Last answer was sent back">
             <ul>

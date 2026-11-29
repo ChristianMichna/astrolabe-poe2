@@ -14,6 +14,14 @@ export interface RunLive {
   readonly guideReady: boolean;
   /** Id of the finished guide (from `guide.ready`), for the export. */
   readonly guideId: string | undefined;
+  /** The background job that runs now (tree search, pricing); `resuming` = continued after a restart. */
+  readonly job:
+    | {
+        readonly label: string;
+        readonly state: "running" | "resuming";
+        readonly resumes: number;
+      }
+    | undefined;
 }
 
 export const EMPTY_RUN: RunLive = {
@@ -28,6 +36,7 @@ export const EMPTY_RUN: RunLive = {
   question: undefined,
   guideReady: false,
   guideId: undefined,
+  job: undefined,
 };
 
 /** Folds one event into the state. Events at or below `lastSeq` are ignored (replays). */
@@ -72,5 +81,14 @@ export function applyRunEvent(state: RunLive, event: RunEvent): RunLive {
       return next;
     case "guide.ready":
       return { ...next, guideReady: true, guideId: event.guideId };
+    case "job.state":
+      // Finished and failed jobs leave nothing to show here; a failure arrives as `run.phase`.
+      return {
+        ...next,
+        job:
+          event.state === "running" || event.state === "resuming"
+            ? { label: event.label, state: event.state, resumes: event.resumes }
+            : undefined,
+      };
   }
 }
