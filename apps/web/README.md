@@ -13,6 +13,13 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
 - **Zahlen je Stufe** (`config/web/guide-stats.json`): `onlyWhenReported` zeigt eine Zeile nur, wenn das
   gespeicherte Ergebnis den Wert enthält, `hideWhenReported` blendet sie aus, wenn ein anderer Wert da ist.
   Damit zeigt ein Minion-Build den Minion-Schaden statt des eigenen DPS von 0; gerechnet wird hier nichts.
+  `endgameGearProfiles` (F-08, Christian 29.11.2026: `uber`, Label „Uber pinnacle boss (endgame gear)“)
+  nennt die Zusatzprofile, die S7 an der letzten Gear-Stufe misst (`s7.extraCalcProfiles.endgame`).
+  `GearEndgameNumbers.tsx` zeigt sie im Gear-Tab dieser Stufe als eigenes Panel, im Kicker steht, mit dem
+  Gear welcher Stufe gemessen wurde; eine fehlgeschlagene Rechnung steht mit Code da, eine fehlende als
+  „Not calculated“, nie eine 0. Jede Profil-Id in `guide-stats.json` muss eine Datei in `config/calc-profiles/`
+  sein (per `import.meta.glob` geprüft, `apps/web/turbo.json` nimmt den Ordner als Eingabe). Die
+  Stat-Zustände teilen `StageNumbers.tsx` und `GearEndgameNumbers.tsx` über `guide/stat-state.ts`.
 - **Verbindungsstatus** (`src/views/ClaudeConnectionStatus.tsx`): Schritt-für-Schritt neben den
   Verbindungsknöpfen. „Verbunden“ heißt nur, dass der Lauf `created` verlassen hat; nach 45 s ohne
   Verbindung nennt die Seite, was zu prüfen ist, und erklärt die Antwort „expected object, received

@@ -2,9 +2,31 @@ import { z } from "zod";
 import type { CalcOutcome, ProgressionStage } from "@astrolabe/contracts/build";
 import raw from "../../../../config/web/guide-stats.json";
 
+/** Ids of the calc profiles in config/calc-profiles/ (read at build time, no other coupling). */
+const KNOWN_PROFILES: readonly string[] = Object.values(
+  import.meta.glob<string>("../../../../config/calc-profiles/*.json", {
+    eager: true,
+    import: "id",
+  }),
+);
+
 /** The engine numbers shown per stage (config/web/guide-stats.json), checked when the app starts. */
+const KnownProfile = z
+  .string()
+  .min(1)
+  .refine((id) => KNOWN_PROFILES.includes(id), {
+    message: "is not a calc profile of config/calc-profiles/",
+  });
+
 const GuideStatsConfig = z.object({
-  calcProfiles: z.array(z.string().min(1)).min(1),
+  calcProfiles: z.array(KnownProfile).min(1),
+  /**
+   * Extra profiles S7 measures on the last gear tier (the endgame build with its gear); shown in
+   * the gear view of that tier under `label`.
+   */
+  endgameGearProfiles: z
+    .array(z.object({ profile: KnownProfile, label: z.string().min(1) }))
+    .default([]),
   stats: z
     .array(
       z.object({
@@ -17,6 +39,8 @@ const GuideStatsConfig = z.object({
     )
     .min(1),
 });
+
+export { GuideStatsConfig };
 
 export const GUIDE_STATS = GuideStatsConfig.parse(raw);
 
