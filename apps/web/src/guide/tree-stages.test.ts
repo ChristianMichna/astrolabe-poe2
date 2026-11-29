@@ -62,4 +62,30 @@ describe("treeStageInputs", () => {
     const end = stateAt(timeline, timeline.steps.length);
     expect([...end.allocated]).toEqual(["N1", "N2", "A1", "A2", "N3", "A3"]);
   });
+
+  it("refunds an ascendancy node a later stage no longer carries", () => {
+    const changed = [
+      ...stages.slice(0, 2),
+      stage({
+        key: "end",
+        label: "End",
+        levelRange: [21, 30],
+        allocationOrder: ["N3"],
+        respecs: [],
+        ascendancy: ["A1", "A3"],
+      }),
+    ];
+    const inputs = treeStageInputs(changed);
+    expect(inputs[2]?.respecs).toEqual(["A2"]);
+    expect(inputs[2]?.allocationOrder).toEqual(["N3", "A3"]);
+    const timeline = buildTimeline(inputs);
+    expect(timeline.issues).toEqual([]);
+    expect([...stateAt(timeline, timeline.steps.length).allocated]).toEqual([
+      "N1",
+      "N2",
+      "A1",
+      "N3",
+      "A3",
+    ]);
+  });
 });
