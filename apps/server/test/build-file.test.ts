@@ -244,8 +244,44 @@ describe("guide routes", () => {
       ascendancyId: "fixture_asc",
       current: true,
       origin: "imported",
+      mode: { hardcore: false, ssf: false },
     });
     expect(body.guides[1]).toEqual({ guideId: "bad", error: "The stored guide cannot be read." });
+  });
+
+  it("lists a build once and archives its older copies instead of dropping them", async () => {
+    const copy = (generatedAt: string, dataReleaseId: string) => ({
+      ...stored,
+      metadata: { ...stored.metadata, generatedAt, dataReleaseId },
+    });
+    const guides: Record<string, unknown> = {
+      newest: copy("2026-11-29T10:00:00.000Z", RELEASE),
+      older: copy("2026-11-27T10:00:00.000Z", RELEASE),
+      "other-data": copy("2026-11-20T10:00:00.000Z", "poe2-0.0+r1"),
+    };
+    const a = app(
+      (id) => guides[id],
+      undefined,
+      () => ["older", "other-data", "newest"],
+    );
+    const body = (await get("/api/guides", a)).json<{
+      guides: { guideId: string }[];
+      archived: { guideId: string; reason: string; supersededBy?: string; current: boolean }[];
+    }>();
+    expect(body.guides.map((g) => g.guideId)).toEqual(["newest"]);
+    expect(body.archived).toMatchObject([
+      { guideId: "older", reason: "superseded", supersededBy: "newest" },
+      { guideId: "other-data", reason: "superseded", supersededBy: "newest", current: false },
+    ]);
+    // An archived guide stays readable.
+    expect(
+      (
+        await get(
+          "/api/guides/older",
+          app((id) => guides[id]),
+        )
+      ).statusCode,
+    ).toBe(200);
   });
 
   it("keeps listing when reading one stored guide throws, and omits unknown names", async () => {
@@ -258,14 +294,15 @@ describe("guide routes", () => {
       () => ["broken", GUIDE_ID],
     );
     const body = (await get("/api/guides", a)).json<{ guides: Record<string, unknown>[] }>();
-    expect(body.guides[0]).toEqual({
+    // A guide that cannot be read is never hidden; it follows the readable ones.
+    expect(body.guides[0]).toMatchObject({ guideId: GUIDE_ID });
+    expect(body.guides[1]).toEqual({
       guideId: "broken",
       error: "The stored guide cannot be read.",
     });
-    expect(body.guides[1]).toMatchObject({ guideId: GUIDE_ID });
     // The fixture catalog knows neither the guide's main skill nor its ascendancy by name.
-    expect(Object.keys(body.guides[1] ?? {})).not.toContain("mainSkillName");
-    expect(Object.keys(body.guides[1] ?? {})).not.toContain("ascendancyName");
+    expect(Object.keys(body.guides[0] ?? {})).not.toContain("mainSkillName");
+    expect(Object.keys(body.guides[0] ?? {})).not.toContain("ascendancyName");
   });
 
   it("needs the access token and the run store", async () => {
