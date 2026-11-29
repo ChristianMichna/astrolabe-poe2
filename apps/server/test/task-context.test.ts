@@ -10,7 +10,10 @@ describe("compactProvenance", () => {
           kind: "derived",
           formula: "crafting.expected-cost",
           formulaVersion: "1",
-          inputs: [{ kind: "market", provider: "p", league: "l" }],
+          inputs: [
+            { kind: "market", provider: "p", league: "l" },
+            { kind: "pob", calcId: "c9", pobVersion: "v", calcProfile: "x" },
+          ],
         },
       },
       list: [{ kind: "pob", calcId: "c1" }],
@@ -20,9 +23,10 @@ describe("compactProvenance", () => {
       kind: "derived",
       formula: "crafting.expected-cost",
       formulaVersion: "1",
+      inputs: [{ kind: "pob", calcId: "c9" }],
     });
     expect(out.list).toEqual(input.list);
-    expect(input.cost.source.inputs).toHaveLength(1);
+    expect(input.cost.source.inputs).toHaveLength(2);
   });
 
   it("leaves unrelated inputs fields alone", () => {
