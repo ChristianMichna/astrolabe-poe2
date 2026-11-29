@@ -679,6 +679,120 @@ describe("guide page", () => {
     expect(screen.getByText("2.5")).toBeTruthy();
     // A stage whose respec check ran carries no hint.
     expect(screen.queryByText("Respec check could not be calculated for this stage")).toBeNull();
+    // Without `respecDeclined` the stage shows no declined respec.
+    expect(screen.queryByText("Respec considered, tree kept nested")).toBeNull();
+  });
+
+  describe("a respec the stage considered and declined", () => {
+    const stage = publishedGuide.progression.stages[0];
+    const pob = (calcId: string) => ({
+      kind: "pob",
+      pobVersion: "v9.9.9",
+      dataReleaseId: publishedGuide.metadata.dataReleaseId,
+      calcProfile: "mapping",
+      calcId,
+    });
+    const okGain = {
+      status: "ok",
+      value: 0.034,
+      source: {
+        kind: "derived",
+        formula: "respec.gain",
+        formulaVersion: "1",
+        inputs: [pob("calc-1"), pob("calc-2")],
+      },
+    };
+    const declinedGuide = (gain: unknown) => ({
+      ...publishedGuide,
+      progression: {
+        stages: [
+          {
+            ...stage,
+            calcs: { mapping: { status: "ok", calcId: "calc-1" } },
+            respecDeclined: {
+              reasons: ["gain_below_threshold", "refund_too_large"],
+              metric: "CombinedDPS",
+              refunds: ["fixture_node_1"],
+              alternative: { calcs: { mapping: { status: "ok", calcId: "calc-2" } } },
+              gain,
+            },
+          },
+        ],
+      },
+    });
+    const result = (calcId: string, dps: number) => ({
+      ...view.results["calc-1"],
+      calcId,
+      calcProfile: "mapping",
+      stats: { CombinedDPS: dps },
+    });
+    const declinedView = (gain: unknown, results: Record<string, unknown>) => ({
+      ...view,
+      guide: declinedGuide(gain),
+      names: { ...view.names, "passiveNode:fixture_node_1": "Fixture Notable" },
+      unresolved: [],
+      results,
+    });
+    async function note(body: unknown): Promise<HTMLElement> {
+      vi.stubGlobal("fetch", () => json(body));
+      window.location.hash = `#/guide/${GUIDE_ID}`;
+      render(<App />);
+      const title = await screen.findByText("Respec considered, tree kept nested");
+      const callout = title.closest(".ef-callout");
+      if (!(callout instanceof HTMLElement)) throw new Error("callout not found");
+      return callout;
+    }
+
+    it("names the reasons, the kept passives, both measurements and the gain", async () => {
+      const callout = await note(
+        declinedView(okGain, {
+          "calc-1": result("calc-1", 1000),
+          "calc-2": result("calc-2", 1034),
+        }),
+      );
+      const inNote = within(callout);
+      expect(inNote.getByText(/does not gain enough on the measured stat/)).toBeTruthy();
+      expect(inNote.getByText(/refund more passive points than a respec here allows/)).toBeTruthy();
+      expect(inNote.getByText("Fixture Notable")).toBeTruthy();
+      expect(inNote.getByText("Damage per second · nested tree · mapping")).toBeTruthy();
+      expect(inNote.getByText("1,000")).toBeTruthy();
+      expect(inNote.getByText("Damage per second · re-picked tree · mapping")).toBeTruthy();
+      expect(inNote.getByText("1,034")).toBeTruthy();
+      expect(inNote.getByText("Re-pick gain on Damage per second (%)")).toBeTruthy();
+      expect(inNote.getByText("3.4")).toBeTruthy();
+      expect(inNote.getByText(/respec\.gain v1/)).toBeTruthy();
+      // A neutral note, not the warning of a skipped check.
+      expect(callout.className).toContain("ef-callout--info");
+      expect(screen.queryByText("Respec check could not be calculated for this stage")).toBeNull();
+    });
+
+    it("shows an uncalibrated gain as uncalibrated", async () => {
+      const callout = await note(
+        declinedView(
+          { status: "uncalibrated", reason: "The nested tree reports no damage to compare." },
+          { "calc-1": result("calc-1", 0), "calc-2": result("calc-2", 1034) },
+        ),
+      );
+      const inNote = within(callout);
+      expect(inNote.getByText("Uncalibrated")).toBeTruthy();
+      expect(inNote.getByText("The nested tree reports no damage to compare.")).toBeTruthy();
+    });
+
+    it("shows a failed gain and a missing result of the re-pick as not available", async () => {
+      const callout = await note(
+        declinedView(
+          {
+            status: "failed",
+            error: { code: "calc_failed", message: "The re-pick could not be compared." },
+          },
+          { "calc-1": result("calc-1", 1000) },
+        ),
+      );
+      const inNote = within(callout);
+      expect(inNote.getByText("The re-pick could not be compared.")).toBeTruthy();
+      expect(inNote.getByText(/stored result of this calculation is not available/)).toBeTruthy();
+      expect(inNote.getAllByText("Value unavailable")).toHaveLength(2);
+    });
   });
 
   it("says when the respec check of a stage could not be calculated", async () => {
