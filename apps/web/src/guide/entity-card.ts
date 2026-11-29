@@ -162,5 +162,16 @@ export function mentionCard(
         kind: "entity",
         entity: { ...base, tone: "plain", kicker: ["Class"], title: card.name },
       };
+    case "keyword":
+      return {
+        kind: "entity",
+        entity: {
+          ...base,
+          tone: "plain",
+          kicker: ["Mechanic"],
+          title: card.name,
+          description: card.definition,
+        },
+      };
   }
 }

@@ -24,6 +24,9 @@ const view = GuideView.parse({
     "gem:Fixture/Gems/Main": "Main Skill",
     "baseItem:Fixture/Bow": "Fixture Bow",
     "passiveNode:fixture-node": "Fixture Notable",
+    "passiveNode:fixture-spark-node": "Fixture Spark Node",
+    "keyword:fixture_spark": "Fixture Spark",
+    "keyword:fixture_glow": "Fixture Glow",
     "mod:fixture-mod": "Fixture mod line",
     "ascendancy:fixture_asc": "Fixture Ascendancy",
     "gem:Fixture/Gems/NoCard": "No Card Gem",
@@ -84,6 +87,18 @@ const view = GuideView.parse({
       nodeKind: "notable",
       lines: ["Fixture node line"],
     },
+    "passiveNode:fixture-spark-node": {
+      kind: "passiveNode",
+      name: "Fixture Spark Node",
+      nodeKind: "notable",
+      lines: ["Hits leave enemies Fixture Sparked"],
+    },
+    "keyword:fixture_spark": {
+      kind: "keyword",
+      name: "Fixture Spark",
+      definition: "Fixture Sparked enemies take Fixture Glow.",
+    },
+    "keyword:fixture_glow": { kind: "keyword", name: "Fixture Glow", definition: "Fixture text." },
     "mod:fixture-mod": {
       kind: "mod",
       lines: ["Fixture mod line"],
@@ -101,6 +116,11 @@ const view = GuideView.parse({
         { id: "fixture-node-without-card", name: "Fixture Plain Notable", nodeKind: "notable" },
       ],
     },
+  },
+  keywordForms: {
+    "Fixture Spark": "fixture_spark",
+    "Fixture Sparked": "fixture_spark",
+    "Fixture Glow": "fixture_glow",
   },
   results: {},
   unresolved: [],
@@ -288,6 +308,31 @@ describe("entity mentions in guide text", () => {
     );
     const plain = within(asc).getByText("Fixture Plain Notable");
     expect(plain.closest(".ef-hovercard")).toBeNull();
+  });
+
+  it("opens a mechanic named in a pinned card, and one named in that mechanic's text", () => {
+    vi.useFakeTimers();
+    render(
+      <EntityMention view={view} entity={{ kind: "passiveNode", id: "fixture-spark-node" }} />,
+    );
+    fireEvent.click(screen.getByText("Fixture Spark Node"));
+    act(() => void vi.runAllTimers());
+    const node = screen.getByRole("dialog", { name: "Fixture Spark Node" });
+    // the form the line shows, not the mechanic's name, and not bold
+    const term = within(node).getByText("Fixture Sparked");
+    expect(term.className).toContain("guide-entity--term");
+    // the words around the mechanic stay
+    expect(term.closest("li")?.textContent).toBe("Hits leave enemies Fixture Sparked");
+    fireEvent.click(term);
+    act(() => void vi.runAllTimers());
+    const spark = screen.getByRole("dialog", { name: "Fixture Sparked" });
+    expect(within(spark).getByRole("heading", { name: "Fixture Spark" })).toBeTruthy();
+    // its own form does not link to itself; another mechanic in its text does
+    const linked = [...spark.querySelectorAll(".ef-hovercard")].map((e) => e.textContent);
+    expect(linked).toEqual(["Fixture Glow"]);
+    fireEvent.click(within(spark).getByText("Fixture Glow"));
+    act(() => void vi.runAllTimers());
+    expect(screen.getAllByRole("dialog")).toHaveLength(3);
   });
 
   it("gives no card inside an interactive element such as a question's summary", () => {

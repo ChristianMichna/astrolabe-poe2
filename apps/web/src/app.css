@@ -2079,3 +2079,8 @@ code {
 .guide-entity {
   font-weight: 600;
 }
+
+/* A mechanic named inside a card's text keeps the line's weight; the hover card marks it. */
+.guide-entity--term {
+  font-weight: inherit;
+}
