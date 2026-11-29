@@ -6,17 +6,26 @@ import {
   EntityRef,
   type JsonValue,
 } from "@astrolabe/contracts/common";
-import type {
-  SynergyMeasurement} from "@astrolabe/contracts/synergy";
 import {
   SynergyCandidateId,
   SynergyRelation,
+  type SynergyCandidate,
+  type SynergyMeasurement,
 } from "@astrolabe/contracts/synergy";
-import type { PlanStep } from "../pipeline.js";
+import type { PipelineContext, PlanStep } from "../pipeline.js";
 import { createMemberPlacer, discoverSynergies } from "../synergy-discovery.js";
-import type { S7Config } from "./s7-gear.js";
+import { gearKey, type S7Config } from "./s7-gear.js";
 
 export const S7_SYNERGY_KEY = "S7.synergy";
+
+/** The verdicts of the contract; the check below fails the build when the contract gains one. */
+const VERDICTS = ["synergy", "additive", "noGain", "uncalibrated", "failed"] as const;
+type MissingVerdict = Exclude<SynergyMeasurement["verdict"], (typeof VERDICTS)[number]>;
+const allVerdicts: [MissingVerdict] extends [never] ? true : never = true;
+void allVerdicts;
+
+/** Where a scan broke off; named in the error so a port failure is told apart from a bug. */
+type ScanStage = "candidates" | "discovery" | "record";
 
 /** A candidate PoB measured as stronger together than apart, in the profiles named. */
 export const MeasuredSynergy = z
@@ -46,7 +55,7 @@ export const SynergyScan = z.discriminatedUnion("status", [
           .object({
             candidateId: SynergyCandidateId,
             calcProfile: CalcProfileId,
-            verdict: z.enum(["synergy", "additive", "noGain", "uncalibrated", "failed"]),
+            verdict: z.enum(VERDICTS),
           })
           .strict(),
       ),
@@ -57,7 +66,13 @@ export const SynergyScan = z.discriminatedUnion("status", [
   z
     .object({
       status: z.literal("failed"),
-      error: z.object({ code: z.string().min(1), message: z.string().min(1) }).strict(),
+      error: z
+        .object({
+          code: z.string().min(1),
+          stage: z.enum(["candidates", "discovery", "record"]),
+          message: z.string().min(1),
+        })
+        .strict(),
     })
     .strict(),
 ]);
@@ -86,6 +101,7 @@ export function synergyJob(
     type: "S7.synergy",
     label: "measuring synergy candidates of the build with Path of Building",
     run: async (ctx): Promise<JsonValue> => {
+      let stage: ScanStage = "candidates";
       const scan = async (): Promise<SynergyScan> => {
         const port = ctx.synergy;
         if (port === undefined) return { status: "unavailable", reason: NO_LIBRARY };
@@ -94,6 +110,7 @@ export function synergyJob(
         if (pobVersion === undefined) return { status: "unavailable", reason: NO_POB_VERSION };
         const found = await port.candidates(target.state);
         if (found.status === "unavailable") return found;
+        stage = "discovery";
         const result = await discoverSynergies({
           base: target.state,
           candidates: found.candidates,
@@ -105,6 +122,7 @@ export function synergyJob(
           pobVersion,
           statOf,
         });
+        stage = "record";
         await port.record(ctx.run.runId, result.measurements);
         return {
           status: "measured",
@@ -122,10 +140,13 @@ export function synergyJob(
       try {
         outcome = await scan();
       } catch (error) {
+        // Calc failures of single candidates are verdicts already; this is the port or a bug.
+        // Recorded, not thrown: the gear tasks are told; redoing S7 scans again.
         outcome = {
           status: "failed",
           error: {
-            code: "synergy_discovery_failed",
+            code: `synergy_${stage}_failed`,
+            stage,
             message: error instanceof Error ? error.message : String(error),
           },
         };
@@ -137,7 +158,7 @@ export function synergyJob(
 
 /** Candidates with at least one `synergy` verdict, in candidate order, with those profiles. */
 function synergiesOf(
-  candidates: readonly { id: string; relation: SynergyRelation; members: { ref: EntityRef }[] }[],
+  candidates: readonly SynergyCandidate[],
   measurements: readonly SynergyMeasurement[],
 ): MeasuredSynergy[] {
   const profiles = new Map<string, CalcProfileId[]>();
@@ -182,4 +203,22 @@ export function synergyContext(stored: JsonValue | undefined): JsonValue {
   }
   if (s.status === "unavailable") return { status: "unavailable", note: s.reason };
   return { status: "failed", note: s.error.message };
+}
+
+/**
+ * The scan step of S7, when it is due: before the first gear task and only once. A run whose first
+ * tier was chosen before this step existed goes on without it (its gear tasks are done).
+ */
+export function synergyStepOf(
+  ctx: PipelineContext,
+  s7: S7Config,
+  tiers: readonly { id: string }[],
+  target: TargetBuild,
+  statOf: (configured: string) => string,
+): PlanStep | undefined {
+  const first = tiers[0];
+  if (first === undefined) return undefined;
+  if (ctx.result(gearKey(first.id)) !== undefined) return undefined;
+  if (ctx.result(S7_SYNERGY_KEY) !== undefined) return undefined;
+  return synergyJob(s7, target, statOf);
 }

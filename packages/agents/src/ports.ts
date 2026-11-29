@@ -193,6 +193,9 @@ export interface SynergyPort {
     | { status: "ok"; candidates: readonly SynergyCandidate[] }
     | { status: "unavailable"; reason: string }
   >;
-  /** Replaces every stored measurement of the run with these (a redone S7 measures anew). */
+  /**
+   * Replaces every stored measurement of the run with these (a redone S7 measures anew). After a
+   * redo of an earlier stage the old measurements stay until S7 scans the new build.
+   */
   record(runId: string, measurements: readonly SynergyMeasurement[]): Promise<void>;
 }

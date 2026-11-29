@@ -119,4 +119,5 @@ export {
   SynergyScan,
   synergyContext,
   synergyJob,
+  synergyStepOf,
 } from "./stages/s7-synergy.js";

@@ -39,7 +39,7 @@ import { TargetBuild } from "@astrolabe/contracts/build";
 import type { ProgressionStageTree } from "./ports.js";
 import { stageTableOf } from "./stages/s6-table.js";
 import { isMinionSkill, minionStatName, withMinionStats } from "./minion-stats.js";
-import { S7_SYNERGY_KEY, synergyContext, synergyJob } from "./stages/s7-synergy.js";
+import { S7_SYNERGY_KEY, synergyContext, synergyStepOf } from "./stages/s7-synergy.js";
 import { withGuideSpec } from "./guide-spec.js";
 import { S7_PLAN_KEY, planJob } from "./stages/s7-plan.js";
 import { gearKey, gearTask, resolveS7, tiersOf } from "./stages/s7-gear.js";
@@ -396,13 +396,10 @@ function planGear(
     };
   }
   const open = tiers.find((t) => ctx.result(gearKey(t.id)) === undefined);
-  // Synergies are measured once before the first gear task; a run whose gear was chosen before
-  // this step existed goes on without them (its gear tasks are done).
-  if (open === tiers[0] && ctx.result(S7_SYNERGY_KEY) === undefined) {
-    const statOf = (stat: string): string =>
-      minion === undefined ? stat : minionStatName(minion, stat);
-    return synergyJob(s7, target, statOf);
-  }
+  const statOf = (stat: string): string =>
+    minion === undefined ? stat : minionStatName(minion, stat);
+  const scan = synergyStepOf(ctx, s7, tiers, target, statOf);
+  if (scan !== undefined) return scan;
   if (open !== undefined) {
     const earlier = tiers
       .slice(0, tiers.indexOf(open))

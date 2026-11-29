@@ -9,7 +9,10 @@ import {
   SynergyScan,
   synergyContext,
   synergyJob,
+  synergyStepOf,
 } from "../src/stages/s7-synergy.js";
+import { gearTask } from "../src/stages/s7-gear.js";
+import type { StageConfig } from "../src/config.js";
 import type { S7Config } from "../src/stages/s7-gear.js";
 
 // Fantasy entities and numbers: the test checks the wiring of the S7 synergy scan, not game facts.
@@ -190,7 +193,8 @@ describe("S7 synergy scan", () => {
     expect(await runJob(ctxOf({ synergy: broken }))).toEqual({
       status: "failed",
       error: {
-        code: "synergy_discovery_failed",
+        code: "synergy_candidates_failed",
+        stage: "candidates",
         message: "candidates do not match the contract",
       },
     });
@@ -212,7 +216,9 @@ describe("synergy context of a gear task", () => {
       status: "unavailable",
       note: "r",
     });
-    expect(synergyContext({ status: "failed", error: { code: "c", message: "m" } })).toEqual({
+    expect(
+      synergyContext({ status: "failed", error: { code: "c", stage: "record", message: "m" } }),
+    ).toEqual({
       status: "failed",
       note: "m",
     });
@@ -220,5 +226,62 @@ describe("synergy context of a gear task", () => {
 
   it("fails on an unreadable stored scan", () => {
     expect(() => synergyContext({ status: "measured" })).toThrow(/unreadable/);
+  });
+});
+
+describe("planning the scan", () => {
+  const tiers = [{ id: "low" }, { id: "high" }];
+  const ctxWith = (results: Record<string, unknown>) =>
+    ({ ...ctxOf(), result: (key: string) => results[key] }) as unknown as PipelineContext;
+
+  it("comes once, before the first gear task", () => {
+    expect(synergyStepOf(ctxWith({}), s7, tiers, target, minionStat)).toMatchObject({
+      kind: "job",
+      key: S7_SYNERGY_KEY,
+    });
+    const scanned = { [S7_SYNERGY_KEY]: { status: "unavailable", reason: "r" } };
+    expect(synergyStepOf(ctxWith(scanned), s7, tiers, target, minionStat)).toBeUndefined();
+  });
+
+  it("leaves a run whose first tier was chosen before the step existed alone", () => {
+    const old = { "S7.gear-low": { slots: [] } };
+    expect(synergyStepOf(ctxWith(old), s7, tiers, target, minionStat)).toBeUndefined();
+    expect(synergyStepOf(ctxWith({}), s7, [], target, minionStat)).toBeUndefined();
+  });
+
+  it("measures with the build's own stat through the planned job", async () => {
+    const p = port({ status: "ok", candidates: [candidate("syn_00000000000000aa")] });
+    const step = synergyStepOf(ctxWith({}), s7, tiers, target, minionStat);
+    if (step?.kind !== "job") throw new Error("expected the scan job");
+    await step.run(ctxOf({ synergy: p }));
+    expect(p.recorded[0]?.measurements[0]?.objective).toBe("MinionPower");
+  });
+
+  it("records a failure to store the measurements with its stage", async () => {
+    const p = port({ status: "ok", candidates: [candidate("syn_00000000000000aa")] });
+    const failing = { ...p, record: () => Promise.reject(new Error("database is locked")) };
+    expect(await runJob(ctxOf({ synergy: failing }))).toMatchObject({
+      status: "failed",
+      error: { code: "synergy_record_failed", stage: "record", message: "database is locked" },
+    });
+  });
+});
+
+describe("gear task with synergies", () => {
+  it("gets the scan in its context and may look synergies up", () => {
+    const synergies = { status: "measured", synergies: [], notMeasuredCount: 0 };
+    const spec = gearTask(
+      ctxOf(),
+      { promptVersion: "t" } as StageConfig,
+      { ...s7, requiredSlots: [] } as unknown as S7Config,
+      { id: "low", label: "Low" },
+      {} as never,
+      target,
+      [],
+      synergies,
+    );
+    expect((spec.context as Record<string, unknown>)["synergies"]).toEqual(synergies);
+    expect(spec.allowedTools).toContain("synergy_lookup");
+    expect(spec.instructions).toMatch(/synergies/);
   });
 });
