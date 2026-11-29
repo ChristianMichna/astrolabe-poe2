@@ -343,6 +343,20 @@ describe("CalcPool with the fake worker", () => {
       expect(pool.status().builds).toBe(1);
     });
 
+    it("reports the timing of each batch once, with the discarded fast chunks apart", async () => {
+      const { pool, events } = await fakePool({}, { size: 2 });
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      await pool.request("calc.evalBatch", {
+        handle,
+        profile: "as-saved",
+        metrics: ["FakeFast"],
+        candidates: [tree("a", "41"), tree("drift", "driftNode")],
+      });
+      const timed = events.filter((e) => e.type === "batch-timed");
+      expect(timed).toHaveLength(1);
+      expect(timed[0]).toMatchObject({ candidates: 2, fast: 2, slow: 0, ok: true });
+    });
+
     it("keeps a build on the slow path after too many drifted chunks, with the same results", async () => {
       const { pool, events } = await fakePool({ fastTreeMaxFailures: 2 }, { size: 2 });
       const { handle } = await pool.request("build.load", { format: "xml", payload: XML });

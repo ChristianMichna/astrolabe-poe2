@@ -224,7 +224,7 @@ Baums (Knoten, Waffensets, Klasse, Mastery). Weicht etwas ab (`tree-drift`-Event
 wird nichts aus dem Chunk verwendet: der Worker lädt den Build neu und die
 Kandidaten laufen über den vollen Pfad. Scheitert ein Chunk als Ganzes (Worker-Fehler,
 unlesbare Antwort, `tree-fallback`-Event), läuft er ebenfalls über den vollen Pfad;
-der Batch scheitert dadurch nicht. Ein verworfener Chunk kostet den schnellen Versuch zusätzlich zum vollen Lauf; deshalb bleibt ein Build nach `fastTreeMaxFailures` verworfenen Chunks dauerhaft auf dem vollen Pfad (Event `tree-fast-disabled`), der Worst Case ist damit der alte Pfad. Nach einem schnellen Chunk lädt der Worker den
+der Batch scheitert dadurch nicht. Ein verworfener Chunk kostet den schnellen Versuch zusätzlich zum vollen Lauf; deshalb bleibt ein Build nach `fastTreeMaxFailures` verworfenen Chunks dauerhaft auf dem vollen Pfad (Event `tree-fast-disabled`), danach ist der Worst Case der alte Pfad (bis dahin werden höchstens so viele Chunks doppelt gerechnet). Nach einem schnellen Chunk lädt der Worker den
 Build vor `build.applyPatch` und `tree.reachable` neu (gleiche Zahlen, aber PoBs
 Objekt hat nicht die gespeicherte Form), damit gespeicherte Zustände und `inputHash`
 nicht von der Vorgeschichte des Workers abhängen. Die `calcId` eines schnellen Kandidaten
@@ -246,7 +246,7 @@ Profil (`test/export-profile.pob.test.ts` prüft das mit den Profilen aus
 - `config/calc/pool.json`: Größe (`"auto"` = min(`maxWorkers`, CPU-Kerne − 1,
   freier Speicher / 2 / `workerMemoryMb`), mindestens 1), Timeouts, Recycling,
   Neustart-Regeln, LuaJIT-Speicherbereinigung (`luaGc`), schneller Baum-Pfad
-  (`fastTreeEval`, `fastTreeChunk`).
+  (`fastTreeEval`, `fastTreeChunk`, `fastTreeMaxFailures`).
 - `config/calc-profiles/<id>.json`: Calc-Profile. Ein Profil setzt Optionen aus
   PoBs Config-Tab, mit PoBs eigenen Optionsnamen (`Modules/ConfigOptions.lua`).
   Der Worker lehnt unbekannte Optionen und Werte ab, die nicht zum Typ der
