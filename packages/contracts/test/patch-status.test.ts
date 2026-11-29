@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { GuidePatchStatusView, GuideRevalidateErrorCode, PatchStatus } from "../src/index.js";
+import {
+  GuidePatchStatusView,
+  GuideRemeasure,
+  GuideRevalidateErrorCode,
+  PatchStatus,
+  samePobVersion,
+} from "../src/index.js";
 
 const base = {
   schemaVersion: 1,
@@ -156,5 +162,114 @@ describe("GuidePatchStatusView", () => {
     expect(GuidePatchStatusView.safeParse(internal).success).toBe(true);
     expect(GuidePatchStatusView.safeParse({ ...internal, error: "" }).success).toBe(false);
     expect(GuidePatchStatusView.safeParse({ ...view, releaseId: "nope" }).success).toBe(false);
+  });
+});
+
+describe("GuideRemeasure", () => {
+  const settings = {
+    version: "remeasure-1",
+    compareStats: ["CombinedDPS"],
+    tolerance: { relative: 0.01, absolute: 0.5 },
+  };
+  const stage = { stageKey: "act1", calcProfile: "mapping" };
+  const unchanged = { ...stage, status: "unchanged", beforeCalcId: "c-old", afterCalcId: "c-new" };
+  const moved = {
+    ...stage,
+    stageKey: "act2",
+    status: "moved",
+    beforeCalcId: "c-old2",
+    afterCalcId: "c-new2",
+    drifts: [{ stat: "CombinedDPS", kind: "moved" }],
+  };
+  const failed = {
+    ...stage,
+    stageKey: "act3",
+    status: "failed",
+    error: { code: "stored_result_missing", message: "The stored result is missing." },
+  };
+  const remeasure = {
+    schemaVersion: 1,
+    guideId: base.guideId,
+    guideRevision: 2,
+    fromPobVersion: "v0.4.0",
+    toPobVersion: "v0.5.0",
+    checkedAt: "2026-11-26T05:00:00Z",
+    settings,
+  };
+
+  it("derives the verdict from the stages", () => {
+    const ok = (verdict: string, stages: unknown[]) =>
+      GuideRemeasure.safeParse({ ...remeasure, verdict, stages }).success;
+    expect(ok("current", [unchanged])).toBe(true);
+    expect(ok("outdated", [unchanged, moved])).toBe(true);
+    expect(ok("failed", [moved, failed])).toBe(true);
+    expect(ok("current", [moved])).toBe(false);
+    expect(ok("outdated", [failed])).toBe(false);
+    expect(ok("current", [])).toBe(false);
+  });
+
+  it("rejects the same PoB version, duplicate stages and a moved stage without drifts", () => {
+    const ok = { ...remeasure, verdict: "current", stages: [unchanged] };
+    expect(GuideRemeasure.safeParse(ok).success).toBe(true);
+    expect(GuideRemeasure.safeParse({ ...ok, toPobVersion: "0.4.0" }).success).toBe(false);
+    expect(GuideRemeasure.safeParse({ ...ok, stages: [unchanged, unchanged] }).success).toBe(false);
+    expect(
+      GuideRemeasure.safeParse({ ...ok, verdict: "outdated", stages: [{ ...moved, drifts: [] }] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("rides along in GuidePatchCheck, as a status or an error with a known code", () => {
+    const check = {
+      guideId: base.guideId,
+      checkedAt: "2026-11-26T05:00:00Z",
+      outcome: { kind: "status", status: { ...base, verdict: "unaffected", findings: [] } },
+    };
+    const view = (remeasureOutcome: unknown) =>
+      GuidePatchStatusView.safeParse({
+        enabled: true,
+        releaseId: "poe2-9.8.8+r1",
+        running: false,
+        guides: [{ ...check, remeasure: remeasureOutcome }],
+      }).success;
+    expect(view(undefined)).toBe(true);
+    expect(
+      view({ kind: "status", status: { ...remeasure, verdict: "outdated", stages: [moved] } }),
+    ).toBe(true);
+    const attempt = { pobVersion: "v0.5.0", settingsVersion: "remeasure-1" };
+    expect(
+      view({ kind: "error", code: "calc_unavailable", message: "No engine.", ...attempt }),
+    ).toBe(true);
+    expect(
+      view({ kind: "error", code: "no_measurements", message: "x", ...attempt, guideRevision: 2 }),
+    ).toBe(true);
+    // an error names what was attempted
+    expect(view({ kind: "error", code: "calc_unavailable", message: "No engine." })).toBe(false);
+    // only a damaged stored row (internal) may lack it
+    expect(view({ kind: "error", code: "internal", message: "Damaged." })).toBe(true);
+    expect(view({ kind: "error", code: "whatever", message: "x", ...attempt })).toBe(false);
+  });
+
+  it("holds the catalog check, the re-measurement or both, never neither", () => {
+    const re = {
+      kind: "status",
+      status: { ...remeasure, verdict: "current", stages: [unchanged] },
+    };
+    const check = { guideId: base.guideId, checkedAt: "2026-11-26T05:00:00Z" };
+    const view = (guide: object) =>
+      GuidePatchStatusView.safeParse({
+        enabled: true,
+        releaseId: "poe2-9.8.8+r1",
+        running: false,
+        guides: [guide],
+      }).success;
+    // same data release, only the PoB version changed: no catalog check
+    expect(view({ ...check, remeasure: re })).toBe(true);
+    expect(view(check)).toBe(false);
+  });
+
+  it("compares PoB versions without the leading v", () => {
+    expect(samePobVersion("v0.4.0", "0.4.0")).toBe(true);
+    expect(samePobVersion("v0.4.0", "v0.4.1")).toBe(false);
   });
 });
