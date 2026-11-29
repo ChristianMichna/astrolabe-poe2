@@ -16,6 +16,7 @@ import { PobSkeleton } from "./calc/skeleton.js";
 import { importExampleGuides } from "./guides/example-guides.js";
 import { createCraft, createEconomy, type EconomySettings } from "./tools/craft-economy.js";
 import type { CalcPort } from "./ports/calc.js";
+import type { CatalogPort } from "./ports/catalog.js";
 import { loadCatalogRelease } from "./catalog/memory-catalog.js";
 import { loadForgeConfig } from "./config/forge-config.js";
 import { ForgeEngine } from "./engine/forge-engine.js";
@@ -209,7 +210,12 @@ async function startWithStores(
       calc,
       catalog,
       optimizerConfig: await loadOptimizerConfig(optimizerConfigPath),
-      settings: stages.s3,
+      settings: {
+        ...stages.s3,
+        maxGemLevel: stages.maxGemLevel,
+        attributes: stages.attributes,
+        ascendancyPoints: s3AscendancyPoints(stages, catalog, options.logger),
+      },
       ...(stages.minion === undefined ? {} : { minion: stages.minion }),
       ...(stages.s5 === undefined
         ? {}
@@ -548,4 +554,23 @@ async function loadOptimizerConfig(path: string): Promise<ReturnType<typeof pars
   } catch (error) {
     throw new Error(`Cannot read optimizer config ${path}`, { cause: error });
   }
+}
+
+/**
+ * Ascendancy points of the S3 skeletons: `s3.ascendancyPoints`, else the release's. Without either
+ * the skeletons take no ascendancy nodes, which the log says (candidates of one class then measure
+ * alike).
+ */
+export function s3AscendancyPoints(
+  stages: StageConfig,
+  catalog: Pick<CatalogPort, "release">,
+  logger: Logger,
+): number | undefined {
+  const points = stages.s3.ascendancyPoints ?? catalog.release?.passivePoints?.ascendancy?.points;
+  if (points === undefined) {
+    logger.warn(
+      "S3 skeletons take no ascendancy nodes: neither stages.json s3.ascendancyPoints nor the data release gives ascendancy points",
+    );
+  }
+  return points;
 }

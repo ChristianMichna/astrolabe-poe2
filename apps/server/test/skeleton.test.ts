@@ -9,7 +9,7 @@ import {
 import { CatalogShard } from "@astrolabe/contracts/catalog";
 import { CalcId } from "@astrolabe/contracts/common";
 import { MemoryCatalog } from "../src/catalog/memory-catalog.js";
-import { PobSkeleton, connectedPart } from "../src/calc/skeleton.js";
+import { PobSkeleton, connectedPart, type SkeletonSettings } from "../src/calc/skeleton.js";
 import { createMemoryLogger } from "../src/logger.js";
 import { RELEASE, REQUEST, SHARDS, candidate } from "./fixtures.js";
 
@@ -60,6 +60,7 @@ function setup(
     placeholderWeapon?: { slot: string; rarity: string };
     calc?: { calculate: unknown; getResult: unknown };
     respec?: { maxRespecs: number; maxRefund: number; metric: string };
+    settings?: Partial<SkeletonSettings>;
   } = {},
 ) {
   const optimize = vi.fn<(input: TreeOptimizeInput) => Promise<never>>(() =>
@@ -81,13 +82,15 @@ function setup(
     settings: {
       level: 10,
       passivePoints: 2,
-      gemLevel: 1,
+      maxGemLevel: 1,
+      attributes: [],
       supportCount: 1,
       calcProfiles: ["as-saved"],
       objective: { weights: { FullDPS: 1 }, floors: {} },
       ...(extra.placeholderWeapon === undefined
         ? {}
         : { placeholderWeapon: extra.placeholderWeapon }),
+      ...extra.settings,
     },
     target: {
       calcProfiles: ["as-saved"],
@@ -139,7 +142,8 @@ describe("PobSkeleton", () => {
     expect(call?.priorityNodeIds).toEqual(["FixN2"]);
     expect(out.skeleton.tree.allocated.map((n) => n.nodeId)).toEqual(["FixN1", "FixN2"]);
     expect(out.calcs).toEqual({ "as-saved": { status: "ok", calcId: "calc-1" } });
-    expect(calculate).toHaveBeenCalledOnce();
+    // one measurement to find nodes PoB does not calculate, then the final one
+    expect(calculate).toHaveBeenCalledTimes(2);
   });
 
   describe("placeholder weapon", () => {
@@ -217,6 +221,31 @@ describe("PobSkeleton", () => {
         },
       ]);
       expect((withBuild.mock.calls[0]?.[0] as { items: unknown[] }).items).toHaveLength(1);
+    });
+
+    it("leaves out a weapon whose requirement PoB reports as unmet for the class", async () => {
+      const calc = engine({ LowBow: 50, LowMace: 10 });
+      const measured = calc.getResult.getMockImplementation();
+      calc.getResult.mockImplementation(async (id: string) => {
+        const result = await measured?.(id);
+        const stats: Record<string, number> = { ...result?.stats, FixAttr: 5 };
+        // the bow asks for more of the fixture attribute than the class has
+        if (id === "calc-LowBow") stats.ReqFixAttr = 9;
+        return { unsupportedMods: [], stats } as never;
+      });
+      const { skeleton } = setup(
+        optimized,
+        undefined,
+        withWeapons,
+        {},
+        {
+          placeholderWeapon: slotConfig,
+          calc,
+          settings: { attributes: [{ id: "fix_attr", have: "FixAttr", need: "ReqFixAttr" }] },
+        },
+      );
+      const out = await skeleton.evaluate({ request: REQUEST, profile, candidate: cand });
+      expect(out.skeleton.items[0]?.item).toMatchObject({ baseItemId: "LowMace" });
     });
 
     it("equips nothing when no weapon beats the build without one", async () => {
@@ -307,7 +336,16 @@ describe("PobSkeleton", () => {
       Object.assign(Object.create(catalog) as typeof catalog, {
         get: (ref: { kind: string; id: string }) =>
           ref.kind === "gem" && ref.id === "FixGemMain"
-            ? { ref, entity: { kind, tags: ["minion"] } }
+            ? {
+                ref,
+                entity: {
+                  id: "FixGemMain",
+                  name: "Fixture FixGemMain",
+                  kind,
+                  tags: ["minion"],
+                  levels: [{ level: 1, requirements: { attributes: {} }, stats: {} }],
+                },
+              }
             : catalog.get(ref as never),
       });
 
@@ -929,5 +967,325 @@ describe("connectedPart", () => {
     expect(connectedPart(graph, ids(["A", "B", "C", "E"]), new Set(["A"]))).toEqual([]);
     expect(connectedPart(graph, ids(["A", "B"]), new Set(["A", "D"]))).toEqual([]);
     expect(connectedPart(graph, [], new Set())).toEqual([]);
+  });
+});
+
+describe("PobSkeleton S3: a skeleton per candidate", () => {
+  const done = {
+    allocated: ["FixN1"],
+    feasible: true,
+    violations: [],
+    failedEvaluationCount: 0,
+    failedEvaluations: [],
+    stoppedBy: "budget_spent",
+  };
+  // Fantasy gem: level n needs character level 4·(n−1) and fixture attribute 10·(n−1).
+  const gemLevels = [1, 2, 3, 4, 5].map((level) => ({
+    level,
+    requirements: { level: 4 * (level - 1), attributes: { fix_attr: 10 * (level - 1) } },
+    stats: {},
+  }));
+  const shards = SHARDS.map((shard) => {
+    if (shard.kind === "ascendancy") {
+      return {
+        ...shard,
+        entities: shard.entities
+          .map((e) =>
+            e.id === "FixAscA1"
+              ? { ...e, startNodeId: "FixAscStart", nodeIds: ["FixAscStart", "FixAsc1"] }
+              : e,
+          )
+          .concat([
+            // a second ascendancy of the same class (same start node of the main tree)
+            {
+              id: "FixAscA2",
+              name: "Fixture Ascendancy A2",
+              classId: "FixClassA",
+              startNodeId: "FixAsc2Start",
+              nodeIds: ["FixAsc2Start", "FixAsc2"],
+            } as never,
+          ]),
+      };
+    }
+    if (shard.kind === "gem") {
+      return {
+        ...shard,
+        entities: shard.entities.map((e) =>
+          e.id === "FixGemMain" ? { ...e, levels: gemLevels } : e,
+        ),
+      };
+    }
+    return shard;
+  }) as never as typeof SHARDS;
+  const perCandidate = new MemoryCatalog(RELEASE, [
+    ...shards,
+    CatalogShard.parse({
+      schemaVersion: 1,
+      dataReleaseId: RELEASE,
+      kind: "passiveNode",
+      entities: [
+        node("FixStartA", ["FixN1"], { classStartFor: ["FixClassA"] }),
+        node("FixN1", ["FixStartA", "FixN2"]),
+        node("FixN2", ["FixN1"], { stats: [{ text: "Fixture line PoB skips" }] }),
+        node("FixAscStart", ["FixAsc1"], { ascendancyId: "FixAscA1" }),
+        node("FixAsc1", ["FixAscStart"], { ascendancyId: "FixAscA1" }),
+        node("FixAsc2Start", ["FixAsc2"], { ascendancyId: "FixAscA2" }),
+        node("FixAsc2", ["FixAsc2Start"], { ascendancyId: "FixAscA2" }),
+      ],
+    }),
+  ]);
+  const attributes = [{ id: "fix_attr", have: "FixAttr", need: "ReqFixAttr" }];
+  /**
+   * A fake engine whose requirement follows the main gem's catalog level (plus `extraNeed`) and
+   * whose attribute total is `have`; it records the gem level of every measured state.
+   */
+  const engine = (
+    have: number,
+    extraNeed = 0,
+    unsupported: (s: BuildState) => string[] = () => [],
+    baseNeed = 0,
+  ) => {
+    const results = new Map<string, Record<string, number>>();
+    const lines = new Map<string, string[]>();
+    const levels: number[] = [];
+    let n = 0;
+    return {
+      levels,
+      calculate: vi.fn((input: { state: BuildState; profiles: string[] }) => {
+        const level = input.state.skills[0]?.gem.level ?? 1;
+        levels.push(level);
+        const need = baseNeed + 10 * (level - 1) + (level > 1 ? extraNeed : 0);
+        const id = `calc-${String((n += 1))}`;
+        lines.set(id, unsupported(input.state));
+        results.set(id, {
+          FullDPS: level + input.state.items.length,
+          FixAttr: have,
+          ...(need > 0 ? { ReqFixAttr: need } : {}),
+        });
+        return Promise.resolve(
+          Object.fromEntries(input.profiles.map((p) => [p, { status: "ok", calcId: id }])),
+        );
+      }),
+      getResult: vi.fn((id: string): Promise<object> =>
+        Promise.resolve({
+          unsupportedMods: lines.get(id) ?? [],
+          unsupportedModSources: (lines.get(id) ?? []).map((line) => ({
+            line,
+            sources: [{ kind: "passive", nodeId: "FixN2" }],
+          })),
+          warnings: [],
+          stats: results.get(id),
+        }),
+      ),
+    };
+  };
+  const withKeyNodes = ArchetypeCandidate.parse({
+    ...candidate("a", "FixClassA", "FixAscA1"),
+    keyEntities: [
+      { kind: "gem", id: "FixGemMain" },
+      { kind: "passiveNode", id: "FixN1" },
+      { kind: "passiveNode", id: "FixAsc1" },
+    ],
+  });
+
+  it("takes the candidate's own ascendancy nodes and looks at its key passives first", async () => {
+    const calc = engine(100);
+    const { skeleton, optimize, withBuild } = setup(
+      done,
+      undefined,
+      perCandidate,
+      {},
+      {
+        calc,
+        settings: { level: 20, maxGemLevel: 3, ascendancyPoints: 2, attributes },
+      },
+    );
+    optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAsc1"] } as never);
+    optimize.mockResolvedValueOnce(done as never);
+    const out = await skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes });
+    expect(optimize).toHaveBeenCalledTimes(2);
+    // the ascendancy first, then the main tree on top of it
+    expect(optimize.mock.calls[0]?.[0]).toMatchObject({ budget: 2 });
+    expect(optimize.mock.calls[0]?.[0].priorityNodeIds).toEqual(["FixAsc1"]);
+    expect(optimize.mock.calls[1]?.[0].priorityNodeIds).toEqual(["FixN1", "FixN2"]);
+    const loaded = withBuild.mock.calls[1]?.[0] as BuildState;
+    expect(loaded.tree.ascendancy).toEqual(["FixAsc1"]);
+    expect(out.skeleton.ascendancyId).toBe("FixAscA1");
+    expect(out.skeleton.tree.ascendancy).toEqual(["FixAsc1"]);
+    // level 20 allows level 5, maxGemLevel caps it at 3, and the attributes suffice
+    expect(out.skeleton.skills[0]?.gem.level).toBe(3);
+  });
+
+  it("starts at the level the character level allows and lowers it to the measured attributes", async () => {
+    const calc = engine(15);
+    const { skeleton } = setup(
+      done,
+      undefined,
+      perCandidate,
+      {},
+      {
+        calc,
+        settings: { level: 12, maxGemLevel: 5, attributes },
+      },
+    );
+    const out = await skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes });
+    // character level 12 allows gem level 4; an attribute total of 15 allows level 2 only
+    expect(calc.levels[0]).toBe(4);
+    expect(out.skeleton.skills[0]?.gem.level).toBe(2);
+    expect(out.skeleton.tree.ascendancy).toEqual([]);
+  });
+
+  it("keeps lowering while PoB reports more than the catalog requirement", async () => {
+    // the catalog allows level 3 for a total of 20; PoB asks 5 more from level 2 on
+    const calc = engine(20, 5);
+    const { skeleton } = setup(
+      done,
+      undefined,
+      perCandidate,
+      {},
+      {
+        calc,
+        settings: { level: 20, maxGemLevel: 5, attributes },
+      },
+    );
+    const out = await skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes });
+    expect(out.skeleton.skills[0]?.gem.level).toBe(2);
+  });
+
+  it("fails visibly when a gap remains that no gem level causes", async () => {
+    const calc = engine(0);
+    calc.getResult.mockImplementation(() =>
+      Promise.resolve({
+        unsupportedMods: [],
+        warnings: [],
+        stats: { FullDPS: 1, FixAttr: 0, ReqFixAttr: 7 },
+      }),
+    );
+    const { skeleton } = setup(
+      done,
+      undefined,
+      perCandidate,
+      {},
+      {
+        calc,
+        settings: { level: 20, maxGemLevel: 5, attributes },
+      },
+    );
+    await expect(
+      skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes }),
+    ).rejects.toThrow(/does not meet the requirement of ReqFixAttr/);
+  });
+
+  it("refuses to guess attributes PoB did not report", async () => {
+    const calc = engine(10);
+    calc.getResult.mockImplementation(() =>
+      Promise.resolve({ unsupportedMods: [], warnings: [], stats: { FullDPS: 1 } }),
+    );
+    const { skeleton } = setup(
+      done,
+      undefined,
+      perCandidate,
+      {},
+      {
+        calc,
+        settings: { level: 20, maxGemLevel: 5, attributes },
+      },
+    );
+    await expect(
+      skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes }),
+    ).rejects.toThrow(/reported no FixAttr/);
+  });
+
+  it("gives two candidates of one class their own ascendancy and skeleton", async () => {
+    const calc = engine(100);
+    const { skeleton, optimize } = setup(
+      done,
+      undefined,
+      perCandidate,
+      {},
+      { calc, settings: { level: 20, maxGemLevel: 3, ascendancyPoints: 1, attributes } },
+    );
+    // the fake search takes the first node of whatever graph it is given that is not the start
+    optimize.mockImplementation((input) => {
+      const ids = [...input.graph.ids()].filter((id) => id !== input.graph.start);
+      return Promise.resolve({ ...done, allocated: ids.slice(0, 1) } as never);
+    });
+    const first = await skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes });
+    const second = await skeleton.evaluate({
+      request: REQUEST,
+      profile,
+      candidate: ArchetypeCandidate.parse(candidate("b", "FixClassA", "FixAscA2")),
+    });
+    expect(first.skeleton.tree.ascendancy).toEqual(["FixAsc1"]);
+    expect(second.skeleton.tree.ascendancy).toEqual(["FixAsc2"]);
+    expect(second.skeleton.ascendancyId).toBe("FixAscA2");
+    expect(first.calcs).not.toEqual(second.calcs);
+  });
+
+  it("bans main tree nodes whose mods PoB does not calculate and searches again", async () => {
+    const calc = engine(100, 0, (state) =>
+      state.tree.allocated.some((n) => n.nodeId === "FixN2") ? ["Fixture line PoB skips"] : [],
+    );
+    const { skeleton, optimize } = setup(
+      done,
+      undefined,
+      perCandidate,
+      {},
+      { calc, settings: { level: 20, maxGemLevel: 3, attributes } },
+    );
+    optimize.mockResolvedValueOnce({ ...done, allocated: ["FixN1", "FixN2"] } as never);
+    optimize.mockResolvedValueOnce(done as never);
+    const out = await skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes });
+    expect(optimize).toHaveBeenCalledTimes(2);
+    expect(optimize.mock.calls[1]?.[0].forbiddenNodeIds).toContain("FixN2");
+    expect(out.skeleton.tree.allocated.map((n) => n.nodeId)).toEqual(["FixN1"]);
+  });
+
+  it("keeps a weapon when the gap without it is already as large", async () => {
+    // the gems at their lowest level ask for nothing; the class lacks 4 of the attribute with
+    // or without the weapon, so the weapon does not cause the gap
+    const calc = engine(0, 0, () => [], 4);
+    const withBow = Object.assign(Object.create(perCandidate) as typeof perCandidate, {
+      release: {
+        itemSlots: { slots: [{ id: "Weapon 1", itemClasses: ["Bow"] }] },
+        rarities: { rarities: [{ id: "normal", name: "Normal" }] },
+      },
+      list: (kind: string) =>
+        kind === "baseItem"
+          ? [
+              {
+                kind: "baseItem",
+                id: "LowBow",
+                entity: {
+                  id: "LowBow",
+                  name: "LowBow",
+                  itemClass: "Bow",
+                  tags: [],
+                  requirements: { level: 1 },
+                  implicitModIds: [],
+                  properties: {},
+                },
+              },
+            ]
+          : perCandidate.list(kind as never),
+    });
+    const { skeleton } = setup(
+      done,
+      undefined,
+      withBow,
+      {},
+      {
+        calc,
+        placeholderWeapon: { slot: "Weapon 1", rarity: "normal" },
+        settings: { level: 20, maxGemLevel: 3, attributes },
+      },
+    );
+    // the weapon is not left out; the gap then fails the skeleton visibly
+    await expect(
+      skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes }),
+    ).rejects.toThrow(/does not meet the requirement of ReqFixAttr/);
+    // the last measurement (the attribute check of the skeleton) still wears the bow
+    const last = calc.calculate.mock.calls.at(-1)?.[0] as { state: BuildState };
+    expect(last.state.items.map((i) => i.item)).toMatchObject([{ baseItemId: "LowBow" }]);
   });
 });

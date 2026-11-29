@@ -3,6 +3,12 @@
   "version": "stages-1",
   "promptVersion": "forge-prompts-5",
   "supportGemKinds": ["Support"],
+  "maxGemLevel": 20,
+  "attributes": [
+    { "id": "str", "have": "Str", "need": "ReqStr" },
+    { "id": "dex", "have": "Dex", "need": "ReqDex" },
+    { "id": "int", "have": "Int", "need": "ReqInt" }
+  ],
   "minion": {
     "$comment": "Builds whose main skill is a gem of one of these kinds (gem kind of the data release) measure their damage with PoB's minion outputs (the player's own DPS is 0 for them). The names on the left are the stats named in the objectives and in s10.stats.dps; each is replaced by the one on the right. Replaced for the tree searches (S3, S5, S6), the gear objective (S7) and the damage gate (G5).",
     "skillKinds": ["Minion"],
@@ -19,6 +25,7 @@
     "maxKeyEntities": 12
   },
   "s3": {
+    "$comment": "Quick evaluation of every S2 candidate: a small skeleton at `level` with `passivePoints` main tree points plus its own ascendancy nodes (ascendancyPoints; absent = the release's ascendancy points), so candidates of one class differ. Gems start at the highest level the catalog allows at `level` (at most maxGemLevel); S3 then lowers each to the highest level whose attribute requirement the skeleton meets as Path of Building measures it.",
     "level": 20,
     "passivePoints": 12,
     "supportCount": 2,
@@ -30,11 +37,10 @@
       },
       "floors": {}
     },
-    "placeholderWeapon": { "slot": "Weapon 1", "rarity": "normal" },
-    "gemLevel": 1
+    "placeholderWeapon": { "slot": "Weapon 1", "rarity": "normal" }
   },
   "s5": {
-    "$comment": "Calc profiles and tree objective of the endgame build, same as the skeleton's until the product owner sets other ones. Level and passive points come from the data release. unsupportedMods: avoid = the main tree and the ascendancy search skip nodes whose mods Path of Building does not calculate (found by measuring a result and searching again); accept = keep them (then s10.acceptedUnsupportedModPatterns must cover them). unsupportedMaxRounds = how often each search repeats after banning nodes (a main tree round takes as long as the whole search, keep the job timeout in mind).",
+    "$comment": "Calc profiles and tree objective of the endgame build, same as the skeleton's until the product owner sets other ones. Level and passive points come from the data release. unsupportedMods: avoid = the main tree and the ascendancy search skip nodes whose mods Path of Building does not calculate (found by measuring a result and searching again); accept = keep them (then s10.acceptedUnsupportedModPatterns must cover them). unsupportedMaxRounds = how often each search repeats after banning nodes (a main tree round takes as long as the whole search, keep the job timeout in mind). Both settings also steer the S3 skeleton searches.",
     "calcProfiles": ["mapping", "pinnacle"],
     "objective": {
       "weights": {
