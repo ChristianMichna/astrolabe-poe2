@@ -661,7 +661,8 @@ export class ForgeEngine {
       type.startsWith(`${stage}.`) ||
       (from !== undefined && (stageNumber(type) ?? -1) > from);
     // Parts of a stage build on each other in order (e.g. S6.stages → S6.notes → S6.plan):
-    // redoing one part drops the parts stored after it.
+    // redoing one part drops the parts stored after it. Guide sections (S9.<section>) are the
+    // exception: each is redone on its own, as with a comment.
     let partDropped = false;
     r.results = Object.fromEntries(
       Object.entries(r.results).filter(([, result]) => {

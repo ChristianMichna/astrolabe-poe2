@@ -85,5 +85,7 @@ describe("a gate returns one guide section", () => {
     expect(t.findings).toEqual([expect.objectContaining({ code: "critic_issue" })]);
     out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "s2" } });
     expect(out).toMatchObject({ result: "accepted", next: { kind: "done" } });
+    // Validation ran again; the faq was asked only once.
+    expect(reports).toBe(2);
   });
 });

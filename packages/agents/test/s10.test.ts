@@ -1215,6 +1215,17 @@ describe("S10 after the gates", () => {
     expect(step?.kind === "return" && step.findings.map((x) => x.code)).toEqual(["b", "c"]);
   });
 
+  it("gives a returned guide section only the findings that name it", () => {
+    const step = afterReport(
+      ctxWith({
+        "S10.report": report([f("G8", "a", "S9.summary"), f("G8", "b", "S9.faq")]),
+      }),
+      2,
+    );
+    expect(step).toMatchObject({ kind: "return", stage: "S9.summary" });
+    expect(step?.kind === "return" && step.findings.map((x) => x.code)).toEqual(["a"]);
+  });
+
   it("leaves a passed report to the publishing step", () => {
     const passed = {
       passed: true,
