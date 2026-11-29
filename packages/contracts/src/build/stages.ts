@@ -125,6 +125,14 @@ export const StageGuide = z.object({
 });
 export type StageGuide = z.infer<typeof StageGuide>;
 
+/**
+ * Why the respec check of a stage could not be calculated (S6): the free re-pick of the tree
+ * failed in Path of Building (`evaluation_failed`) or ran out of the evaluation budget
+ * (`evaluation_budget`). The stage then stays nested; this says it was not checked.
+ */
+export const RespecSkipReason = z.enum(["evaluation_failed", "evaluation_budget"]);
+export type RespecSkipReason = z.infer<typeof RespecSkipReason>;
+
 export const ProgressionStage = z
   .object({
     key,
@@ -141,6 +149,8 @@ export const ProgressionStage = z
     respecs: z.array(PassiveNodeId).default([]),
     /** Respec cost of this stage (G6); derived from game data and market. */
     respecCost: MeasuredPrice.optional(),
+    /** Set when the stage may respec but its respec check could not be calculated (since 0.35.0). */
+    respecSkipped: RespecSkipReason.optional(),
     tasks: z.array(RichText).min(1),
     dangers: z.array(RichText).default([]),
     rationale: z.array(Rationale).default([]),

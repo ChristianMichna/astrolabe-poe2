@@ -614,6 +614,33 @@ describe("PobSkeleton", () => {
       );
     });
 
+    it("stores a respec check that could not be calculated with its stage", async () => {
+      const { skeleton } = setup(
+        {},
+        {
+          ...wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+          respecSkipped: [{ stageKey: "late", reason: "evaluation_failed" }],
+        },
+      );
+      const out = await skeleton.optimizeProgression(input);
+      expect(out.map((s) => [s.key, s.respecSkipped])).toEqual([
+        ["early", undefined],
+        ["late", "evaluation_failed"],
+      ]);
+      expect(out[0]).not.toHaveProperty("respecSkipped");
+    });
+
+    it("fails visibly when a skipped respec check names an unknown stage", async () => {
+      const { skeleton } = setup(
+        {},
+        {
+          ...wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+          respecSkipped: [{ stageKey: "nowhere", reason: "evaluation_budget" }],
+        },
+      );
+      await expect(skeleton.optimizeProgression(input)).rejects.toThrow(/unknown stage nowhere/);
+    });
+
     it("fails when the last stage does not reach the target tree", async () => {
       const { skeleton } = setup({}, wrap([stage("early", ["FixN1"]), stage("late", ["FixN1"])]));
       await expect(skeleton.optimizeProgression(input)).rejects.toThrow(/target nodes/);

@@ -156,4 +156,31 @@ describe("guideToMarkdown", () => {
       "**Respec:** refund 1 point, cost 3 Name of Orb.",
     ]);
   });
+
+  it("says in the respec line when the respec check could not be calculated", () => {
+    const stage = (key: string, respecSkipped?: string): unknown => ({
+      key,
+      label: `Stage ${key}`,
+      levelRange: [1, 10],
+      respecs: [],
+      ...(respecSkipped === undefined ? {} : { respecSkipped }),
+      tasks: [t("Go")],
+      dangers: [],
+    });
+    const withStages = {
+      ...guide,
+      progression: {
+        stages: [stage("a"), stage("b", "evaluation_budget"), stage("c", "evaluation_failed")],
+      },
+    } as never as PublishedGuide;
+    const md = guideToMarkdown(withStages, {
+      entityName: (r) => `Name of ${r.id}`,
+      statValue: () => 1,
+    });
+    expect(md.split("\n").filter((l) => l.startsWith("**Respec:**"))).toEqual([
+      "**Respec:** none.",
+      "**Respec:** none, this stage only adds points to the previous tree. Respec check could not be calculated for this stage (the evaluation budget ran out).",
+      "**Respec:** none, this stage only adds points to the previous tree. Respec check could not be calculated for this stage (Path of Building could not calculate the re-pick).",
+    ]);
+  });
 });

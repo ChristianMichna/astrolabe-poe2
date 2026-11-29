@@ -7,6 +7,7 @@ import {
   type Finding,
   ProgressionPlan,
   Rationale,
+  RespecSkipReason,
   RichText,
   type SkillProfile,
 } from "@astrolabe/contracts/build";
@@ -33,6 +34,7 @@ export const StoredStages = z.array(
     allocationOrder: z.array(PassiveNodeId),
     respecs: z.array(PassiveNodeId),
     unspent: z.int().nonnegative(),
+    respecSkipped: RespecSkipReason.optional(),
     calcs: z.record(CalcProfileId, CalcOutcome),
   }),
 );
@@ -204,6 +206,7 @@ export function planStep(
           state: tree.state,
           allocationOrder: tree.allocationOrder,
           respecs: tree.respecs,
+          ...(tree.respecSkipped === undefined ? {} : { respecSkipped: tree.respecSkipped }),
           tasks: note.tasks,
           dangers: note.dangers,
           rationale: note.rationale,

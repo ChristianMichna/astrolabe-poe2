@@ -3,7 +3,13 @@ import { BuildState, type RichText } from "@astrolabe/contracts/build";
 import { StageConfig } from "../src/config.js";
 import type { PipelineContext } from "../src/pipeline.js";
 import type { ProgressionStageTree } from "../src/ports.js";
-import { type S6Config, notesTask, planStep, stagesJob } from "../src/stages/s6-progression.js";
+import {
+  type S6Config,
+  StoredStages,
+  notesTask,
+  planStep,
+  stagesJob,
+} from "../src/stages/s6-progression.js";
 
 const s6: S6Config = {
   stages: [
@@ -149,6 +155,33 @@ describe("S6 stages", () => {
     expect(plan.stages.map((s) => [s.key, s.order])).toEqual([
       ["early", 0],
       ["late", 1],
+    ]);
+  });
+
+  it("carries a respec check that could not be calculated into the plan", async () => {
+    const skipped = [
+      tree("early", ["a"]),
+      { ...tree("late", ["a", "b"]), respecSkipped: "evaluation_budget" as const },
+    ];
+    // The stored job result is read back through the schema, so the field must survive it.
+    const stored = StoredStages.parse(JSON.parse(JSON.stringify(skipped)));
+    expect(stored.map((t) => t.respecSkipped)).toEqual([undefined, "evaluation_budget"]);
+    const notes = {
+      stages: ["early", "late"].map((key) => ({
+        key,
+        tasks: [text("Do it")],
+        dangers: [],
+        rationale: [],
+      })),
+    };
+    const step = planStep(s6, stored as ProgressionStageTree[], notes);
+    if (step.kind !== "server") throw new Error("expected a server step");
+    const plan = (await step.run({} as never)) as {
+      stages: { key: string; respecSkipped?: string }[];
+    };
+    expect(plan.stages.map((s) => [s.key, s.respecSkipped])).toEqual([
+      ["early", undefined],
+      ["late", "evaluation_budget"],
     ]);
   });
 });
