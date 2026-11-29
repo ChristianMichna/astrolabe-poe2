@@ -184,6 +184,16 @@ rechnet (`unsupportedLines`); eine Mod-Zeile, die PoB nicht rechnet, ist ein
 Fehler des Kandidaten. Grundlage für Gear-Prioritäten und "Gewinn pro Divine"
 (Preise kommen getrennt, als `market`).
 
+Seit 0.38.0 hat `GuideView` die Hover-Karten `entities` (`GuideEntityCard`, Schlüssel wie
+`names`: `<kind>:<id>`) für jede Entität, die der Guide nennt: `item` (Basis oder Unique als
+`GuideItemCard`), `gem` (Art, Tags, Stufe aus dem Plan oder erste Stufe, Anforderungen,
+Beschreibung, Stat-Zeilen je Stat-Set mit Label, Anzahl Stats ohne Text), `passiveNode`, `mod`, `ascendancy`, `craftingAction`,
+`characterClass`. Alles stammt aus dem Katalog des Servers; fehlt Text, sagt die Karte das, statt
+Roh-Ids zu zeigen. `GuideItemCard` trägt dazu optional `baseProperties` (Werte der **Basis** je
+Property-Id, z. B. Waffenschaden; lokale Mods ändern sie, die echten Item-Werte wären eine
+PoB-Zahl), bei gecrafteten Items `baseRequirements` (nur die der Basis) und bei Uniques mit
+Varianten `variantName`.
+
 Seit 0.37.0 trägt jede Gear-Stufe optional `nextUpgrades` (`NextUpgrades`): `ok` mit
 Calc-Profil, Metriken und mindestens einem Eintrag, oder `unavailable` mit Grund (nie eine
 leere Liste). Ein Eintrag (`NextUpgrade`) nennt Slot, Kandidat (`UpgradeCandidate`, bisher
