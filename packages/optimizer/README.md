@@ -72,6 +72,9 @@ const plan = await optimizeProgression({
 1. Pflichtknoten (samt Pfad) zuerst, Budget prüfen.
 2. Vorbewertung: `calc.nodePower`, falls der Worker es kann (sonst
    `unknown_method` → Exploration; `priorSource` im Ergebnis sagt, was galt).
+   Prioritätsknoten, die der Startbaum schon hat (Warmstart einer späteren Runde), fragt
+   die Suche nicht ab, weil PoB Node Power für allokierte Knoten ablehnt; bleibt keiner
+   übrig, entfällt die Vorbewertung wie bei einer leeren Liste.
 3. Gieriges Wachstum: je Runde bis `candidatesPerRound` Ziele (Pfadlänge ≤
    `maxPathCost`) als ein `calc.evalBatch`, bester Gewinn je Punkt gewinnt.
    Nicht gemessene Ziele (Priorität zuerst) und gemessene Ziele mischen sich nach
