@@ -258,6 +258,22 @@ describe("guide file routes", () => {
     expect(again.statusCode).toBe(201);
   });
 
+  it("reports a stored guide that no longer fits the contract as a server data error", async () => {
+    const a = appOver(new RunStore(":memory:"), () => ({ nope: 1 }));
+    const out = await a.inject({ method: "GET", url: `/api/guides/${GUIDE_ID}/file`, headers });
+    expect(out.statusCode).toBe(500);
+    const body = out.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe("stored_data_invalid");
+    expect(body.error.message).toBe(`Stored guide ${GUIDE_ID} is not a valid guide.`);
+  });
+
+  it("keeps an unknown guide at 404", async () => {
+    const a = appOver(new RunStore(":memory:"));
+    const missing = await a.inject({ method: "GET", url: `/api/guides/${GUIDE_ID}/file`, headers });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json<{ error: { code: string } }>().error.code).toBe("unknown_run");
+  });
+
   it("does not export a guide whose stored results are missing", async () => {
     // The guide is found (as a run's guide would be), but no result of it is stored.
     const a = appOver(new RunStore(":memory:"), () => stored);

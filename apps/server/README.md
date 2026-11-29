@@ -397,7 +397,8 @@ automatisch nach einem Patch.
   Hauptskill-Name `current` (mit dem geladenen Release gebaut) und `origin` (`run`: Guide eines eigenen Laufs, `imported`: aus einer Guide-Datei, auch die Beispiel-Guides), Form `GuideListView` der
   Verträge; ein Name fehlt, wenn der Katalog die ID nicht kennt (nie durch die ID ersetzt), und ein
   nicht lesbarer Guide steht mit `error` in der Liste (auch ein beschädigter Datensatz). Die Liste ist aufgeräumt (`arrangeGuideList`, `src/guides/guide-list.ts`, contracts 0.38.0): `guides` hält je Build (Ascendancy, Hauptskill, Modus) nur den neuesten Guide auf dem aktuellen Daten-Release; ein Guide auf älterem Release zählt auch, wenn die gespeicherte Patch-Prüfung gegen das laufende Release nichts entfernt hat (`carriedOver`, Regel `carryOverOf` und Quelle `guideSweep.view()` wie bei der Guide-Ansicht, contracts 0.42.0; solange die Prüfung nach einem Release-Wechsel noch läuft, steht ein älterer Guide im Archiv); alle anderen stehen in `archived` mit Grund `superseded` (ein neuerer Guide desselben Builds, `supersededBy`) oder `older-data` (älteres Release, kein Guide des Builds auf dem aktuellen). Nichts wird gelöscht, auch archivierte Guides lassen sich öffnen und exportieren; nicht lesbare Guides werden nie versteckt. `GET /api/guides/:guideId` liefert den Guide (`PublishedGuide`, 404
-  unbekannt, 400 beschädigt).
+  unbekannt, ohne Run-Store 400; ein gespeicherter Guide, der den Vertrag verletzt, ist 500
+  `stored_data_invalid` mit „is not a valid guide“, siehe Fehlercodes der Export-Routen unten).
 - `GET /api/guides/:guideId/view` liefert `GuideView` der Verträge: den Guide, die Anzeigenamen
   aller Katalog-Referenzen (`names`, Schlüssel `<kind>:<id>`, gesammelt mit `collectGuideRefs`), deren Hover-Karten (`entities`, `src/guides/entity-cards.ts`; dazu seit contracts 0.43.0 Namen und Karten der Knoten jeder genannten Aszendenz über `linkedRefs`, eine Ebene tief, damit die App sie als Unterkarte öffnen kann; ein Knoten, den der Katalog nicht kennt oder nicht beschreiben kann, steht in `unresolved`), die
   gespeicherten Rechenergebnisse aller `calcId` im Guide (`results`) und was nicht aufgelöst
@@ -414,10 +415,14 @@ automatisch nach einem Patch.
   die Prüfung als installiert, auch wenn es nicht im Release-Ordner liegt (gebündeltes Release der
   Desktop-App).
   Die Antwort enthält je eindeutiger `calcId` ein vollständiges `CalcResult` (einige hundert KB
-  bei großen Guides, lokal unkritisch).
+  bei großen Guides, lokal unkritisch). Unbekannter Guide oder unbekannte `revision` 404,
+  ungültige `revision` und fehlender Run-Store 400; ein gespeicherter Guide oder eine
+  gespeicherte Revision, die den Vertrag verletzt, ist 500 `stored_data_invalid`.
 - `GET /api/guides/:guideId/file` liefert den Guide als `GuideFile` (Guide und die gespeicherten
   PoB-Ergebnisse, auf die seine Zahlen verweisen), zum Weitergeben. Fehlt ein gültiges Ergebnis,
   endet der Export mit einem Fehler, der die `calcId`s nennt (nie eine Datei mit fehlenden Zahlen).
+  Unbekannter Guide 404; ein gespeicherter Guide, der den Vertrag verletzt, ist 500
+  `stored_data_invalid`.
   `POST /api/guides/import` (Body bis 32 MB) liest so eine Datei ein: Format und Vertrag werden
   geprüft, auch dass jede `calcId` des Guides ihr Ergebnis in der Datei hat (400 sonst; die
   Ergebnisse sind die Messungen der anderen Installation und werden nicht neu berechnet), die Ergebnisse unverändert gespeichert (ein anderes Ergebnis unter einer
