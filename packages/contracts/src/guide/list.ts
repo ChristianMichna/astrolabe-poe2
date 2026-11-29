@@ -66,9 +66,49 @@ export type ArchivedGuide = z.infer<typeof ArchivedGuide>;
  * unreadable guide is never hidden). Every other stored guide is in `archived` (newest first),
  * so the list shows no duplicates and no outdated guide in the main part, and still loses none.
  */
-export const GuideListView = z.object({
-  guides: z.array(z.union([GuideListItem, GuideListError])),
-  /** Absent in answers of servers before 0.38.0; reads as an empty list. */
-  archived: z.array(ArchivedGuide).default([]),
-});
+export const GuideListView = z
+  .object({
+    guides: z.array(z.union([GuideListItem, GuideListError])),
+    /** Absent in an answer without an archive; reads as an empty list. */
+    archived: z.array(ArchivedGuide).default([]),
+  })
+  .superRefine((view, ctx) => {
+    const seen = new Set<string>();
+    for (const [i, g] of view.guides.entries()) {
+      if (seen.has(g.guideId)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `guide ${g.guideId} is listed twice`,
+          path: ["guides", i],
+        });
+      }
+      seen.add(g.guideId);
+    }
+    for (const [i, g] of view.archived.entries()) {
+      if (seen.has(g.guideId)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `guide ${g.guideId} is listed twice`,
+          path: ["archived", i, "guideId"],
+        });
+      }
+      seen.add(g.guideId);
+    }
+    for (const [i, g] of view.archived.entries()) {
+      if (g.reason === "older-data" && g.supersededBy !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: "a guide archived for older data is not replaced by another guide",
+          path: ["archived", i, "supersededBy"],
+        });
+      }
+      if (g.supersededBy !== undefined && !seen.has(g.supersededBy)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `supersededBy ${g.supersededBy} is not a listed guide`,
+          path: ["archived", i, "supersededBy"],
+        });
+      }
+    }
+  });
 export type GuideListView = z.infer<typeof GuideListView>;

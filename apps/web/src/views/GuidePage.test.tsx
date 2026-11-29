@@ -92,6 +92,7 @@ describe("guide list", () => {
     expect(await screen.findByText("Fixture Ascendancy")).toBeTruthy();
     // no name for the skill: the id stays visible instead of a made-up name
     expect(screen.getByText(/Fixture\/Gems\/Main/)).toBeTruthy();
+    expect(screen.getByText("Older game data")).toBeTruthy();
     expect(screen.getByText("Imported file")).toBeTruthy();
     expect(screen.getByText("The stored guide cannot be read.")).toBeTruthy();
   });
@@ -204,6 +205,51 @@ describe("guide list", () => {
     expect(screen.getByText("Hardcore")).toBeTruthy();
     const archive = screen.getByText(/Earlier versions and older game data/).closest("details");
     expect(archive?.open).toBe(true);
+  });
+
+  it("says where an imported guide went when it landed in the archive", async () => {
+    const item = {
+      dataReleaseId: publishedGuide.metadata.dataReleaseId,
+      generatedAt: "2026-11-10T10:00:00Z",
+      ascendancyId: "fixture_asc",
+      ascendancyName: "Fixture Ascendancy",
+      mainSkillId: "Fixture/Gems/Main",
+      current: true,
+      origin: "imported",
+      mode: { hardcore: false, ssf: false },
+    };
+    let imported = false;
+    const newer = {
+      ...item,
+      guideId: "newer",
+      origin: "run",
+      generatedAt: "2026-11-29T10:00:00Z",
+    };
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url === "/api/guides/import" && init?.method === "POST") {
+        imported = true;
+        return json({ guideId: "imported-one" }, 201);
+      }
+      return json({
+        guides: [newer],
+        archived: imported
+          ? [{ ...item, guideId: "imported-one", reason: "superseded", supersededBy: "newer" }]
+          : [],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    window.location.hash = "#/guide";
+    render(<App />);
+    await screen.findByText("Fixture Ascendancy");
+    expect(screen.queryByText("The imported guide is in the archive")).toBeNull();
+    const input = screen.getByLabelText("Guide file") as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(["{}"], "guide.json", { type: "application/json" })] },
+    });
+    expect(await screen.findByText("The imported guide is in the archive")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open it" }).getAttribute("href")).toBe(
+      "#/guide/imported-one",
+    );
   });
 
   it("shows the server's error", async () => {

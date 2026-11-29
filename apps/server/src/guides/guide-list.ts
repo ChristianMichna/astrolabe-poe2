@@ -7,12 +7,13 @@ import type {
 
 /** What makes two stored guides "the same build": ascendancy, main skill and game mode. */
 export function buildKeyOf(item: GuideListItem): string {
-  return [
+  // JSON, not a joined string: an id with a separator character cannot collide with another key.
+  return JSON.stringify([
     item.ascendancyId,
     item.mainSkillId,
     item.mode.hardcore ? "hardcore" : "softcore",
     item.mode.ssf ? "ssf" : "trade",
-  ].join("|");
+  ]);
 }
 
 /** Newer first; the same time keeps the order the store listed them in. */
@@ -21,7 +22,9 @@ function byNewest(a: GuideListItem, b: GuideListItem): number {
 }
 
 /**
- * Arranges the stored guides for the list: one guide per build in the main part (the newest one
+ * Arranges the stored guides for the list (the origin does not rank: a guide file of a later
+ * time replaces an older guide of a run, and the other way round, because only the build, the
+ * game data and the time say which copy is the current one): one guide per build in the main part (the newest one
  * on the current game data), everything else in `archived`. A guide that could not be read stays
  * in the main part, after the readable ones, so a damaged guide is never hidden. Nothing is
  * dropped: every input appears exactly once in the answer.

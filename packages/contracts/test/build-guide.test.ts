@@ -603,20 +603,49 @@ describe("GuideListView archive (0.38.0)", () => {
 
   it("accepts archived guides and requires the replacement for a superseded one", () => {
     const ok = GuideListView.parse({
-      guides: [],
+      guides: [item],
       archived: [
-        { ...item, reason: "superseded", supersededBy: "g-2" },
+        { ...item, guideId: "g-2", reason: "superseded", supersededBy: "g-1" },
         { ...item, guideId: "g-3", current: false, reason: "older-data" },
       ],
     });
     expect(ok.archived).toHaveLength(2);
     expect(
-      GuideListView.safeParse({ guides: [], archived: [{ ...item, reason: "superseded" }] })
-        .success,
+      GuideListView.safeParse({
+        guides: [],
+        archived: [{ ...item, reason: "superseded" }],
+      }).success,
     ).toBe(false);
     expect(
       GuideListView.safeParse({ guides: [], archived: [{ ...item, reason: "deleted" }] }).success,
     ).toBe(false);
+  });
+
+  it("rejects a guide listed twice and a replacement that is not listed", () => {
+    expect(
+      GuideListView.safeParse({
+        guides: [item],
+        archived: [{ ...item, reason: "older-data" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      GuideListView.safeParse({
+        guides: [item],
+        archived: [{ ...item, guideId: "g-2", reason: "superseded", supersededBy: "nope" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      GuideListView.safeParse({
+        guides: [item],
+        archived: [{ ...item, guideId: "g-2", reason: "older-data", supersededBy: "g-1" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      GuideListView.safeParse({
+        guides: [item],
+        archived: [{ ...item, guideId: "g-2", reason: "superseded", supersededBy: "g-1" }],
+      }).success,
+    ).toBe(true);
   });
 
   it("needs the game mode on a listed guide", () => {
