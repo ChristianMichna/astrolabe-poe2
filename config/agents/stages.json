@@ -115,6 +115,9 @@
     "nextUpgrades": {
       "$comment": "DEFAULT 'what to improve next' per tier (F-04): the next tier's items in each slot, screened with calc.itemPower, the best maxEntries measured with full PoB calculations. Weights per tier start as a copy of objective.weights; the product owner tunes them per tier. A tier without weights here gets no list (the guide says why). The highest tier has no list, because no planned item lies above it.",
       "maxEntries": 5,
+      "$commentPrice": "DEFAULT, uncalibrated: below minPriceAmount (in the price book's reference currency) or below minConfidence a candidate gets no gain per cost, because a tiny or thinly traded price would put it first. The product owner sets the values from real price books.",
+      "minPriceAmount": 0.1,
+      "minConfidence": "medium",
       "tiers": {
         "start": { "weights": { "CombinedDPS": 1, "TotalEHP": 0.4 } },
         "mid": { "weights": { "CombinedDPS": 1, "TotalEHP": 0.4 } },

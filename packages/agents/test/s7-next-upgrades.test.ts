@@ -132,20 +132,14 @@ function fakeItemPower(fail?: (req: ItemPowerRequest) => string | undefined): It
   };
 }
 
-async function tiers(measure: NextUpgradesInput["measure"]): Promise<MeasuredTier[]> {
+async function tiers(
+  measure: NextUpgradesInput["measure"],
+  low: GearChoice = lowChoice,
+  high: GearChoice = highChoice,
+): Promise<MeasuredTier[]> {
   return [
-    {
-      id: "low",
-      choice: lowChoice,
-      state: wearing(lowChoice),
-      measured: await measure(wearing(lowChoice)),
-    },
-    {
-      id: "high",
-      choice: highChoice,
-      state: wearing(highChoice),
-      measured: await measure(wearing(highChoice)),
-    },
+    { id: "low", choice: low, state: wearing(low), measured: await measure(wearing(low)) },
+    { id: "high", choice: high, state: wearing(high), measured: await measure(wearing(high)) },
   ];
 }
 
@@ -160,19 +154,24 @@ async function listFor(
     config?: NextUpgradesInput["config"];
     itemPower?: ItemPowerPort | null;
     measure?: NextUpgradesInput["measure"];
+    low?: GearChoice;
+    high?: GearChoice;
+    slots?: NextUpgradesInput["slots"];
+    priceOf?: NextUpgradesInput["priceOf"];
   } = {},
 ) {
   // One engine for the tiers and the candidates, unless a test watches the candidates' calls.
   const shared = fakeMeasure();
   const measure = opts.measure ?? shared;
   const list = await nextUpgradesOf({
-    tiers: await tiers(shared),
+    tiers: await tiers(shared, opts.low, opts.high),
     index: opts.index ?? 0,
     config: "config" in opts ? opts.config : config,
+    slots: opts.slots ?? [],
     profile: "default" as never,
     itemPower: opts.itemPower === null ? undefined : (opts.itemPower ?? fakeItemPower()),
     measure,
-    priceOf,
+    priceOf: opts.priceOf ?? priceOf,
   });
   // every list is a valid contract value
   expect(NextUpgrades.safeParse(list).error).toBeUndefined();
@@ -191,7 +190,12 @@ describe("S7 next upgrades", () => {
     expect(a?.deltas).toMatchObject({ status: "ok", value: { M: 30 } });
     expect(a?.gain.status === "ok" ? a.gain.value : NaN).toBeCloseTo(30 / 120, 9);
     expect(a?.gainPerCost.status === "ok" ? a.gainPerCost.value : NaN).toBeCloseTo(30 / 120 / 4, 9);
-    expect(a?.candidate).toEqual({ kind: "item", item: unique("FixU2"), fromTier: "high" });
+    expect(a?.candidate).toEqual({
+      kind: "item",
+      item: unique("FixU2"),
+      fromTier: "high",
+      with: [],
+    });
     // the deltas cite both full calculations by calcId, never an itemPower candidate id
     const source = a?.deltas.status === "ok" ? a.deltas.source : undefined;
     expect(source?.kind).toBe("derived");
@@ -244,6 +248,8 @@ describe("S7 next upgrades", () => {
     if (list.status !== "ok") throw new Error(list.reason);
     expect(list.entries.map((e) => e.slot)).toEqual(["SlotA"]);
     expect(measure).toHaveBeenCalledOnce();
+    // the screened candidate below the cut is counted, not hidden
+    expect(list.notMeasured).toBe(1);
   });
 
   it("turns a failed full calculation into a failed entry", async () => {
@@ -254,6 +260,119 @@ describe("S7 next upgrades", () => {
       status: "failed",
       error: { code: "calc_failed", message: "PoB gave no result" },
     });
+  });
+
+  it("swaps a slot and the slots that depend on it as one candidate", async () => {
+    const slots = [{ id: "Weapon" }, { id: "OffHand", dependsOnSlot: "Weapon" }];
+    const low: GearChoice = {
+      slots: [entry("Weapon", unique("FixU1")), entry("OffHand", unique("FixU3"))],
+    };
+    // the higher tier takes a weapon that leaves the off-hand empty
+    const high: GearChoice = { slots: [entry("Weapon", unique("FixU2"))] };
+    const itemPower = fakeItemPower();
+    const measure = fakeMeasure();
+    const list = await listFor({ low, high, slots, itemPower, measure });
+    if (list.status !== "ok") throw new Error(list.reason);
+    expect(list.entries).toHaveLength(1);
+    const [weapon] = list.entries;
+    expect(weapon?.slot).toBe("Weapon");
+    expect(weapon?.candidate.with).toEqual([{ slot: "OffHand" }]);
+    // PoB measured the weapon without the off-hand, never the weapon next to the old off-hand
+    const measuredState = measure.mock.calls[0]?.[0];
+    expect(measuredState?.items.map((i) => i.slot)).toEqual(["Weapon"]);
+    // calc.itemPower changes one slot only, so the pair skips the screen
+    expect(itemPower.screen).not.toHaveBeenCalled();
+    // low: 100 + 10 + 20 = 130; high weapon alone: 140
+    expect(weapon?.deltas).toMatchObject({ status: "ok", value: { M: 10 } });
+  });
+
+  it("changes a dependent slot together with an unchanged main slot", async () => {
+    const slots = [{ id: "Weapon" }, { id: "OffHand", dependsOnSlot: "Weapon" }];
+    const low: GearChoice = {
+      slots: [entry("Weapon", unique("FixU1")), entry("OffHand", unique("FixU3"))],
+    };
+    const high: GearChoice = {
+      slots: [entry("Weapon", unique("FixU1")), entry("OffHand", unique("FixU2"))],
+    };
+    const list = await listFor({ low, high, slots });
+    if (list.status !== "ok") throw new Error(list.reason);
+    expect(list.entries.map((e) => [e.slot, e.candidate.with.map((w) => w.slot)])).toEqual([
+      ["Weapon", ["OffHand"]],
+    ]);
+    // only the off-hand is bought: its price alone
+    expect(list.entries[0]?.price).toMatchObject({ status: "ok", value: { amount: 4 } });
+  });
+
+  it("lists a dependent item without its main slot as uncalibrated, with the reason", async () => {
+    const slots = [{ id: "Weapon" }, { id: "OffHand", dependsOnSlot: "Weapon" }];
+    const low: GearChoice = {
+      slots: [entry("Weapon", unique("FixU1")), entry("OffHand", unique("FixU3"))],
+    };
+    const high: GearChoice = { slots: [entry("OffHand", unique("FixU2"))] };
+    const list = await listFor({ low, high, slots });
+    if (list.status !== "ok") throw new Error(list.reason);
+    expect(list.entries[0]?.slot).toBe("OffHand");
+    expect(list.entries[0]?.deltas.status).toBe("uncalibrated");
+    expect(list.entries[0]?.gainPerCost).toMatchObject({
+      status: "uncalibrated",
+      reason: expect.stringContaining("leaves Weapon empty") as unknown,
+    });
+  });
+
+  it("puts a candidate that does not improve the tier after every upgrade, flagged", async () => {
+    // FixU0 has no bonus: it is worse than FixU1, though it has a price
+    const high: GearChoice = {
+      slots: [
+        entry("SlotA", unique("FixU0")),
+        entry("SlotB", crafted, "craft"),
+        entry("SlotC", unique("FixU3")),
+      ],
+    };
+    const prices = (item: ItemSpec) =>
+      item.kind === "unique" && item.uniqueId === "FixU0"
+        ? ({
+            status: "ok",
+            value: { amount: 2, currencyItemId: "FixCurrency" as never },
+            source: market,
+          } as const)
+        : priceOf(item, "trade");
+    const list = await listFor({ high, priceOf: prices });
+    if (list.status !== "ok") throw new Error(list.reason);
+    expect(list.entries.map((e) => [e.slot, e.notAnUpgrade])).toEqual([
+      ["SlotC", false],
+      ["SlotA", true],
+    ]);
+    expect(list.entries[1]?.gainPerCost.status).toBe("uncalibrated");
+  });
+
+  it("gives no gain per cost for a price below the configured minimum or confidence", async () => {
+    const tiny =
+      (confidence: "high" | "low", amount: number): NextUpgradesInput["priceOf"] =>
+      (item) =>
+        item.kind === "unique" && item.uniqueId === "FixU2"
+          ? {
+              status: "ok",
+              value: { amount, currencyItemId: "FixCurrency" as never },
+              source: { ...market, confidence },
+            }
+          : priceOf(item, "trade");
+    const strict = { ...config, minPriceAmount: 0.1, minConfidence: "medium" as const };
+    const low = await listFor({ config: strict, priceOf: tiny("high", 0.01) });
+    const slotA = low.status === "ok" ? low.entries.find((e) => e.slot === "SlotA") : undefined;
+    expect(slotA?.gain.status).toBe("ok");
+    expect(slotA?.gainPerCost).toMatchObject({
+      status: "uncalibrated",
+      reason: expect.stringContaining("minPriceAmount") as unknown,
+    });
+    const thin = await listFor({ config: strict, priceOf: tiny("low", 4) });
+    const thinA = thin.status === "ok" ? thin.entries.find((e) => e.slot === "SlotA") : undefined;
+    expect(thinA?.gainPerCost).toMatchObject({
+      status: "uncalibrated",
+      reason: expect.stringContaining("minConfidence") as unknown,
+    });
+    const fine = await listFor({ config: strict, priceOf: tiny("high", 4) });
+    const fineA = fine.status === "ok" ? fine.entries.find((e) => e.slot === "SlotA") : undefined;
+    expect(fineA?.gainPerCost.status).toBe("ok");
   });
 
   it("is part of the S7 plan: every tier gets a list or a reason", async () => {

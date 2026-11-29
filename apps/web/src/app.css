@@ -1506,8 +1506,14 @@ code {
   color: var(--ef-color-verdigris);
 }
 
-.gear-next__from {
+.gear-next__from,
+.gear-next__with,
+.gear-next__more {
   color: var(--ef-color-text-muted);
+}
+
+.gear-next__with {
+  margin: 0 0 var(--ef-space-2);
 }
 
 .gear-stage-note {

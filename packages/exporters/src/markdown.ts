@@ -134,8 +134,15 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
           const deltas = measured(u.deltas, (d) =>
             next.metrics.map((m) => `${m} ${signed(d[m])}`).join(", "),
           );
+          const together = u.candidate.with
+            .map((w) =>
+              w.item === undefined ? `${w.slot} left empty` : `${w.slot}: ${itemName(w.item)}`,
+            )
+            .join(", ");
           return (
-            `${String(i + 1)}. **${u.slot}**: ${itemName(u.candidate.item)} (from ${u.candidate.fromTier}); ` +
+            `${String(i + 1)}. **${u.slot}**: ${itemName(u.candidate.item)}` +
+            `${together === "" ? "" : ` together with ${together}`} (from ${u.candidate.fromTier})` +
+            `${u.notAnUpgrade ? ", not an upgrade for this tier" : ""}; ` +
             `gain per cost ${measured(u.gainPerCost, formatRatio)}; gain ${measured(u.gain, formatRatio)}; ` +
             `change ${deltas}; cost ${price(u.price)}` +
             (u.unsupportedLines.length === 0
@@ -145,6 +152,11 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
         })
         .join("\n"),
     );
+    if (next.notMeasured !== undefined) {
+      out.push(
+        `${String(next.notMeasured)} more candidate(s) ranked lower in the screen and were not measured.`,
+      );
+    }
   }
 
   if (guide.crafting.length > 0) {
@@ -212,5 +224,5 @@ function formatRatio(n: number): string {
 /** A delta with its sign; a metric the contract promised but the value lacks is said so. */
 function signed(n: number | undefined): string {
   if (n === undefined) return "not measured";
-  return `${n > 0 ? "+" : ""}${formatNumber(n)}`;
+  return `${n > 0 ? "+" : ""}${formatRatio(n)}`;
 }

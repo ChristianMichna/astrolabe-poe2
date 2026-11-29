@@ -6238,6 +6238,154 @@
                                         "fromTier": {
                                           "type": "string",
                                           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                        },
+                                        "with": {
+                                          "default": [],
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "slot": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              "item": {
+                                                "oneOf": [
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "kind": {
+                                                        "type": "string",
+                                                        "const": "unique"
+                                                      },
+                                                      "uniqueId": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 512,
+                                                        "description": "Unique item id – internal game id from the data release"
+                                                      },
+                                                      "variantId": {
+                                                        "type": "string",
+                                                        "minLength": 1
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "kind",
+                                                      "uniqueId"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "kind": {
+                                                        "type": "string",
+                                                        "const": "crafted"
+                                                      },
+                                                      "baseItemId": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 512,
+                                                        "description": "Base item type id – internal game id from the data release"
+                                                      },
+                                                      "rarity": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 256,
+                                                        "description": "Classification id defined by the data release (not a fixed enum)"
+                                                      },
+                                                      "itemLevel": {
+                                                        "type": "integer",
+                                                        "exclusiveMinimum": 0,
+                                                        "maximum": 9007199254740991
+                                                      },
+                                                      "mods": {
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "modId": {
+                                                              "type": "string",
+                                                              "minLength": 1,
+                                                              "maxLength": 512,
+                                                              "description": "Mod id – internal game id from the data release"
+                                                            },
+                                                            "rollFraction": {
+                                                              "default": 0.5,
+                                                              "type": "number",
+                                                              "minimum": 0,
+                                                              "maximum": 1
+                                                            },
+                                                            "required": {
+                                                              "type": "boolean"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "modId",
+                                                            "required"
+                                                          ]
+                                                        }
+                                                      },
+                                                      "socketables": {
+                                                        "default": [],
+                                                        "type": "array",
+                                                        "items": {
+                                                          "oneOf": [
+                                                            {
+                                                              "type": "object",
+                                                              "properties": {
+                                                                "kind": {
+                                                                  "type": "string",
+                                                                  "const": "craftingAction"
+                                                                },
+                                                                "id": {
+                                                                  "type": "string",
+                                                                  "minLength": 1,
+                                                                  "maxLength": 512,
+                                                                  "description": "Crafting action id – internal game id from the data release"
+                                                                }
+                                                              },
+                                                              "required": [
+                                                                "kind",
+                                                                "id"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "object",
+                                                              "properties": {
+                                                                "kind": {
+                                                                  "type": "string",
+                                                                  "const": "baseItem"
+                                                                },
+                                                                "id": {
+                                                                  "type": "string",
+                                                                  "minLength": 1,
+                                                                  "maxLength": 512,
+                                                                  "description": "Base item type id – internal game id from the data release"
+                                                                }
+                                                              },
+                                                              "required": [
+                                                                "kind",
+                                                                "id"
+                                                              ]
+                                                            }
+                                                          ]
+                                                        }
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "kind",
+                                                      "baseItemId",
+                                                      "rarity",
+                                                      "mods"
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "slot"
+                                            ]
+                                          }
                                         }
                                       },
                                       "required": [
@@ -6742,6 +6890,10 @@
                                       ]
                                     }
                                   ]
+                                },
+                                "notAnUpgrade": {
+                                  "default": false,
+                                  "type": "boolean"
                                 },
                                 "price": {
                                   "oneOf": [
@@ -7288,6 +7440,11 @@
                                 "gainPerCost"
                               ]
                             }
+                          },
+                          "notMeasured": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [

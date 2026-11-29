@@ -259,6 +259,7 @@ export function planJob(
           tiers: measuredTiers,
           index,
           config: s7.nextUpgrades,
+          slots: s7.slots,
           profile,
           itemPower: runCtx.itemPower,
           measure,

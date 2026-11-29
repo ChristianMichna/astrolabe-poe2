@@ -53,6 +53,7 @@ const list = NextUpgrades.parse({
         kind: "item",
         item: { kind: "unique", uniqueId: "Fixture Unique B" },
         fromTier: "tier-b",
+        with: [{ slot: "Off Hand" }],
       },
       deltas: {
         status: "ok",
@@ -90,6 +91,19 @@ const list = NextUpgrades.parse({
       gainPerCost: { status: "uncalibrated", reason: "The gain per cost needs a price." },
     },
     {
+      slot: "Belt",
+      candidate: {
+        kind: "item",
+        item: { kind: "unique", uniqueId: "Fixture Unique B" },
+        fromTier: "tier-b",
+      },
+      deltas: { status: "ok", value: { FixtureStatA: -2 }, source: derived("gear.upgrade-delta") },
+      gain: { status: "ok", value: -0.01, source: derived("gear.upgrade-gain") },
+      notAnUpgrade: true,
+      price: { status: "uncalibrated", reason: "no market price" },
+      gainPerCost: { status: "uncalibrated", reason: "Not an upgrade." },
+    },
+    {
       slot: "Gloves",
       candidate: {
         kind: "item",
@@ -105,19 +119,34 @@ const list = NextUpgrades.parse({
       },
     },
   ],
+  notMeasured: 2,
 });
 
 describe("GearNextUpgrades", () => {
   it("lists the upgrades in the given order with their measured numbers", () => {
     render(<GearNextUpgrades list={list} view={view} />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    expect(items).toHaveLength(3);
-    const [helm, boots, gloves] = items as [HTMLElement, HTMLElement, HTMLElement];
+    expect(items).toHaveLength(4);
+    const [helm, boots, belt, gloves] = items as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
     expect(within(helm).getByText("Fixture Helm")).toBeTruthy();
     // a small gain per cost is shown with significant digits, never as 0
     expect(within(helm).getByText("0.000625")).toBeTruthy();
     expect(within(helm).getByText("42")).toBeTruthy();
     expect(within(helm).getByText("Cost in Fixture Orb")).toBeTruthy();
+    expect(within(helm).getByText("400.0")).toBeTruthy();
+    // a dependent slot changes with it and is named
+    expect(within(helm).getByText(/Changes together with/).textContent).toContain(
+      "Off Hand: left empty",
+    );
+    // a worse item is flagged, without a gain per cost
+    expect(within(belt).getByText("Not an upgrade for this tier")).toBeTruthy();
+    expect(within(belt).getByText("Uncalibrated: Not an upgrade.")).toBeTruthy();
+    expect(screen.getByText(/2 more candidate\(s\) ranked lower/)).toBeTruthy();
     // a missing price stays uncalibrated, and so does the gain per cost
     expect(within(boots).getByText("Fixture Boots Base")).toBeTruthy();
     expect(

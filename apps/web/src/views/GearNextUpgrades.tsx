@@ -1,6 +1,6 @@
-import type { NextUpgrade, NextUpgrades } from "@astrolabe/contracts/build";
+import type { ItemSpec, NextUpgrade, NextUpgrades } from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
-import { Ledger, type LedgerRow, type ValueState } from "@astrolabe/ui";
+import { Badge, Ledger, type LedgerRow, type ValueState } from "@astrolabe/ui";
 import { GUIDE_STATS } from "../guide/guide-stats";
 import { measuredState } from "../guide/measured";
 import { priceLabel, priceState } from "../guide/price";
@@ -41,15 +41,18 @@ function rows(u: NextUpgrade, metrics: readonly string[], view: GuideView): Ledg
       id: `delta-${m}`,
       label: `Change in ${metricLabel(m)}`,
       state: deltaState(u.deltas, m),
-      // significant digits: a small change must not read as 0
-      format: "ratio",
     })),
-    { id: "price", label: priceLabel(u.price, view), state: priceState(u.price), format: "ratio" },
+    // the same format as the other prices of the guide (crafting)
+    {
+      id: "price",
+      label: priceLabel(u.price, view),
+      state: priceState(u.price),
+      format: "decimal1",
+    },
   ];
 }
 
-function CandidateName({ u, view }: { u: NextUpgrade; view: GuideView }) {
-  const item = u.candidate.item;
+function ItemName({ item, view }: { item: ItemSpec; view: GuideView }) {
   return item.kind === "unique" ? (
     <EntityName view={view} entity={{ kind: "uniqueItem", id: item.uniqueId }} />
   ) : (
@@ -79,9 +82,27 @@ export function GearNextUpgrades({
             <li key={`${u.slot}:${u.candidate.fromTier}`} className="gear-next__entry">
               <p className="gear-next__head">
                 <span className="gear-next__slot">{u.slot}</span>{" "}
-                <CandidateName u={u} view={view} />{" "}
+                <ItemName item={u.candidate.item} view={view} />{" "}
                 <span className="gear-next__from">from the {u.candidate.fromTier} budget</span>
+                {u.notAnUpgrade ? (
+                  <>
+                    {" "}
+                    <Badge tone="warning">Not an upgrade for this tier</Badge>
+                  </>
+                ) : null}
               </p>
+              {u.candidate.with.length === 0 ? null : (
+                <p className="gear-next__with">
+                  Changes together with{" "}
+                  {u.candidate.with.map((w, i) => (
+                    <span key={w.slot}>
+                      {i === 0 ? "" : ", "}
+                      {w.slot}:{" "}
+                      {w.item === undefined ? "left empty" : <ItemName item={w.item} view={view} />}
+                    </span>
+                  ))}
+                </p>
+              )}
               <Ledger rows={rows(u, list.metrics, view)} />
               {u.unsupportedLines.length === 0 ? null : (
                 <p role="note">
@@ -93,6 +114,11 @@ export function GearNextUpgrades({
           ))}
         </ol>
       )}
+      {list.status === "ok" && list.notMeasured !== undefined ? (
+        <p className="gear-next__more">
+          {list.notMeasured} more candidate(s) ranked lower in the screen and were not measured.
+        </p>
+      ) : null}
     </section>
   );
 }

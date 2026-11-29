@@ -376,6 +376,51 @@ describe("next upgrades of a gear tier (S7)", () => {
         .error,
     ).toBeUndefined();
   });
+
+  it("derives deltas from two PoB calculations and covers every metric of the list", () => {
+    const oneCalc = {
+      ...upgrade.deltas,
+      source: derived("gear.upgrade-delta", [pobInput("calc-candidate"), market]),
+    };
+    expect(NextUpgrade.safeParse({ ...upgrade, deltas: oneCalc }).success).toBe(false);
+    const list = (metrics: string[]) => ({
+      status: "ok",
+      calcProfile: "fixture-profile",
+      metrics,
+      entries: [upgrade],
+    });
+    expect(NextUpgrades.safeParse(list(["FixtureStatA"])).error).toBeUndefined();
+    expect(NextUpgrades.safeParse(list(["FixtureStatA", "FixtureStatB"])).success).toBe(false);
+    // a failed entry has no deltas to check, and the count of unmeasured candidates is optional
+    const failed = { status: "failed", error: { code: "calc_failed", message: "no result" } };
+    const failing = { ...upgrade, deltas: failed, gain: failed, gainPerCost: failed };
+    const withCount = { ...list(["FixtureStatB"]), entries: [failing], notMeasured: 3 };
+    expect(NextUpgrades.safeParse(withCount).error).toBeUndefined();
+    expect(NextUpgrades.safeParse({ ...withCount, notMeasured: -1 }).success).toBe(false);
+  });
+
+  it("flags a gain of zero or less as not an upgrade, without a gain per cost", () => {
+    const gainOf = (value: number) => ({ ...upgrade.gain, value });
+    const flat = { ...upgrade, gain: gainOf(0), gainPerCost: uncal };
+    expect(NextUpgrade.safeParse(flat).success).toBe(false); // flag missing
+    expect(NextUpgrade.safeParse({ ...flat, notAnUpgrade: true }).error).toBeUndefined();
+    const worse = { ...upgrade, gain: gainOf(-0.1), notAnUpgrade: true };
+    expect(NextUpgrade.safeParse(worse).success).toBe(false); // a ratio of a loss
+    expect(NextUpgrade.safeParse({ ...upgrade, notAnUpgrade: true }).success).toBe(false);
+  });
+
+  it("names dependent slots that change together with the candidate's slot", () => {
+    const candidate = {
+      ...upgrade.candidate,
+      with: [{ slot: "FixtureOffHand" }, { slot: "FixtureOther", item: state.items[0]?.item }],
+    };
+    const parsed = NextUpgrade.parse({ ...upgrade, candidate });
+    expect(parsed.candidate.with.map((w) => [w.slot, w.item === undefined])).toEqual([
+      ["FixtureOffHand", true],
+      ["FixtureOther", false],
+    ]);
+    expect(NextUpgrade.parse(upgrade).candidate.with).toEqual([]);
+  });
 });
 
 describe("PublishedGuide", () => {

@@ -252,6 +252,13 @@ export const StageConfig = z
           .object({
             /** Entries per tier that are fully measured; candidates PoB could not value come on top. */
             maxEntries: z.int().positive(),
+            /**
+             * Below this price amount (in the currency the price is given in, the price book's
+             * reference currency) the gain per cost is uncalibrated: a tiny price would inflate it.
+             */
+            minPriceAmount: z.number().positive().optional(),
+            /** Market prices of lower confidence give no gain per cost (uncalibrated). */
+            minConfidence: z.enum(["high", "medium", "low"]).optional(),
             /** Weights of PoB outputs per budget tier id; the keys are the metrics measured. */
             tiers: z.record(
               BudgetTierId,
