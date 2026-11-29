@@ -1421,10 +1421,14 @@ code {
   }
 }
 
-/* Stage: the astrolabe stays in view beside the stage while it is read. */
-#guide-stages .ef-tabs__dial {
-  position: sticky;
-  top: calc(var(--ef-space-4) + 4rem);
+/* Stage: the astrolabe and the stage's numbers stay in view beside the stage while it is read. */
+@media (width > 1180px) {
+  #guide-stages .ef-tabs__side {
+    position: sticky;
+    top: calc(var(--ef-space-4) + 4rem);
+    /* The dial's labels bring their own room; a tight gap keeps dial and numbers in one 1080p screen. */
+    gap: var(--ef-space-1);
+  }
 }
 
 /* Numbers across the top, then two columns: what to do and the skills; why these nodes. */
@@ -1435,7 +1439,7 @@ code {
   align-items: start;
 }
 
-.stage > :is(.stage__numbers, .stage__comments) {
+.stage > .stage__comments {
   grid-column: 1 / -1;
 }
 
@@ -1558,9 +1562,16 @@ code {
   color: var(--ef-color-text-muted);
 }
 
-/* Stage numbers fill the full row; narrower cells keep the six readouts on one line. */
-.stage__numbers .ef-stat-grid {
-  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+/* Stage numbers under the dial: two readouts per row, so labels and sources do not wrap. */
+.stage__numbers {
+  display: grid;
+  gap: var(--ef-space-4);
+}
+
+@media (width > 1180px) {
+  .stage__numbers .ef-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* Gem cards: one card per skill of the stage, supports in socket order. */
@@ -1724,4 +1735,9 @@ code {
   gap: var(--ef-space-2);
   margin: 0;
   color: var(--ef-color-text);
+}
+
+/* Narrower tracking keeps the longest labels ("Lightning resistance missing") on one line. */
+.stage__numbers .ef-stat__label {
+  letter-spacing: var(--ef-tracking-display);
 }

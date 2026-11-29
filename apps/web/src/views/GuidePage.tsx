@@ -132,10 +132,8 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
   const sortedStages = [...guide.progression.stages].sort((a, b) => a.order - b.order);
   const [stageKey, setStageKey] = useState(sortedStages[0]?.key ?? "");
   // One stage choice drives everything that depends on the stage: stage text, tree, gear budget.
-  const stageTier = budgetTierOf(
-    sortedStages.find((s) => s.key === stageKey),
-    view,
-  );
+  const currentStage = sortedStages.find((s) => s.key === stageKey);
+  const stageTier = budgetTierOf(currentStage, view);
   const nav: NavSection[] = [
     { id: "guide-summary", label: "Overview" },
     { id: "guide-mechanics", label: "How it works" },
@@ -290,6 +288,15 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
             variant="dial"
             value={stageKey}
             onChange={setStageKey}
+            // The numbers of the chosen stage sit under the dial, so its column is not empty.
+            dialAside={
+              currentStage === undefined ? undefined : (
+                <div className="stage__numbers">
+                  <StageNumbers stage={currentStage} view={view} />
+                  <StageUnsupported stage={currentStage} view={view} />
+                </div>
+              )
+            }
             items={sortedStages.map((stage, i) => ({
               id: stage.key,
               label: stage.label,
@@ -495,10 +502,6 @@ function StageView({
     ) : null;
   return (
     <div className="stage">
-      <div className="stage__numbers">
-        <StageNumbers stage={stage} view={view} />
-        <StageUnsupported stage={stage} view={view} />
-      </div>
       <div className="stage__column">
         {stagePanel}
         {hasSide ? skillsPanel : null}
