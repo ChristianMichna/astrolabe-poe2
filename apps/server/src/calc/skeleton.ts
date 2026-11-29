@@ -601,10 +601,12 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     const steered = (job.steer?.priority ?? []).map((id) => id as PassiveNodeId);
     const optimize = this.options.optimize ?? optimizeTree;
     const startedAt = Date.now();
+    // What is left of the earlier tree once banned nodes (and what hung on them) are gone.
+    const startNodes = connectedPart(graph, warmStart, new Set(excluded));
     const result: TreeOptimizeResult = await this.options.pob.withBuild(start, (handle) =>
       optimize({
         graph,
-        allocated: connectedPart(graph, warmStart, new Set(excluded)),
+        allocated: startNodes,
         budget: job.budget,
         objective: job.objective,
         evaluator: createPobTreeEvaluator({
@@ -615,7 +617,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           overrides: job.request.calcOverrides,
         }),
         config:
-          warmStart.length > 0 && warmRefineRounds !== undefined
+          startNodes.length > 0 && warmRefineRounds !== undefined
             ? {
                 ...this.options.optimizerConfig,
                 maxRefineRounds: Math.min(

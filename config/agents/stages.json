@@ -34,7 +34,7 @@
     "gemLevel": 1
   },
   "s5": {
-    "$comment": "Calc profiles and tree objective of the endgame build, same as the skeleton's until the product owner sets other ones. Level and passive points come from the data release. unsupportedMods: avoid = the main tree and the ascendancy search skip nodes whose mods Path of Building does not calculate (found by measuring a result and searching again); accept = keep them (then s10.acceptedUnsupportedModPatterns must cover them). unsupportedMaxRounds = how often each search repeats after banning nodes (a main tree round takes as long as the whole search, keep the job timeout in mind). warmRefineRounds (optional, absent = off) = refine rounds of those repeat rounds, which start from the already refined earlier tree; set it only after measuring tree quality with the evals.",
+    "$comment": "Calc profiles and tree objective of the endgame build, same as the skeleton's until the product owner sets other ones. Level and passive points come from the data release. unsupportedMods: avoid = the main tree and the ascendancy search skip nodes whose mods Path of Building does not calculate (found by measuring a result and searching again); accept = keep them (then s10.acceptedUnsupportedModPatterns must cover them). unsupportedMaxRounds = how often each search repeats after banning nodes (a main tree round takes as long as the whole search, keep the job timeout in mind). warmRefineRounds (optional, absent = off; 0 = no refinement in the repeat rounds) = refine rounds of those repeat rounds, which start from the already refined earlier tree; set it only after measuring tree quality with the evals.",
     "calcProfiles": ["mapping", "pinnacle"],
     "objective": {
       "weights": {

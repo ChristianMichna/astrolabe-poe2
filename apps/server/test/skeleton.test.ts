@@ -818,6 +818,8 @@ describe("PobSkeleton", () => {
       });
       expect(search(on.second)).toEqual(search(off.second));
       expect(on.tree).toEqual(off.tree);
+      // 0 turns the refinement of the repeat rounds off
+      expect((await run(0)).second?.config.maxRefineRounds).toBe(0);
       // a limit above the optimizer's own maximum never raises it
       expect((await run(50)).second?.config.maxRefineRounds).toBe(20);
     });
