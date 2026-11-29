@@ -409,6 +409,64 @@ end
 
 local MOD_LINE_LISTS = { "buffModLines", "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
 
+-- PoB's ModParser (jewelOtherFuncs, "Time-Lost Jewels") reads "<Small|Notable> Passive Skills
+-- in Radius also grant <mod>" as a jewel function (a JewelFunc mod): the line itself parses, so
+-- PoB does not mark it red (no modLine.extra). The function parses <mod> only when it runs on a
+-- passive in radius and silently adds nothing when that fails. PoB's own key, matched
+-- lower-cased like its jewel function keys.
+local RADIUS_GRANT_PATTERN = "^%w+ passive skills in radius also grant .*$"
+
+-- The stand-in passives PoB itself runs radius jewel functions on to cache their mods
+-- (CalcSetup.lua, refreshJewelStatCache): a small passive, an attribute passive, a notable.
+local RADIUS_STAND_IN_NODES = {
+	{ type = "Normal" },
+	{ type = "Normal", isAttribute = true },
+	{ type = "Notable" },
+}
+
+-- The mods PoB parsed for a mod line: its item parser's list, otherwise PoB's parser on the line
+-- with the range applied as Item.lua's parser does.
+local function parsedModsOf(modLine)
+	if type(modLine.modList) == "table" then
+		return modLine.modList
+	end
+	local line = itemLib.applyRange(modLine.line:gsub("\n", " "), 1, nil, modLine.corruptedRange)
+	local list, extra = modLib.parseMod(line)
+	return (not extra and list) or {}
+end
+
+-- True when a radius "also grant" line adds no mod on any stand-in passive: PoB drops it.
+local function radiusGrantDropped(modLine)
+	for _, mod in ipairs(parsedModsOf(modLine)) do
+		if mod.name == "JewelFunc" and type(mod.value) == "table" and type(mod.value.func) == "function" then
+			for _, node in ipairs(RADIUS_STAND_IN_NODES) do
+				local out = new("ModList")
+				mod.value.func(node, out, { modSource = "Astrolabe:radius-check" })
+				if #out > 0 then
+					return false
+				end
+			end
+		end
+	end
+	-- No jewel function, or none that adds a mod: PoB applies nothing in radius.
+	return true
+end
+
+-- True when PoB does not (or only partly) calculate an item's mod line: PoB marks it itself
+-- (modLine.extra), or it is a radius "also grant" line whose jewel function adds nothing.
+local function modLineUnsupported(item, modLine)
+	if item.CheckModLineVariant and not item:CheckModLineVariant(modLine) then
+		return false
+	end
+	if modLine.extra then
+		return true
+	end
+	if type(modLine.line) ~= "string" or not modLine.line:gsub("\n", " "):lower():match(RADIUS_GRANT_PATTERN) then
+		return false
+	end
+	return radiusGrantDropped(modLine)
+end
+
 -- Lines PoB does not (or only partly) calculate: the sorted lines, and the
 -- same lines each with every item slot or passive that carries them.
 local function collectUnsupported()
@@ -460,7 +518,7 @@ local function collectUnsupported()
 		if applied then
 			for _, listName in ipairs(MOD_LINE_LISTS) do
 				for _, modLine in ipairs(item[listName] or {}) do
-					if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
+					if modLineUnsupported(item, modLine) then
 						add(modLine.line, { kind = "item", slot = tostring(slotName) })
 					end
 				end
@@ -978,7 +1036,7 @@ local function unsupportedItemLines(item)
 	local out = {}
 	for _, listName in ipairs(MOD_LINE_LISTS) do
 		for _, modLine in ipairs(item[listName] or {}) do
-			if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
+			if modLineUnsupported(item, modLine) then
 				out[#out + 1] = modLine.line
 			end
 		end
@@ -1036,7 +1094,7 @@ itemCandidate.mod = function(candidate, slotName)
 	end
 	-- A line PoB does not calculate, or one whose variant tag does not apply to the item, would
 	-- give a delta of zero; it fails instead.
-	if added.extra or not item:CheckModLineVariant(added) then
+	if not item:CheckModLineVariant(added) or modLineUnsupported(item, added) then
 		fail("calc_failed", "Path of Building does not calculate this mod line", tostring(added.line))
 	end
 	return { itemText = item:BuildRaw(), unsupportedLines = setmetatable({}, { __jsontype = "array" }) }
