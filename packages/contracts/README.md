@@ -170,6 +170,18 @@ Export genau der gespeicherte Zustand (gleicher `inputHash`).
 (Baumsuche, Preise) wird nach einem Neustart oder Update von selbst
 fortgesetzt; `resuming` macht das in der App sichtbar.
 
+`calc.itemPower` hat seit 0.36.0 seine endgültige Form (vorher nur Platzhalter,
+nicht implementiert): Je Kandidat (`ItemPowerCandidate`, eindeutiger `key`) eine
+Mod-Zeile (`kind: "mod"`, eine Zeile, höchstens `MAX_MOD_LINE_CHARS`), die zum
+Item im Slot hinzukommt, oder ein ganzes Item (`kind: "item"`, Item-Text bis
+`MAX_ITEM_TEXT_CHARS`), das es ersetzt. PoB rechnet jeden Kandidaten in einer
+temporären Kopie des Builds; zurück kommen wie bei `calc.evalBatch` `base` und je
+Kandidat die Deltas oder ein Fehler `{kind, detail}`, nie ein Delta 0 als Ersatz.
+Ein Erfolg nennt den gerechneten `itemText` und die Zeilen des Items, die PoB nicht
+rechnet (`unsupportedLines`); eine Mod-Zeile, die PoB nicht rechnet, ist ein
+Fehler des Kandidaten. Grundlage für Gear-Prioritäten und "Gewinn pro Divine"
+(Preise kommen getrennt, als `market`).
+
 ## Befehle
 
 ```bash

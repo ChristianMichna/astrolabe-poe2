@@ -585,6 +585,15 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         `The last stage ends with ${last?.allocated.length ?? 0} of ${targetNodes.length} target nodes; raise its passive points`,
       );
     }
+    const targetLevel = input.target.state.level;
+    if (
+      input.target.state.tree.ascendancy.length > 0 &&
+      !input.stages.some((s) => s.level >= targetLevel)
+    ) {
+      throw new Error(
+        `No progression stage reaches the target level ${String(targetLevel)}, so the target's ascendancy nodes would be missing from every stage; extend the last stage`,
+      );
+    }
     const out: ProgressionStageTree[] = [];
     for (const stage of result.stages) {
       const level = input.stages.find((s) => s.key === stage.key)?.level;
@@ -596,11 +605,15 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         );
       }
       // The gems of a stage are at the level its character level allows, not at the target's.
+      // The release only knows the ascendancy points in total, not when they are granted, so the
+      // target's ascendancy nodes belong to the stages at the target level and to no earlier one.
+      const ascendancy =
+        level >= input.target.state.level ? input.target.state.tree.ascendancy : [];
       const state = scaleGemLevels(
         BuildState.parse({
           ...base,
           level,
-          tree: { allocated: stage.allocated.map((nodeId) => ({ nodeId })), ascendancy: [] },
+          tree: { allocated: stage.allocated.map((nodeId) => ({ nodeId })), ascendancy },
         }),
         level,
         this.options.catalog,

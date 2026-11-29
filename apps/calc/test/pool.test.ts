@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   CharacterClassId,
   PassiveNodeId,
+  type BuildHandle,
   type CalcMethodName,
   type CalcParams,
 } from "@astrolabe/contracts";
@@ -135,7 +136,7 @@ describe("CalcPool with the fake worker", () => {
           modLines: ["m"],
         }),
       ),
-      "unknown_method",
+      "invalid_params",
     );
     await expectKind(
       pool.request("build.load", { format: "xml", payload: "<PathOfBuilding/>" }),
@@ -478,6 +479,89 @@ describe("CalcPool with the fake worker", () => {
       }),
       "invalid_params",
     );
+  });
+
+  describe("calc.itemPower", () => {
+    const run = (pool: CalcPool, handle: BuildHandle, slot: string, metrics = ["FakeLength"]) =>
+      pool.request("calc.itemPower", {
+        handle,
+        profile: "as-saved",
+        metrics,
+        slot,
+        candidates: [
+          { key: "mod", kind: "mod", modLine: "Fixture mod line" },
+          { key: "bad-mod", kind: "mod", modLine: "Fixture badItem line" },
+          { key: "item", kind: "item", itemText: "Fixture item odd" },
+          { key: "calc-fails", kind: "item", itemText: "Fixture item failCalc" },
+        ],
+      });
+
+    it("values each candidate in the slot and reports failures one by one", async () => {
+      const { pool } = await fakePool({}, { size: 2 });
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      const res = await run(pool, handle, "FixtureSlot");
+      expect(res.base.stats.FakeLength).toBe(XML.length);
+      expect(res.results.map((r) => r.key)).toEqual(["mod", "bad-mod", "item", "calc-fails"]);
+      const [mod, badMod, item, calcFails] = res.results;
+      expect(mod).toMatchObject({
+        ok: true,
+        itemText: "Fake item\nFixture mod line",
+        unsupportedLines: [],
+      });
+      expect(mod?.ok && mod.deltas.FakeLength).toBeGreaterThan(0);
+      expect(badMod).toMatchObject({ ok: false, error: { kind: "invalid_params" } });
+      expect(item).toMatchObject({ ok: true, unsupportedLines: ["odd"] });
+      expect(calcFails).toMatchObject({ ok: false, error: { kind: "calc_failed" } });
+      // the item went into the slot through a setItem patch, so its calcId is the patched state's
+      expect(mod?.ok && item?.ok && mod.calcId !== item.calcId).toBe(true);
+      // candidate states are temporary
+      expect(pool.status().builds).toBe(1);
+    });
+
+    it("still returns the base when no candidate gets as far as PoB", async () => {
+      const { pool } = await fakePool();
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      const res = await pool.request("calc.itemPower", {
+        handle,
+        profile: "as-saved",
+        metrics: ["FakeLength"],
+        slot: "FixtureSlot",
+        candidates: [{ key: "bad", kind: "item", itemText: "badItem" }],
+      });
+      expect(res.base.stats.FakeLength).toBe(XML.length);
+      expect(res.results).toEqual([
+        { key: "bad", ok: false, error: { kind: "invalid_params", detail: "unreadable" } },
+      ]);
+      await expectKind(
+        pool.request("calc.itemPower", {
+          handle,
+          profile: "as-saved",
+          metrics: ["NoSuchMetric"],
+          slot: "FixtureSlot",
+          candidates: [{ key: "bad", kind: "item", itemText: "badItem" }],
+        }),
+        "invalid_params",
+      );
+    });
+
+    it("fails the request for an unknown slot, a missing metric, a bad answer or twin keys", async () => {
+      const { pool } = await fakePool();
+      const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+      await expectKind(run(pool, handle, "NoSlot"), "invalid_params");
+      await expectKind(run(pool, handle, "FixtureSlot", ["NoSuchMetric"]), "invalid_params");
+      await expectKind(run(pool, handle, "Garbage"), "calc_failed");
+      const same = { key: "a", kind: "mod" as const, modLine: "Fixture mod line" };
+      await expectKind(
+        pool.request("calc.itemPower", {
+          handle,
+          profile: "as-saved",
+          metrics: ["FakeLength"],
+          slot: "FixtureSlot",
+          candidates: [same, same],
+        }),
+        "invalid_params",
+      );
+    });
   });
 
   it("offers a fresh build of a class as the starting point", async () => {

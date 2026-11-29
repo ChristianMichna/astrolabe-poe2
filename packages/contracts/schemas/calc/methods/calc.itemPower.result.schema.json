@@ -153,37 +153,97 @@
     "results": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "modLine": {
-            "type": "string"
-          },
-          "calcId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Id of a single PoB calculation"
-          },
-          "deltas": {
+        "oneOf": [
+          {
             "type": "object",
-            "propertyNames": {
-              "type": "string",
-              "minLength": 1
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "calcId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Id of a single PoB calculation"
+              },
+              "deltas": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "description": "Metric -> change against the base state"
+              },
+              "itemText": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20000
+              },
+              "unsupportedLines": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
             },
-            "additionalProperties": {
-              "type": "number"
-            },
-            "description": "Metric -> change against the base state"
+            "required": [
+              "key",
+              "ok",
+              "calcId",
+              "deltas",
+              "itemText",
+              "unsupportedLines"
+            ]
           },
-          "parsed": {
-            "type": "boolean"
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "invalid_params",
+                      "unknown_method",
+                      "unknown_handle",
+                      "build_load_failed",
+                      "calc_failed",
+                      "timeout",
+                      "worker_crashed",
+                      "protocol_mismatch"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "ok",
+              "error"
+            ]
           }
-        },
-        "required": [
-          "modLine",
-          "calcId",
-          "deltas",
-          "parsed"
         ]
       }
     }
