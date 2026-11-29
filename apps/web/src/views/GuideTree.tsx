@@ -5,6 +5,7 @@ import type { TreeIconSheet } from "@astrolabe/ui";
 import { loadPassiveTree, loadTreeIconSheet } from "../api/guides";
 import { useLoaded } from "../api/use-loaded";
 import { nameOf } from "../guide/RichTextView";
+import { treeStageInputs } from "../guide/tree-stages";
 import { SectionComments } from "./SectionComments";
 
 /*
@@ -69,7 +70,7 @@ function TreeBody({
       ascendancy: buildTreeView(data.passiveNodes, data.passiveGroups, {
         include: (n) => n.ascendancyId === ascendancyId,
       }),
-      timeline: buildTimeline(stages),
+      timeline: buildTimeline(treeStageInputs(stages)),
     };
   }, [data, guide, ascendancyId]);
   if (data.dataReleaseId !== view.catalogReleaseId) {
