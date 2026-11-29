@@ -107,6 +107,15 @@ export interface ProgressionResult {
  * re-pick its tree when that gains a lot (see `RespecRule`).
  */
 export async function optimizeProgression(input: ProgressionInput): Promise<ProgressionResult> {
+  try {
+    return await optimizeProgressionSearch(input);
+  } finally {
+    // what the evaluator built for this search is not needed anymore, also after a failure
+    await input.evaluator.close?.();
+  }
+}
+
+async function optimizeProgressionSearch(input: ProgressionInput): Promise<ProgressionResult> {
   const { graph, config } = input;
   const target = input.target.map(String);
   const targetSet = new Set(target);
@@ -179,7 +188,7 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
   const respecDeclined: RespecDecline[] = [];
   for (const stage of input.stages) {
     const objective = stage.objective ?? input.objective;
-    const [startOutcome] = await evals.evaluate([state]);
+    const [startOutcome] = await evals.evaluate([state], state);
     if (!startOutcome?.ok) {
       throw new OptimizerError(
         "base_failed",

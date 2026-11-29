@@ -45,6 +45,15 @@ function requireKnown(graph: TreeGraph, ids: readonly string[], what: string): v
  * measured by the evaluator; the result is feasible only if all floors hold.
  */
 export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimizeResult> {
+  try {
+    return await optimizeTreeSearch(input);
+  } finally {
+    // what the evaluator built for this search is not needed anymore, also after a failure
+    await input.evaluator.close?.();
+  }
+}
+
+async function optimizeTreeSearch(input: TreeOptimizeInput): Promise<TreeOptimizeResult> {
   const { graph, config, objective, evaluator } = input;
   const allocated = input.allocated.map(String);
   const required = (input.requiredNodeIds ?? []).map(String);
@@ -95,7 +104,7 @@ export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimi
     input.onProgress,
   );
 
-  const [baseOutcome] = await evals.evaluate([allocated]);
+  const [baseOutcome] = await evals.evaluate([allocated], allocated);
   if (!baseOutcome?.ok) {
     throw new OptimizerError(
       "base_failed",

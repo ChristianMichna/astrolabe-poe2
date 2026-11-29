@@ -657,4 +657,136 @@ describe("optimizeTree robustness", () => {
       }),
     ).rejects.toMatchObject({ kind: "invalid_input" });
   });
+
+  describe("base hint and allocation order", () => {
+    /** Records what the search asks for; every state must be allocatable node by node. */
+    class RecordingEvaluator extends FakeEvaluator {
+      readonly asked: { states: (readonly string[])[]; base: readonly string[] | undefined }[] = [];
+      closed = 0;
+      unordered: (readonly string[])[] = [];
+      constructor(
+        model: FakeModel,
+        private readonly g: TreeGraph,
+      ) {
+        super(model);
+      }
+      override evaluate(
+        states: readonly (readonly string[])[],
+        metrics: readonly string[],
+        options?: { base?: readonly string[] },
+      ): ReturnType<FakeEvaluator["evaluate"]> {
+        // the search grows its order in place later: keep a copy
+        this.asked.push({
+          states: states.map((st) => [...st]),
+          base: options?.base === undefined ? undefined : [...options.base],
+        });
+        for (const state of states) {
+          const placed = new Set([this.g.start]);
+          for (const node of state) {
+            if (!this.g.neighbors(node).some((n) => placed.has(n))) this.unordered.push(state);
+            placed.add(node);
+          }
+        }
+        return super.evaluate(states, metrics);
+      }
+      close = (): Promise<void> => {
+        this.closed += 1;
+        return Promise.resolve();
+      };
+    }
+
+    it("hands every batch the search's tree as base and closes the evaluator once", async () => {
+      const evaluator = new RecordingEvaluator(model, graph);
+      await optimizeTree({
+        graph,
+        allocated: [id("b1"), id("b2")],
+        budget: 4,
+        objective: { weights: { Dps: 1, Life: 0.01 } },
+        evaluator,
+        config,
+      });
+      expect(evaluator.asked.length).toBeGreaterThan(2);
+      for (const { states, base } of evaluator.asked) {
+        expect(base).toBeDefined();
+        const baseSet = new Set(base);
+        for (const state of states) {
+          // a candidate is the base plus a path, or the base with one node swapped
+          const removed = [...baseSet].filter((n) => !state.includes(n));
+          expect(removed.length).toBeLessThanOrEqual(1);
+        }
+      }
+      expect(evaluator.closed).toBe(1);
+      expect(evaluator.unordered).toEqual([]);
+    });
+
+    it("closes the evaluator when the search fails", async () => {
+      const evaluator = new RecordingEvaluator(
+        { ...model, failWhen: (state) => state.length === 0 },
+        graph,
+      );
+      await expect(
+        optimizeTree({
+          graph,
+          allocated: [],
+          budget: 2,
+          objective: { weights: { Dps: 1 } },
+          evaluator,
+          config,
+        }),
+      ).rejects.toThrow(OptimizerError);
+      expect(evaluator.closed).toBe(1);
+    });
+
+    /*
+     * start - p - q - r
+     *   |           |
+     *   s --------- t
+     * Swapping out q leaves r without a neighbor before it in [p, r, s, t]; PoB would allocate
+     * its own path to r. The swap state must come in an order PoB can allocate.
+     */
+    const loopNodes: FixtureNode[] = [
+      { id: "start", edges: ["p", "s"], classStart: true },
+      { id: "p", edges: ["q"] },
+      { id: "q", edges: ["r"] },
+      { id: "r", edges: ["t"] },
+      { id: "s", edges: ["t"] },
+      { id: "t" },
+      { id: "u", edges: ["p"] },
+    ];
+    const loop = graphOf(loopNodes);
+
+    it("orders nodes so PoB can allocate them one by one, keeping the order where it works", () => {
+      expect(loop.allocationOrder(["p", "r", "s", "t"])).toEqual(["p", "s", "t", "r"]);
+      expect(loop.allocationOrder(["p", "q", "r"])).toEqual(["p", "q", "r"]);
+      // nodes that never connect stay at the end instead of being dropped
+      expect(loop.allocationOrder(["r", "p"])).toEqual(["p", "r"]);
+      expect(loop.allocationOrder(["t"])).toEqual(["t"]);
+    });
+
+    it("measures refine swaps in an order PoB can allocate", async () => {
+      const evaluator = new RecordingEvaluator(
+        {
+          stats: {
+            p: { dmg: 1 },
+            q: { dmg: 1 },
+            r: { dmg: 1 },
+            s: { dmg: 1 },
+            t: { dmg: 1 },
+            u: { dmg: 50 },
+          },
+        },
+        loop,
+      );
+      const result = await optimizeTree({
+        graph: loop,
+        allocated: [id("p"), id("q"), id("r"), id("s"), id("t")],
+        budget: 5,
+        objective: { weights: { Dps: 1 } },
+        evaluator,
+        config: { ...config, maxPathCost: 1 },
+      });
+      expect(result.allocated).toContain("u");
+      expect(evaluator.unordered).toEqual([]);
+    });
+  });
 });
