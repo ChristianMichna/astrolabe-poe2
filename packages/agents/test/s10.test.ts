@@ -1053,6 +1053,15 @@ describe("S10 critic (G8)", () => {
     expect(messages).toContain("atlas: Fits any build");
   });
 
+  it("returns progression issues to the notes of S6, not to the whole stage with its tree search", async () => {
+    const gate = await g8(
+      verdict({
+        issues: [{ section: "progression", message: "A stage task names a node it lacks" }],
+      }),
+    );
+    expect(gate?.findings.map((f) => f.returnTo)).toEqual(["S6.notes"]);
+  });
+
   it("names the problem as text when the draft cannot be assembled", () => {
     const c = { run: { request: {} }, result: () => undefined } as never as PipelineContext;
     const out = criticTask(c, { promptVersion: "t" } as StageConfig, {

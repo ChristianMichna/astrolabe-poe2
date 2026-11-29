@@ -180,7 +180,9 @@ function qualityFindings(
 function causeOf(section: CriticSection): string {
   switch (section) {
     case "progression":
-      return "S6";
+      // The stage texts (tasks, dangers, rationale) are the notes of S6; returning the whole stage
+      // would also redo the tree search, so the return names the notes part.
+      return "S6.notes";
     case "gear":
       return "S7";
     case "crafting":
