@@ -7,6 +7,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, Graphics, Rectangle, Sprite, Texture, ImageSource } from "pixi.js";
 import type { PassiveTreeView, TreeEdgeView, TreeNodeShape, TreeNodeView } from "./tree-model";
+import { implicitStarts, splitEdges } from "./tree-edges";
 
 export interface TreeHighlight {
   readonly allocated: ReadonlySet<string>;
@@ -670,24 +671,7 @@ export class TreeRenderer {
     const o = this.overlay.clear();
 
     const width = Math.max(EDGE_WIDTH.allocated, this.px(EDGE_WIDTH.allocatedMinPx));
-    const kept: TreeEdgeView[] = [];
-    const fresh: TreeEdgeView[] = [];
-    const refunded: TreeEdgeView[] = [];
-    for (const edge of view.edges) {
-      const startA = view.nodes.get(edge.a)?.shape === "classStart";
-      const startB = view.nodes.get(edge.b)?.shape === "classStart";
-      const aOn = startA || h.allocated.has(edge.a);
-      const bOn = startB || h.allocated.has(edge.b);
-      if (edge.classStart && !(h.allocated.has(edge.a) || h.allocated.has(edge.b))) continue;
-      if (aOn && bOn) {
-        (h.added.has(edge.a) || h.added.has(edge.b) ? fresh : kept).push(edge);
-      } else if (
-        (h.refunded.has(edge.a) || h.refunded.has(edge.b)) &&
-        (aOn || bOn || (h.refunded.has(edge.a) && h.refunded.has(edge.b)))
-      ) {
-        refunded.push(edge);
-      }
-    }
+    const { kept, fresh, refunded } = splitEdges(view, h);
     for (const edge of fresh) this.path(e, edge);
     e.stroke({ width: width * EDGE_WIDTH.glow, color: c.added, alpha: 0.16 });
     for (const edge of kept) this.path(e, edge);
@@ -699,7 +683,7 @@ export class TreeRenderer {
 
     const nodes = (ids: Iterable<string>) =>
       [...ids].map((id) => view.nodes.get(id)).filter((n): n is TreeNodeView => !!n);
-    const allocated = nodes(h.allocated);
+    const allocated = nodes([...h.allocated, ...implicitStarts(view, h)]);
     const added = nodes(h.added);
     const ring = Math.max(6, this.px(1.2));
 

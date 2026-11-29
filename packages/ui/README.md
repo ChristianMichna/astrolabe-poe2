@@ -76,6 +76,7 @@ so beschäftigt, dass Screenshots nie stabil wurden.
 | Modell | `tree/tree-model.ts` | `buildTreeView(nodes, groups, { include })` aus `PassiveNode`/`PassiveGroup` des Katalogs: Punkte, Bögen, Kanten (einmal je Paar, keine über Aufstiegsklassen hinweg), Grenzen. Knoten ohne Punkt oder mit unbekannter Art stehen in `issues`, nie bei 0,0 |
 | Zeitleiste | `tree/tree-timeline.ts` | `buildTimeline(stages)` aus `allocationOrder`/`respecs` je Stufe (Form von `ProgressionStage`); Respecs werden vor den neuen Punkten erstattet. `stateAt(cursor)` liefert belegt, neu (mit Punktnummer) und erstattet |
 | Renderer | `tree/renderer.ts` | Kamera (Zoom am Mauszeiger, Ziehen, Tastatur), Treffertest über ein Raster, Hervorhebung. Farben aus `--ef-tree-*`, wird nur per `import()` geladen |
+| Kanten | `tree/tree-edges.ts` | Teilt die Kanten in verteilt, neu in der Stufe und zurückgegeben. Klassenstart und Ascendancy-Start gelten als verteilt, ohne in der Liste zu stehen; der Build nennt den Ascendancy-Start nicht. `implicitStarts` füllt den Ascendancy-Start, sobald ein Nachbar verteilt ist. |
 | Oberfläche | `tree/PassiveTree.tsx`, `TreeCanvas.tsx`, `TreeTimelineRule.tsx` | Anzeigen in den Ecken (Stufe, Zähler, Suche, Zoom, Legende, Herkunft), Knotenkarte bei Hover/Klick, Namen belegter Notables ab einer Zoomstufe, Punktnummern, Zeitleiste als gravierte Skala mit Abspielen, Aufstiegs-Einschub, Textliste der Stufe als zugängliche Alternative |
 
 Zustände: neu in der Stufe leuchtet (`--ef-tree-new`), früher belegt ist
