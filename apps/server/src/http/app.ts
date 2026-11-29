@@ -284,9 +284,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     if (stored === undefined) throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
     const guide = PublishedGuide.safeParse(stored);
     if (!guide.success) {
-      throw new ForgeError("invalid_request", `Stored guide ${guideId} is not a valid guide.`, {
-        cause: guide.error,
-      });
+      throw storedDataError(`Stored guide ${guideId} is not a valid guide.`, guide.error);
     }
     return guide.data;
   });
@@ -396,9 +394,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     }
     const guide = PublishedGuide.safeParse(stored);
     if (!guide.success) {
-      throw new ForgeError("invalid_request", `Stored guide ${guideId} is not a valid guide.`, {
-        cause: guide.error,
-      });
+      throw storedDataError(`Stored guide ${guideId} is not a valid guide.`, guide.error);
     }
     // A guide of an older release is shown with the running catalog when its patch check allows it.
     const patchCheck = options.guideSweep
@@ -608,9 +604,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     if (stored === undefined) throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
     const guide = PublishedGuide.safeParse(stored);
     if (!guide.success) {
-      throw new ForgeError("invalid_request", `Stored guide ${guideId} is not a valid guide.`, {
-        cause: guide.error,
-      });
+      throw storedDataError(`Stored guide ${guideId} is not a valid guide.`, guide.error);
     }
     const results: Record<string, CalcResult> = {};
     const missing: string[] = [];

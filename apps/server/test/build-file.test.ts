@@ -250,13 +250,31 @@ describe("buildFileResolvers", () => {
 describe("guide routes", () => {
   const get = (url: string, a: ReturnType<typeof app>) => a.inject({ method: "GET", url, headers });
 
-  it("serves a stored guide and refuses an unknown or damaged one", async () => {
-    const a = app((id) => (id === GUIDE_ID ? stored : id === "bad" ? { nope: 1 } : undefined));
+  it("serves a stored guide and refuses an unknown one", async () => {
+    const a = app((id) => (id === GUIDE_ID ? stored : undefined));
     const ok = await get(`/api/guides/${GUIDE_ID}`, a);
     expect(ok.statusCode).toBe(200);
     expect(ok.json<{ metadata: { guideId: string } }>().metadata.guideId).toBe(GUIDE_ID);
-    expect((await get("/api/guides/unknown", a)).statusCode).toBe(404);
-    expect((await get("/api/guides/bad", a)).statusCode).toBe(400);
+    const unknown = await get("/api/guides/unknown", a);
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json<{ error: { code: string } }>().error.code).toBe("unknown_run");
+  });
+
+  it("reports a stored guide that no longer fits the contract as a server data error", async () => {
+    const res = await get(
+      "/api/guides/bad",
+      app((id) => (id === "bad" ? { nope: 1 } : undefined)),
+    );
+    expect(res.statusCode).toBe(500);
+    const body = res.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe("stored_data_invalid");
+    expect(body.error.message).toBe("Stored guide bad is not a valid guide.");
+  });
+
+  it("keeps a missing run store as a bad request", async () => {
+    const noStore = await get(`/api/guides/${GUIDE_ID}`, app(undefined));
+    expect(noStore.statusCode).toBe(400);
+    expect(noStore.json<{ error: { code: string } }>().error.code).toBe("invalid_request");
   });
 
   it("lists guides with names and says which ones it cannot read", async () => {
@@ -536,19 +554,56 @@ describe("GET /api/guides/:guideId/view", () => {
     expect(res.statusCode).toBe(401);
   });
 
-  it("answers 404 for an unknown guide and 400 for a damaged one", async () => {
+  it("answers 404 for an unknown guide and 500 stored_data_invalid for a damaged one", async () => {
     const missing = await app(() => undefined).inject({
       method: "GET",
       url: `/api/guides/${GUIDE_ID}/view`,
       headers,
     });
     expect(missing.statusCode).toBe(404);
+    expect(missing.json<{ error: { code: string } }>().error.code).toBe("unknown_run");
     const damaged = await app(() => ({ nope: 1 })).inject({
       method: "GET",
       url: `/api/guides/${GUIDE_ID}/view`,
       headers,
     });
-    expect(damaged.statusCode).toBe(400);
+    expect(damaged.statusCode).toBe(500);
+    const body = damaged.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe("stored_data_invalid");
+    expect(body.error.message).toBe(`Stored guide ${GUIDE_ID} is not a valid guide.`);
+  });
+
+  it("reports a damaged stored revision as a server data error", async () => {
+    const a = app(
+      () => stored,
+      undefined,
+      undefined,
+      undefined,
+      () => ({ revisions: [{ nope: 1 }] }),
+    );
+    const res = await a.inject({
+      method: "GET",
+      url: `/api/guides/${GUIDE_ID}/view?revision=0`,
+      headers,
+    });
+    expect(res.statusCode).toBe(500);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe("stored_data_invalid");
+  });
+
+  it("keeps a bad revision parameter and a missing run store as bad requests", async () => {
+    const bad = await app(() => stored).inject({
+      method: "GET",
+      url: `/api/guides/${GUIDE_ID}/view?revision=-1`,
+      headers,
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json<{ error: { code: string } }>().error.code).toBe("invalid_request");
+    const noStore = await app(undefined).inject({
+      method: "GET",
+      url: `/api/guides/${GUIDE_ID}/view`,
+      headers,
+    });
+    expect(noStore.statusCode).toBe(400);
   });
 });
 
