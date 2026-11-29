@@ -31,9 +31,44 @@ const entities: Record<string, unknown> = {
   "passiveNode:100": {},
   "passiveNode:200": { ascendancyId: "Other" },
   "passiveNode:300": { unlockedBy: { nodeIds: ["100"] } },
+  // affix mods and the bases they roll on (by spawn weights over the base tags)
+  "mod:AffixA1": {
+    spawnWeights: [
+      { tag: "vest", weight: 0 },
+      { tag: "trinket", weight: 10 },
+    ],
+  },
+  "mod:AffixNone": { spawnWeights: [{ tag: "trinket", weight: 0 }] },
+  "baseItem:Low Band": {
+    id: "Low Band",
+    itemClass: "Ring",
+    tags: ["trinket"],
+    requirements: { level: 1 },
+  },
+  "baseItem:High Band": {
+    id: "High Band",
+    itemClass: "Ring",
+    tags: ["trinket"],
+    requirements: { level: 40 },
+  },
+  "baseItem:Cloth Vest": {
+    id: "Cloth Vest",
+    itemClass: "Body Armour",
+    tags: ["vest", "trinket"],
+    requirements: { level: 1 },
+  },
 };
 const catalog = {
   dataReleaseId: "poe2-0.1+r1",
+  release: { rarities: { rarities: [{ id: "normal" }, { id: "rare" }] } },
+  list: (kind: string): CatalogEntry[] =>
+    Object.entries(entities)
+      .filter(([key]) => key.startsWith(`${kind}:`))
+      .map(([key, entity]) => ({
+        kind: kind as CatalogEntry["kind"],
+        id: key.slice(kind.length + 1),
+        entity,
+      })),
   get: (ref: { kind: string; id: string }): CatalogEntry | undefined => {
     const entity = entities[`${ref.kind}:${ref.id}`];
     return entity === undefined
@@ -119,7 +154,7 @@ const run = (candidates: SynergyCandidate[], calc = fakeCalc(), cfg = oneProfile
     base,
     candidates,
     calc,
-    placer: createMemberPlacer(catalog, slots),
+    placer: createMemberPlacer(catalog, slots, cfg.craftedMods),
     config: cfg,
     configPath: CONFIG_PATH,
     dataReleaseId: "poe2-0.1+r1",
@@ -196,6 +231,13 @@ describe("discovery", () => {
 
   it("keeps lines PoB does not calculate and unplaceable members as uncalibrated hints", async () => {
     const calc = fakeCalc();
+    const noCrafted = DiscoveryConfig.parse({
+      revision: oneProfile.revision,
+      objectives: oneProfile.objectives,
+      minShare: oneProfile.minShare,
+      maxCandidates: oneProfile.maxCandidates,
+      concurrency: oneProfile.concurrency,
+    });
     const { measurements } = await run(
       [
         candidate({ pobSupport: "none" }),
@@ -225,10 +267,11 @@ describe("discovery", () => {
         }),
       ],
       calc,
+      noCrafted,
     );
     expect(measurements.map((m) => (m.verdict === "uncalibrated" ? m.reason : m.verdict))).toEqual([
       "PoB does not calculate a member's line",
-      "mod members are not placed by this version of discovery",
+      "affix mods are measured only with craftedMods in the discovery config",
       "single-member candidates (item conditions) are not measured by this version",
     ]);
     expect(calc.calls).toBe(0);
@@ -533,5 +576,127 @@ describe("a calc that throws", () => {
     // the other lane may finish the candidate it is on, but takes no new one
     expect(calls - atRejection).toBeLessThanOrEqual(3);
     expect(calls).toBeLessThan(1 + ids.length * 3);
+  });
+});
+
+describe("affix mods on crafted items", () => {
+  const crafted = { rarity: "rare", rollFraction: 0.5 };
+  const placer = createMemberPlacer(catalog, slots, crafted);
+  const mod = { kind: "mod" as const, id: "AffixA1" };
+  const wearing = (slot: string, baseItemId: string) =>
+    BuildState.parse({
+      ...base,
+      items: [{ slot, item: { kind: "crafted", baseItemId, rarity: "normal", mods: [] } }],
+    });
+
+  it("puts the mod on a worn crafted item whose base rolls it, raised to the host rarity", () => {
+    const state = wearing("Ring 2", "High Band");
+    const placed = placer.place(state, mod);
+    expect(placed).toMatchObject({ ok: true, placement: { ref: mod, slot: "Ring 2" } });
+    if (!placed.ok) throw new Error("expected a placement");
+    expect(placed.state.items).toEqual([
+      {
+        slot: "Ring 2",
+        item: {
+          kind: "crafted",
+          baseItemId: "High Band",
+          rarity: "rare",
+          mods: [{ modId: "AffixA1", rollFraction: 0.5, required: true }],
+          socketables: [],
+        },
+      },
+    ]);
+    // the input state is untouched
+    expect(state.items[0]?.item).toMatchObject({ rarity: "normal", mods: [] });
+    expect(placer.contains(placed.state, mod)).toBe(true);
+    expect(placer.contains(placer.remove(placed.state, mod), mod)).toBe(false);
+  });
+
+  it("skips a worn base the mod does not roll on (first matching tag weighs zero)", () => {
+    const placed = placer.place(wearing("Body Armour", "Cloth Vest"), mod);
+    // a new ring on the lowest-requirement base instead
+    expect(placed).toMatchObject({ ok: true, placement: { slot: "Ring 1" } });
+    if (!placed.ok) throw new Error("expected a placement");
+    expect(placed.state.items.find((i) => i.slot === "Ring 1")?.item).toMatchObject({
+      kind: "crafted",
+      baseItemId: "Low Band",
+      rarity: "rare",
+      mods: [{ modId: "AffixA1" }],
+    });
+  });
+
+  it("says why a mod cannot be placed, and keeps catalog gaps apart", () => {
+    expect(placer.place(base, { kind: "mod", id: "AffixNone" })).toMatchObject({
+      ok: false,
+      problem: "unplaceable",
+      reason: expect.stringMatching(/can roll mod AffixNone/),
+    });
+    expect(placer.place(base, { kind: "mod", id: "Missing" })).toMatchObject({
+      ok: false,
+      problem: "catalog",
+    });
+    expect(
+      createMemberPlacer(catalog, slots, { rarity: "mythic", rollFraction: 0.5 }).place(base, mod),
+    ).toMatchObject({ ok: false, reason: expect.stringMatching(/not a rarity of the release/) });
+    const placed = placer.place(base, mod);
+    if (!placed.ok) throw new Error("expected a placement");
+    expect(placer.place(placed.state, mod)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/already on an item/),
+    });
+  });
+
+  it("measures a mod together with a unique on separate slots", async () => {
+    const calc = fakeCalc();
+    const withMod = {
+      ...calc,
+      engine: calc.engine,
+      getResult: calc.getResult.bind(calc),
+      calculate: (req: Parameters<CalcPort["calculate"]>[0]) => {
+        // fantasy rule: the mod makes the ring of the pair count, as if the ring were worn
+        const modded = req.state.items.some(
+          (i) => i.item.kind === "crafted" && i.item.mods.some((m) => m.modId === "AffixA1"),
+        );
+        const state = modded
+          ? {
+              ...req.state,
+              items: [
+                ...req.state.items,
+                {
+                  slot: "Ring 9",
+                  item: {
+                    kind: "unique" as const,
+                    uniqueId: UniqueItemId.parse("Glass Idol, Plain Ring"),
+                  },
+                },
+              ],
+            }
+          : req.state;
+        return calc.calculate({ ...req, state });
+      },
+    } as unknown as CalcPort & { calls: number };
+    const { measurements } = await run(
+      [
+        candidate({
+          id: "syn_00000000000000a1",
+          members: [
+            { ref: mod, role: "provider", lines: [0] },
+            {
+              ref: { kind: "uniqueItem", id: "Mirror Coat, Plain Vest" },
+              role: "consumer",
+              lines: [0],
+            },
+          ],
+        }),
+      ],
+      withMod,
+    );
+    expect(measurements[0]).toMatchObject({
+      verdict: "synergy",
+      placements: [
+        { ref: mod, slot: "Ring 1" },
+        { ref: { kind: "uniqueItem", id: "Mirror Coat, Plain Vest" }, slot: "Body Armour" },
+      ],
+    });
   });
 });

@@ -1,8 +1,10 @@
 import { z } from "zod";
 import type { BuildState } from "@astrolabe/contracts/build";
-import { BaseItem, PassiveNode, UniqueItem } from "@astrolabe/contracts/catalog";
+import { BaseItem, Mod, PassiveNode, UniqueItem } from "@astrolabe/contracts/catalog";
 import {
+  BaseItemId,
   CalcProfileId,
+  ModId,
   PassiveNodeId,
   UniqueItemId,
   type CalcRef,
@@ -43,6 +45,15 @@ export const DiscoveryConfig = z
      * workers only queue there.
      */
     concurrency: z.int().positive(),
+    /**
+     * How affix mod members are measured: on a crafted item of this rarity id (from the data
+     * release), rolled at this fraction of the mod's range (the value itself comes from PoB's
+     * data). Absent = mod members stay hints.
+     */
+    craftedMods: z
+      .object({ rarity: z.string().min(1), rollFraction: z.number().min(0).max(1) })
+      .strict()
+      .optional(),
   })
   .strict();
 export type DiscoveryConfig = z.infer<typeof DiscoveryConfig>;
@@ -68,6 +79,21 @@ export interface MemberPlacer {
 const UniqueBase = UniqueItem.pick({ baseItemId: true });
 const BaseClass = BaseItem.pick({ itemClass: true });
 const NodeFacts = PassiveNode.pick({ ascendancyId: true, unlockedBy: true });
+const ModFacts = Mod.pick({ spawnWeights: true });
+const HostBase = BaseItem.pick({ id: true, itemClass: true, tags: true, requirements: true });
+type HostBase = z.infer<typeof HostBase>;
+
+/** Rarity and roll of the crafted items affix mods are measured on (`craftedMods`). */
+export type CraftedHost = NonNullable<DiscoveryConfig["craftedMods"]>;
+
+const hasMod = (state: BuildState, id: string) =>
+  state.items.some((i) => i.item.kind === "crafted" && i.item.mods.some((m) => m.modId === id));
+
+/** Whether a base can roll the mod: the first of its tags the mod weighs, weighted above zero. */
+function rolls(base: HostBase, weights: z.infer<typeof ModFacts>["spawnWeights"]): boolean {
+  const match = weights.find((w) => base.tags.includes(w.tag));
+  return match !== undefined && match.weight > 0;
+}
 
 const hasUnique = (state: BuildState, id: string) =>
   state.items.some((i) => i.item.kind === "unique" && i.item.uniqueId === id);
@@ -80,15 +106,113 @@ const hasNode = (state: BuildState, id: string) =>
  * and a slot another occupied slot depends on is not replaced. Passive nodes are allocated (an
  * ascendancy node only for the build's own ascendancy, a locked node only when its unlocking nodes
  * are allocated); path and point budget are not checked, so the measurement is what the node itself
- * adds. Affix mods need a crafted item to sit on and are not placed by this version.
+ * adds. An affix mod goes onto a crafted item: first one the build already wears whose base rolls
+ * the mod (by spawn weights), else a new crafted item in a free slot on the lowest-requirement base
+ * of the slot's classes that rolls it (that base's own stats are then part of the member). Affix
+ * counts and mod groups are not checked. Without `crafted`, mods are not placed.
  */
-export function createMemberPlacer(catalog: CatalogPort, slots: readonly SlotRule[]): MemberPlacer {
+export function createMemberPlacer(
+  catalog: CatalogPort,
+  slots: readonly SlotRule[],
+  crafted?: CraftedHost,
+): MemberPlacer {
   const unplaceable = (reason: string): Placed => ({ ok: false, problem: "unplaceable", reason });
   const gap = (reason: string): Placed => ({ ok: false, problem: "catalog", reason });
+  let bases: HostBase[] | undefined;
+  /** Bases of the release, lowest requirement first (then by id), read once. */
+  const allBases = (): HostBase[] => {
+    bases ??= catalog
+      .list("baseItem")
+      .flatMap((e) => {
+        const b = HostBase.safeParse(e.entity);
+        return b.success ? [b.data] : [];
+      })
+      .sort(
+        (a, b) =>
+          (a.requirements.level ?? 0) - (b.requirements.level ?? 0) || a.id.localeCompare(b.id),
+      );
+    return bases;
+  };
+  const targetSlots = (avoid: ReadonlySet<string>) =>
+    slots.filter((s) => s.dependsOnSlot === undefined && s.weaponSet !== 2 && !avoid.has(s.id));
+  const placeMod = (state: BuildState, ref: EntityRef, avoid: ReadonlySet<string>): Placed => {
+    const mod = ModFacts.safeParse(catalog.get(ref)?.entity);
+    if (!mod.success) return gap(`mod ${ref.id} is not in the catalog`);
+    if (crafted === undefined) {
+      return unplaceable("affix mods are measured only with craftedMods in the discovery config");
+    }
+    const rarities = catalog.release?.rarities?.rarities.map((r) => r.id);
+    if (rarities !== undefined && !rarities.includes(crafted.rarity)) {
+      return unplaceable(`rarity ${crafted.rarity} of craftedMods is not a rarity of the release`);
+    }
+    if (hasMod(state, ref.id))
+      return unplaceable(`mod ${ref.id} is already on an item of the build`);
+    const weights = mod.data.spawnWeights;
+    const modSpec = {
+      modId: ModId.parse(ref.id),
+      rollFraction: crafted.rollFraction,
+      required: true,
+    };
+    const candidates = targetSlots(avoid);
+    // an item the build already wears
+    for (const slot of candidates) {
+      const worn = state.items.find((i) => i.slot === slot.id);
+      if (worn?.item.kind !== "crafted") continue;
+      const base = HostBase.safeParse(
+        catalog.get({ kind: "baseItem", id: worn.item.baseItemId })?.entity,
+      );
+      if (!base.success)
+        return gap(`base ${worn.item.baseItemId} in ${slot.id} is not in the catalog`);
+      if (!rolls(base.data, weights)) continue;
+      const item = { ...worn.item, rarity: crafted.rarity, mods: [...worn.item.mods, modSpec] };
+      return {
+        ok: true,
+        state: {
+          ...state,
+          items: state.items.map((i) => (i.slot === slot.id ? { slot: slot.id, item } : i)),
+        },
+        placement: { ref, slot: slot.id },
+      };
+    }
+    // a new crafted item in a free slot
+    const occupied = new Set(state.items.map((i) => i.slot));
+    for (const slot of candidates) {
+      if (occupied.has(slot.id) || slot.classes === undefined) continue;
+      const classes = slot.classes;
+      const base = allBases().find((b) => classes.includes(b.itemClass) && rolls(b, weights));
+      if (base === undefined) continue;
+      return {
+        ok: true,
+        state: {
+          ...state,
+          items: [
+            ...state.items,
+            {
+              slot: slot.id,
+              item: {
+                kind: "crafted",
+                baseItemId: BaseItemId.parse(base.id),
+                rarity: crafted.rarity,
+                mods: [modSpec],
+                socketables: [],
+              },
+            },
+          ],
+        },
+        placement: { ref, slot: slot.id },
+      };
+    }
+    return unplaceable(
+      avoid.size > 0
+        ? `no item next to the other members can roll mod ${ref.id}`
+        : `no worn crafted item or free slot of the build can roll mod ${ref.id}`,
+    );
+  };
   return {
     contains(state, ref) {
       if (ref.kind === "uniqueItem") return hasUnique(state, ref.id);
       if (ref.kind === "passiveNode") return hasNode(state, ref.id);
+      if (ref.kind === "mod") return hasMod(state, ref.id);
       return false;
     },
     remove(state, ref) {
@@ -108,6 +232,16 @@ export function createMemberPlacer(catalog: CatalogPort, slots: readonly SlotRul
             allocated: state.tree.allocated.filter((n) => n.nodeId !== ref.id),
             ascendancy: state.tree.ascendancy.filter((n) => n !== ref.id),
           },
+        };
+      }
+      if (ref.kind === "mod") {
+        return {
+          ...state,
+          items: state.items.map((i) =>
+            i.item.kind === "crafted"
+              ? { ...i, item: { ...i.item, mods: i.item.mods.filter((m) => m.modId !== ref.id) } }
+              : i,
+          ),
         };
       }
       return state;
@@ -177,6 +311,7 @@ export function createMemberPlacer(catalog: CatalogPort, slots: readonly SlotRul
             : { ...state.tree, ascendancy: [...state.tree.ascendancy, nodeId] };
         return { ok: true, state: { ...state, tree }, placement: { ref } };
       }
+      if (ref.kind === "mod") return placeMod(state, ref, avoidSlots);
       return unplaceable(`${ref.kind} members are not placed by this version of discovery`);
     },
   };

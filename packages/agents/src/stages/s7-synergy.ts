@@ -115,7 +115,7 @@ export function synergyJob(
           base: target.state,
           candidates: found.candidates,
           calc: ctx.calc,
-          placer: createMemberPlacer(ctx.catalog, s7.slots),
+          placer: createMemberPlacer(ctx.catalog, s7.slots, port.discovery.config.craftedMods),
           config: port.discovery.config,
           configPath: port.discovery.configPath,
           dataReleaseId: ctx.catalog.dataReleaseId,

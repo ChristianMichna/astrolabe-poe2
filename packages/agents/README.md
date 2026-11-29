@@ -108,8 +108,8 @@ Calc-Referenzen statt Zahlen:
   jeweils um mehr als `minShare` der Basis (ein Nachteil allein darf negativ sein)
 - `additive`: nur besser als das beste Mitglied allein; `noGain`: sonst
 - `uncalibrated` mit Grund: Zeile ohne PoB-Wirkung oder Unterstützung noch unbekannt; teilweise
-  gerechnete Zeile ohne gemessenen Gewinn; Mitglied nicht platzierbar (Affix-Mods brauchen ein
-  gefertigtes Item, kommt später; Knoten einer anderen Ascendancy oder noch gesperrt; Slot, von
+  gerechnete Zeile ohne gemessenen Gewinn; Mitglied nicht platzierbar (Affix-Mod ohne `craftedMods`
+  oder ohne Basis, die ihn rollt; Knoten einer anderen Ascendancy oder noch gesperrt; Slot, von
   dem ein belegter Slot abhängt); kein freier Slot für beide; Kandidaten mit nur einem Mitglied
   (Item-Bedingungen); Basis ohne positiven Wert
 - `failed` mit Code: PoB-Fehler, fehlendes Ergebnis oder Stat, Lücke im Katalog (`catalog_gap`)
@@ -117,6 +117,11 @@ Calc-Referenzen statt Zahlen:
 `createMemberPlacer` legt Uniques in einen Slot des Releases, der ihre Basis annimmt (Item-Klasse
 oder Partial-Base), zuerst in einen freien; Waffenset 2 und abhängige Slots sind nie Ziel. Knoten
 werden ohne Pfad und Punktebudget verteilt: gemessen wird, was der Knoten selbst bringt.
+Affix-Mods (mit `craftedMods` in der Config: Seltenheits-ID des Release und Roll-Anteil) kommen
+auf ein getragenes gefertigtes Item, dessen Basis den Mod laut Spawn-Gewichten rollen kann (die
+Seltenheit wird dabei angehoben), sonst auf ein neues gefertigtes Item im freien Slot mit der
+Basis der niedrigsten Anforderung, die ihn rollt; deren eigene Werte zählen dann zum Mitglied.
+Affix-Anzahl und Mod-Gruppen werden nicht geprüft. Ohne `craftedMods` bleiben Mods Hinweise.
 Entfernt `remove` ein Mitglied, das schon im Build ist, bleiben davon abhängige Knoten und Slots
 (etwa eine Offhand) stehen; `baseline` meint dann den Build ohne dieses Mitglied, erkennbar an den
 Platzierungen der Messung.
