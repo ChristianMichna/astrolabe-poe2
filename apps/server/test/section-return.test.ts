@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { defineTask, type Pipeline } from "@astrolabe/agents";
+import type { ForgeStep } from "@astrolabe/contracts/forge";
+import { CalcFake } from "../src/calc/calc-fake.js";
+import { PersistedCalc } from "../src/calc/persisted-calc.js";
+import { ForgeEngine } from "../src/engine/forge-engine.js";
+import { RunStore } from "../src/store/run-store.js";
+import { CONFIG, REQUEST, RELEASE, fixtureCatalog } from "./fixtures.js";
+
+const finding = {
+  gate: "G8" as const,
+  severity: "error" as const,
+  code: "critic_issue",
+  message: "The summary contradicts the data.",
+  returnTo: "S9.summary",
+};
+
+function task(step: ForgeStep) {
+  if (step.kind !== "task") throw new Error(`expected task, got ${JSON.stringify(step)}`);
+  return step.task;
+}
+
+describe("a gate returns one guide section", () => {
+  it("redoes only that section and keeps the later ones", async () => {
+    let reports = 0;
+    const pipeline: Pipeline = {
+      id: "section-return",
+      plan: (ctx) => {
+        for (const key of ["S9.summary", "S9.faq"]) {
+          if (ctx.result(key) === undefined) {
+            return {
+              kind: "task",
+              spec: defineTask<{ text: string }>({
+                key,
+                type: key,
+                instructions: `Write ${key}.`,
+                promptVersion: "t",
+                context: {},
+                schema: z.object({ text: z.string() }),
+                allowedTools: [],
+              }),
+            };
+          }
+        }
+        if (ctx.result("S10.report") === undefined) {
+          return {
+            kind: "server",
+            key: "S10.report",
+            type: "S10",
+            run: async () => ({ n: ++reports }),
+          };
+        }
+        if (reports === 1) {
+          return {
+            kind: "return",
+            stage: "S9.summary",
+            findings: [finding],
+            maxReturns: 2,
+            summary: "x",
+          };
+        }
+        return { kind: "done" };
+      },
+    };
+    const store = new RunStore(":memory:");
+    const engine = new ForgeEngine({
+      store,
+      catalog: fixtureCatalog(),
+      calc: new PersistedCalc(new CalcFake({ dataReleaseId: RELEASE }), store),
+      config: CONFIG,
+      pipelines: [pipeline],
+      calcProfiles: CONFIG.pipelines.poc.calcProfiles,
+    });
+    const { runId, sessionCode } = await engine.createRun(REQUEST, "section-return");
+    let t = task((await engine.attach(sessionCode)).next);
+    let out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "s1" } });
+    if (out.result !== "accepted") throw new Error("rejected");
+    t = task(out.next);
+    out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "faq" } });
+    if (out.result !== "accepted") throw new Error("rejected");
+    // The gates returned S9.summary: only that section is asked again, with the finding.
+    t = task(out.next);
+    expect(t.type).toBe("S9.summary");
+    expect(t.findings).toEqual([expect.objectContaining({ code: "critic_issue" })]);
+    out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "s2" } });
+    expect(out).toMatchObject({ result: "accepted", next: { kind: "done" } });
+  });
+});

@@ -26,6 +26,7 @@ import {
   type TargetPort,
   S5_STEER_KEY,
   S5_TREE_KEY,
+  isGuideSectionKey,
 } from "@astrolabe/agents";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
@@ -668,7 +669,12 @@ export class ForgeEngine {
           partDropped = partDropped || stageNumber(result.type) === from;
           return false;
         }
-        if (partDropped && stage.includes(".") && stageNumber(result.type) === from) {
+        if (
+          partDropped &&
+          stage.includes(".") &&
+          !isGuideSectionKey(stage) &&
+          stageNumber(result.type) === from
+        ) {
           return false;
         }
         return true;
