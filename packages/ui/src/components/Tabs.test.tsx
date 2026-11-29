@@ -89,5 +89,18 @@ describe("Tabs", () => {
     const { container } = render(<Harness />);
     expect(container.querySelector(".ef-tabs__side")).toBeNull();
     expect(container.querySelector(".ef-tabs__aside")).toBeNull();
+    cleanup();
+    const dial = render(
+      <Tabs
+        label="Stages"
+        variant="dial"
+        value="a"
+        onChange={() => undefined}
+        dialAside={null}
+        items={[{ id: "a", label: "One", content: <p>Content A</p> }]}
+      />,
+    );
+    expect(dial.container.querySelector(".ef-tabs__side")).not.toBeNull();
+    expect(dial.container.querySelector(".ef-tabs__aside")).toBeNull();
   });
 });

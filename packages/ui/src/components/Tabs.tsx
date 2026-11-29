@@ -146,7 +146,7 @@ export function Tabs({
       {isDial ? (
         <div className="ef-tabs__side">
           {list}
-          {dialAside === undefined ? null : <div className="ef-tabs__aside">{dialAside}</div>}
+          {dialAside ? <div className="ef-tabs__aside">{dialAside}</div> : null}
         </div>
       ) : (
         list
