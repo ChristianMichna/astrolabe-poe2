@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataRelease } from "@astrolabe/contracts/catalog";
 import { CalcFake } from "../src/calc/calc-fake.js";
+import { storedDataError } from "../src/engine/errors.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
 import type { RunRecord } from "../src/engine/run-record.js";
 import { buildFileResolvers } from "../src/export/build-file-resolvers.js";
@@ -114,7 +115,7 @@ describe("GET /api/guides/:guideId/build-file", () => {
     expect(body.omitted).not.toContain("passive fixture_node_1: the release has no game id");
   });
 
-  it("explains a guide whose stages are out of level order instead of answering 500", async () => {
+  it("reports a stored guide whose stages are out of level order as a server data error", async () => {
     const first = stored.progression.stages[0];
     const empty = {
       ...stored,
@@ -130,8 +131,21 @@ describe("GET /api/guides/:guideId/build-file", () => {
       url: `/api/guides/${GUIDE_ID}/build-file`,
       headers,
     });
+    expect(res.statusCode).toBe(500);
+    const body = res.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe("stored_data_invalid");
+    expect(body.error.message).toMatch(/cannot be exported/);
+    expect(body.error.message).toContain("stage-2");
+  });
+
+  it("answers 400 for an empty guide id", async () => {
+    const res = await app(() => stored).inject({
+      method: "GET",
+      url: "/api/guides//build-file",
+      headers,
+    });
     expect(res.statusCode).toBe(400);
-    expect(res.json<{ error: { message: string } }>().error.message).toMatch(/cannot be exported/);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe("invalid_request");
   });
 
   it("answers 404 for an unknown guide", async () => {
@@ -153,13 +167,16 @@ describe("GET /api/guides/:guideId/build-file", () => {
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(/revalidate/);
   });
 
-  it("refuses a stored value that is not a guide", async () => {
+  it("reports a stored value that is not a guide as a server data error", async () => {
     const res = await app(() => ({ nope: true })).inject({
       method: "GET",
       url: `/api/guides/${GUIDE_ID}/build-file`,
       headers,
     });
-    expect(res.statusCode).toBe(400);
+    expect(res.statusCode).toBe(500);
+    const body = res.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe("stored_data_invalid");
+    expect(body.error.message).toMatch(/is not a valid guide/);
   });
 
   it("is a bad request without a run store", async () => {
@@ -169,6 +186,17 @@ describe("GET /api/guides/:guideId/build-file", () => {
       headers,
     });
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe("storedDataError", () => {
+  it("carries a stable code, keeps the cause and cuts a long message", () => {
+    const cause = new Error("x".repeat(5000));
+    const error = storedDataError(`Guide g cannot be exported: ${cause.message}`, cause);
+    expect(error.code).toBe("stored_data_invalid");
+    expect(error.cause).toBe(cause);
+    expect(error.message).toMatch(/^Guide g cannot be exported: x+$/);
+    expect(error.message).toHaveLength(2000);
   });
 });
 

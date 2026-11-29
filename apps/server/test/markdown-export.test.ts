@@ -109,9 +109,9 @@ describe("GET /api/guides/:guideId/markdown", () => {
       namingCatalog(),
       new CalcFake({ dataReleaseId: RELEASE }),
     ).inject({ method: "GET", url: URL, headers });
-    expect(res.statusCode).toBe(400);
+    expect(res.statusCode).toBe(500);
     const body = res.json<{ error: { code: string; message: string } }>();
-    expect(body.error.code).toBe("invalid_request");
+    expect(body.error.code).toBe("stored_data_invalid");
     expect(body.error.message).toMatch(/cannot be exported/);
     expect(body.error.message).toContain("calc:calc-1/FixtureStatA");
   });
@@ -125,10 +125,10 @@ describe("GET /api/guides/:guideId/markdown", () => {
       url: URL,
       headers,
     });
-    expect(res.statusCode).toBe(400);
-    expect(res.json<{ error: { message: string } }>().error.message).toContain(
-      "calc:calc-1/FixtureStatA",
-    );
+    expect(res.statusCode).toBe(500);
+    const body = res.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe("stored_data_invalid");
+    expect(body.error.message).toContain("calc:calc-1/FixtureStatA");
   });
 
   it("fails visibly when the catalog does not know an entity", async () => {
@@ -137,10 +137,10 @@ describe("GET /api/guides/:guideId/markdown", () => {
       url: URL,
       headers,
     });
-    expect(res.statusCode).toBe(400);
-    expect(res.json<{ error: { message: string } }>().error.message).toContain(
-      "gem:Fixture/Gems/Main",
-    );
+    expect(res.statusCode).toBe(500);
+    const body = res.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe("stored_data_invalid");
+    expect(body.error.message).toContain("gem:Fixture/Gems/Main");
   });
 
   it("answers 404 for an unknown guide", async () => {
@@ -155,9 +155,20 @@ describe("GET /api/guides/:guideId/markdown", () => {
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(/revalidate/);
   });
 
-  it("refuses a stored value that is not a guide", async () => {
+  it("reports a stored value that is not a guide as a server data error", async () => {
     const res = await app(() => ({ nope: true })).inject({ method: "GET", url: URL, headers });
+    expect(res.statusCode).toBe(500);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe("stored_data_invalid");
+  });
+
+  it("answers 400 for an empty guide id", async () => {
+    const res = await app(() => stored).inject({
+      method: "GET",
+      url: "/api/guides//markdown",
+      headers,
+    });
     expect(res.statusCode).toBe(400);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe("invalid_request");
   });
 
   it("is a bad request without a run store", async () => {
