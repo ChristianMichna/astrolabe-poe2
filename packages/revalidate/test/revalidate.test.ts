@@ -221,6 +221,66 @@ describe("revalidateGuide", () => {
   });
 });
 
+describe("a declined respec (contracts 0.40.0)", () => {
+  // The refunds stay allocated in the stage, so a node also stands in the stage's tree.
+  const declined = {
+    ...guide,
+    progression: {
+      stages: [
+        {
+          ...guide.progression.stages[0],
+          state: {
+            ...guide.progression.stages[0]?.state,
+            tree: { allocated: [{ nodeId: "node-refund" }] },
+          },
+          respecDeclined: {
+            reasons: ["refund_too_large"],
+            metric: "FixtureMetric",
+            refunds: ["node-2", "node-refund"],
+            alternative: { calcs: { "fixture-profile": { status: "ok", calcId: "calc-alt" } } },
+          },
+        },
+        guide.progression.stages[1],
+      ],
+    },
+  };
+
+  it("finds each refund at its own pointer, in its stage", () => {
+    const refunds = collectGuideRefs(declined).filter((r) => r.location.includes("/refunds/"));
+    expect(refunds).toEqual([
+      {
+        kind: "passiveNode",
+        id: "node-2",
+        location: "/progression/stages/0/respecDeclined/refunds/0",
+        stageKey: "act1",
+      },
+      {
+        kind: "passiveNode",
+        id: "node-refund",
+        location: "/progression/stages/0/respecDeclined/refunds/1",
+        stageKey: "act1",
+      },
+    ]);
+  });
+
+  it("reports a refund removed by the patch once, with every place it stands at", () => {
+    const res = run(
+      [diff(R1, R2, { passiveNode: { added: [], removed: ["node-refund"], changed: [] } })],
+      {},
+      declined,
+    );
+    expect(res.verdict).toBe("broken");
+    const removed = res.findings.filter((f) => f.ref.id === "node-refund");
+    expect(removed).toHaveLength(1);
+    expect(removed[0]?.impact).toBe("removed");
+    expect(removed[0]?.locations).toEqual([
+      "/progression/stages/0/state/tree/allocated/0/nodeId",
+      "/progression/stages/0/respecDeclined/refunds/1",
+    ]);
+    expect(removed[0]?.stageIds).toEqual(["act1"]);
+  });
+});
+
 /** Loosely typed view of the fixture, to overwrite single fields. */
 type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- test-only view of a JSON document
 
