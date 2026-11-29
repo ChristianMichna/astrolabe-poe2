@@ -52,12 +52,13 @@ const VALIDATION_STAGE = 10;
 export const ESCALATION_RETRY = "Retry the task";
 export const ESCALATION_ABORT = "Abort the run";
 
+/** Added to the instructions of a task the gates returned or rejected with findings. */
+const RETURNED_INSTRUCTIONS =
+  "The validation gates returned this task: the open problems are listed in `findings` (message and path). Redo the answer so that every listed finding is fixed.";
 /**
  * Added to the instructions of a task the player commented on (the comment is in `feedback`).
  * The rules of the task stay: ids from the catalog, numbers only as calculation references.
  */
-const RETURNED_INSTRUCTIONS =
-  "The validation gates returned this task: the open problems are listed in `findings` (message and path). Redo the answer so that every listed finding is fixed.";
 const COMMENT_INSTRUCTIONS =
   "The player commented on this section of the finished guide: see the feedback entries of kind comment. `previous` is the section as it stood. Write the section again so that it follows the comment, keep what the comment does not criticise, and do not state numbers the comment asks for: if it needs a measurement, calculate it with the tools and reference the result.";
 
