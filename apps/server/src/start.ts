@@ -25,6 +25,15 @@ import { createPocPipeline } from "./pipelines/poc-pipeline.js";
 import { createGuideRevalidate } from "./tools/guide-revalidate.js";
 import { GuideSweeper } from "./tools/guide-sweep.js";
 import { RunStore } from "./store/run-store.js";
+import { existsSync } from "node:fs";
+import { DataReleaseId } from "@astrolabe/contracts/common";
+import type { SynergyCandidateSource } from "./ports/synergy.js";
+import { carryNotesForward, type CarryReport } from "./synergy/carry-notes.js";
+import { loadMechanicsIndex } from "./synergy/mechanics-index.js";
+import { SynergyService } from "./synergy/synergy-service.js";
+import { SynergyStore } from "./synergy/synergy-store.js";
+import { ForgeError } from "./engine/errors.js";
+import { loadReleaseForRevalidation } from "./tools/revalidate.js";
 
 /** The PoB worker pool as the server uses it (`CalcPool` from apps/calc fits). */
 export type PobPool = CalcRequester & BaseBuildSource & { close(): Promise<void> };
@@ -65,6 +74,11 @@ export interface StartOptions {
   pobRoot?: string;
   /** Folder of guide files (`GuideFile`) imported on start when the store lacks them (example guides). */
   exampleGuidesDir?: string;
+  /**
+   * Synergy candidate generation (packages/synergy, ADR-0008). Without it synergy_lookup still
+   * exists and answers that candidates cannot be generated.
+   */
+  synergySource?: SynergyCandidateSource;
   allowedOrigins: readonly string[];
   /** File with the per-installation access token (created if missing). */
   tokenFile: string;
@@ -103,6 +117,37 @@ async function startServerOwningPool(
   const catalog = await loadCatalogRelease(options.catalogDir);
   const accessToken = await loadOrCreateAccessToken(options.tokenFile);
   const store = new RunStore(options.databasePath, options.logger);
+  let synergyStore: SynergyStore | undefined;
+  try {
+    synergyStore = new SynergyStore(options.databasePath);
+    return await startWithStores(options, {
+      config,
+      stages,
+      catalog,
+      accessToken,
+      store,
+      synergyStore,
+    });
+  } catch (error) {
+    // Open SQLite handles would lock the database file on Windows (tests, updates).
+    closeAll(options.logger, [() => synergyStore?.close(), () => store.close()]);
+    throw error;
+  }
+}
+
+async function startWithStores(
+  options: StartOptions,
+  ready: {
+    config: Awaited<ReturnType<typeof loadForgeConfig>>;
+    stages: StageConfig;
+    catalog: Awaited<ReturnType<typeof loadCatalogRelease>>;
+    accessToken: Awaited<ReturnType<typeof loadOrCreateAccessToken>>;
+    store: RunStore;
+    synergyStore: SynergyStore;
+  },
+): Promise<{ app: FastifyInstance; store: RunStore; url: string }> {
+  const { config, stages, catalog, accessToken, store, synergyStore } = ready;
+  const synergy = await startSynergy(options, catalog, synergyStore, store, stages);
   if (options.exampleGuidesDir !== undefined) {
     await importExampleGuides(options.exampleGuidesDir, store, options.logger, () => new Date());
   }
@@ -270,6 +315,7 @@ async function startServerOwningPool(
     ...(guideRevalidate === undefined ? {} : { guideRevalidate }),
     ...(sweeper === undefined ? {} : { guideSweep: sweeper }),
     ...(options.pobRoot === undefined ? {} : { treeIcons: treeIconSource(options.pobRoot) }),
+    synergy,
     findGuide: (id) => store.findGuide(id),
     findRunByGuide: (id) => store.findRunByGuideId(id),
     listGuideIds: () => store.listGuideIds(),
@@ -294,15 +340,11 @@ async function startServerOwningPool(
       await pobCalc?.close();
       if (typeof options.calc === "object") await options.calc.pool.close();
     } finally {
-      store.close();
+      closeAll(options.logger, [() => synergyStore.close(), () => store.close()]);
     }
   });
-  try {
-    await app.listen({ host: LOOPBACK_HOST, port: options.port });
-  } catch (error) {
-    store.close();
-    throw error;
-  }
+  // On failure the caller closes the stores (and startServer the pool).
+  await app.listen({ host: LOOPBACK_HOST, port: options.port });
   // Right after start: check the stored guides against the release the server runs with.
   if (sweeper !== undefined) {
     void sweeper.run().catch((error: unknown) => {
@@ -312,6 +354,79 @@ async function startServerOwningPool(
   const url = `http://${LOOPBACK_HOST}:${options.port}`;
   options.logger.info("listening", { url, mcp: `${url}/mcp`, tokenFile: options.tokenFile });
   return { app, store, url };
+}
+
+/**
+ * Loads the mechanics index of the release and carries research notes of earlier releases over
+ * (stale where the catalog diff touches them). An unusable index does not stop the server, it
+ * is the tool's visible state; notes that could not be carried stay where they are, and the
+ * service's status says so. Only an unreadable manifest (already read for the catalog) throws.
+ */
+async function startSynergy(
+  options: StartOptions,
+  catalog: Awaited<ReturnType<typeof loadCatalogRelease>>,
+  synergyStore: SynergyStore,
+  runs: RunStore,
+  stages: StageConfig,
+): Promise<SynergyService> {
+  const index = await loadMechanicsIndex(options.catalogDir, catalog);
+  if (index.status === "unavailable") {
+    const context = {
+      dataReleaseId: catalog.dataReleaseId,
+      reason: index.reason,
+      message: index.message,
+    };
+    if (index.reason === "missing")
+      options.logger.info("synergy lookup has no mechanics index", context);
+    else options.logger.error("synergy lookup has no usable mechanics index", context);
+  }
+  const { releasesDir } = options;
+  let carry: CarryReport | { failed: string };
+  try {
+    carry = await carryNotesForward({
+      store: synergyStore,
+      catalog,
+      current: await loadReleaseForRevalidation(options.catalogDir),
+      loadRelease: async (id) => {
+        if (releasesDir === undefined) return undefined;
+        const dir = join(releasesDir, DataReleaseId.parse(id));
+        if (!existsSync(join(dir, "manifest.json"))) return undefined;
+        return loadReleaseForRevalidation(dir);
+      },
+      logger: options.logger,
+    });
+  } catch (error) {
+    options.logger.error("synergy notes of earlier data releases could not be carried over", {
+      dataReleaseId: catalog.dataReleaseId,
+      error,
+    });
+    carry = { failed: error instanceof Error ? error.message : String(error) };
+  }
+  const hosts = stages.s9?.research?.hostAllowlist;
+  return new SynergyService({
+    catalog,
+    index,
+    store: synergyStore,
+    carry,
+    ...(hosts === undefined ? {} : { researchHosts: hosts }),
+    ...(options.synergySource === undefined ? {} : { source: options.synergySource }),
+    loadRun: async (runId) => {
+      const run = runs.load(runId);
+      if (run === undefined) throw new ForgeError("unknown_run", `No run with id ${runId}.`);
+      return run;
+    },
+  });
+}
+
+/** Runs every close step even if one throws; failures are logged, not swallowed silently. */
+function closeAll(logger: Logger, steps: readonly (() => void)[]): void {
+  for (const step of steps) {
+    try {
+      step();
+    } catch (error) {
+      logger.error("could not close a database connection", { error });
+    }
+  }
 }
 
 async function loadStageConfig(path: string): Promise<StageConfig> {

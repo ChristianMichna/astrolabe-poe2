@@ -1,4 +1,5 @@
 export { StageConfig } from "./config.js";
+export { hostAllowed } from "./research-config.js";
 export {
   isMinionSkill,
   minionMetricFloors,
