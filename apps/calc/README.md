@@ -230,6 +230,42 @@ Speicher, nach Export und Neuladen und auf jedem Worker sind gleich (Test in
 geladenem Build; liegt im Worker gerade ein anderer Zustand, kommt ein
 Neuladen dazu. Für viele Kandidaten ist `calc.evalBatch` gedacht.
 
+## `allocateNodes`: Reihenfolge und Pfade
+
+PoBs `AllocNode` vergibt zu einem Knoten immer seinen kürzesten Pfad und
+berechnet danach alle Pfade des Baums neu (gut 30 ms bei einem Endgame-Baum,
+je Aufruf). Der Worker nutzt das so:
+
+- **Reihenfolge** (geteilter Baum, kein Waffenset): Die Knoten einer Op werden
+  in einer Reihenfolge vergeben, in der jeder schon am Baum liegt (PoBs Pfad zu
+  ihm ist er selbst): immer der erste der Liste, der das erfüllt. Eine schon
+  gültige Reihenfolge bleibt unverändert. Vorher nahm der Worker die Liste
+  stur der Reihe nach; stand ein Knoten zu früh, vergab PoB einen eigenen Pfad
+  zu ihm, also Passives, die niemand bestellt hatte (gemessen 29.11.2026: das
+  Ergebnis einer Baumsuche mit 123 Punkten bekam so 3 Punkte zu viel). Hängt ein
+  Knoten gar nicht über die Knoten der Op am Baum, vergibt PoB weiter seinen
+  Pfad.
+- **Prüfung des Ergebnisses:** Nach jedem Patch vergleicht der Worker PoBs Baum
+  mit dem bestellten: Kein Passive darf dazukommen, das keine Op nennt, und
+  jedes Passive, das eine `allocateNodes`-Op nennt (und keine spätere
+  `deallocateNodes`-Op), muss vergeben sein. Dass `deallocateNodes` auch
+  abhängige Knoten entfernt, bleibt erlaubt (siehe Tabelle), solange keiner davon
+  bestellt ist. Patches mit `setClass` oder `setAscendancy` prüft er nicht (PoB
+  entfernt dann gewollt Knoten). Eine Abweichung ist eine Warnung von
+  `build.applyPatch` (`PobCalc` und der Optimizer brechen dann ab). In
+  `calc.evalBatch` scheitert ein Baum-Kandidat mit Warnung (`calc_failed`, auf
+  dem schnellen und dem vollen Pfad gleich): seine Zahlen gehörten zu einem
+  anderen Baum.
+- **Ein Pfad auf einmal:** Sind die Knoten einer Op genau PoBs eigener Pfad zum
+  letzten von ihnen (geteilter Baum, keine Multiple-Choice- oder
+  Intuitive-Leap-artigen Knoten, Pfad beginnt nicht in einem Waffenset), ruft
+  der Worker `AllocNode` einmal für den letzten auf statt einmal je Knoten.
+  `AllocNode` markiert die Pfadknoten genauso wie einzeln vergebene Knoten;
+  der Zustand ist derselbe, nur mit einer Neuberechnung der Pfade statt einer je
+  Knoten (Test `patch.pob.test.ts`, gleiche gespeicherte Knoten, alle Stats
+  exakt gleich). `calc.evalTree` zählt solche Patches (`timing.pathsAtOnce`,
+  im Event `batch-timed`).
+
 ## `calc.evalBatch`
 
 Jeder Kandidat wird per `build.applyPatch` in einen eigenen, temporären Zustand
