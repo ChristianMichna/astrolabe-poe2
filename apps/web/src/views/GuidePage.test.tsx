@@ -580,8 +580,8 @@ describe("guide page", () => {
         name: /Second stage/,
       }),
     );
-    expect(await screen.findByText(/Changes since Fixture stage/)).toBeTruthy();
-    expect(screen.getByText(/level 5 → 8/)).toBeTruthy();
+    expect(await screen.findByText(/Changes since Fixture stage are marked/)).toBeTruthy();
+    expect(screen.getByText(/Level 5 → 8/)).toBeTruthy();
   });
 
   it("shows no gear for a guide of older game data and points to revalidation", async () => {

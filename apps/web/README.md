@@ -37,3 +37,4 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
 - Im Nur-Katalog-Modus (`calcEngine: "none"`) ersetzt ein Hinweis das Planungsformular.
 
 - **Referenz-Builds** (`reference/`, `evals/reference-builds/`): `pnpm dev:reference` startet das Fenster mit Hot Reload auf gespeicherten Guides samt PoB-Ergebnissen, ohne Server und PoB (`reference/reference-api.ts` beantwortet die Guide-API aus Dateien). Der Playwright-Test `reference-builds` öffnet jeden Guide; `REFERENCE_SHOTS=<Ordner>` schreibt Screenshots. Keine Pixel-Baseline.
+  Item-Bilder: Die Referenz-Builds stammen aus r15, das keine `assets/items` hat. Mit `ASTROLABE_REFERENCE_RELEASE=<entpacktes Daten-Release ab r16>` liefert der Referenzmodus `/api/release-assets/assets/items/*` aus diesem Release und ergänzt `icon` der Gear-Karten über Basis-/Unique-ID (wie der Server in `guide-view.ts`). Die Bilder kommen nicht ins Repo (ADR-0007).
