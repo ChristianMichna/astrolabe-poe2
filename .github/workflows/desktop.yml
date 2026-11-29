@@ -20,6 +20,11 @@ on:
       - "apps/mcp-bridge/**"
       - "config/desktop/**"
       - "config/forge/**"
+      # further config folders the installer ships (electron-builder.yml extraResources)
+      - "config/agents/**"
+      - "config/crafting/**"
+      - "config/economy/**"
+      - "config/synergy/**"
       # the PoB pin: a bump must ship a new installer with the new PoB (docs/day0-runbook.md)
       - "tools/setup_pob.sh"
       - ".github/workflows/desktop.yml"
@@ -36,6 +41,11 @@ on:
       - "apps/mcp-bridge/**"
       - "config/desktop/**"
       - "config/forge/**"
+      # further config folders the installer ships (electron-builder.yml extraResources)
+      - "config/agents/**"
+      - "config/crafting/**"
+      - "config/economy/**"
+      - "config/synergy/**"
       # the PoB pin: a bump must ship a new installer with the new PoB (docs/day0-runbook.md)
       - "tools/setup_pob.sh"
       - ".github/workflows/desktop.yml"

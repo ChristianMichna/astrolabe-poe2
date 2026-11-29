@@ -46,6 +46,8 @@ export interface ProgressionInput {
   priorityNodeIds?: readonly PassiveNodeId[];
   respec?: RespecRule;
   signal?: AbortSignal;
+  /** Reports every answered batch with the number of evaluations used so far. */
+  onProgress?: (evaluations: number) => void;
 }
 
 export interface ProgressionStageResult {
@@ -143,7 +145,13 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
   if (metrics.length === 0) {
     throw new OptimizerError("invalid_input", "The objective has no weights or floors");
   }
-  const evals = new Evaluations(input.evaluator, metrics, config.maxEvaluations, input.signal);
+  const evals = new Evaluations(
+    input.evaluator,
+    metrics,
+    config.maxEvaluations,
+    input.signal,
+    input.onProgress,
+  );
   const priority = new Set((input.priorityNodeIds ?? []).map(String));
 
   const results: ProgressionStageResult[] = [];

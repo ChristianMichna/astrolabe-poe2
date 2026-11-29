@@ -402,6 +402,7 @@ export function treeJob(
         state: targetStart(evaluation.skeleton, setup, s5),
         passivePoints: s5.passivePoints,
         ...(s5.ascendancyPoints === undefined ? {} : { ascendancyPoints: s5.ascendancyPoints }),
+        ...(runCtx.progress === undefined ? {} : { onProgress: () => runCtx.progress?.() }),
         ...(steer === undefined
           ? {}
           : {

@@ -4,6 +4,7 @@ import type { ActionResult, AppStatus, OpenClaudeResult } from "../shared/bridge
 import { buildClaudeCodeCommand, buildStartSentence, openClaudeDesktop } from "./claude.js";
 import type { DesktopConfig } from "./config.js";
 import type { DataSyncController } from "./data-sync.js";
+import type { PatchCheckController } from "./patch-check.js";
 import type { UpdateController } from "./updater.js";
 
 /** How long the Claude Code command (with token) may stay on the clipboard. */
@@ -32,6 +33,8 @@ export interface HandlerDeps {
   updates(): UpdateController | undefined;
   /** Game data sync; undefined when switched off. */
   dataSync?(): DataSyncController | undefined;
+  /** Game patch check; undefined when switched off. Its result shows in the status, not here. */
+  patchCheck?(): PatchCheckController | undefined;
   /** Restarts the whole app (the new data release is read at start). */
   relaunch?(): void;
 }
@@ -167,7 +170,8 @@ export function createHandlers(deps: HandlerDeps) {
       if (sync === undefined) {
         return { ok: false, message: "Game data updates are switched off." };
       }
-      const outcome = await sync.check();
+      // the patch notice is looked at together with the data; its result is the status banner
+      const [outcome] = await Promise.all([sync.check(), deps.patchCheck?.()?.check()]);
       if (outcome.result === "failed") {
         return {
           ok: false,

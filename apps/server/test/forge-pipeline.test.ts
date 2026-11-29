@@ -425,7 +425,7 @@ describe("forge pipeline (agents)", () => {
   });
 
   describe("background jobs", () => {
-    const jobPipeline = (run: () => Promise<unknown>): Pipeline => ({
+    const jobPipeline = (run: (progress?: () => void) => Promise<unknown>): Pipeline => ({
       id: "job",
       plan: (ctx) =>
         ctx.result("J.calc") === undefined
@@ -434,7 +434,7 @@ describe("forge pipeline (agents)", () => {
               key: "J.calc",
               type: "S3.evaluate",
               label: "calculating",
-              run: async () => (await run()) as never,
+              run: async (jobCtx) => (await run(() => jobCtx.progress?.())) as never,
             }
           : { kind: "done" },
     });
@@ -477,6 +477,115 @@ describe("forge pipeline (agents)", () => {
           kind: "failed",
           error: { code: "job_failed", message: expect.stringContaining("did not finish within") },
         });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("lets a job that reports progress run past the plain limit, and fails it when it goes quiet", async () => {
+      vi.useFakeTimers();
+      try {
+        let progress: () => void = () => undefined;
+        let release: (v: unknown) => void = () => undefined;
+        const engine = setup(
+          jobPipeline((report) => {
+            progress = report ?? progress;
+            return new Promise((resolve) => (release = resolve));
+          }),
+        );
+        const { runId, sessionCode } = await engine.createRun(REQUEST, "job");
+        await engine.attach(sessionCode);
+        // reports every few minutes for longer than jobTimeoutMinutes: still running
+        const step = CONFIG.jobIdleTimeoutMinutes - 1;
+        for (let spent = 0; spent <= CONFIG.jobTimeoutMinutes; spent += step) {
+          progress();
+          await vi.advanceTimersByTimeAsync(step * 60_000);
+        }
+        expect((await engine.next(runId)).kind).toBe("wait_user");
+        // then quiet for longer than the idle limit: the run fails with the reason
+        await vi.advanceTimersByTimeAsync((CONFIG.jobIdleTimeoutMinutes + 1) * 60_000);
+        expect(await engine.next(runId)).toMatchObject({
+          kind: "failed",
+          error: { code: "job_failed", message: expect.stringContaining("no progress") },
+        });
+        release({});
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("fails a job that reports progress at the hard cap", async () => {
+      vi.useFakeTimers();
+      try {
+        let progress: () => void = () => undefined;
+        const engine = setup(
+          jobPipeline((report) => {
+            progress = report ?? progress;
+            return new Promise(() => undefined);
+          }),
+        );
+        const { runId, sessionCode } = await engine.createRun(REQUEST, "job");
+        await engine.attach(sessionCode);
+        const step = CONFIG.jobIdleTimeoutMinutes - 1;
+        for (let spent = 0; spent <= CONFIG.jobMaxMinutes + step; spent += step) {
+          progress();
+          await vi.advanceTimersByTimeAsync(step * 60_000);
+        }
+        expect(await engine.next(runId)).toMatchObject({
+          kind: "failed",
+          error: { message: expect.stringContaining(`${String(CONFIG.jobMaxMinutes)} minutes`) },
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("counts the hard cap from the job start, not from the first report", async () => {
+      vi.useFakeTimers();
+      try {
+        let progress: () => void = () => undefined;
+        const engine = setup(
+          jobPipeline((report) => {
+            progress = report ?? progress;
+            return new Promise(() => undefined);
+          }),
+        );
+        const { runId, sessionCode } = await engine.createRun(REQUEST, "job");
+        await engine.attach(sessionCode);
+        const late = CONFIG.jobTimeoutMinutes - 30;
+        await vi.advanceTimersByTimeAsync(late * 60_000);
+        const step = CONFIG.jobIdleTimeoutMinutes - 1;
+        for (let spent = late; spent <= CONFIG.jobMaxMinutes + step; spent += step) {
+          progress();
+          await vi.advanceTimersByTimeAsync(step * 60_000);
+        }
+        expect(await engine.next(runId)).toMatchObject({
+          kind: "failed",
+          error: { message: expect.stringContaining(`${String(CONFIG.jobMaxMinutes)} minutes`) },
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("leaves no timers behind when a dropped job keeps reporting", async () => {
+      vi.useFakeTimers();
+      try {
+        let progress: () => void = () => undefined;
+        const engine = setup(
+          jobPipeline((report) => {
+            progress = report ?? progress;
+            return new Promise(() => undefined);
+          }),
+        );
+        const { runId, sessionCode } = await engine.createRun(REQUEST, "job");
+        await engine.attach(sessionCode);
+        await vi.advanceTimersByTimeAsync((CONFIG.jobTimeoutMinutes + 1) * 60_000);
+        expect(await engine.next(runId)).toMatchObject({ kind: "failed" });
+        const before = vi.getTimerCount();
+        progress();
+        progress();
+        expect(vi.getTimerCount()).toBe(before);
       } finally {
         vi.useRealTimers();
       }

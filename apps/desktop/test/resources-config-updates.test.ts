@@ -84,6 +84,7 @@ describe("data release lookup", () => {
     expect(d.calcWorkerLua).toBe(join("/repo", "apps", "calc", "lua", "worker.lua"));
     expect(d.exampleGuidesDir).toBe(join("/repo", "examples", "guides"));
     expect(d.craftConfigPath).toBe(join("/repo", "config", "crafting", "sim.json"));
+    expect(d.synergyConfigPath).toBe(join("/repo", "config", "synergy", "candidates.json"));
     expect(d.economyConfigPath).toBe(join("/repo", "config", "economy", "economy.json"));
   });
 
@@ -98,6 +99,7 @@ describe("data release lookup", () => {
     expect(d.calcWorkerLua).toBe(join("/r", "calc-lua", "worker.lua"));
     expect(d.optimizerConfigPath).toBe(join("/r", "config", "optimizer", "tree.json"));
     expect(d.craftConfigPath).toBe(join("/r", "config", "crafting", "sim.json"));
+    expect(d.synergyConfigPath).toBe(join("/r", "config", "synergy", "candidates.json"));
     expect(d.exampleGuidesDir).toBe(join("/r", "example-guides"));
   });
 });
@@ -129,7 +131,12 @@ describe("desktop config", () => {
 
 describe("status store", () => {
   it("notifies listeners about each change", () => {
-    const store = new StatusStore("1.0", { state: "idle" }, { state: "idle" });
+    const store = new StatusStore(
+      "1.0",
+      { state: "idle" },
+      { state: "idle" },
+      { state: "unknown" },
+    );
     const seen: string[] = [];
     const off = store.subscribe((s) => seen.push(s.server.state));
     store.setServer({ state: "failed", message: "x" });

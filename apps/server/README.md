@@ -55,6 +55,7 @@ weiterzuführen.
 | `POST`  | `/api/runs/:runId/interventions` | `UserIntervention` (Variante wählen, sperren, ablehnen, Pause, Antwort, Stufe neu)                                                                   |
 | `GET`   | `/api/runs/:runId/candidates`    | `CandidateComparisonView`: Kandidaten (S2), Messungen (S3), Namen, Ergebnisse, gewählte Variante (S4); eine gespeicherte Auswahl eines nicht gelisteten Kandidaten steht als `selection:<key>` in `unresolved`; 404 unbekannt, 400 (`invalid_request`) bei beschädigtem S2/S3/S4-Ergebnis (nennt den Ergebnis-Schlüssel) oder nicht zusammenpassenden Ergebnissen (nennt die betroffenen Felder der Sicht) |
 | `GET`   | `/api/runs/:runId/events`        | SSE, `id` = `seq` des Laufs; `Last-Event-ID` spielt Verpasstes nach                                                                                  |
+| `GET`   | `/api/runs/:runId/timing`        | wohin die Zeit ging: Client-, Prüf-, Job-, Spieler-Wartezeit je Versuch und gesamt; ein fehlendes Feld heißt nicht gemessen |
 
 Schutz:
 
@@ -196,7 +197,7 @@ zum Ende mit "wait" (Long-Poll wie beim Warten auf den Nutzer); das Ergebnis
 wird danach wie ein Server-Schritt gespeichert, ein Fehler beendet den Lauf mit
 `job_failed`. Ein Job ohne Gedächtnis im Record startet nach einem Neustart
 beim nächsten `forge_next` neu; ein `redoStage` während des Laufs verwirft die
-Antwort des alten Jobs. Ein Job, der länger als `jobTimeoutMinutes` (`config/forge/forge.json`) läuft, beendet den Lauf mit `job_failed`; die späte Antwort wird verworfen, ein Abbruch der Rechnung selbst gibt es noch nicht. Beim Beenden des Servers (`stopJobs`, vor dem Schließen des
+Antwort des alten Jobs. Ein Job, der länger als `jobTimeoutMinutes` (`config/forge/forge.json`) läuft, beendet den Lauf mit `job_failed`; die späte Antwort wird verworfen, ein Abbruch der Rechnung selbst gibt es noch nicht. Meldet ein Job Fortschritt (die Baumsuchen S3/S5/S6 melden nach jedem Auswertungs-Batch über `ctx.progress`, der Optimizer über `onProgress`), gilt stattdessen die Leerlauffrist `jobIdleTimeoutMinutes` und die Obergrenze `jobMaxMinutes`, gerechnet ab Jobstart. Lange Messungen zwischen den Batches zählen als Leerlauf. Beim Beenden des Servers (`stopJobs`, vor dem Schließen des
 Pools) werden laufende Jobs verworfen, ohne den Lauf als fehlgeschlagen zu speichern; der Job
 startet beim nächsten Planen neu. Ein Lauf, der an einem Job scheiterte (`job_failed`), setzt der
 Spieler mit `resume` fort (der Job läuft neu); nach `job_failed`, `returns_exhausted` oder
@@ -436,6 +437,10 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
   nie als „unverändert": Die Notizen bleiben im alten Release, Log und Status nennen die Lücke.
   Der Ordner eines Vorgängers muss das Release enthalten, das sein Name nennt, und jeder Diff muss
   die beiden Releases verbinden.
+- **Kandidatenquelle**: Mit `synergyConfigPath` (`--synergy-config`, Standard
+  `config/synergy/candidates.json`) baut der Server die Quelle aus `packages/synergy`. Passen mehr
+  Kandidaten als `maxCandidates`, antwortet das Tool mit `invalid_request` und der Bitte, den
+  Filter einzuschränken. Andere Fehler der Quelle bleiben interne Fehler.
 - Offen: ein Weg für Claude, Notizen einzureichen (Vertrag hat bisher nur `synergy.lookup`), ein
   Feld in `SynergyLookupOutput` für unvollständige Notizen (heute nur im Status),
-  `satisfiedKeys` aus dem Build, Anbindung von `packages/synergy` in `main.ts`/Desktop.
+  `satisfiedKeys` aus dem Build, Anbindung im Desktop (`apps/desktop`).

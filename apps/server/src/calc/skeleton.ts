@@ -315,7 +315,12 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
             withWeapon,
             candidate.ascendancyId,
             settings.ascendancyPoints,
-            { ...job, objective, priority: candidateNodes },
+            {
+              ...job,
+              objective,
+              priority: candidateNodes,
+              ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
+            },
           );
     const withAscendancy = BuildState.parse({
       ...withWeapon,
@@ -330,6 +335,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         budget: settings.passivePoints,
         objective,
         priority: candidateNodes,
+        ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
       },
       this.options.target ?? {},
     );
@@ -460,6 +466,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       calcProfile: settings.calcProfiles[0] as CalcProfileId,
       ...(input.steer === undefined ? {} : { steer: input.steer }),
       priority: candidatePassives(input.candidate),
+      ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
     };
     const result = await this.optimizeMainTree(start, job, settings);
     // Checked before the ascendancy search, which would spend a whole search on a failed target.
@@ -482,6 +489,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
               objective: this.objectiveFor(settings.objective, input.profile.mainSkillId),
               calcProfile: settings.calcProfiles[0] as CalcProfileId,
               priority: candidatePassives(input.candidate),
+              ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
             },
           );
     const state = BuildState.parse({ ...start, tree: { allocated, ascendancy } });
@@ -543,6 +551,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         }),
         config: this.options.optimizerConfig,
         priorityNodeIds: input.profile.relevantNodes.filter((id) => graph.has(id)),
+        ...(input.onProgress === undefined ? {} : { onProgress: () => input.onProgress?.() }),
       }),
     );
     if (result.failedEvaluationCount > 0) {
@@ -609,8 +618,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
 
   /**
    * The main tree of the target. With `unsupportedMods: avoid` each round measures the result and
-   * bans the nodes whose mod texts PoB reports as not calculated, then searches again (the nodes
-   * could not be told apart before, PoB reports the text only for a built tree).
+   * bans the nodes PoB names as the source of lines it does not calculate, then searches again (PoB
+   * names the source only for a built tree).
    */
   private async optimizeMainTree(
     start: BuildState,
@@ -627,15 +636,6 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     );
     const banned = new Set<PassiveNodeId>();
     let previous: readonly PassiveNodeId[] = [];
-    // S3 searches on top of the candidate's ascendancy: its lines are no reason to ban a main node.
-    const baseline =
-      avoid && start.tree.ascendancy.length > 0
-        ? await this.unsupportedTexts(
-            BuildState.parse({ ...start, tree: { allocated: [], ascendancy: [] } }),
-            start.tree.ascendancy,
-            job,
-          )
-        : new Set<string>();
     for (let round = 0; ; round += 1) {
       // Later rounds continue from the previous tree minus the banned nodes (and what hung on them).
       const result = await this.optimizeFrom(start, job, [...banned], previous);
@@ -651,45 +651,29 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         ...start,
         tree: { allocated: result.allocated.map((nodeId) => ({ nodeId })), ascendancy: [] },
       });
-      const unsupported = new Set(
-        [...(await this.unsupportedTexts(state, start.tree.ascendancy, job))].filter(
-          (line) => !baseline.has(line),
-        ),
-      );
+      const unsupported = await this.unsupportedPassives(state, start.tree.ascendancy, job);
+      const chosen = new Set<PassiveNodeId>(result.allocated);
+      // S3 searches on top of the candidate's ascendancy, whose nodes are checked by its own search.
+      for (const id of start.tree.ascendancy) unsupported.delete(id as PassiveNodeId);
       const triggers = new Map<PassiveNodeId, string[]>();
-      const textless: PassiveNodeId[] = [];
-      const matched = new Set<string>();
+      const unattributed: string[] = [];
+      for (const [id, lines] of unsupported) {
+        if (chosen.has(id)) triggers.set(id, lines);
+        else unattributed.push(...lines);
+      }
       for (const id of result.allocated) {
-        const node = nodes.get(id);
-        if (node === undefined) {
+        if (!nodes.has(id)) {
           throw new Error(`The tree search allocated the node ${id}, which is not in the catalog`);
         }
-        const lines: string[] = [];
-        for (const st of node.stats) {
-          if (st.text === undefined) {
-            textless.push(id);
-            continue;
-          }
-          for (const line of statLines(st.text)) {
-            if (!unsupported.has(line)) continue;
-            if (!lines.includes(line)) lines.push(line);
-            matched.add(line);
-          }
-        }
-        if (lines.length > 0) triggers.set(id, lines);
       }
-      if (textless.length > 0) {
-        this.options.logger.warn("tree nodes without mod text cannot be checked against PoB", {
-          candidate: job.candidateKey,
-          nodes: textless,
-        });
-      }
-      const unattributed = [...unsupported].filter((line) => !matched.has(line));
       if (unattributed.length > 0) {
-        this.options.logger.warn("PoB does not calculate mod lines that match no tree node", {
-          candidate: job.candidateKey,
-          lines: unattributed,
-        });
+        this.options.logger.warn(
+          "PoB does not calculate mod lines of passives the search did not choose",
+          {
+            candidate: job.candidateKey,
+            lines: unattributed,
+          },
+        );
       }
       if (triggers.size === 0) return result;
       if (round + 1 >= maxRounds) {
@@ -733,6 +717,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       steer?: TargetRequest["steer"];
       /** Nodes to look at first after the steered ones, e.g. the candidate's own passives. */
       priority?: readonly PassiveNodeId[];
+      /** Reports that the search is alive after every batch of calculations. */
+      onProgress?: () => void;
     },
     /** Nodes the search must not take besides the player's exclusions. */
     avoided: readonly PassiveNodeId[] = [],
@@ -785,6 +771,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         ].filter((id) => graph.has(id)),
         ...(required.length === 0 ? {} : { requiredNodeIds: required }),
         forbiddenNodeIds: excluded.filter((id) => graph.has(id)),
+        ...(job.onProgress === undefined ? {} : { onProgress: () => job.onProgress?.() }),
       }),
     );
     this.logSearch("main tree", job.candidateKey, result, startedAt, avoided.length);
@@ -821,6 +808,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       calcProfile: CalcProfileId;
       /** Nodes to look at first besides the profile's, e.g. the candidate's own passives. */
       priority?: readonly PassiveNodeId[];
+      /** Reports that the search is alive after every batch of calculations. */
+      onProgress?: () => void;
     },
   ): Promise<PassiveNodeId[]> {
     const entry = this.options.catalog.get({ kind: "ascendancy", id: ascendancyId });
@@ -843,10 +832,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         ascendancy: ascendancyId,
       });
     }
-    // The main tree's own unsupported mods are no reason to ban an ascendancy node.
-    const baseline = avoid ? await this.unsupportedTexts(withMainTree, [], job) : new Set<string>();
-    // Each round searches without the nodes banned so far; a node is banned when PoB reports its
-    // text as a mod it does not calculate. The rounds end when the result has none (or at the cap).
+    // Each round searches without the nodes banned so far; a node is banned when PoB names it as the
+    // source of a line it does not calculate. The rounds end when the result has none (or at the cap).
     for (let round = 0; ; round += 1) {
       const startedAt = Date.now();
       const result: TreeOptimizeResult = await this.options.pob.withBuild(withMainTree, (handle) =>
@@ -867,45 +854,35 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
             ...new Set([...(job.priority ?? []), ...job.profile.relevantNodes]),
           ].filter((id) => graph.has(id)),
           forbiddenNodeIds: [...banned].filter((id) => graph.has(id)),
+          ...(job.onProgress === undefined ? {} : { onProgress: () => job.onProgress?.() }),
         }),
       );
       this.logSearch("ascendancy", ascendancyId, result, startedAt, round);
       this.checkAscendancyResult(result, ascendancyId);
       if (!avoid) return result.allocated;
-      const unsupported = await this.unsupportedTexts(withMainTree, result.allocated, job);
-      const chosen = result.allocated.map((id) => {
-        const node = nodes.find((n) => n.id === id);
-        if (node === undefined) throw new Error(`Ascendancy node ${id} is not in the catalog`);
-        return node;
-      });
-      const textless = chosen.filter((n) => n.stats.some((st) => st.text === undefined));
-      if (textless.length > 0) {
-        // PoB cannot report such a node as unsupported, so the search cannot vouch for it.
-        this.options.logger.warn("ascendancy nodes without a stat text cannot be checked", {
-          ascendancy: ascendancyId,
-          nodes: textless.map((n) => n.id),
-        });
-      }
+      const unsupported = await this.unsupportedPassives(withMainTree, result.allocated, job);
+      // Only the ascendancy nodes of this search are banned; lines the main tree carries are named
+      // by their own passives and are no reason to ban an ascendancy node.
+      const chosen = new Set<PassiveNodeId>(result.allocated);
       const triggers = new Map<PassiveNodeId, string[]>();
-      const matched = new Set<string>();
-      for (const node of chosen) {
-        for (const st of node.stats) {
-          if (st.text === undefined) continue;
-          for (const line of statLines(st.text)) {
-            if (!unsupported.has(line)) continue;
-            matched.add(line);
-            if (baseline.has(line)) continue;
-            const known = triggers.get(node.id) ?? [];
-            if (!known.includes(line)) triggers.set(node.id, [...known, line]);
-          }
+      for (const id of result.allocated) {
+        if (!nodes.some((n) => n.id === id)) {
+          throw new Error(`Ascendancy node ${id} is not in the catalog`);
         }
       }
-      // Every line PoB reports beyond the main tree must belong to a chosen node; otherwise the
-      // texts do not match and "avoid" would silently do nothing.
-      const unattributed = [...unsupported].filter((t) => !baseline.has(t) && !matched.has(t));
+      const mainTree = new Set<string>(withMainTree.tree.allocated.map((n) => n.nodeId));
+      const unattributed: string[] = [];
+      for (const [id, lines] of unsupported) {
+        if (chosen.has(id)) triggers.set(id, lines);
+        else if (!mainTree.has(id)) unattributed.push(...lines);
+      }
       if (unattributed.length > 0) {
-        throw new Error(
-          `Path of Building reports mods the ascendancy ${ascendancyId} nodes do not match by text: ${JSON.stringify(unattributed)}`,
+        this.options.logger.info(
+          "PoB does not calculate lines of passives outside this ascendancy search",
+          {
+            ascendancy: ascendancyId,
+            lines: unattributed,
+          },
         );
       }
       const bad = [...triggers.keys()];
@@ -969,12 +946,16 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     }
   }
 
-  /** The mod texts PoB reports as not calculated for the main tree plus these ascendancy nodes. */
-  private async unsupportedTexts(
+  /**
+   * The passives (by id) whose lines PoB does not calculate in this state, each with its lines, from
+   * the sources PoB names for them. A result with such lines but no sources fails: matching by
+   * the line's text would ban a passive for a line another item or passive carries.
+   */
+  private async unsupportedPassives(
     withMainTree: BuildState,
     ascendancy: readonly PassiveNodeId[],
     job: { request: SkeletonRequest["request"]; calcProfile: CalcProfileId },
-  ): Promise<Set<string>> {
+  ): Promise<Map<PassiveNodeId, string[]>> {
     const state = BuildState.parse({
       ...withMainTree,
       tree: { ...withMainTree.tree, ascendancy: [...ascendancy] },
@@ -994,7 +975,21 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     if (loaded === undefined) {
       throw new Error(`The result ${outcome.calcId} of the ascendancy measurement is gone`);
     }
-    return new Set(loaded.unsupportedMods);
+    if (loaded.unsupportedMods.length > 0 && loaded.unsupportedModSources === undefined) {
+      throw new Error(
+        `The engine reports mods it does not calculate but not where they come from (result ${outcome.calcId})`,
+      );
+    }
+    const byPassive = new Map<PassiveNodeId, string[]>();
+    for (const mod of loaded.unsupportedModSources ?? []) {
+      for (const source of mod.sources) {
+        if (source.kind !== "passive") continue;
+        const known = byPassive.get(source.nodeId) ?? [];
+        if (!known.includes(mod.line)) known.push(mod.line);
+        byPassive.set(source.nodeId, known);
+      }
+    }
+    return byPassive;
   }
 
   private graphFor(classId: string): TreeGraph {
@@ -1033,12 +1028,6 @@ export function connectedPart(
   }
   // Breadth-first from the start, so every node comes after a node it hangs on.
   return order;
-}
-
-/** A stat text can hold several lines (one stat, several mods); PoB reports each line alone. */
-export function statLines(text: string): string[] {
-  const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
-  return lines.length > 0 && !lines.includes(text) ? [text, ...lines] : lines;
 }
 
 /** The passive nodes the S2 candidate names as its key entities (main tree or ascendancy). */

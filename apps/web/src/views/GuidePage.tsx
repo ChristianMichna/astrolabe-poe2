@@ -11,6 +11,8 @@ import { PowerCurve } from "./PowerCurve";
 import { TreeSection } from "./GuideTree";
 import { StageNumbers } from "./StageNumbers";
 import { StageUnsupported } from "./StageUnsupported";
+import { GemCards } from "./GemCards";
+import { GuideStatus } from "./GuideStatus";
 import {
   AtlasSection,
   Bullets,
@@ -21,7 +23,6 @@ import {
   Reasons,
   VariantsSection,
 } from "./GuideText";
-import { gemChanges } from "../guide/gem-changes";
 import { budgetTierOf } from "../guide/stage-budget";
 import { loadGuideList, loadGuideView } from "../api/guides";
 import { RichTextView, nameOf } from "../guide/RichTextView";
@@ -154,7 +155,7 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
       <div className="guide-main">
         <StageBar stages={sortedStages} value={stageKey} onChange={setStageKey} />
         <PageHeader
-          kicker={`Guide · ${guide.metadata.dataReleaseId} · PoB ${guide.metadata.pobVersion}`}
+          kicker="Build guide"
           title={`${ascendancy ?? summary.ascendancyId}: ${skill ?? summary.mainSkillId}`}
           actions={
             <>
@@ -163,6 +164,7 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
             </>
           }
         />
+        <GuideStatus view={view} />
         <CommentsBanner />
         <RevisionDiffPanel guideId={guideId} view={view} />
         {view.current ? null : (
@@ -328,112 +330,56 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
             }}
           />
         </section>
-        <section
-          id="guide-playstyle"
-          className="guide-section guide-section--flow guide-prose"
-          tabIndex={-1}
-        >
-          <PlaystyleSection view={view} />
-          <SectionComments sectionKey="S9.playstyle" label="Playstyle" />
-        </section>
-        <section
-          id="guide-atlas"
-          className="guide-section guide-section--flow guide-prose"
-          tabIndex={-1}
-        >
-          <AtlasSection view={view} />
-          <SectionComments sectionKey="S9.atlas" label="Endgame" />
-        </section>
-        <section
-          id="guide-variants"
-          className="guide-section guide-section--flow guide-prose"
-          tabIndex={-1}
-        >
-          <VariantsSection view={view} />
-          <SectionComments sectionKey="S9.variants" label="Variants" />
-        </section>
-        <section
-          id="guide-faq"
-          className="guide-section guide-section--flow guide-prose"
-          tabIndex={-1}
-        >
-          <FaqSection view={view} />
-          <SectionComments sectionKey="S9.faq" label="Troubleshooting" />
-        </section>
-        {guide.research.length > 0 ? (
+        {/* Reading sections after the tree flow in columns on wide screens, without row gaps. */}
+        <div className="guide-flow">
           <section
-            id="guide-sources"
+            id="guide-playstyle"
             className="guide-section guide-section--flow guide-prose"
             tabIndex={-1}
           >
-            <SourcesSection view={view} />
+            <PlaystyleSection view={view} />
+            <SectionComments sectionKey="S9.playstyle" label="Playstyle" />
           </section>
-        ) : null}
+          <section
+            id="guide-atlas"
+            className="guide-section guide-section--flow guide-prose"
+            tabIndex={-1}
+          >
+            <AtlasSection view={view} />
+            <SectionComments sectionKey="S9.atlas" label="Endgame" />
+          </section>
+          {guide.variants.length > 0 ? (
+            <section
+              id="guide-variants"
+              className="guide-section guide-section--flow guide-prose"
+              tabIndex={-1}
+            >
+              <VariantsSection view={view} />
+              <SectionComments sectionKey="S9.variants" label="Variants" />
+            </section>
+          ) : null}
+          {guide.faq.length > 0 ? (
+            <section
+              id="guide-faq"
+              className="guide-section guide-section--flow guide-prose"
+              tabIndex={-1}
+            >
+              <FaqSection view={view} />
+              <SectionComments sectionKey="S9.faq" label="Troubleshooting" />
+            </section>
+          ) : null}
+          {guide.research.length > 0 ? (
+            <section
+              id="guide-sources"
+              className="guide-section guide-section--flow guide-prose"
+              tabIndex={-1}
+            >
+              <SourcesSection view={view} />
+            </section>
+          ) : null}
+        </div>
       </div>
     </div>
-  );
-}
-
-function GemChangeList({
-  previous,
-  stage,
-  view,
-}: {
-  previous: ProgressionStage | undefined;
-  stage: ProgressionStage;
-  view: GuideView;
-}) {
-  const changes = gemChanges(previous, stage);
-  if (previous === undefined || changes.length === 0) return null;
-  const gem = (id: string) => <EntityName view={view} entity={{ kind: "gem", id }} />;
-  const gems = (ids: readonly string[]) =>
-    ids.map((id, i) => (
-      <span key={`${id}-${i}`}>
-        {i > 0 ? ", " : ""}
-        {gem(id)}
-      </span>
-    ));
-  return (
-    <>
-      <h3>Changes since {previous.label}</h3>
-      <ul>
-        {changes.map((c, i) => (
-          <li key={i}>
-            {c.kind === "new" ? (
-              <>
-                New skill {gem(c.gemId)}
-                {c.added.length > 0 ? <> with {gems(c.added)}</> : null}
-              </>
-            ) : null}
-            {c.kind === "removed" ? (
-              <>
-                Drop {gem(c.gemId)}
-                {c.dropped.length > 0 ? <> (with {gems(c.dropped)})</> : null}
-              </>
-            ) : null}
-            {c.kind === "level" ? (
-              <>
-                {gem(c.gemId)}: level {c.from} → {c.to}
-              </>
-            ) : null}
-            {c.kind === "swap" && c.fromGemId !== undefined ? (
-              <>
-                Swap {gem(c.fromGemId)} for {gem(c.gemId)}
-                {c.added.length > 0 ? <>; add {gems(c.added)}</> : null}
-                {c.dropped.length > 0 ? <>; drop {gems(c.dropped)}</> : null}
-              </>
-            ) : null}
-            {c.kind === "supports" ? (
-              <>
-                {gem(c.gemId)}
-                {c.added.length > 0 ? <>: add {gems(c.added)}</> : null}
-                {c.dropped.length > 0 ? <>; drop {gems(c.dropped)}</> : null}
-              </>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </>
   );
 }
 
@@ -449,6 +395,104 @@ function StageView({
   guideId: string;
 }) {
   const { state } = stage;
+  // Without tree notes or decisions the skills take the second column, so no column stays empty.
+  const hasSide = stage.guide !== undefined || stage.rationale.length > 0;
+  const stagePanel = (
+    <Panel
+      className="guide-prose"
+      title={stage.label}
+      kicker={`${stage.act === undefined ? "" : `Act ${stage.act} · `}Level ${stage.levelRange[0]}–${stage.levelRange[1]}`}
+    >
+      {stage.guide === undefined ? null : (
+        <GuideNotes>
+          <p>
+            <RichTextView text={stage.guide.intro} view={view} />
+          </p>
+        </GuideNotes>
+      )}
+      <h3>What to do</h3>
+      <ul>
+        {stage.tasks.map((t, i) => (
+          <li key={i}>
+            <RichTextView text={t} view={view} />
+          </li>
+        ))}
+      </ul>
+      {stage.dangers.length > 0 ? (
+        <>
+          <h3>Dangers</h3>
+          <ul>
+            {stage.dangers.map((t, i) => (
+              <li key={i}>
+                <RichTextView text={t} view={view} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <StagePobCodeExport key={stage.key} guideId={guideId} stage={stage} />
+    </Panel>
+  );
+  const skillsPanel = (
+    <Panel title="Skills" kicker="Gems of this stage" className="guide-prose">
+      <GemCards stage={stage} previous={previous} view={view} />
+      {stage.guide === undefined || stage.guide.gemChanges.length === 0 ? null : (
+        <>
+          <h3>Why these skill changes</h3>
+          <ul>
+            {stage.guide.gemChanges.map((c, i) => (
+              <li key={i}>
+                <EntityName view={view} entity={c.gem} />
+                {c.replaces === undefined ? null : (
+                  <>
+                    {" "}
+                    (replaces <EntityName view={view} entity={c.replaces} />)
+                  </>
+                )}
+                : <RichTextView text={c.reason} view={view} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p>
+        {state.tree.allocated.length} passive points allocated
+        {state.tree.ascendancy.length > 0
+          ? `, ${state.tree.ascendancy.length} ascendancy points`
+          : ""}
+        .
+      </p>
+    </Panel>
+  );
+  const treePanel =
+    stage.guide === undefined ? null : (
+      <Panel title="Passive tree" kicker="Why these nodes" className="guide-prose">
+        <Reasons title="Choices" items={stage.guide.treeNotes} view={view} />
+        <Bullets title="Gear at this point" items={stage.guide.gearNotes} view={view} />
+        <Bullets title="Before you move on" items={stage.guide.checklist} view={view} />
+        {stage.guide.nextStep === undefined ? null : (
+          <p className="guide-next">
+            <strong>Next: </strong>
+            <RichTextView text={stage.guide.nextStep} view={view} />
+          </p>
+        )}
+      </Panel>
+    );
+  const whyPanel =
+    stage.rationale.length > 0 ? (
+      <Panel title="Why" kicker="Decisions" variant="recessed" className="guide-prose">
+        <ul>
+          {stage.rationale.map((r, i) => (
+            <li key={i}>
+              {r.subject === undefined ? null : (
+                <strong>{nameOf(view, r.subject) ?? r.subject.id}: </strong>
+              )}
+              <RichTextView text={r.reason} view={view} />
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    ) : null;
   return (
     <div className="stage">
       <div className="stage__numbers">
@@ -456,113 +500,18 @@ function StageView({
         <StageUnsupported stage={stage} view={view} />
       </div>
       <div className="stage__column">
-        <Panel
-          className="guide-prose"
-          title={stage.label}
-          kicker={`${stage.act === undefined ? "" : `Act ${stage.act} · `}Level ${stage.levelRange[0]}–${stage.levelRange[1]}`}
-        >
-          {stage.guide === undefined ? null : (
-            <GuideNotes>
-              <p>
-                <RichTextView text={stage.guide.intro} view={view} />
-              </p>
-            </GuideNotes>
-          )}
-          <h3>What to do</h3>
-          <ul>
-            {stage.tasks.map((t, i) => (
-              <li key={i}>
-                <RichTextView text={t} view={view} />
-              </li>
-            ))}
-          </ul>
-          {stage.dangers.length > 0 ? (
-            <>
-              <h3>Dangers</h3>
-              <ul>
-                {stage.dangers.map((t, i) => (
-                  <li key={i}>
-                    <RichTextView text={t} view={view} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-          <StagePobCodeExport key={stage.key} guideId={guideId} stage={stage} />
-        </Panel>
-        <Panel title="Skills" kicker="Gems of this stage" className="guide-prose">
-          <ul>
-            {state.skills.map((skill) => (
-              <li key={skill.key}>
-                <strong>
-                  {nameOf(view, { kind: "gem", id: skill.gem.gemId }) ?? skill.gem.gemId}
-                </strong>{" "}
-                (level {skill.gem.level})
-                {skill.supports.length > 0
-                  ? `: ${skill.supports
-                      .map((s) => nameOf(view, { kind: "gem", id: s.gemId }) ?? s.gemId)
-                      .join(", ")}`
-                  : null}
-              </li>
-            ))}
-          </ul>
-          <GemChangeList previous={previous} stage={stage} view={view} />
-          {stage.guide === undefined || stage.guide.gemChanges.length === 0 ? null : (
-            <>
-              <h3>Why these skill changes</h3>
-              <ul>
-                {stage.guide.gemChanges.map((c, i) => (
-                  <li key={i}>
-                    <EntityName view={view} entity={c.gem} />
-                    {c.replaces === undefined ? null : (
-                      <>
-                        {" "}
-                        (replaces <EntityName view={view} entity={c.replaces} />)
-                      </>
-                    )}
-                    : <RichTextView text={c.reason} view={view} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <p>
-            {state.tree.allocated.length} passive points allocated
-            {state.tree.ascendancy.length > 0
-              ? `, ${state.tree.ascendancy.length} ascendancy points`
-              : ""}
-            .
-          </p>
-        </Panel>
+        {stagePanel}
+        {hasSide ? skillsPanel : null}
       </div>
       <div className="stage__column">
-        {stage.guide === undefined ? null : (
-          <Panel title="Passive tree" kicker="Why these nodes" className="guide-prose">
-            <Reasons title="Choices" items={stage.guide.treeNotes} view={view} />
-            <Bullets title="Gear at this point" items={stage.guide.gearNotes} view={view} />
-            <Bullets title="Before you move on" items={stage.guide.checklist} view={view} />
-            {stage.guide.nextStep === undefined ? null : (
-              <p className="guide-next">
-                <strong>Next: </strong>
-                <RichTextView text={stage.guide.nextStep} view={view} />
-              </p>
-            )}
-          </Panel>
+        {hasSide ? (
+          <>
+            {treePanel}
+            {whyPanel}
+          </>
+        ) : (
+          skillsPanel
         )}
-        {stage.rationale.length > 0 ? (
-          <Panel title="Why" kicker="Decisions" variant="recessed" className="guide-prose">
-            <ul>
-              {stage.rationale.map((r, i) => (
-                <li key={i}>
-                  {r.subject === undefined ? null : (
-                    <strong>{nameOf(view, r.subject) ?? r.subject.id}: </strong>
-                  )}
-                  <RichTextView text={r.reason} view={view} />
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        ) : null}
       </div>
       <div className="stage__comments">
         <SectionComments sectionKey={stageSectionKey(stage.key)} label={stage.label} />

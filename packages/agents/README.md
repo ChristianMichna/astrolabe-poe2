@@ -122,3 +122,11 @@ Entfernt `remove` ein Mitglied, das schon im Build ist, bleiben davon abhängige
 Platzierungen der Messung.
 Kandidaten über `maxCandidates` kommen als `notMeasured` zurück. `statOf` bildet das Ziel auf den
 Stat des Builds ab (z. B. Minion-DPS).
+
+In S7 misst der Job `S7.synergy` vor der ersten Ausrüstungsaufgabe die Kandidaten des Zielbuilds
+(S5). Kandidaten und Ablage der Messungen kommen über `PipelineContext.synergy` (`SynergyPort`) vom
+Server; Ziel-Stats laufen bei Minion-Builds über `minionStatName`. Das Ergebnis (`SynergyScan`) ist
+immer sichtbar: `measured` mit den Synergien, allen Urteilen und `notMeasured`; `unavailable` mit
+Grund (keine Bibliothek, kein PoB, kein Index); `failed` mit Fehler und Stelle (`candidates`,
+`discovery`, `record`). Ein Fehler hält den Lauf nicht an (neu gemessen wird per Redo von S7), die Ausrüstungsaufgaben erfahren ihn über `context.synergies` und dürfen `synergy_lookup`
+nutzen. Läufe, deren Ausrüstung schon vor diesem Schritt gewählt war, laufen ohne ihn weiter.

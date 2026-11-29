@@ -35,11 +35,40 @@ export type DataState =
   | { readonly state: "ready"; readonly releaseId: string }
   | { readonly state: "failed"; readonly message: string };
 
+/**
+ * Whether a newer game patch is out than the game data in use (F-01, Day 0). Read from the notice
+ * the project's patch watcher publishes; the app never asks the game's servers itself.
+ */
+export type PatchState =
+  | { readonly state: "disabled"; readonly reason: string }
+  /** Not checked yet or the server is not running. */
+  | { readonly state: "unknown" }
+  /** The patch watcher's notice is not published (yet), so a new patch would go unnoticed. */
+  | { readonly state: "unpublished" }
+  | { readonly state: "current"; readonly gamePatch: string }
+  | {
+      readonly state: "behind";
+      /** The patch that is out. */
+      readonly gamePatch: string;
+      /** The patch the numbers in the app are for. */
+      readonly dataGameVersion: string;
+      /**
+       * `awaiting-pob`: Path of Building has no release for the patch yet; `awaiting-data-release`:
+       * game data for it is being prepared; `available`: published, the data check fetches it;
+       * `restart`: downloaded, used after a restart.
+       */
+      readonly reason: "awaiting-pob" | "awaiting-data-release" | "available" | "restart";
+    }
+  /** The notice is too old to rely on (the watcher may have stopped). */
+  | { readonly state: "stale"; readonly checkedAt: string }
+  | { readonly state: "failed"; readonly message: string };
+
 export interface AppStatus {
   readonly appVersion: string;
   readonly server: ServerState;
   readonly update: UpdateState;
   readonly data: DataState;
+  readonly patch: PatchState;
 }
 
 export interface OpenClaudeResult {

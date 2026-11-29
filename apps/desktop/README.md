@@ -143,9 +143,21 @@ geschlossen. Abfragen haben Zeitgrenzen (`listTimeoutSeconds`, `installTimeoutMi
 abgebrochen. Ein bereits installiertes, wartendes Release bleibt auch dann sichtbar, wenn eine spätere Prüfung
 fehlschlägt. Kein Rückfall auf ein älteres Release, wenn das neueste nachträglich beschädigt wird (Folgeaufgabe).
 
+**Neuer Spielpatch ohne Daten-Release** (Day 0): `src/main/patch-check.ts` liest im selben Takt und in derselben
+Sitzung den Patch-Hinweis des Patch-Watchers (`dataSync.patchNotice`: Tag und Datei wie in
+`config/data-pipeline/watch.json`, ein Test hält beide gleich; `maxBytes`, `maxAgeHours`) über
+`fetchPatchNotice` aus `@astrolabe/release-sync` und vergleicht ihn mit dem Daten-Release des laufenden Servers
+(`patchVerdictOf`). Ergebnis ist `AppStatus.patch`: `behind` mit Grund (`awaiting-pob`, `awaiting-data-release`,
+`available`, `restart`), `current`, `unknown` (Server läuft nicht, noch kein Hinweis veröffentlicht), `stale`
+(Hinweis älter als `maxAgeHours`) oder `failed`. Ein Fehler wird nie zu `current`. Wird ein Daten-Release für den
+Patch installiert, wechselt das Banner ohne neue Abfrage auf „restart“; „Check for game data“ prüft den Hinweis
+mit. Die App fragt nie den Spielserver.
+
 **Beispiel-Guides** (F-20): Der Installer bringt `examples/guides/` als `example-guides/` mit (`extraResources`); `AppDirs.exampleGuidesDir` reicht den Ordner an den Server, der die Guide-Dateien beim Start einspielt, soweit er sie noch nicht kennt.
 
 **Marktpreise und Crafting-Simulator** (F-14): Der Installer bringt `config/crafting` und `config/economy` mit; `AppDirs` nennt die Pfade, `startServices` reicht sie an den Server (`craftConfigPath`, `economy`). Damit gibt es in der App `craft_simulate` und `economy_price`; Preise kommen nur von poe.ninja (identifizierbarer User-Agent aus `config/economy`), Cache und Preisbücher liegen in `<userData>/economy/`. `economy.enabled` in `config/desktop/desktop.json` schaltet die Preise ab; dann bleiben Crafting-Kosten „unkalibriert“. Beim Start wird nichts abgerufen, die Abfrage passiert erst, wenn ein Lauf eine Liga nennt.
+
+**Synergie-Kandidaten** (F-26, ADR-0008): Der Installer bringt `config/synergy` mit; `AppDirs.synergyConfigPath` zeigt auf `config/synergy/candidates.json`, und `startServices` reicht den Pfad als `synergyConfigPath` an den Server. Damit liefert `synergy_lookup` in der App Kandidaten aus `packages/synergy`, sofern das Daten-Release einen Mechanik-Index hat. Ist die Datei unlesbar oder ungültig, startet der Server nicht und die App zeigt den Fehler.
 
 ## Updates, Release und Selbsttest (F-09)
 
