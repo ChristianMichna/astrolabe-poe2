@@ -270,9 +270,11 @@ unerfüllte Attribut-Anforderung über den Stand ohne Waffe hebt.
 `metric`) an den Optimizer, die Schwelle je Stufe (`respecMinGainRatio`) kommt aus der Stufenart
 über `respecGain` in `packages/agents`. Für Minion-Builds bildet `respecFor` die Metrik über
 `minion.statMap` ab, wie `objectiveFor` das Ziel. Stufen, deren Respec-Prüfung PoB nicht
-berechnen konnte (`respecSkipped`), landen als Warnung im Log. `maxRespecs` bleibt 0, bis
-Respec-Kosten gemessen werden (das Schema lehnt mehr ab, weil G6 jeden Respec ohne Kosten
-ablehnt); vorher muss `respecSkipped` auch in Plan und Guide sichtbar werden.
+berechnen konnte (`respecSkipped`), landen als Warnung im Log und mit Grund im Feld
+`respecSkipped` ihrer Stufe (gespeichertes `S6.stages`-Ergebnis, `ProgressionPlan`, contracts
+0.35.0); Guide-Ansicht und Markdown-Export zeigen es an der Stufe. Nennt der Optimierer eine
+unbekannte Stufe, schlägt der Job sichtbar fehl. `maxRespecs` bleibt 0, bis Respec-Kosten
+gemessen werden (das Schema lehnt mehr ab, weil G6 jeden Respec ohne Kosten ablehnt).
 
 ## Patch-Revalidierung (F-19)
 

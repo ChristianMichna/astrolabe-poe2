@@ -572,6 +572,13 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         respecSkipped: result.respecSkipped,
       });
     }
+    // The skipped checks are stored with their stage, so plan and guide show them, not only the log.
+    const skippedByStage = new Map(result.respecSkipped.map((s) => [s.stageKey, s.reason]));
+    for (const key of skippedByStage.keys()) {
+      if (!result.stages.some((s) => s.key === key)) {
+        throw new Error(`The optimiser skipped the respec check of unknown stage ${key}`);
+      }
+    }
     const last = result.stages.at(-1);
     if (last === undefined || last.allocated.length < targetNodes.length) {
       throw new Error(
@@ -582,6 +589,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     for (const stage of result.stages) {
       const level = input.stages.find((s) => s.key === stage.key)?.level;
       if (level === undefined) throw new Error(`Stage ${stage.key} has no level`);
+      const respecSkipped = skippedByStage.get(stage.key);
       if (!stage.feasible) {
         throw new Error(
           `Stage ${stage.key} could not meet the objective floors: ${JSON.stringify(stage.violations)}`,
@@ -615,6 +623,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         allocationOrder: stage.allocationOrder,
         respecs: stage.respecs,
         unspent: stage.unspent,
+        ...(respecSkipped === undefined ? {} : { respecSkipped }),
         calcs,
       });
     }

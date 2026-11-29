@@ -542,6 +542,23 @@ describe("guide page", () => {
     expect(await screen.findByText("4,321")).toBeTruthy();
     expect(screen.getByText("Outdated after patch")).toBeTruthy();
     expect(screen.getByText("2.5")).toBeTruthy();
+    // A stage whose respec check ran carries no hint.
+    expect(screen.queryByText("Respec check could not be calculated for this stage")).toBeNull();
+  });
+
+  it("says when the respec check of a stage could not be calculated", async () => {
+    const stage = publishedGuide.progression.stages[0];
+    const guide = {
+      ...publishedGuide,
+      progression: { stages: [{ ...stage, respecSkipped: "evaluation_budget" }] },
+    };
+    vi.stubGlobal("fetch", () => json({ ...view, guide }));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    expect(
+      await screen.findByText("Respec check could not be calculated for this stage"),
+    ).toBeTruthy();
+    expect(screen.getByText(/The evaluation budget ran out/)).toBeTruthy();
   });
 
   it("says when a stage has no calculation and when its stored result is gone", async () => {

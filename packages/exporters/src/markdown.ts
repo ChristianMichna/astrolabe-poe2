@@ -1,4 +1,4 @@
-import type { RichText } from "@astrolabe/contracts/build";
+import type { RespecSkipReason, RichText } from "@astrolabe/contracts/build";
 import type { CalcRef, EntityRef } from "@astrolabe/contracts/common";
 import type { PublishedGuide } from "@astrolabe/contracts/guide";
 
@@ -14,6 +14,12 @@ type Measured<T> =
   | { status: "ok"; value: T }
   | { status: "uncalibrated"; reason: string }
   | { status: "failed"; error: { code: string; message: string } };
+
+/** Why a stage's respec check is missing, as said in its respec line. */
+const RESPEC_SKIP_TEXT: Readonly<Record<RespecSkipReason, string>> = {
+  evaluation_failed: "Path of Building could not calculate the re-pick",
+  evaluation_budget: "the evaluation budget ran out",
+};
 
 /**
  * The guide as Markdown. Nothing is made up: a reference the resolvers cannot answer makes the
@@ -81,14 +87,19 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
   h(2, "Progression");
   for (const [i, st] of guide.progression.stages.entries()) {
     h(3, `${st.label} (levels ${String(st.levelRange[0])}–${String(st.levelRange[1])})`);
-    out.push(
+    const respec =
       st.respecs.length === 0
         ? i === 0
           ? `**Respec:** none.`
           : `**Respec:** none, this stage only adds points to the previous tree.`
         : `**Respec:** refund ${String(st.respecs.length)} point${st.respecs.length === 1 ? "" : "s"}${
             st.respecCost === undefined ? ", cost not measured" : `, cost ${price(st.respecCost)}`
-          }.`,
+          }.`;
+    // A check that could not run is said, so the stage does not read as checked.
+    out.push(
+      st.respecSkipped === undefined
+        ? respec
+        : `${respec} Respec check could not be calculated for this stage (${RESPEC_SKIP_TEXT[st.respecSkipped]}).`,
     );
     bullets(st.tasks);
     if (st.dangers.length > 0) {

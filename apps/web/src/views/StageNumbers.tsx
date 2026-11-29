@@ -1,6 +1,6 @@
-import type { CalcOutcome, ProgressionStage } from "@astrolabe/contracts/build";
+import type { CalcOutcome, ProgressionStage, RespecSkipReason } from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
-import { Panel, StatGrid, StatValue } from "@astrolabe/ui";
+import { Callout, Panel, StatGrid, StatValue } from "@astrolabe/ui";
 import type { ValueState } from "@astrolabe/ui";
 import { GUIDE_STATS, shownCalc } from "../guide/guide-stats";
 import { priceLabel, priceState } from "../guide/price";
@@ -11,6 +11,12 @@ import { priceLabel, priceState } from "../guide/price";
  * no longer has and a stat the result does not contain are each shown as what they are; nothing
  * is replaced by 0.
  */
+
+/** Why the respec check of a stage is missing, in the player's words. */
+const RESPEC_SKIP_TEXT: Readonly<Record<RespecSkipReason, string>> = {
+  evaluation_failed: "Path of Building could not calculate the re-pick of the tree.",
+  evaluation_budget: "The evaluation budget ran out before the re-pick of the tree was calculated.",
+};
 
 function stateOf(
   stat: string,
@@ -83,6 +89,12 @@ export function StageNumbers({ stage, view }: { stage: ProgressionStage; view: G
           />
         )}
       </StatGrid>
+      {stage.respecSkipped === undefined ? null : (
+        // The stage stays nested without the check; it must not read as checked.
+        <Callout tone="warning" title="Respec check could not be calculated for this stage">
+          {RESPEC_SKIP_TEXT[stage.respecSkipped]} The tree only adds points to the previous stage.
+        </Callout>
+      )}
     </Panel>
   );
 }

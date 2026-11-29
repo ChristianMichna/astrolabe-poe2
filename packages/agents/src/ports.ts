@@ -6,7 +6,7 @@ import type {
   TargetBuild,
 } from "@astrolabe/contracts/build";
 import type { BaseItemId } from "@astrolabe/contracts/common";
-import type { BuildState, CalcOutcome } from "@astrolabe/contracts/build";
+import type { BuildState, CalcOutcome, RespecSkipReason } from "@astrolabe/contracts/build";
 import type {
   CraftSimRequest,
   CraftSimResult,
@@ -154,6 +154,8 @@ export interface ProgressionStageTree {
   respecs: string[];
   /** Points the stage could not spend because the target tree ran out. */
   unspent: number;
+  /** Set when the stage may respec but its respec check could not be calculated. */
+  respecSkipped?: RespecSkipReason;
   calcs: Record<CalcProfileId, CalcOutcome>;
 }
 
