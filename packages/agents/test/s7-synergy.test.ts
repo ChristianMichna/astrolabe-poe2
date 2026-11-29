@@ -101,6 +101,7 @@ function port(
         objectives: [{ profile: "mapping", stat: "Power" }],
         minShare: 0.02,
         maxCandidates,
+        concurrency: 2,
       } as never,
       configPath: "config/synergy/discovery.json",
     },

@@ -919,6 +919,7 @@ describe("S7 synergy scan port", () => {
       objectives: [{ profile: "mapping", stat: "CombinedDPS" }],
       minShare: 0.02,
       maxCandidates: 25,
+      concurrency: 2,
     }),
     configPath: "config/synergy/discovery.json",
   };
