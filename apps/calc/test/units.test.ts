@@ -40,6 +40,10 @@ describe("calc profiles", () => {
     // the standard profiles of the stages differ in the enemy
     expect(profiles.get("mapping")?.config).toEqual([{ key: "enemyIsBoss", value: "None" }]);
     expect(profiles.get("pinnacle")?.config).toEqual([{ key: "enemyIsBoss", value: "Pinnacle" }]);
+    // "Uber" is a value of PoB's enemyIsBoss list (Modules/ConfigOptions.lua)
+    expect(profiles.get("uber")?.config).toEqual([{ key: "enemyIsBoss", value: "Uber" }]);
+    const hashes = new Set([...profiles.values()].map((p) => p.hash));
+    expect(hashes.size).toBe(profiles.size);
   });
 
   it("rejects a profile whose id differs from its file name, or that sets an option twice", async () => {
