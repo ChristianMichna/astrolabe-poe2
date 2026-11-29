@@ -435,6 +435,7 @@ describe("PobSkeleton", () => {
         failedEvaluations: [],
         failedEvaluationCount: 0,
         respecSkipped: [],
+        respecDeclined: [],
       };
       const { skeleton, optimizeStages } = setup(
         optimized,
