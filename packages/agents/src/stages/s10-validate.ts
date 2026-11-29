@@ -618,9 +618,19 @@ async function stageStats(
       const outcomes = await ctx.calc.calculate({
         state: {
           ...stage.state,
-          items: firstTier.slots
-            .filter((slot) => wearable(ctx, slot.target, stage.state.level))
-            .map((slot) => ({ slot: slot.slot, item: slot.target })),
+          // A slot the stage cannot fill with the tier's item keeps the item the stage itself
+          // wears (e.g. the placeholder weapon), so the stage is not measured without it.
+          items: [
+            ...stage.state.items.filter(
+              (own) =>
+                !firstTier.slots.some(
+                  (slot) => slot.slot === own.slot && wearable(ctx, slot.target, stage.state.level),
+                ),
+            ),
+            ...firstTier.slots
+              .filter((slot) => wearable(ctx, slot.target, stage.state.level))
+              .map((slot) => ({ slot: slot.slot, item: slot.target })),
+          ],
         },
         profiles: [profile],
         overrides: ctx.run.request.calcOverrides,

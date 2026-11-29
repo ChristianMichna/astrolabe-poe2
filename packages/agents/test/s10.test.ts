@@ -621,9 +621,13 @@ describe("S10 measured gates", () => {
       await runGates(c, stageAt(level, "campaign"), cfg as never);
       return seen[0];
     };
-    // the first gear tier asks for level 60: an act at level 5 does not wear it, level 70 does
-    expect(await items(5)).toHaveLength(0);
-    expect(await items(70)).toHaveLength(1);
+    // the first gear tier asks for level 60: an act at level 5 keeps its own item in the slot,
+    // level 60 (the boundary) and 70 wear the tier's item
+    const kindOf = (list: unknown): string[] =>
+      (list as { item: { kind: string } }[]).map((i) => i.item.kind);
+    expect(kindOf(await items(5))).toEqual(["unique"]); // the stage's own Ring 1
+    expect(kindOf(await items(60))).toEqual(["crafted"]); // the tier's Ring 1
+    expect(kindOf(await items(70))).toEqual(["crafted"]);
   });
 
   it("counts a campaign stage's EHP and damage with the first gear tier worn (G4, G5)", async () => {
