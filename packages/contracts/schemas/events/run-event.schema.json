@@ -769,7 +769,8 @@
             "running",
             "resuming",
             "finished",
-            "failed"
+            "failed",
+            "cancelled"
           ]
         },
         "resumes": {

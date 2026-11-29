@@ -107,9 +107,9 @@ describe("RunEvent", () => {
     for (const e of events) expect(RunEvent.safeParse(e).error).toBeUndefined();
   });
 
-  it("job.state names the job and one of four states", () => {
+  it("job.state names the job and one of five states", () => {
     const job = { ...base, type: "job.state", jobKey: "S5.tree", label: "Fixture", resumes: 0 };
-    for (const state of ["running", "resuming", "finished", "failed"]) {
+    for (const state of ["running", "resuming", "finished", "failed", "cancelled"]) {
       expect(RunEvent.safeParse({ ...job, state }).error).toBeUndefined();
     }
     expect(RunEvent.safeParse({ ...job, state: "paused" }).success).toBe(false);

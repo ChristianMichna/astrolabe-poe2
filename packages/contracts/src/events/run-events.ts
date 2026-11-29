@@ -53,14 +53,15 @@ export const RunEvent = z.discriminatedUnion("type", [
   /**
    * State of the run's background job (tree search, gear pricing). `resuming` = the job was
    * interrupted by a restart or an update and runs again from its stored inputs; `resumes`
-   * counts those restarts for the job that is running now.
+   * counts those restarts for the job that is running now. `cancelled` = the run no longer wants
+   * the job (stage redone, the pipeline plans something else).
    */
   z.object({
     ...base,
     type: z.literal("job.state"),
     jobKey: z.string().min(1),
     label: z.string().min(1),
-    state: z.enum(["running", "resuming", "finished", "failed"]),
+    state: z.enum(["running", "resuming", "finished", "failed", "cancelled"]),
     resumes: z.int().nonnegative(),
   }),
 ]);

@@ -163,7 +163,7 @@ describe("background jobs after a restart", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it("does not resume a paused run; the job starts when the player continues", async () => {
+  it("does not resume a paused run; the job starts with the next planning", async () => {
     const path = databasePath();
     const first = start(path, jobPipeline(never));
     const { runId, sessionCode } = await first.engine.createRun(REQUEST, "job");
@@ -221,13 +221,70 @@ describe("background jobs after a restart", () => {
     expect(record?.phase).toBe("failed");
     expect(record?.error).toMatchObject({
       code: "job_failed",
-      message: expect.stringContaining("interrupted 2 times"),
+      message: expect.stringContaining("interrupted 3 times"),
     });
     expect(jobEvents(last.store, runId).at(-1)).toMatchObject({ state: "failed" });
     // The player resumes by hand: the job runs again with a fresh count.
     await last.engine.intervene(runId, { kind: "resume" });
     await last.engine.next(runId);
     expect(last.store.load(runId)?.job).toMatchObject({ key: "J.calc", resumes: 0 });
+  });
+
+  it("says so when a redone stage cancels the running job", async () => {
+    const path = databasePath();
+    const { engine, store } = start(path, jobPipeline(never));
+    const { runId, sessionCode } = await engine.createRun(REQUEST, "job");
+    await engine.attach(sessionCode);
+    await engine.intervene(runId, { kind: "redoStage", stage: "S3" });
+    expect(store.load(runId)?.job).toBeUndefined();
+    expect(jobEvents(store, runId).map((e) => e.type === "job.state" && e.state)).toEqual([
+      "running",
+      "cancelled",
+    ]);
+  });
+
+  it("ends a run visibly when its job cannot be continued, instead of leaving it calculating", async () => {
+    const path = databasePath();
+    const first = start(path, jobPipeline(never));
+    const { runId, sessionCode } = await first.engine.createRun(REQUEST, "job");
+    await first.engine.attach(sessionCode);
+    closeStore(first.store);
+
+    const broken: Pipeline = {
+      id: "job",
+      plan: () => {
+        throw new Error("plan is broken");
+      },
+    };
+    const second = start(path, broken);
+    expect(await second.engine.resumeInterruptedJobs()).toEqual([]);
+    const record = second.store.load(runId);
+    expect(record?.phase).toBe("failed");
+    expect(record?.error).toMatchObject({
+      code: "job_failed",
+      message: expect.stringContaining("plan is broken"),
+    });
+    expect(record?.job).toBeUndefined();
+    expect(jobEvents(second.store, runId).at(-1)).toMatchObject({ state: "failed" });
+  });
+
+  it("starts the job only after its marker is stored", async () => {
+    const path = databasePath();
+    const run = vi.fn(() => Promise.resolve({}));
+    const { engine, store } = start(path, jobPipeline(run));
+    const { runId, sessionCode } = await engine.createRun(REQUEST, "job");
+    vi.spyOn(store, "save").mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    await expect(engine.attach(sessionCode)).rejects.toThrow("disk full");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Nothing was stored, so nothing may run: a job without a marker would be lost in a crash.
+    expect(run).not.toHaveBeenCalled();
+    expect(store.load(runId)?.job).toBeUndefined();
+    // The failed attempt left no stale "running" entry behind: the next call starts the job.
+    await engine.next(runId);
+    await vi.waitFor(async () => expect((await engine.next(runId)).kind).toBe("done"));
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it("clears the marker when the job finishes or fails", async () => {

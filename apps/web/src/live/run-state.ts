@@ -1,5 +1,7 @@
 import type { RunEvent } from "@astrolabe/contracts/events";
 
+type JobState = Extract<RunEvent, { type: "job.state" }>["state"];
+
 /** What the status strip shows about a run, derived from its event stream only. */
 export interface RunLive {
   readonly lastSeq: number;
@@ -18,7 +20,7 @@ export interface RunLive {
   readonly job:
     | {
         readonly label: string;
-        readonly state: "running" | "resuming";
+        readonly state: Extract<JobState, "running" | "resuming">;
         readonly resumes: number;
       }
     | undefined;
@@ -48,6 +50,8 @@ export function applyRunEvent(state: RunLive, event: RunEvent): RunLive {
       return {
         ...next,
         phase: event.phase,
+        // A job runs only while the run plans; in every other phase nothing is calculated.
+        job: event.phase === "planning" ? next.job : undefined,
         question: event.phase === "waiting_user" ? next.question : undefined,
       };
     case "task.started":
@@ -82,7 +86,7 @@ export function applyRunEvent(state: RunLive, event: RunEvent): RunLive {
     case "guide.ready":
       return { ...next, guideReady: true, guideId: event.guideId };
     case "job.state":
-      // Finished and failed jobs leave nothing to show here; a failure arrives as `run.phase`.
+      // Finished, failed and cancelled jobs leave nothing to show here.
       return {
         ...next,
         job:

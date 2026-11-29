@@ -88,5 +88,12 @@ describe("applyRunEvent", () => {
     s = applyRunEvent(s, ev(3, { ...job, state: "running", resumes: 0 }));
     s = applyRunEvent(s, ev(4, { ...job, state: "failed", resumes: 0 }));
     expect(s.job).toBeUndefined();
+    // A redone stage cancels the job; a pause or a question means nothing is calculated now.
+    s = applyRunEvent(s, ev(5, { ...job, state: "running", resumes: 0 }));
+    s = applyRunEvent(s, ev(6, { ...job, state: "cancelled", resumes: 0 }));
+    expect(s.job).toBeUndefined();
+    s = applyRunEvent(s, ev(7, { ...job, state: "resuming", resumes: 1 }));
+    s = applyRunEvent(s, ev(8, { type: "run.phase", phase: "paused" }));
+    expect(s.job).toBeUndefined();
   });
 });

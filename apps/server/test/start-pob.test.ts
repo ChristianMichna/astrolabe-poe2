@@ -83,16 +83,11 @@ describe("startServer with the PoB engine", () => {
     engine.stopJobs();
     store.close();
 
-    const { app } = await startServer(opts);
+    const { app, store: running } = await startServer(opts);
+    // The resume runs in the background right after the start.
+    // The real forge pipeline plans something else now (the fixture request does not fit it, so
+    // the run stops visibly with its own error); the old job is not started again.
+    await vi.waitFor(() => expect(running.load(runId)?.job).toBeUndefined());
     await app.close();
-
-    const after = new RunStore(opts.databasePath);
-    try {
-      // The real forge pipeline plans something else now (the fixture request does not fit it, so
-      // the run stops visibly with its own error); the old job is not started again.
-      expect(after.load(runId)?.job).toBeUndefined();
-    } finally {
-      after.close();
-    }
   });
 });
