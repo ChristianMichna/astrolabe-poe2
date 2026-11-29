@@ -39,7 +39,20 @@ export type PoolEvent =
   /** A fast-path chunk failed (worker error or unreadable answer); calculated the slow way. */
   | { type: "tree-fallback"; candidates: number; reason: string }
   /** A build drifted or failed on the fast path too often; its tree candidates now take the slow path. */
-  | { type: "tree-fast-disabled"; handle: string; failures: number };
+  | { type: "tree-fast-disabled"; handle: string; failures: number }
+  /** Timing of one `calc.evalBatch`, to see where a slow search spends its time. */
+  | {
+      type: "batch-timed";
+      candidates: number;
+      fast: number;
+      slow: number;
+      /** Time for the base calculation (includes loading the build into a worker). */
+      baseMs: number;
+      /** Time from the end of the base calculation to the last candidate. */
+      candidatesMs: number;
+      /** Time the fast chunks spent in worker requests, summed over lanes. */
+      chunkMs: number;
+    };
 
 const TemplateResult = z.object({ payload: z.string().min(1) });
 
@@ -364,6 +377,7 @@ export class CalcPool {
    * A failing candidate is reported on its own and does not fail the batch.
    */
   private async evalBatch(p: CalcParams<"calc.evalBatch">): Promise<unknown> {
+    const startedAt = Date.now();
     const keys = p.candidates.map((c) => c.key);
     const dup = [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
     if (dup.length > 0) {
@@ -382,6 +396,8 @@ export class CalcPool {
         missing.join(", "),
       );
     }
+    const baseDoneAt = Date.now();
+    let chunkMs = 0;
     const results = new Array<CalcResultOf<"calc.evalBatch">["results"][number]>(
       p.candidates.length,
     );
@@ -403,7 +419,10 @@ export class CalcPool {
     for (let at = 0; at < fast.length; at += chunkSize) {
       const chunk = fast.slice(at, at + chunkSize);
       jobs.push(async () => {
-        for (const [index, result] of await this.evalTreeChunk(p, base, chunk)) {
+        const chunkStart = Date.now();
+        const done = await this.evalTreeChunk(p, base, chunk);
+        chunkMs += Date.now() - chunkStart;
+        for (const [index, result] of done) {
           results[index] = result;
         }
       });
@@ -430,6 +449,15 @@ export class CalcPool {
       }
     });
     await Promise.all(lanes);
+    this.emit({
+      type: "batch-timed",
+      candidates: p.candidates.length,
+      fast: fast.length,
+      slow: slow.length,
+      baseMs: baseDoneAt - startedAt,
+      candidatesMs: Date.now() - baseDoneAt,
+      chunkMs,
+    });
     return { base, results };
   }
 
