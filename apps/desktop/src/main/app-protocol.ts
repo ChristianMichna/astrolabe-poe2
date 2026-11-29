@@ -8,8 +8,16 @@ const API_PREFIX = "/api/";
 const ALLOWED_METHODS = new Set(["GET", "POST"]);
 /** Request headers forwarded to the server; everything else is dropped. */
 const FORWARDED_REQUEST_HEADERS = ["content-type", "accept", "last-event-id"] as const;
-/** Response headers passed back to the renderer. */
+/** Response headers passed back to the renderer unchanged. */
 const FORWARDED_RESPONSE_HEADERS = ["content-type", "cache-control"] as const;
+/**
+ * The only `content-disposition` form passed back: a download with a plain
+ * file name of our own exports (Markdown guide, Path of Building build). No
+ * path separators, dots, quotes, spaces or control characters in the stem, no
+ * `filename*` and no further parameters, so the value can neither inject a
+ * header nor steer the save dialog outside the chosen folder.
+ */
+const SAFE_CONTENT_DISPOSITION = /^attachment; filename="[A-Za-z0-9_-]{1,200}\.(?:md|build)"$/;
 
 const MIME: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -125,7 +133,21 @@ async function forwardToServer(
     const value = upstream.headers.get(name);
     if (value !== null) out.set(name, value);
   }
+  const disposition = upstream.headers.get("content-disposition");
+  if (disposition !== null) {
+    const safe = safeContentDisposition(disposition);
+    if (safe === undefined) {
+      console.warn(`api proxy: dropped unexpected content-disposition for ${url.pathname}`);
+    } else {
+      out.set("content-disposition", safe);
+    }
+  }
   return new Response(upstream.body, { status: upstream.status, headers: out });
+}
+
+/** The value if it is an allowed export download, otherwise undefined. */
+export function safeContentDisposition(value: string): string | undefined {
+  return SAFE_CONTENT_DISPOSITION.test(value) ? value : undefined;
 }
 
 function error(status: number, code: string, detail?: string): Response {

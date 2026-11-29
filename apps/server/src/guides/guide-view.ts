@@ -120,6 +120,31 @@ export function refName(catalog: CatalogPort, kind: EntityKind, id: string): str
 }
 
 /**
+ * The stored results behind the guide's numbers, keyed by `calcId`. A result that is not stored,
+ * breaks the contract or carries another `calcId` is left out and listed in `missing`.
+ */
+export async function loadStoredResults(
+  guide: PublishedGuide,
+  calc: CalcPort,
+): Promise<{ results: Record<string, CalcResult>; missing: string[] }> {
+  const loaded = await Promise.all(
+    collectCalcIds(guide).map(async (raw) => {
+      const calcId = CalcId.safeParse(raw);
+      if (!calcId.success) return { raw, result: undefined };
+      return { raw, result: await calc.getResult(calcId.data) };
+    }),
+  );
+  const results: Record<string, CalcResult> = {};
+  const missing: string[] = [];
+  for (const { raw, result } of loaded) {
+    const valid = CalcResult.safeParse(result);
+    if (valid.success && valid.data.calcId === raw) results[raw] = valid.data;
+    else missing.push(raw);
+  }
+  return { results, missing };
+}
+
+/**
  * The guide with the names of the entities it refers to and the stored results behind its
  * numbers. A name or result that is not available stays absent and is listed in `unresolved`.
  * A guide of another data release gets no names at all (an id can mean something else there);
@@ -140,19 +165,8 @@ export async function buildGuideView(
     if (name === undefined) unresolved.add(key);
     else names[key] = name;
   }
-  const loaded = await Promise.all(
-    collectCalcIds(guide).map(async (raw) => {
-      const calcId = CalcId.safeParse(raw);
-      if (!calcId.success) return { raw, result: undefined };
-      return { raw, result: await calc.getResult(calcId.data) };
-    }),
-  );
-  const results: Record<string, CalcResult> = {};
-  for (const { raw, result } of loaded) {
-    const valid = CalcResult.safeParse(result);
-    if (valid.success && valid.data.calcId === raw) results[raw] = valid.data;
-    else unresolved.add(`calc:${raw}`);
-  }
+  const { results, missing } = await loadStoredResults(guide, calc);
+  for (const raw of missing) unresolved.add(`calc:${raw}`);
   const gear = gearEntries(guide, catalog, current, unresolved);
   return {
     guide,

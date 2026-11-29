@@ -295,7 +295,14 @@ async function startWithStores(
           ...(stages.s6?.calcProfiles ?? []),
           ...(stages.s7?.calcProfiles ?? []),
         ];
-  const knownProfiles = [...new Set([...config.pipelines.poc.calcProfiles, ...stageProfiles])];
+  // The extra endgame profiles of S7 are stored results too, but calc_evaluate does not compute them.
+  const knownProfiles = [
+    ...new Set([
+      ...config.pipelines.poc.calcProfiles,
+      ...stageProfiles,
+      ...(pobCalc === undefined ? [] : (stages.s7?.extraCalcProfiles?.endgame ?? [])),
+    ]),
+  ];
   const economy =
     options.economy === undefined
       ? undefined

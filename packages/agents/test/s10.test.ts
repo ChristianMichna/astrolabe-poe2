@@ -654,16 +654,83 @@ describe("S10 measured gates", () => {
     expect(missing.map((f) => f.code)).toEqual(["profile_missing"]);
   });
 
+  it("never reads uber on the endgame gear: no thresholds from it, a failure only warns (G2)", async () => {
+    const uberStats = { Sp: -50, MissFire: 75, MissCold: 75, Ehp: 1, Dps: 1, A: 0, ReqA: 80 };
+    const c = {
+      ...(ctx() as object),
+      run: { request: { calcOverrides: {} } },
+      calc: {
+        calculate: () => Promise.resolve({ mapping: { status: "ok", calcId: "c" } }),
+        getResult: (id: string) =>
+          Promise.resolve(
+            id === "u"
+              ? { calcProfile: "uber", stats: uberStats }
+              : { calcProfile: "mapping", stats: good },
+          ),
+      },
+    } as never as PipelineContext;
+    const withUber = (uber: unknown) => {
+      const base = draft() as { gear: { tiers: object[] } };
+      return draft({
+        progression: {
+          stages: [stage({ key: "end", kind: "endgame", state: { ...STATE, level: 90 } })],
+        },
+        gear: {
+          ...base.gear,
+          tiers: base.gear.tiers.map((t) => ({
+            ...t,
+            calcs: {
+              mapping: { status: "ok", calcId: "c" },
+              ...(uber === undefined ? {} : { uber }),
+            },
+          })),
+        },
+      });
+    };
+    const gatesOf = (uber: unknown) => runGates(c, withUber(uber), cfg as never);
+    const codes = async (uber: unknown) =>
+      (await gatesOf(uber)).flatMap((g) => g.findings.map((f) => `${g.gate}:${f.code}`));
+    const plain = await codes(undefined);
+    // uber's far lower numbers change no G4/G5 finding
+    expect((await codes({ status: "ok", calcId: "u" })).filter((f) => /^G[45]:/.test(f))).toEqual(
+      plain.filter((f) => /^G[45]:/.test(f)),
+    );
+    const failed = await gatesOf({ status: "failed", error: { code: "pob_error", message: "y" } });
+    const g2 = failed.find((g) => g.gate === "G2");
+    expect(g2?.findings.map((f) => [f.code, f.severity])).toEqual([
+      ["informational_calc_failed", "warning"],
+    ]);
+    expect(g2?.findings[0]?.message).toContain("pob_error");
+    expect(g2?.passed).toBe((await gatesOf(undefined)).find((g) => g.gate === "G2")?.passed);
+  });
+
   it("names the item or passive behind an unsupported mod in the G2 finding", async () => {
     const sources = [
       { kind: "item", slot: "Fixture Slot" },
       { kind: "passive", nodeId: "fixture_unknown_node" },
     ];
+    // Fantasy catalog names; fixture_unknown_node is not in this catalog.
+    const NAMES: Record<string, string> = {
+      fix_node: "Fixture Node",
+      fix_socket: "Fixture Socket",
+    };
+    type Ref = { kind: string; id: string };
+    const base = withStats(good) as never as { catalog: { get: (r: Ref) => unknown } };
+    const catalog = {
+      ...base.catalog,
+      get: (r: Ref) =>
+        r.kind !== "passiveNode"
+          ? base.catalog.get(r)
+          : r.id in NAMES
+            ? { kind: "passiveNode", id: r.id, name: NAMES[r.id], entity: { id: r.id } }
+            : undefined,
+    };
     const run = async (unsupportedModSources?: object[]) =>
       (
         await runGates(
           {
-            ...(withStats(good) as object),
+            ...(base as object),
+            catalog,
             run: { request: { calcOverrides: {} } },
             calc: {
               calculate: () => Promise.resolve({ mapping: { status: "ok", calcId: "c" } }),
@@ -684,7 +751,22 @@ describe("S10 measured gates", () => {
         ?.findings.find((f) => f.code === "unsupported_mod");
     const named = await run([{ line: "Odd mod", sources }]);
     expect(named?.message).toContain(
-      '"Odd mod" (from the item in Fixture Slot and the passive fixture_unknown_node)',
+      '"Odd mod" (from the item in Fixture Slot and the passive fixture_unknown_node (not in the catalog))',
+    );
+    // Same wording as calc_evaluate: catalog names, a tree jewel after its socket node, an
+    // unknown socket keeps PoB's slot.
+    const more = await run([
+      {
+        line: "Odd mod",
+        sources: [
+          { kind: "passive", nodeId: "fix_node" },
+          { kind: "item", slot: "Jewel fix_socket" },
+          { kind: "item", slot: "Jewel fix_missing" },
+        ],
+      },
+    ]);
+    expect(more?.message).toContain(
+      '"Odd mod" (from the passive Fixture Node, the jewel in socket Fixture Socket and the item in Jewel fix_missing)',
     );
     // Results stored before sources were recorded keep the plain message.
     expect((await run())?.message).toContain('"Odd mod", so the numbers ignore it');

@@ -37,6 +37,17 @@ Frontend (Frage „Retry the task" / „Abort the run"). Deterministische Schrit
 | `catalog_search`, `catalog_get` | –                | IDs und Katalogdaten (als Daten gekennzeichnet); `catalog_search` filtert nach Text, Art und `tags` (mindestens eines von beiden nötig ist nicht gefordert, ohne Filter kommen Einträge in Katalogreihenfolge) |
 | `calc_evaluate`                 | –                | Build-Zustand rechnen, Ergebnis mit `calcId`, Engine und PoB-Version                                                                                                                                           |
 
+`calc_evaluate` prüft jedes Ergebnis gegen den Vertrag `CalcResult`, bevor es
+an Claude geht; passt es nicht, antwortet das Werkzeug mit einem Fehler. Zeilen,
+die PoB nicht rechnet, stehen in `unsupportedMods`, mit Quellen in
+`unsupportedModSources` (Vertragsform) und lesbar in `unsupportedModsFrom`
+(`{ line, from }`, derselbe Wortlaut wie im G2-Befund über `describeUnsupportedSources` aus `@astrolabe/agents`, Namen aus dem Katalog):
+„the item in Helmet“, „the passive <Name>“ und für ein Jewel im Passivbaum
+(PoB-Slot `Jewel <Knoten-Id>`) „the jewel in socket <Name des Socket-Knotens>“.
+Kennt der Katalog einen Knoten nicht, heißt es „the passive <Id> (not in the
+catalog)“ bzw. „the item in Jewel <Id>“, nie ein geratener Name. Hat die
+Engine keine Quellen erfasst, fehlen beide Felder.
+
 Werkzeugnamen nutzen `_` statt `.`, weil Claude-Werkzeugnamen nur
 `[a-zA-Z0-9_-]` erlauben; die Verträge behalten die Punkt-Namen. Dazu gibt es
 den MCP-Prompt `astrolabe` (Startsatz mit Sitzungscode) und Server-
@@ -377,6 +388,16 @@ automatisch nach einem Patch.
   (`src/export/build-file-resolvers.ts`: Knoten-`gameId`, Slot-`gameId`, Unique-, Ascendancy-
   und Raritätsnamen); was das Release nicht kennt, steht in `omitted`, nie erfunden. Ein Guide
   eines anderen Releases wird abgelehnt (400, erst neu prüfen), ein unbekannter ist 404. Offene Annahme: Der Ascendancy-Name im Export ist die Katalog-ID (PoBs `internalId`, z. B. `Druid1`); ob das die Schreibweise des Spiels ist, steht noch nicht fest (docs/data-model.md).
+- `GET /api/guides/:guideId/markdown` liefert den Guide als Markdown (F-12,
+  `guideToMarkdown` aus `@astrolabe/exporters`): `text/markdown; charset=utf-8` mit
+  `Content-Disposition: attachment; filename="<Ascendancy-Hauptskill>.md"` (Name wie beim
+  `.build`-Export, nur `A-Z a-z 0-9 _ -`, sonst `guide.md`). Namen kommen aus dem geladenen
+  Release (`refName`, Mods mit ihrem Text), Zahlen aus den gespeicherten PoB-Ergebnissen der
+  `calcId`s des Guides (`src/export/markdown-resolvers.ts`, dieselbe Ladefunktion wie
+  `/view`). Kann eine Referenz nicht aufgelöst werden (Entität unbekannt, Ergebnis fehlt oder
+  verletzt den Vertrag, Stat fehlt), antwortet die Route 400 `invalid_request` mit allen
+  fehlenden Referenzen in der Meldung, nie mit Lücke oder `0`. Anderes Release 400 (erst neu
+  prüfen), unbekannter Guide 404.
 - `GET /api/guides/:guideId/stages/:stageKey/pob-code?profile=<calc-profil>` liefert eine
   Guide-Stufe als Path-of-Building-Code (F-12): `{ guideId, stageKey, label, pobVersion,
   calcProfile?, code }`. PoB lädt dafür genau den `BuildState` der Stufe (`PobCalc.exportCode`:

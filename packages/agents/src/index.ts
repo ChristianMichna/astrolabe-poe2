@@ -8,6 +8,7 @@ export {
   withMinionStats,
   type MinionStatsConfig,
 } from "./minion-stats.js";
+export { describeUnsupportedSources } from "./unsupported-sources.js";
 export { gemLevelFits, highestUsableGemLevel, type AttributeTotals } from "./gem-levels.js";
 export {
   defineTask,
