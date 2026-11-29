@@ -52,6 +52,9 @@ const VALIDATION_STAGE = 10;
 export const ESCALATION_RETRY = "Retry the task";
 export const ESCALATION_ABORT = "Abort the run";
 
+/** Added to the instructions of a task the gates returned or rejected with findings. */
+const RETURNED_INSTRUCTIONS =
+  "The validation gates returned this task: the open problems are listed in `findings` (message and path). Redo the answer so that every listed finding is fixed.";
 /**
  * Added to the instructions of a task the player commented on (the comment is in `feedback`).
  * The rules of the task stay: ids from the catalog, numbers only as calculation references.
@@ -728,9 +731,11 @@ export class ForgeEngine {
       type: spec.type,
       attempt: r.current.attempt,
       maxAttempts: this.options.config.maxAttemptsPerTask,
-      instructions: r.current.feedback.some((f) => f.kind === "comment")
-        ? `${spec.instructions} ${COMMENT_INSTRUCTIONS}`
-        : spec.instructions,
+      instructions: [
+        spec.instructions,
+        ...(r.current.findings.length > 0 ? [RETURNED_INSTRUCTIONS] : []),
+        ...(r.current.feedback.some((f) => f.kind === "comment") ? [COMMENT_INSTRUCTIONS] : []),
+      ].join(" "),
       promptVersion: spec.promptVersion,
       context: compactProvenance(spec.context),
       feedback: r.current.feedback,

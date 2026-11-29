@@ -83,6 +83,8 @@ describe("a gate returns one guide section", () => {
     t = task(out.next);
     expect(t.type).toBe("S9.summary");
     expect(t.findings).toEqual([expect.objectContaining({ code: "critic_issue" })]);
+    // The task says it was returned, so the findings are not overlooked.
+    expect(t.instructions).toContain("returned this task");
     out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "s2" } });
     if (out.result !== "accepted") throw new Error("rejected");
     t = task(out.next);
