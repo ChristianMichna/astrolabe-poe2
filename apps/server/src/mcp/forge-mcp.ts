@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { BuildState } from "@astrolabe/contracts/build";
+import { CalcResult } from "@astrolabe/contracts/calc";
 import {
   type CalcProfileId,
   EntityKind,
@@ -19,6 +20,7 @@ import type { Logger } from "../logger.js";
 import type { GuideRevalidatePort } from "../tools/guide-revalidate.js";
 import type { CraftPort, EconomyPort } from "../tools/craft-economy.js";
 import type { SynergyService } from "../synergy/synergy-service.js";
+import { unsupportedModsFrom } from "./unsupported-sources.js";
 
 /** Name of the MCP server as Claude shows it. */
 export const MCP_SERVER_NAME = "astrolabe";
@@ -167,7 +169,7 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
     "calc_evaluate",
     {
       description:
-        "Calculate a build state with the engine and return stats per calc profile. Use the returned calcId and stat names as calc references. Pass the runId so the calculation uses the player's calc settings of that run; results without it cannot be referenced in a run's text. Lines in unsupportedMods are not calculated by the engine; unsupportedModSources names the item slot or passive node carrying each. Do not rely on them, do not give them numbers, and prefer choices that avoid them. Costs engine time; compare a few variants, not dozens.",
+        "Calculate a build state with the engine and return stats per calc profile. Use the returned calcId and stat names as calc references. Pass the runId so the calculation uses the player's calc settings of that run; results without it cannot be referenced in a run's text. Lines in unsupportedMods are not calculated by the engine; unsupportedModSources names the item slot or passive node carrying each, and unsupportedModsFrom says the same per line with catalog names (a jewel in the passive tree by its socket). Do not rely on them, do not give them numbers, and prefer choices that avoid them. Costs engine time; compare a few variants, not dozens.",
       inputSchema: z.object({ state: BuildState, runId: RunId.optional() }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -185,10 +187,21 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
         const results = await Promise.all(
           Object.entries(outcomes).map(async ([profile, outcome]) => {
             if (outcome.status === "failed") return { profile, ...outcome };
-            const result = await deps.calc.getResult(outcome.calcId);
-            if (result === undefined) {
+            const loaded = await deps.calc.getResult(outcome.calcId);
+            if (loaded === undefined) {
               throw new Error(`Calc result ${outcome.calcId} vanished right after calculation`);
             }
+            // The lines and their sources go to Claude only as the contract defines them.
+            const parsed = CalcResult.safeParse(loaded);
+            if (!parsed.success) {
+              throw new Error(
+                `Calc result ${outcome.calcId} does not match the CalcResult contract`,
+                {
+                  cause: parsed.error,
+                },
+              );
+            }
+            const result = parsed.data;
             return {
               profile,
               status: "ok",
@@ -203,7 +216,13 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
               // engine did not record sources; it is then absent for Claude too, never invented.
               ...(result.unsupportedModSources === undefined
                 ? {}
-                : { unsupportedModSources: result.unsupportedModSources }),
+                : {
+                    unsupportedModSources: result.unsupportedModSources,
+                    unsupportedModsFrom: unsupportedModsFrom(
+                      deps.catalog,
+                      result.unsupportedModSources,
+                    ),
+                  }),
             };
           }),
         );

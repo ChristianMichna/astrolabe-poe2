@@ -37,6 +37,17 @@ Frontend (Frage „Retry the task" / „Abort the run"). Deterministische Schrit
 | `catalog_search`, `catalog_get` | –                | IDs und Katalogdaten (als Daten gekennzeichnet); `catalog_search` filtert nach Text, Art und `tags` (mindestens eines von beiden nötig ist nicht gefordert, ohne Filter kommen Einträge in Katalogreihenfolge) |
 | `calc_evaluate`                 | –                | Build-Zustand rechnen, Ergebnis mit `calcId`, Engine und PoB-Version                                                                                                                                           |
 
+`calc_evaluate` prüft jedes Ergebnis gegen den Vertrag `CalcResult`, bevor es
+an Claude geht; passt es nicht, antwortet das Werkzeug mit einem Fehler. Zeilen,
+die PoB nicht rechnet, stehen in `unsupportedMods`, mit Quellen in
+`unsupportedModSources` (Vertragsform) und lesbar in `unsupportedModsFrom`
+(`{ line, from }`, Satzform wie im G2-Befund, Namen aus dem Katalog; G2 nennt Jewel-Sockets und unbekannte Knoten noch roh, Angleichung folgt):
+„the item in Helmet“, „the passive <Name>“ und für ein Jewel im Passivbaum
+(PoB-Slot `Jewel <Knoten-Id>`) „the jewel in socket <Name des Socket-Knotens>“.
+Kennt der Katalog einen Knoten nicht, heißt es „the passive <Id> (not in the
+catalog)“ bzw. „the item in Jewel <Id>“, nie ein geratener Name. Hat die
+Engine keine Quellen erfasst, fehlen beide Felder.
+
 Werkzeugnamen nutzen `_` statt `.`, weil Claude-Werkzeugnamen nur
 `[a-zA-Z0-9_-]` erlauben; die Verträge behalten die Punkt-Namen. Dazu gibt es
 den MCP-Prompt `astrolabe` (Startsatz mit Sitzungscode) und Server-
