@@ -63,6 +63,7 @@ const plan = await optimizeProgression({
   abbrechen, `calc.stats`. Für `calcRef`s im Guide liefert
   `confirmResult(allocated)` das volle `CalcResult`.
 - Unvollständige Läufe sind gekennzeichnet: `stoppedBy`, `refineStoppedBy`,
+  `exchangeStoppedBy`,
   `truncated` (Rechenbudget hat eine Runde abgeschnitten),
   `evaluation_failed`. Technische Fehler (`timeout`, `worker_crashed`) werden
   nicht gecacht.
@@ -81,7 +82,35 @@ const plan = await optimizeProgression({
    `explorationShare`.
 4. Verfeinerung: Einzelknoten-Tausch (Blatt entfernen, Nachbar vergeben), nur
    zusammenhängende Zustände, solange der Score steigt.
-5. Progression: `optimizeProgression` ordnet einen Ziel-Tree in verschachtelte
+5. Ast-Tausch (`exchange` in der Config, fehlt er, entfällt der Schritt): Ein
+   Einzeltausch kann keinen Pfad aus mehreren Knoten an eine andere Stelle des
+   Baums verlegen. Je Runde misst die Suche das Entfernen jedes entfernbaren
+   Asts (ein Blatt und bis zu `maxPathCost - 1` Knoten davor, ohne gesperrte
+   Knoten, Rest bleibt zusammenhängend). Gibt es mehr als `maxBranches`,
+   misst sie die mit dem niedrigsten bekannten Wert je Punkt des Blatts. Die
+   `regrowsPerRound` Äste mit dem kleinsten gemessenen Verlust je freiem Punkt
+   werden nacheinander entfernt, und das gierige Wachstum vergibt die Punkte
+   neu, mit den Knoten des Asts gesperrt. Der erste neu gewachsene Baum mit
+   höherem Score bleibt (höchstens `maxRounds` Runden), danach folgt noch
+   einmal der Einzeltausch. Mit `spendAllPoints` bleibt ein neuer Baum nur,
+   wenn er alle Punkte vergibt. Ein verworfener Versuch lässt den Baum und die
+   gesperrten Ziele unverändert; seine gemessenen Priors bleiben, weil sie nur
+   die Reihenfolge späterer Kandidaten bestimmen (auf dem Endgame-Build: 5
+   statt 0 behaltene Tausche). Alle Werte sind gemessen; das Ergebnis meldet
+   `exchangeStoppedBy` (`"off"` ohne Config oder bei `maxRounds: 0`) und
+   `exchanged`.
+
+   Gemessen (echtes PoB 0.23.1, Calc-Profil `mapping`):
+   - Lightning Arrow aus `evals/reference-builds`, Stufe Akt 3 (Level 44,
+     55 Punkte), Ziel CombinedDPS 1 / TotalEHP 0.4: ohne Ast-Tausch
+     CombinedDPS 71,7 / TotalEHP 505,2 in 112 s, mit Ast-Tausch 75,2 / 512,5
+     in 143 s. Das ist derselbe Baum, den das Ziel „nur Damage" findet; vorher
+     lag das Standardziel bei beiden Werten darunter.
+   - Boneshatter-Endgame aus `evals/golden` (123 Punkte, 3 Worker): Score
+     21,4 → 24,3, CombinedDPS 141,3 → 159,8, TotalEHP 1 269 → 1 208, Laufzeit
+     216 → 283 s. Der Lauf endet am Rechenbudget (`maxEvaluations` 2000,
+     `truncated`, `exchangeStoppedBy: "evaluation_budget"`).
+6. Progression: `optimizeProgression` ordnet einen Ziel-Tree in verschachtelte
    Stufen (jede Stufe ⊇ vorherige, damit ohne Respec), je Stufe mit eigener
    Zielfunktion möglich; die Stufe nutzt ihre Punkte immer voll aus.
 
@@ -129,8 +158,9 @@ liefern gleiche Ergebnisse; Zustände werden je Lauf nur einmal berechnet
 ## Grenzen (bewusst, Folgearbeiten)
 
 - Keine Weapon-Set-Ebene und keine Jewel-Socket-Profile; Ascendancy getrennt.
-- Tausch nur 1:1; Tausch ganzer Ketten und Beam Search fehlen. Das Ergebnis ist
-  ein lokales Optimum, kein Beweis des Optimums.
+- Einzeltausch und Ast-Tausch, keine Beam Search. Das Ergebnis ist ein lokales
+  Optimum, kein Beweis des Optimums. Die Progression (`optimizeProgression`)
+  nutzt weder Einzel- noch Ast-Tausch.
 - Respecs zwischen Stufen: Standard ist keiner, jede Stufe baut auf der
   vorigen auf. Mit der Regel `respec` (`RespecRule`, Config `s6.respec`) wählt
   eine dafür freigegebene Stufe ihren Baum neu (nur aus Knoten des Ziel-Trees),
