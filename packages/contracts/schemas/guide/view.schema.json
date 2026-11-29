@@ -14012,12 +14012,27 @@
                 "type": "string",
                 "minLength": 1
               },
-              "lines": {
+              "statSets": {
                 "default": [],
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "minLength": 1
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "lines"
+                  ]
                 }
               },
               "untranslated": {

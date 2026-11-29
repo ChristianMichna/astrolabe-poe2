@@ -187,7 +187,7 @@ Fehler des Kandidaten. Grundlage für Gear-Prioritäten und "Gewinn pro Divine"
 Seit 0.38.0 hat `GuideView` die Hover-Karten `entities` (`GuideEntityCard`, Schlüssel wie
 `names`: `<kind>:<id>`) für jede Entität, die der Guide nennt: `item` (Basis oder Unique als
 `GuideItemCard`), `gem` (Art, Tags, Stufe aus dem Plan oder erste Stufe, Anforderungen,
-Stat-Zeilen, Anzahl Stats ohne Text), `passiveNode`, `mod`, `ascendancy`, `craftingAction`,
+Beschreibung, Stat-Zeilen je Stat-Set mit Label, Anzahl Stats ohne Text), `passiveNode`, `mod`, `ascendancy`, `craftingAction`,
 `characterClass`. Alles stammt aus dem Katalog des Servers; fehlt Text, sagt die Karte das, statt
 Roh-Ids zu zeigen. `GuideItemCard` trägt dazu optional `baseProperties` (Werte der **Basis** je
 Property-Id, z. B. Waffenschaden; lokale Mods ändern sie, die echten Item-Werte wären eine

@@ -111,7 +111,7 @@ function gemCard(gem: Gem, planned: number | undefined): GuideEntityCard {
     level: level.level,
     levelFromGuide: exact !== undefined,
     requirements: level.requirements,
-    lines: [],
+    statSets: [],
     untranslated: Object.keys(level.stats).length,
     ...(gem.icon === undefined ? {} : { icon: gem.icon }),
   };

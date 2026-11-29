@@ -100,8 +100,16 @@ export const GuideEntityCard = z.discriminatedUnion("kind", [
     requirements: Requirements,
     /** The gem's description from the release; absent while the release has none. */
     description: z.string().min(1).optional(),
-    /** Stat lines at `level` as the release renders them; empty while the release has none. */
-    lines: z.array(z.string().min(1)).default([]),
+    /**
+     * Effect lines at `level` as the release renders them, per stat set of the skill (a skill can
+     * have several parts, e.g. a projectile and a beam, each with its label); empty while the
+     * release has none.
+     */
+    statSets: z
+      .array(
+        z.object({ label: z.string().min(1).optional(), lines: z.array(z.string().min(1)) }),
+      )
+      .default([]),
     /** Stats of that level the release has no text for; shown as a count, never as raw ids. */
     untranslated: z.int().nonnegative().default(0),
     icon: ReleasePath.optional(),

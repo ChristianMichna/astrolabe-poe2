@@ -175,7 +175,7 @@ describe("entity cards", () => {
       level: 5,
       levelFromGuide: true,
       requirements: { level: 12, attributes: { fix_dex: 20 } },
-      lines: [],
+      statSets: [],
       untranslated: 2,
     });
   });

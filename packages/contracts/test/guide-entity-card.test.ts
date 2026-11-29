@@ -38,7 +38,7 @@ describe("GuideEntityCard", () => {
     for (const card of cards) expect(GuideEntityCard.safeParse(card).success).toBe(true);
   });
 
-  it("defaults gem lines to none and counts nothing untranslated", () => {
+  it("defaults gem stat sets to none and counts nothing untranslated", () => {
     const gem = GuideEntityCard.parse({
       kind: "gem",
       name: "Fixture Gem",
@@ -48,7 +48,7 @@ describe("GuideEntityCard", () => {
       levelFromGuide: false,
       requirements: { attributes: {} },
     });
-    expect(gem).toMatchObject({ lines: [], untranslated: 0 });
+    expect(gem).toMatchObject({ statSets: [], untranslated: 0 });
   });
 
   it("rejects an unknown card kind and a gem without a positive level", () => {
