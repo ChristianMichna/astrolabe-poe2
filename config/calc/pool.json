@@ -1,7 +1,7 @@
 {
-  "$comment": "Calc pool settings (apps/calc, F-04). size 'auto' = min(maxWorkers, CPU cores - 1, free memory / 2 / workerMemoryMb), at least 1. workerMemoryMb, luaGc and the timeouts come from the measurements in apps/calc/README.md.",
+  "$comment": "Calc pool settings (apps/calc, F-04). size 'auto' = min(maxWorkers (8: the other two limits decide on typical PCs; the app runs one job at a time, so more workers than 4 only help on big machines), CPU cores - 1, free memory / 2 / workerMemoryMb), at least 1. workerMemoryMb, luaGc and the timeouts come from the measurements in apps/calc/README.md.",
   "size": "auto",
-  "maxWorkers": 4,
+  "maxWorkers": 8,
   "workerMemoryMb": 500,
   "startTimeoutMs": 120000,
   "requestTimeoutMs": 60000,

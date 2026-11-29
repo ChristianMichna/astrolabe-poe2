@@ -15,3 +15,12 @@ export {
   ReleaseInstallError,
   type InstallOptions,
 } from "./install.js";
+export {
+  compareGameVersions,
+  fetchPatchNotice,
+  patchVerdictOf,
+  type PatchNoticeOptions,
+  type PatchNoticeResult,
+  type PatchVerdict,
+  type PatchVerdictInput,
+} from "./patch-notice.js";

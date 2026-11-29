@@ -9,6 +9,7 @@ import type {
   PricePort,
   ProgressionPort,
   SkeletonPort,
+  SynergyPort,
   TargetPort,
 } from "./ports.js";
 
@@ -35,6 +36,8 @@ export interface PipelineContext {
   readonly economy?: PricePort;
   /** Crafting simulation for S8. */
   readonly craft?: CraftSimPort;
+  /** Synergy candidates and measurements for S7; absent without a synergy library. */
+  readonly synergy?: SynergyPort;
   /** Latest intervention of a kind, e.g. the current variant choice. */
   latest<K extends UserIntervention["kind"]>(
     kind: K,
@@ -43,6 +46,11 @@ export interface PipelineContext {
   commentsOn?(section: string): readonly string[];
   /** Accepted result of a task or server step, undefined if not done yet. */
   result(key: string): JsonValue | undefined;
+  /**
+   * Background jobs call this while they work (the tree search after every batch of calculations).
+   * The run fails a job that reports nothing for `jobIdleTimeoutMinutes`, not one that is merely slow.
+   */
+  progress?(): void;
 }
 
 /**

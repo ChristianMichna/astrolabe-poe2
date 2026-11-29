@@ -110,10 +110,11 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
 - `unsupportedModSources`: dieselben Zeilen, je mit jeder Quelle (`item` mit
   PoB-Slot-Name oder `passive` mit Knoten-Id), sortiert; so kann der Guide sagen,
   welches Item oder welcher Knoten nicht mitgerechnet ist.
-  Auch gesockelte Jewels zählen (Quelle `item` mit Slot `Jewel <Knoten-Id>`), aber nur
-  in einem Socket, dessen Passive vergeben ist, wie in PoBs eigener Rechnung. Nicht
-  nachgebildet sind PoBs Jewel-Limits (`item.limit`): Zeilen eines von PoB wegen des
-  Limits ignorierten Jewels werden trotzdem gemeldet (zu vorsichtig, nie zu wenig).
+  Es zählt nur, was PoBs eigene Rechnung anwendet (Liste der angewendeten Items der
+  Rechenumgebung, dazu aktive Flasks und Charms): nicht das Item des inaktiven
+  Waffen-Sets, nicht `Ring 3` ohne Zusatzslot, nicht ein Jewel in einem Socket ohne
+  vergebenen Passive oder ohne Elternsockel, und nicht ein Jewel über seinem Limit
+  (`Limited to`). Ausnahme: Mit „Necromantic Talisman“ wirken die Mods des Amuletts auf die Minions und zählen weiter. Gesockelte Jewels heißen `Jewel <Knoten-Id>`.
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.

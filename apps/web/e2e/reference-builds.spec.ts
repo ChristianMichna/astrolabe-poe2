@@ -17,6 +17,13 @@ test.beforeEach(async ({ page }) => {
     const request = route.request();
     const answer = answerReferenceApi(request.method(), request.url());
     if (answer === undefined) return route.continue();
+    if (answer.bytes !== undefined) {
+      return route.fulfill({
+        status: answer.status,
+        body: answer.bytes,
+        contentType: answer.contentType ?? "application/octet-stream",
+      });
+    }
     return route.fulfill({ status: answer.status, json: answer.body });
   });
 });

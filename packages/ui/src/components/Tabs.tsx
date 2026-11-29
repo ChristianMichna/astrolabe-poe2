@@ -24,6 +24,11 @@ export interface TabsProps {
   readonly variant?: "underline" | "dial";
   /** Content in the centre of the dial (e.g. the key stat of the stage). */
   readonly dialCenter?: ReactNode;
+  /**
+   * Dial only: content under the dial, in the dial's column (e.g. the numbers of the current
+   * stage), so the column beside a long panel is not left empty. Stays in view with the dial.
+   */
+  readonly dialAside?: ReactNode;
   readonly className?: string;
 }
 
@@ -38,6 +43,7 @@ export function Tabs({
   label,
   variant = "underline",
   dialCenter,
+  dialAside,
   className,
 }: TabsProps) {
   const baseId = useId();
@@ -88,52 +94,63 @@ export function Tabs({
   const classes = ["ef-tabs", `ef-tabs--${variant}`, className].filter(Boolean).join(" ");
   const progress = items.length > 0 ? Math.max(activeIndex, 0) / items.length : 0;
 
+  const list = (
+    <div className={isDial ? "ef-tabs__dial" : undefined}>
+      {isDial ? <DialRings progress={progress} /> : null}
+      {isDial && dialCenter ? <div className="ef-tabs__dial-center">{dialCenter}</div> : null}
+      <div className="ef-tabs__list" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+        {items.map((item, index) => {
+          const selected = item.id === value;
+          const phase = selected ? "current" : index < activeIndex ? "done" : "upcoming";
+          return (
+            <button
+              key={item.id}
+              ref={(node) => {
+                if (node) tabRefs.current.set(item.id, node);
+                else tabRefs.current.delete(item.id);
+              }}
+              type="button"
+              role="tab"
+              id={`${baseId}-tab-${item.id}`}
+              aria-selected={selected}
+              aria-controls={`${baseId}-panel-${item.id}`}
+              tabIndex={item.id === focusableId ? 0 : -1}
+              disabled={item.disabled}
+              className={[
+                "ef-tabs__tab",
+                `ef-tabs__tab--${phase}`,
+                isDial ? `ef-tabs__tab--${dialSide(index, items.length)}` : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              style={isDial ? dialPosition(index, items.length) : undefined}
+              onClick={() => onChange(item.id)}
+            >
+              {isDial ? <span className="ef-tabs__mark" aria-hidden="true" /> : null}
+              <span className="ef-tabs__label">
+                {isDial ? (
+                  <span className="ef-tabs__numeral">{toNumeral(index + 1)} · </span>
+                ) : null}
+                {item.label}
+              </span>
+              {item.hint ? <span className="ef-tabs__hint">{item.hint}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   return (
     <div className={classes}>
-      <div className={isDial ? "ef-tabs__dial" : undefined}>
-        {isDial ? <DialRings progress={progress} /> : null}
-        {isDial && dialCenter ? <div className="ef-tabs__dial-center">{dialCenter}</div> : null}
-        <div className="ef-tabs__list" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
-          {items.map((item, index) => {
-            const selected = item.id === value;
-            const phase = selected ? "current" : index < activeIndex ? "done" : "upcoming";
-            return (
-              <button
-                key={item.id}
-                ref={(node) => {
-                  if (node) tabRefs.current.set(item.id, node);
-                  else tabRefs.current.delete(item.id);
-                }}
-                type="button"
-                role="tab"
-                id={`${baseId}-tab-${item.id}`}
-                aria-selected={selected}
-                aria-controls={`${baseId}-panel-${item.id}`}
-                tabIndex={item.id === focusableId ? 0 : -1}
-                disabled={item.disabled}
-                className={[
-                  "ef-tabs__tab",
-                  `ef-tabs__tab--${phase}`,
-                  isDial ? `ef-tabs__tab--${dialSide(index, items.length)}` : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                style={isDial ? dialPosition(index, items.length) : undefined}
-                onClick={() => onChange(item.id)}
-              >
-                {isDial ? <span className="ef-tabs__mark" aria-hidden="true" /> : null}
-                <span className="ef-tabs__label">
-                  {isDial ? (
-                    <span className="ef-tabs__numeral">{toNumeral(index + 1)} · </span>
-                  ) : null}
-                  {item.label}
-                </span>
-                {item.hint ? <span className="ef-tabs__hint">{item.hint}</span> : null}
-              </button>
-            );
-          })}
+      {isDial ? (
+        <div className="ef-tabs__side">
+          {list}
+          {dialAside ? <div className="ef-tabs__aside">{dialAside}</div> : null}
         </div>
-      </div>
+      ) : (
+        list
+      )}
       {active ? (
         <div
           role="tabpanel"

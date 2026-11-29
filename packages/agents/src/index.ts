@@ -8,6 +8,7 @@ export {
   withMinionStats,
   type MinionStatsConfig,
 } from "./minion-stats.js";
+export { gemLevelFits, highestUsableGemLevel, type AttributeTotals } from "./gem-levels.js";
 export {
   defineTask,
   type AnyTaskSpec,
@@ -25,6 +26,7 @@ export type {
   CatalogQuery,
   CraftSimPort,
   PricePort,
+  SynergyPort,
   ProgressionPort,
   ProgressionRequest,
   ProgressionStageTree,
@@ -49,6 +51,7 @@ export {
 export { requestContext, requestView } from "./stages/context.js";
 export {
   GemSetupSubmission,
+  gemLevelFindings,
   S5_GEMS_KEY,
   S5_STEER_KEY,
   S5_TARGET_KEY,
@@ -112,3 +115,11 @@ export {
   type MemberPlacer,
   type Placed,
 } from "./synergy-discovery.js";
+export {
+  MeasuredSynergy,
+  S7_SYNERGY_KEY,
+  SynergyScan,
+  synergyContext,
+  synergyJob,
+  synergyStepOf,
+} from "./stages/s7-synergy.js";

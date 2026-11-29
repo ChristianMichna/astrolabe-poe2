@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GamePatchNotice, parseDataReleaseId } from "@astrolabe/contracts";
 
 export const watchConfigSchema = z
   .object({
@@ -11,6 +12,20 @@ export const watchConfigSchema = z
     pinPattern: z.string().min(1),
     /** Every request ends as an error after this long. */
     requestTimeoutSeconds: z.int().positive(),
+    /** Where the watcher publishes the game patch notice for the app (contract GamePatchNotice). */
+    notice: z
+      .object({
+        $comment: z.string().optional(),
+        /** Tag of the pre-release that carries the notice; never a data release tag. */
+        releaseTag: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]*$/)
+          .refine((t) => !t.startsWith("data-"), { message: "must not be a data release tag" }),
+        assetName: z.string().regex(/^[a-z][a-z0-9-]*\.json$/),
+        /** The notice is uploaded again at least this often even when nothing changed. */
+        refreshHours: z.int().positive(),
+      })
+      .strict(),
   })
   .strict();
 export type WatchConfig = z.infer<typeof watchConfigSchema>;
@@ -166,3 +181,52 @@ export const EXIT_NOTHING_TO_DO = 0;
 export const EXIT_SOMETHING_TO_DO = 3;
 export const exitCodeFor = (report: WatchReport): number =>
   report.findings.length > 0 ? EXIT_SOMETHING_TO_DO : EXIT_NOTHING_TO_DO;
+
+/** Orders data release ids by game version (numeric, per part), then revision. */
+function compareReleaseIds(a: string, b: string): number {
+  const x = parseDataReleaseId(a);
+  const y = parseDataReleaseId(b);
+  const xs = x.gameVersion.split(".").map(Number);
+  const ys = y.gameVersion.split(".").map(Number);
+  for (let i = 0; i < Math.max(xs.length, ys.length); i += 1) {
+    const diff = (xs[i] ?? 0) - (ys[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return x.revision - y.revision;
+}
+
+const newest = (ids: readonly string[]): string | undefined =>
+  ids.reduce<string | undefined>(
+    (best, id) => (best === undefined || compareReleaseIds(id, best) > 0 ? id : best),
+    undefined,
+  );
+
+export interface NoticeInput {
+  gamePatch: string;
+  /** Ids of the published data releases. */
+  dataReleaseIds: readonly string[];
+  pob: WatchInput["pob"];
+  checkedAt: string;
+}
+
+/**
+ * The notice the app reads (contract GamePatchNotice): which patch is out and whether the data
+ * releases cover it. Same rule as `decide`; validated against the contract, so a broken notice
+ * fails the watcher instead of reaching the app.
+ */
+export function patchNoticeOf(input: NoticeInput): GamePatchNotice {
+  const forPatch = newest(
+    input.dataReleaseIds.filter((id) => parseDataReleaseId(id).gameVersion === input.gamePatch),
+  );
+  const latest = newest(input.dataReleaseIds);
+  const newPob = input.pob.latestSha !== input.pob.pinnedSha;
+  return GamePatchNotice.parse({
+    schemaVersion: 1,
+    checkedAt: input.checkedAt,
+    gamePatch: input.gamePatch,
+    state: forPatch !== undefined ? "covered" : newPob ? "awaiting-data-release" : "awaiting-pob",
+    ...(forPatch === undefined ? {} : { dataReleaseForPatch: forPatch }),
+    ...(latest === undefined ? {} : { latestDataRelease: latest }),
+    latestPobRelease: input.pob.latestTag,
+  });
+}

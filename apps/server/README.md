@@ -55,6 +55,7 @@ weiterzuführen.
 | `POST`  | `/api/runs/:runId/interventions` | `UserIntervention` (Variante wählen, sperren, ablehnen, Pause, Antwort, Stufe neu)                                                                   |
 | `GET`   | `/api/runs/:runId/candidates`    | `CandidateComparisonView`: Kandidaten (S2), Messungen (S3), Namen, Ergebnisse, gewählte Variante (S4); eine gespeicherte Auswahl eines nicht gelisteten Kandidaten steht als `selection:<key>` in `unresolved`; 404 unbekannt, 400 (`invalid_request`) bei beschädigtem S2/S3/S4-Ergebnis (nennt den Ergebnis-Schlüssel) oder nicht zusammenpassenden Ergebnissen (nennt die betroffenen Felder der Sicht) |
 | `GET`   | `/api/runs/:runId/events`        | SSE, `id` = `seq` des Laufs; `Last-Event-ID` spielt Verpasstes nach                                                                                  |
+| `GET`   | `/api/runs/:runId/timing`        | wohin die Zeit ging: Client-, Prüf-, Job-, Spieler-Wartezeit je Versuch und gesamt; ein fehlendes Feld heißt nicht gemessen |
 
 Schutz:
 
@@ -196,7 +197,7 @@ zum Ende mit "wait" (Long-Poll wie beim Warten auf den Nutzer); das Ergebnis
 wird danach wie ein Server-Schritt gespeichert, ein Fehler beendet den Lauf mit
 `job_failed`. Ein Job ohne Gedächtnis im Record startet nach einem Neustart
 beim nächsten `forge_next` neu; ein `redoStage` während des Laufs verwirft die
-Antwort des alten Jobs. Ein Job, der länger als `jobTimeoutMinutes` (`config/forge/forge.json`) läuft, beendet den Lauf mit `job_failed`; die späte Antwort wird verworfen, ein Abbruch der Rechnung selbst gibt es noch nicht. Beim Beenden des Servers (`stopJobs`, vor dem Schließen des
+Antwort des alten Jobs. Ein Job, der länger als `jobTimeoutMinutes` (`config/forge/forge.json`) läuft, beendet den Lauf mit `job_failed`; die späte Antwort wird verworfen, ein Abbruch der Rechnung selbst gibt es noch nicht. Meldet ein Job Fortschritt (die Baumsuchen S3/S5/S6 melden nach jedem Auswertungs-Batch über `ctx.progress`, der Optimizer über `onProgress`), gilt stattdessen die Leerlauffrist `jobIdleTimeoutMinutes` und die Obergrenze `jobMaxMinutes`, gerechnet ab Jobstart. Lange Messungen zwischen den Batches zählen als Leerlauf. Beim Beenden des Servers (`stopJobs`, vor dem Schließen des
 Pools) werden laufende Jobs verworfen, ohne den Lauf als fehlgeschlagen zu speichern; der Job
 startet beim nächsten Planen neu. Ein Lauf, der an einem Job scheiterte (`job_failed`), setzt der
 Spieler mit `resume` fort (der Job läuft neu); nach `job_failed`, `returns_exhausted` oder
@@ -228,6 +229,19 @@ Stufe auf das höchste Level, dessen Level-Anforderung aus den Katalogstufen des
 Charakterlevel der Stufe erfüllt (nie über dem Ziellevel). Ein Gem, das in der Stufe noch nicht
 nutzbar ist, behält sein niedrigstes Level, damit G3 es benennen kann. Die Berechnungen der Stufen
 laufen mit diesen Leveln.
+
+Das S3-Skelett (`PobSkeleton.evaluate`) startet jedes Gem auf der höchsten Katalogstufe, die
+`s3.level` erlaubt (höchstens `maxGemLevel` aus `config/agents/stages.json`). Danach misst PoB
+die Attribute: `fitGemLevelsToAttributes` senkt jedes Gem auf die höchste Stufe, deren
+Katalog-Anforderung die gemessenen Summen erfüllen (`attributes`: Release-Id, PoB-Summe,
+PoB-Anforderung); meldet PoB danach noch eine Lücke, senkt `lowerGemsAskingFor` die Gems, die
+das fehlende Attribut verlangen, je eine Stufe. Bleibt eine Lücke, die kein Gem verursacht, schlägt
+S3 sichtbar fehl. Vorher sucht das Skelett die Ascendancy des Kandidaten (Punkte:
+`s3.ascendancyPoints`, sonst `passivePoints.ascendancy` der Release, `s3AscendancyPoints` in
+`start.ts`; fehlt beides, warnt der Start) und dann den Hauptbaum darauf; beide Suchen meiden
+Knoten, deren Mods PoB nicht rechnet (`s5.unsupportedMods`), und sehen die Passives aus den
+`keyEntities` des Kandidaten zuerst. Die Platzhalter-Waffe fällt nur heraus, wenn sie eine
+unerfüllte Attribut-Anforderung über den Stand ohne Waffe hebt.
 
 ## Respecs zwischen Stufen (F-06)
 
@@ -358,7 +372,7 @@ automatisch nach einem Patch.
   nach dem laufenden Guide, bevor er die Datenbank schließt.
 - Die Antwortform ist `GuidePatchStatusView` aus `@astrolabe/contracts` (0.16.0). Eine gespeicherte Zeile, die nicht zum Vertrag passt, erscheint als `internal`-Fehler dieses Guides.
 
-### Neu messen nach einem PoB-Update (contracts 0.33.0)
+### Neu messen nach einem PoB-Update (contracts 0.34.0)
 
 Wurde ein Guide mit einer anderen Path-of-Building-Version gemessen
 (`GuideMetadata.pobVersion`, `v` am Anfang zählt nicht) als die, mit der die App
@@ -471,6 +485,19 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
   nie als „unverändert": Die Notizen bleiben im alten Release, Log und Status nennen die Lücke.
   Der Ordner eines Vorgängers muss das Release enthalten, das sein Name nennt, und jeder Diff muss
   die beiden Releases verbinden.
+- **Kandidatenquelle**: Mit `synergyConfigPath` (`--synergy-config`, Standard
+  `config/synergy/candidates.json`) baut der Server die Quelle aus `packages/synergy`. Passen mehr
+  Kandidaten als `maxCandidates`, antwortet das Tool mit `invalid_request` und der Bitte, den
+  Filter einzuschränken. Andere Fehler der Quelle bleiben interne Fehler.
+- **Synergie-Messung in S7** (`SynergyPort` aus `packages/agents`): Mit
+  `synergyDiscoveryConfigPath` (`--synergy-discovery-config`, Standard
+  `config/synergy/discovery.json`, vor jedem Schreiben gelesen) bekommt der Lauf den Port. Urteile
+  nennen die Datei als `config/synergy/<Dateiname>`, nie den Installationspfad.
+  `SynergyService.candidatesFor` liefert die Kandidaten zu den Entitäten des Zielbuilds ohne
+  reine Hinweise (`pobSupport: none`, auch wenn die Quelle sie liefert), oder `unavailable` mit Grund ohne Index bzw. Quelle.
+  `SynergyStore.replaceMeasurements` ersetzt die Messungen des Laufs in einer Transaktion; doppelte Messungen
+  (Kandidat und Profil) sind ein Fehler. Nach
+  einem Redo von S5 zeigt `synergy_lookup` bis zur nächsten S7-Messung noch die alten Messungen.
 - Offen: ein Weg für Claude, Notizen einzureichen (Vertrag hat bisher nur `synergy.lookup`), ein
   Feld in `SynergyLookupOutput` für unvollständige Notizen (heute nur im Status),
-  `satisfiedKeys` aus dem Build, Anbindung von `packages/synergy` in `main.ts`/Desktop.
+  `satisfiedKeys` aus dem Build, Anbindung im Desktop (`apps/desktop`).

@@ -21,13 +21,13 @@ interface State {
   readonly problem: string | undefined;
 }
 
-const VERDICT: Record<PatchVerdict, { tone: BadgeTone; label: string }> = {
+export const VERDICT: Record<PatchVerdict, { tone: BadgeTone; label: string }> = {
   unaffected: { tone: "success", label: "Unaffected by the patch" },
   "needs-recalc": { tone: "warning", label: "Needs recalculation" },
   broken: { tone: "danger", label: "Broken: uses removed content" },
 };
 
-const REMEASURE_VERDICT: Record<RemeasureVerdict, { tone: BadgeTone; label: string }> = {
+export const REMEASURE_VERDICT: Record<RemeasureVerdict, { tone: BadgeTone; label: string }> = {
   current: { tone: "success", label: "Numbers unchanged" },
   outdated: { tone: "warning", label: "Numbers outdated" },
   failed: { tone: "danger", label: "Numbers could not be confirmed" },

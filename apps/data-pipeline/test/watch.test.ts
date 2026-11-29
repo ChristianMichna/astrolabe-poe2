@@ -5,12 +5,13 @@ import {
   bumpPlanOf,
   decide,
   exitCodeFor,
+  patchNoticeOf,
   pinNote,
   readPinnedCommit,
   renderReport,
   watchConfigSchema,
 } from "../src/watch/watch.ts";
-import { latestPobRelease, listDataGameVersions } from "../src/watch/github.ts";
+import { latestPobRelease, listDataGameVersions, listDataReleaseIds } from "../src/watch/github.ts";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -208,5 +209,78 @@ describe("bumpPlanOf", () => {
     expect(
       bumpPlanOf({ ...base, pob: { pinnedSha: SHA_A, latestTag: "v0.24.0", latestSha: SHA_B } }),
     ).toEqual({ tag: "v0.24.0", sha: SHA_B, branch: "pob-bump/v0.24.0" });
+  });
+});
+
+describe("game patch notice", () => {
+  const pob = { pinnedSha: SHA_A, latestTag: "v9.1.0", latestSha: SHA_A };
+  const checkedAt = "2026-11-28T23:17:00.000Z";
+  it("is covered by the newest data release of the announced patch", () => {
+    const notice = patchNoticeOf({
+      gamePatch: "9.8.10",
+      dataReleaseIds: ["poe2-9.8.9+r4", "poe2-9.8.10+r1", "poe2-9.8.10+r2"],
+      pob,
+      checkedAt,
+    });
+    expect(notice).toEqual({
+      schemaVersion: 1,
+      checkedAt,
+      gamePatch: "9.8.10",
+      state: "covered",
+      dataReleaseForPatch: "poe2-9.8.10+r2",
+      latestDataRelease: "poe2-9.8.10+r2",
+      latestPobRelease: "v9.1.0",
+    });
+  });
+  it("waits for PoB when no newer PoB release than the pin is out", () => {
+    const notice = patchNoticeOf({
+      gamePatch: "9.9.0",
+      dataReleaseIds: ["poe2-9.8.10+r2", "poe2-9.8.9+r4"],
+      pob,
+      checkedAt,
+    });
+    expect(notice.state).toBe("awaiting-pob");
+    expect(notice.dataReleaseForPatch).toBeUndefined();
+    expect(notice.latestDataRelease).toBe("poe2-9.8.10+r2");
+  });
+  it("waits for the data release when a newer PoB release is out", () => {
+    const notice = patchNoticeOf({
+      gamePatch: "9.9.0",
+      dataReleaseIds: [],
+      pob: { ...pob, latestSha: SHA_B },
+      checkedAt,
+    });
+    expect(notice.state).toBe("awaiting-data-release");
+    expect(notice.latestDataRelease).toBeUndefined();
+  });
+  it("fails instead of publishing a notice that breaks the contract", () => {
+    expect(() =>
+      patchNoticeOf({ gamePatch: "nine", dataReleaseIds: [], pob, checkedAt }),
+    ).toThrow();
+  });
+  it("lists data release ids like the app does", async () => {
+    const rel = (tag: string, extra: Record<string, unknown> = {}) => ({
+      tag_name: tag,
+      draft: false,
+      published_at: "2026-11-25T00:00:00Z",
+      assets: [
+        { name: `catalog-${tag.slice(5)}.tar.gz` },
+        { name: `catalog-${tag.slice(5)}.tar.gz.sha256` },
+      ],
+      ...extra,
+    });
+    const ids = await listDataReleaseIds(
+      async () =>
+        new Response(
+          JSON.stringify([
+            rel("data-poe2-9.8.10-r2"),
+            rel("data-poe2-9.9.0-r1", { draft: true }),
+            rel("game-patch-notice", { assets: [{ name: "game-patch-notice.json" }] }),
+          ]),
+        ),
+      "o/r",
+      5,
+    );
+    expect(ids).toEqual(["poe2-9.8.10+r2"]);
   });
 });

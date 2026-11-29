@@ -57,6 +57,25 @@ export const DesktopConfig = z.object({
     maxEntries: z.int().positive(),
     /** Temporary folders of interrupted installs older than this are removed at start. */
     leftoverMinAgeMinutes: z.int().nonnegative(),
+    /**
+     * Notice of the patch watcher (contract GamePatchNotice): same tag and file as
+     * config/data-pipeline/watch.json. Checked at the same interval as the data releases.
+     */
+    patchNotice: z
+      .object({
+        $comment: z.string().optional(),
+        enabled: z.boolean(),
+        /** Never a data release tag. */
+        releaseTag: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]*$/)
+          .refine((t) => !t.startsWith("data-"), { message: "must not be a data release tag" }),
+        assetName: z.string().regex(/^[a-z][a-z0-9-]*\.json$/),
+        maxBytes: z.int().positive(),
+        /** An older notice is shown as stale instead of being trusted. */
+        maxAgeHours: z.number().positive(),
+      })
+      .strict(),
   }),
 });
 export type DesktopConfig = z.infer<typeof DesktopConfig>;

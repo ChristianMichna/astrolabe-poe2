@@ -358,14 +358,14 @@ export const GuidePatchCheck = z
   .object({
     guideId: z.uuid(),
     /**
-     * The check of the catalog references against the release. Since 0.33.0 absent when the
+     * The check of the catalog references against the release. Since 0.34.0 absent when the
      * guide was built with this release and only the Path of Building version changed.
      */
     outcome: PatchCheckOutcome.optional(),
     /**
-     * Since 0.33.0: the stored numbers measured again, present when the guide was measured with
+     * Since 0.34.0: the stored numbers measured again, present when the guide was measured with
      * another Path of Building version than the app runs with. Absent: same version (or a check
-     * stored before 0.33.0).
+     * stored before 0.34.0).
      */
     remeasure: RemeasureOutcome.optional(),
     checkedAt: IsoDateTime,

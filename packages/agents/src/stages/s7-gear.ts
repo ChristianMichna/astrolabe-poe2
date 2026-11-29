@@ -171,6 +171,8 @@ export function gearTask(
   chosen: ArchetypeCandidate,
   target: TargetBuild,
   earlier: readonly { tier: string; gear: JsonValue }[],
+  /** What the synergy scan of S7 found (`synergyContext`). */
+  synergies: JsonValue,
 ): AnyTaskSpec {
   return defineTask<GearChoice>({
     key: gearKey(tier.id),
@@ -185,9 +187,10 @@ export function gearTask(
       requiredSlots: [...s7.requiredSlots],
       earlierTiers: earlier as unknown as JsonValue,
       targetBuild: JSON.parse(JSON.stringify(target)) as JsonValue,
+      synergies,
     },
     schema: GearChoice,
-    allowedTools: ["catalog_search", "catalog_get", "calc_evaluate"],
+    allowedTools: ["catalog_search", "catalog_get", "calc_evaluate", "synergy_lookup"],
     entities: (c) =>
       c.slots.flatMap((s, i) => [
         ...itemEntities(s.target).map((e) => ({ path: `/slots/${i}/target${e.path}`, ref: e.ref })),

@@ -149,6 +149,17 @@ describe("guide page", () => {
     expect(screen.getByRole("tab", { name: /Level 1–10/ })).toBeTruthy();
   });
 
+  it("puts the numbers of the chosen stage under the stage dial, outside the stage text", async () => {
+    vi.stubGlobal("fetch", () => json(view));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container } = render(<App />);
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    const numbers = container.querySelector("#guide-stages .ef-tabs__aside .stage__numbers");
+    expect(numbers?.textContent).toContain("Numbers");
+    const panel = container.querySelector("#guide-stages .ef-tabs__panel") as HTMLElement;
+    expect(within(panel).queryByText("Numbers")).toBeNull();
+  });
+
   it("shows an unavailable calculation as its stat name, never as a number", async () => {
     vi.stubGlobal("fetch", () => json({ ...view, results: {}, unresolved: ["calc:calc-1"] }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
@@ -372,7 +383,13 @@ describe("guide page", () => {
       ...view.results["calc-1"],
       unsupportedMods: ["Fixture item line", "Fixture passive line"],
       unsupportedModSources: [
-        { line: "Fixture item line", sources: [{ kind: "item", slot: "FixtureSlot" }] },
+        {
+          line: "Fixture item line",
+          sources: [
+            { kind: "item", slot: "FixtureSlot" },
+            { kind: "item", slot: "Jewel 7" },
+          ],
+        },
         {
           line: "Fixture passive line",
           sources: [
@@ -392,7 +409,11 @@ describe("guide page", () => {
       json({
         ...view,
         guide,
-        names: { ...view.names, "passiveNode:101": "Fixture Passive Name" },
+        names: {
+          ...view.names,
+          "passiveNode:101": "Fixture Passive Name",
+          "uniqueItem:Fixture Unique": "Fixture Unique Name",
+        },
         results: { "calc-1": sourced, "calc-old": old },
       }),
     );
@@ -400,8 +421,9 @@ describe("guide page", () => {
     render(<App />);
     expect(await screen.findByText("Not calculated")).toBeTruthy();
     expect(screen.getByText(/numbers of this stage leave\s+them out/)).toBeTruthy();
+    // An equipped item is named by its catalog name with its slot; a slot without an item stays a slot.
     expect(screen.getByText("Fixture item line").parentElement?.textContent).toContain(
-      "from item in FixtureSlot",
+      "from item Fixture Unique Name (FixtureSlot), item in Jewel 7",
     );
     const passive = screen.getByText("Fixture passive line").parentElement?.textContent;
     expect(passive).toContain("from passive Fixture Passive Name");
@@ -580,8 +602,20 @@ describe("guide page", () => {
         name: /Second stage/,
       }),
     );
-    expect(await screen.findByText(/Changes since Fixture stage/)).toBeTruthy();
-    expect(screen.getByText(/level 5 → 8/)).toBeTruthy();
+    expect(await screen.findByText(/Changes since Fixture stage are marked/)).toBeTruthy();
+    expect(screen.getByText(/Level 5 → 8/)).toBeTruthy();
+  });
+
+  it("leaves out the variants and troubleshooting sections when the guide has none", async () => {
+    vi.stubGlobal("fetch", () =>
+      json({ ...view, guide: { ...publishedGuide, variants: [], faq: [] } }),
+    );
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container } = render(<App />);
+    expect(await screen.findByText("Fixture rotation")).toBeTruthy();
+    expect(container.querySelector("#guide-variants")).toBeNull();
+    expect(container.querySelector("#guide-faq")).toBeNull();
+    expect(container.querySelector("#guide-playstyle")).not.toBeNull();
   });
 
   it("shows no gear for a guide of older game data and points to revalidation", async () => {

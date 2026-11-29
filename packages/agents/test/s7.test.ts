@@ -110,6 +110,7 @@ describe("S7 gear", () => {
         {} as never,
         { state: { items: [] } } as never,
         [],
+        { status: "notMeasured", note: "n" },
       );
     const checkCtx = (over: { ssf?: boolean; calc?: unknown; known?: boolean } = {}) =>
       ({

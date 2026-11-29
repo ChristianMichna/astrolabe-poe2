@@ -13,6 +13,7 @@ import {
 import { CalcResult } from "@astrolabe/contracts/calc";
 import { CalcId, CalcProfileId } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
+import { summarizeRunTiming } from "../engine/run-timing.js";
 import { UserIntervention } from "@astrolabe/contracts/forge";
 import {
   GuideCommentRequest,
@@ -587,6 +588,13 @@ export function createApp(options: AppOptions): FastifyInstance {
   app.get("/api/runs/:runId", async (request) => {
     const { runId } = RunParams.parse(request.params);
     return engine.view(runId);
+  });
+
+  // Where the time of a run went (client vs. server), derived from its events.
+  app.get("/api/runs/:runId/timing", async (request) => {
+    const { runId } = RunParams.parse(request.params);
+    await engine.view(runId); // 404 for an unknown run
+    return summarizeRunTiming(runId, engine.eventsAfter(runId, -1));
   });
 
   app.get("/api/runs/:runId/candidates", async (request) => {

@@ -29,6 +29,25 @@ export const StageConfig = z
         statMap: z.record(z.string().min(1), z.string().min(1)),
       })
       .optional(),
+    /**
+     * Highest gem level a build plans with (S3 and S5); levels above it come from item mods,
+     * which Path of Building adds itself. Each gem's own levels and requirements are catalog data.
+     */
+    maxGemLevel: z.int().positive(),
+    /**
+     * The attributes the release's requirements name (`Requirements.attributes` ids) with PoB's
+     * output names for the total and for the highest requirement of any item or gem. S3 fits the
+     * skeleton's gem levels to the totals PoB measures.
+     */
+    attributes: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          have: z.string().min(1),
+          need: z.string().min(1),
+        }),
+      )
+      .min(1),
     s1: z.object({
       /** Upper bound per list a profile may contain (keeps tasks small). */
       maxListItems: z.int().positive(),
@@ -38,8 +57,11 @@ export const StageConfig = z
       level: z.int().positive(),
       /** Passive points of the skeleton's tree: a deliberately small design budget of the quick evaluation, not the game's rule (S5 reads that from the release). */
       passivePoints: z.int().positive(),
-      /** Level of the main and support gems in the skeleton. */
-      gemLevel: z.int().positive(),
+      /**
+       * Ascendancy points of the skeleton: the candidates of a class differ in their ascendancy, so
+       * each skeleton takes its own ascendancy nodes. Absent: the release's ascendancy points.
+       */
+      ascendancyPoints: z.int().nonnegative().optional(),
       /** Support gems taken from the profile's candidates, in the profile's order. */
       supportCount: z.int().nonnegative(),
       /** Calc profiles every skeleton is measured with. */
@@ -85,6 +107,11 @@ export const StageConfig = z
          */
         unsupportedMods: z.enum(["avoid", "accept"]).default("avoid"),
         unsupportedMaxRounds: z.number().int().positive().default(4),
+        /**
+         * Refine rounds of the repeat searches after banning nodes (they start from the earlier tree,
+         * which is already refined). Absent = the optimizer's full `maxRefineRounds`.
+         */
+        warmRefineRounds: z.number().int().nonnegative().optional(),
       })
       .optional(),
     /**

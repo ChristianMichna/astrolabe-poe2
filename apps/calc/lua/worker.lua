@@ -429,19 +429,35 @@ local function collectUnsupported()
 			entry.sources[#entry.sources + 1] = source
 		end
 	end
+	-- Only items that PoB's own calculation applies count: its environment lists them by slot
+	-- (itemList; flasks and charms in their own tables). That leaves out what PoB skips: the
+	-- inactive weapon set, Ring 3 without its extra slot, a jewel in a socket whose passive is not
+	-- allocated or whose parent item has too few sockets, and a jewel over its limit.
+	local env = build.calcsTab and build.calcsTab.mainEnv
+	if not env or not env.player or not env.player.itemList then
+		fail("calc_failed", "Path of Building has no calculation environment to read the applied items from")
+	end
+	local activeSet = (build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.useSecondWeaponSet) and 2 or 1
 	for slotName, slot in pairs(build.itemsTab.slots or {}) do
-		local itemId = slot.selItemId
-		if slot.nodeId then
-			local specJewel = build.spec and build.spec.jewels and build.spec.jewels[slot.nodeId]
-			if specJewel and specJewel ~= 0 then
-				itemId = specJewel
+		-- PoB's own calculation takes the item of the slot, jewel sockets included.
+		local item = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId]
+		-- With the second weapon set active, PoB lists its swap slots under the main slot names.
+		local listedAs = tostring(slotName)
+		if slot.weaponSet == 2 and activeSet == 2 then
+			listedAs = listedAs:gsub(" Swap", "")
+		end
+		local applied = false
+		if item and (not slot.weaponSet or slot.weaponSet == activeSet) then
+			applied = env.player.itemList[listedAs] == item or env.flasks[item] or env.charms[item]
+			-- With the Necromantic Talisman keystone PoB takes the amulet out of itemList after the setup
+			-- (CalcPerform) and applies its mods to the minions instead; the mods still apply, so their
+			-- lines count. A weapon replaced by Energy Blade is not
+			-- applied by PoB (a generated item takes its place), so it does not count.
+			if not applied and env.talismanModList and slot.slotName == "Amulet" and item.type == "Amulet" then
+				applied = true
 			end
 		end
-		local item = itemId and itemId ~= 0 and build.itemsTab.items[itemId]
-		-- A jewel only counts in a socket whose passive is allocated, like PoB's own calculation
-		-- (PassiveSpec getItemForGrantedPassiveSlot); the slot name is "Jewel <nodeId>".
-		local active = not slot.nodeId or (build.spec and build.spec.allocNodes and build.spec.allocNodes[slot.nodeId])
-		if item and active then
+		if applied then
 			for _, listName in ipairs(MOD_LINE_LISTS) do
 				for _, modLine in ipairs(item[listName] or {}) do
 					if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
