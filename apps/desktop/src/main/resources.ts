@@ -23,6 +23,8 @@ export interface AppDirs {
   readonly optimizerConfigPath: string;
   /** Crafting simulator settings (`config/crafting/sim.json`). */
   readonly craftConfigPath: string;
+  /** Tolerances for measuring stored guides again after a Path of Building update (`config/calc/remeasure.json`). */
+  readonly remeasureConfigPath: string;
   /** Synergy candidate search settings (`config/synergy/candidates.json`). */
   readonly synergyConfigPath: string;
   /** Thresholds of the S7 synergy measurement (`config/synergy/discovery.json`). */
@@ -73,6 +75,7 @@ export function resolveAppDirs(opts: {
       : join(root, "apps", "calc", "lua", "worker.lua"),
     optimizerConfigPath: join(root, "config", "optimizer", "tree.json"),
     craftConfigPath: join(root, "config", "crafting", "sim.json"),
+    remeasureConfigPath: join(root, "config", "calc", "remeasure.json"),
     synergyConfigPath: join(root, "config", "synergy", "candidates.json"),
     synergyDiscoveryConfigPath: join(root, "config", "synergy", "discovery.json"),
     economyConfigPath: join(root, "config", "economy", "economy.json"),
