@@ -7,6 +7,8 @@ import type { Measured } from "@astrolabe/contracts/common";
 import { measuredState } from "../guide/measured";
 import { priceLabel, priceState } from "../guide/price";
 import { RichTextView, nameOf } from "../guide/RichTextView";
+import { EntityMention } from "../guide/EntityMention";
+import { Fragment } from "react";
 import { Bullets } from "./GuideText";
 
 /*
@@ -78,12 +80,18 @@ function missingReasons(plan: CraftingPlan): string[] {
 }
 
 function StepNode({ step, view }: { step: CraftStep; view: GuideView }) {
-  const actions = step.actionIds.map((id) => nameOf(view, { kind: "craftingAction", id }) ?? id);
   return (
     <li className="craft-step">
       <div className="craft-step__card">
         <p className="craft-step__order">Step {step.order + 1}</p>
-        <h3>{actions.join(" + ")}</h3>
+        <h3>
+          {step.actionIds.map((id, i) => (
+            <Fragment key={`${i}-${id}`}>
+              {i > 0 ? " + " : null}
+              <EntityMention view={view} entity={{ kind: "craftingAction", id }} />
+            </Fragment>
+          ))}
+        </h3>
         <p>
           <RichTextView text={step.goal} view={view} />
         </p>

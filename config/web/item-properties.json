@@ -1,5 +1,5 @@
 {
-  "$comment": "How the app shows the base properties of an item on its hover card (GuideItemCard.baseProperties). Property ids are the catalog's (Path of Building's base data); labels are display text only. A property not listed here is not shown; a value of 0 is not shown. Formats: number, percent, seconds, range (min and max property). Attribute labels name the release's attribute ids in requirements.",
+  "$comment": "How the app shows the base properties of an item on its hover card (GuideItemCard.baseProperties). Property ids are the catalog's (Path of Building's base data); labels are display text only. A property not listed here gets no line (the card counts such values in its note); a value of 0 means the base does not have it and gets no line, while a range keeps a 0 end (0–5). Formats: number, percent, seconds, range (min and max property). Attribute labels name the release's attribute ids in requirements.",
   "version": "item-properties-1",
   "properties": [
     {
