@@ -88,6 +88,7 @@ export { qualityKey, rubricFindings } from "./stages/s10-quality.js";
 export { draftEntities, GuideDraft, runGates } from "./stages/s10-validate.js";
 export { gearKey } from "./stages/s7-gear.js";
 export { commentEffect, type CommentEffect } from "./section-dependents.js";
+export { isGuideSectionKey } from "./stages/s9-guide.js";
 export { craftDetailKey, slotDetailKey, stageDetailKey } from "./stages/s9-detail.js";
 export { slotSlug } from "./stages/s8-craft.js";
 export {
