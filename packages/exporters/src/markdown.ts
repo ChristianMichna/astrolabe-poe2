@@ -33,7 +33,7 @@ const RESPEC_SKIP_TEXT: Readonly<Record<RespecSkipReason, string>> = {
 const RESPEC_DECLINE_TEXT: Readonly<Record<RespecDeclineReason, string>> = {
   gain_below_threshold: "the gain stays below the threshold for this stage",
   score_not_better: "the re-pick does not improve the overall score",
-  adds_floor_violation: "the re-pick misses a minimum the nested tree meets",
+  adds_floor_violation: "the re-pick misses a minimum the current tree meets",
   refund_too_large: "the re-pick would refund more points than allowed",
 };
 
@@ -102,11 +102,11 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
       .join("; ");
     const gain =
       d.gain.status === "ok"
-        ? `${signed(d.gain.value)} (derived, ${d.gain.source.formula} ${d.gain.source.formulaVersion})`
-        : measured(d.gain, formatRatio);
+        ? `${signedPercent(d.gain.value)} (derived, ${d.gain.source.formula} ${d.gain.source.formulaVersion})`
+        : measured(d.gain, signedPercent);
     return (
-      `Respec considered but the tree stays nested: ${reasons}. ` +
-      `The re-pick would have refunded ${refunds}; this stage keeps them. ` +
+      `Respec considered but this stage keeps the previous tree: ${reasons}. ` +
+      `The re-pick would have refunded ${refunds}. ` +
       `${d.metric} from Path of Building: ${compared}. Gain of the re-pick on ${d.metric}: ${gain}.`
     );
   };
@@ -263,6 +263,17 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
 function percent(chance: number): string {
   const p = chance * 100;
   return p > 0 && p < 0.1 ? "< 0.1%" : `${formatNumber(p)}%`;
+}
+
+/**
+ * A relative change as a signed percentage, like `percent`: a real value that rounds to zero is
+ * shown as "< +0.1%" or "> -0.1%", never as 0.
+ */
+function signedPercent(ratio: number): string {
+  const p = ratio * 100;
+  if (p > 0 && p < 0.1) return "< +0.1%";
+  if (p < 0 && p > -0.1) return "> -0.1%";
+  return `${p > 0 ? "+" : ""}${formatNumber(p)}%`;
 }
 
 function formatNumber(n: number): string {

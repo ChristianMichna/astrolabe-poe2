@@ -364,7 +364,7 @@ describe("guideToMarkdown", () => {
     const line = (md: string): string | undefined =>
       md.split("\n").find((l) => l.startsWith("Respec considered"));
 
-    it("says why the tree stays nested, with refunds, both measurements and the derived gain", () => {
+    it("says why the stage keeps the previous tree, with refunds, both measurements and the derived gain", () => {
       const g = withStages(
         stage("a"),
         stage("b", {
@@ -376,10 +376,10 @@ describe("guideToMarkdown", () => {
         }),
       );
       expect(line(guideToMarkdown(g, resolvers))).toBe(
-        "Respec considered but the tree stays nested: the gain stays below the threshold for this stage; the re-pick would refund more points than allowed. " +
-          "The re-pick would have refunded Name of n1, Name of n2; this stage keeps them. " +
+        "Respec considered but this stage keeps the previous tree: the gain stays below the threshold for this stage; the re-pick would refund more points than allowed. " +
+          "The re-pick would have refunded Name of n1, Name of n2. " +
           "CombinedDPS from Path of Building: boss: this stage 1,000, re-pick 1,012.5; mapping: this stage 1,000, re-pick failed (PoB crashed). " +
-          "Gain of the re-pick on CombinedDPS: +0.0125 (derived, respec.gain 1).",
+          "Gain of the re-pick on CombinedDPS: +1.25% (derived, respec.gain 1).",
       );
     });
 
@@ -390,10 +390,10 @@ describe("guideToMarkdown", () => {
       };
       const uncal = withStages(
         stage("a"),
-        stage("b", { ...declined({ status: "uncalibrated", reason: "no nested calc" }), calcs }),
+        stage("b", { ...declined({ status: "uncalibrated", reason: "no stage calc" }), calcs }),
       );
       expect(line(guideToMarkdown(uncal, resolvers))).toMatch(
-        /Gain of the re-pick on CombinedDPS: uncalibrated \(no nested calc\)\.$/,
+        /Gain of the re-pick on CombinedDPS: uncalibrated \(no stage calc\)\.$/,
       );
       const failed = withStages(
         stage("a"),
@@ -404,6 +404,55 @@ describe("guideToMarkdown", () => {
       );
       expect(line(guideToMarkdown(failed, resolvers))).toMatch(
         /Gain of the re-pick on CombinedDPS: failed \(division by zero\)\.$/,
+      );
+    });
+
+    it("names every reason, a failed calculation of the stage and a gain that rounds to zero", () => {
+      const g = withStages(
+        stage("a"),
+        stage("b", {
+          respecDeclined: {
+            reasons: [
+              "gain_below_threshold",
+              "score_not_better",
+              "adds_floor_violation",
+              "refund_too_large",
+            ],
+            metric: "CombinedDPS",
+            refunds: ["n1"],
+            alternative: { calcs: { boss: { status: "ok", calcId: "alt-b" } } },
+            gain: { ...okGain, value: 0.00004 },
+          },
+          calcs: {
+            boss: { status: "failed", error: { code: "pob", message: "stage calc broke" } },
+          },
+        }),
+      );
+      expect(line(guideToMarkdown(g, resolvers))).toBe(
+        "Respec considered but this stage keeps the previous tree: the gain stays below the threshold for this stage; " +
+          "the re-pick does not improve the overall score; the re-pick misses a minimum the current tree meets; " +
+          "the re-pick would refund more points than allowed. The re-pick would have refunded Name of n1. " +
+          "CombinedDPS from Path of Building: boss: this stage failed (stage calc broke), re-pick 1,012.5. " +
+          "Gain of the re-pick on CombinedDPS: < +0.1% (derived, respec.gain 1).",
+      );
+      const worse = withStages(
+        stage("a"),
+        stage("b", {
+          ...declined({ ...okGain, value: -0.00004 }),
+          calcs: {
+            boss: { status: "ok", calcId: "calc-b" },
+            mapping: { status: "ok", calcId: "calc-b" },
+          },
+        }),
+      );
+      expect(line(guideToMarkdown(worse, resolvers))).toMatch(/CombinedDPS: > -0\.1% \(derived/);
+    });
+
+    it("fails the export when the stage lacks a profile the re-pick was measured with", () => {
+      // the contract forbids it; the exporter still lists it instead of printing a gap
+      const g = withStages(stage("a"), stage("b", declined(okGain)));
+      expect(() => guideToMarkdown(g, resolvers)).toThrow(
+        /1 reference\(s\) could not be resolved: calcProfile:mapping$/,
       );
     });
 
