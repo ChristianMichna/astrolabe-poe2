@@ -13298,7 +13298,7 @@
                       ]
                     }
                   },
-                  "requirements": {
+                  "baseRequirements": {
                     "type": "object",
                     "properties": {
                       "level": {
@@ -13322,6 +13322,13 @@
                         }
                       }
                     }
+                  },
+                  "variantName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "variantLinesOmitted": {
+                    "type": "boolean"
                   },
                   "implicits": {
                     "type": "array",
@@ -13462,7 +13469,7 @@
                       ]
                     }
                   },
-                  "requirements": {
+                  "baseRequirements": {
                     "type": "object",
                     "properties": {
                       "level": {
@@ -13486,6 +13493,13 @@
                         }
                       }
                     }
+                  },
+                  "variantName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "variantLinesOmitted": {
+                    "type": "boolean"
                   },
                   "implicits": {
                     "type": "array",
@@ -13628,7 +13642,7 @@
                         ]
                       }
                     },
-                    "requirements": {
+                    "baseRequirements": {
                       "type": "object",
                       "properties": {
                         "level": {
@@ -13652,6 +13666,13 @@
                           }
                         }
                       }
+                    },
+                    "variantName": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "variantLinesOmitted": {
+                      "type": "boolean"
                     },
                     "implicits": {
                       "type": "array",
@@ -13827,7 +13848,7 @@
                       ]
                     }
                   },
-                  "requirements": {
+                  "baseRequirements": {
                     "type": "object",
                     "properties": {
                       "level": {
@@ -13851,6 +13872,13 @@
                         }
                       }
                     }
+                  },
+                  "variantName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "variantLinesOmitted": {
+                    "type": "boolean"
                   },
                   "implicits": {
                     "type": "array",
@@ -14115,18 +14143,33 @@
                 "type": "string",
                 "minLength": 1
               },
-              "notables": {
+              "nodes": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "minLength": 1
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "nodeKind": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "description": "Classification id defined by the data release (not a fixed enum)"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "nodeKind"
+                  ]
                 }
               }
             },
             "required": [
               "kind",
               "name",
-              "notables"
+              "nodes"
             ]
           },
           {

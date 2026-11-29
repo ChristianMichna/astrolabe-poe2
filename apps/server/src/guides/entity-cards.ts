@@ -39,7 +39,53 @@ const splitLines = (text: string | undefined): string[] =>
     .map((l) => l.trim())
     .filter((l) => l !== "");
 
-/** The highest level the guide's plan uses each gem at, over all stages and skill setups. */
+/** What a card needs beyond the catalog: the guide's plan and where problems are reported. */
+export interface CardContext {
+  /** Highest planned level per gem id (see `guideGemLevels`). */
+  readonly gemLevels: ReadonlyMap<string, number>;
+  /** The variant the gear plan uses per unique id, if it names one. */
+  readonly uniqueVariants: ReadonlyMap<string, string>;
+  /** The crafting action whose item a base item is (a currency), if any. */
+  readonly actionOfItem: (baseItemId: string) => string | undefined;
+  /** Catalog references a card needed but could not read (`GuideView.unresolved`). */
+  readonly unresolved: Set<string>;
+}
+
+/** The context of the cards of one guide. */
+export function cardContext(
+  guide: PublishedGuide,
+  catalog: CatalogPort,
+  unresolved: Set<string>,
+): CardContext {
+  const uniqueVariants = new Map<string, string>();
+  for (const tier of guide.gear.tiers) {
+    for (const slot of tier.slots) {
+      for (const spec of [slot.target, slot.minimum, ...slot.alternatives]) {
+        if (spec?.kind === "unique" && spec.variantId !== undefined)
+          uniqueVariants.set(spec.uniqueId, spec.variantId);
+      }
+    }
+  }
+  // Read the crafting actions only when a base item card asks for them.
+  let actionsByItem: Map<string, string> | undefined;
+  const actionOfItem = (baseItemId: string): string | undefined => {
+    if (actionsByItem === undefined) {
+      actionsByItem = new Map();
+      for (const entry of catalog.list("craftingAction")) {
+        const action = CraftingAction.safeParse(entry.entity);
+        if (action.success && action.data.itemId !== undefined)
+          actionsByItem.set(action.data.itemId, action.data.id);
+      }
+    }
+    return actionsByItem.get(baseItemId);
+  };
+  return { gemLevels: guideGemLevels(guide), uniqueVariants, actionOfItem, unresolved };
+}
+
+/**
+ * The highest level the plan's skill setups (progression stages) use each gem at. Gems the plan
+ * names elsewhere only fall back to their first level, marked as such on the card.
+ */
 export function guideGemLevels(guide: PublishedGuide): Map<string, number> {
   const levels = new Map<string, number>();
   for (const stage of guide.progression.stages) {
@@ -71,26 +117,62 @@ function gemCard(gem: Gem, planned: number | undefined): GuideEntityCard {
   };
 }
 
-/** The hover card of one entity, or undefined when the catalog cannot describe it. */
+/** Kinds that always have a card when the catalog has the entity. */
+const CARD_KINDS: ReadonlySet<EntityKind> = new Set([
+  "baseItem",
+  "uniqueItem",
+  "gem",
+  "passiveNode",
+  "mod",
+  "ascendancy",
+  "craftingAction",
+  "characterClass",
+]);
+
+/**
+ * The hover card of one entity, or undefined for a kind without cards. When the catalog has the
+ * name but its entry cannot be read as such, the entity is listed in `context.unresolved`, so a
+ * broken catalog is visible and never looks like an entity without a card.
+ */
 export function entityCard(
   catalog: CatalogPort,
   kind: EntityKind,
   id: string,
-  gemLevels: ReadonlyMap<string, number>,
+  context: CardContext,
 ): GuideEntityCard | undefined {
+  if (!CARD_KINDS.has(kind)) return undefined;
+  const card = buildCard(catalog, kind, id, context);
+  if (card === undefined) context.unresolved.add(`${kind}:${id}`);
+  return card;
+}
+
+function buildCard(
+  catalog: CatalogPort,
+  kind: EntityKind,
+  id: string,
+  context: CardContext,
+): GuideEntityCard | undefined {
+  const { unresolved } = context;
   switch (kind) {
     case "baseItem": {
+      const action = context.actionOfItem(id);
+      if (action !== undefined) return buildCard(catalog, "craftingAction", action, context);
       const base = entityOf(catalog, kind, id, BaseItem);
-      const item = base && plainBaseCard(base, catalog);
-      return item ? { kind: "item", item } : undefined;
+      return base && { kind: "item", item: plainBaseCard(base, catalog, unresolved) };
     }
     case "uniqueItem": {
-      const item = itemCard(ItemSpec.parse({ kind: "unique", uniqueId: id }), catalog, new Set());
-      return item ? { kind: "item", item } : undefined;
+      const variantId = context.uniqueVariants.get(id);
+      const spec = ItemSpec.parse({
+        kind: "unique",
+        uniqueId: id,
+        ...(variantId === undefined ? {} : { variantId }),
+      });
+      const item = itemCard(spec, catalog, unresolved);
+      return item === null ? undefined : { kind: "item", item };
     }
     case "gem": {
       const gem = entityOf(catalog, kind, id, Gem);
-      return gem && gemCard(gem, gemLevels.get(id));
+      return gem && gemCard(gem, context.gemLevels.get(id));
     }
     case "passiveNode": {
       const node = entityOf(catalog, kind, id, PassiveNode);
@@ -99,6 +181,8 @@ export function entityCard(
         node.ascendancyId === undefined
           ? undefined
           : entityOf(catalog, "ascendancy", node.ascendancyId, Ascendancy);
+      if (node.ascendancyId !== undefined && ascendancy === undefined)
+        unresolved.add(`ascendancy:${node.ascendancyId}`);
       return {
         kind: "passiveNode",
         name: node.name,
@@ -125,15 +209,17 @@ export function entityCard(
       const asc = entityOf(catalog, kind, id, Ascendancy);
       if (asc === undefined) return undefined;
       const cls = entityOf(catalog, "characterClass", asc.classId, CharacterClass);
-      const notables = asc.nodeIds
-        .map((n) => entityOf(catalog, "passiveNode", n, PassiveNode))
-        .filter((n): n is PassiveNode => n !== undefined && n.kind === "notable")
-        .map((n) => n.name);
+      if (cls === undefined) unresolved.add(`characterClass:${asc.classId}`);
+      const nodes = asc.nodeIds.flatMap((n) => {
+        const node = entityOf(catalog, "passiveNode", n, PassiveNode);
+        if (node === undefined) unresolved.add(`passiveNode:${n}`);
+        return node === undefined ? [] : [{ name: node.name, nodeKind: node.kind }];
+      });
       return {
         kind: "ascendancy",
         name: asc.name,
         ...(cls === undefined ? {} : { className: cls.name }),
-        notables,
+        nodes,
       };
     }
     case "craftingAction": {

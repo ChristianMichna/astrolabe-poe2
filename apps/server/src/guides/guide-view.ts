@@ -13,7 +13,7 @@ import { collectCalcIds } from "@astrolabe/contracts/guide";
 import { collectGuideRefs } from "@astrolabe/revalidate";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
-import { entityCard, guideGemLevels } from "./entity-cards.js";
+import { cardContext, entityCard } from "./entity-cards.js";
 
 /** One modifier line with its catalog text; an unknown mod is listed in `unresolved`. */
 function modLine(catalog: CatalogPort, modId: string, unresolved: Set<string>): GuideItemLine {
@@ -49,15 +49,21 @@ export function itemCard(
     const unique = lookup("uniqueItem", spec.uniqueId, UniqueItem);
     const base = unique && lookup("baseItem", unique.baseItemId, BaseItem);
     if (unique === undefined || base === undefined) return null;
+    // Without a chosen variant, only the lines every variant has are the unique's for sure.
+    const variant = unique.variants.find((v) => v.id === spec.variantId);
+    if (spec.variantId !== undefined && variant === undefined)
+      unresolved.add(`uniqueVariant:${unique.id}:${spec.variantId}`);
+    const omitted = spec.variantId === undefined && unique.variants.length > 0;
     const lines = unique.mods.filter(
       (m) =>
-        spec.variantId === undefined ||
         m.variantIds === undefined ||
-        m.variantIds.includes(spec.variantId),
+        (spec.variantId !== undefined && m.variantIds.includes(spec.variantId)),
     );
     return {
       kind: "unique",
       name: unique.name,
+      ...(variant === undefined ? {} : { variantName: variant.name }),
+      ...(omitted ? { variantLinesOmitted: true } : {}),
       baseName: base.name,
       ...(unique.icon === undefined ? {} : { icon: unique.icon }),
       itemClass: base.itemClass,
@@ -86,12 +92,16 @@ export function itemCard(
  * A base item on its own, as the game shows a plain drop: the release's first rarity (its plain
  * one) and no explicit modifiers. Without a rarity list in the release the card has no rarity.
  */
-export function plainBaseCard(base: BaseItem, catalog: CatalogPort): GuideItemCard {
+export function plainBaseCard(
+  base: BaseItem,
+  catalog: CatalogPort,
+  unresolved: Set<string>,
+): GuideItemCard {
   const plain = catalog.release?.rarities?.rarities[0];
   return {
     kind: "crafted",
     ...(plain === undefined ? {} : { rarityId: plain.id, rarityName: plain.name }),
-    ...baseCard(base, catalog, new Set()),
+    ...baseCard(base, catalog, unresolved),
     explicits: [],
   };
 }
@@ -101,13 +111,16 @@ function baseCard(
   base: BaseItem,
   catalog: CatalogPort,
   unresolved: Set<string>,
-): Omit<GuideItemCard, "kind" | "rarityId" | "rarityName" | "name" | "explicits"> {
+): Pick<
+  GuideItemCard,
+  "baseName" | "icon" | "itemClass" | "baseProperties" | "baseRequirements" | "implicits"
+> {
   return {
     baseName: base.name,
     ...(base.icon === undefined ? {} : { icon: base.icon }),
     itemClass: base.itemClass,
     baseProperties: base.properties,
-    requirements: base.requirements,
+    baseRequirements: base.requirements,
     implicits: base.implicitModIds.map((id) => modLine(catalog, id, unresolved)),
   };
 }
@@ -192,7 +205,7 @@ export async function buildGuideView(
   const unresolved = new Set<string>();
   const names: Record<string, string> = {};
   const entities: GuideView["entities"] = {};
-  const gemLevels = guideGemLevels(guide);
+  const context = current ? cardContext(guide, catalog, unresolved) : undefined;
   for (const ref of collectGuideRefs(guide)) {
     const key = `${ref.kind}:${ref.id}`;
     if (key in names || unresolved.has(key)) continue;
@@ -202,7 +215,7 @@ export async function buildGuideView(
       continue;
     }
     names[key] = name;
-    const card = entityCard(catalog, ref.kind, ref.id, gemLevels);
+    const card = context && entityCard(catalog, ref.kind, ref.id, context);
     if (card !== undefined) entities[key] = card;
   }
   const { results, missing } = await loadStoredResults(guide, calc);

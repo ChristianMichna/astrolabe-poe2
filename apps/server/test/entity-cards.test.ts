@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entityCard } from "../src/guides/entity-cards.js";
+import { entityCard, type CardContext } from "../src/guides/entity-cards.js";
 import type { CatalogPort } from "../src/ports/catalog.js";
 
 /* Fantasy entities; only the shape matters. */
@@ -40,6 +40,39 @@ const entities: Record<string, unknown> = {
     baseItemId: "FixBow",
     mods: [{ stats: [], text: "Fixture unique line" }],
   },
+  "uniqueItem:FixVariants": {
+    id: "FixVariants",
+    name: "Fixture Variants",
+    baseItemId: "FixBow",
+    mods: [
+      { stats: [], text: "Shared line" },
+      { stats: [], text: "Old line", variantIds: ["old"] },
+      { stats: [], text: "New line", variantIds: ["new"] },
+    ],
+    variants: [
+      { id: "old", name: "Old Fixture" },
+      { id: "new", name: "New Fixture" },
+    ],
+  },
+  "baseItem:FixOrbItem": {
+    id: "FixOrbItem",
+    name: "Fixture Orb",
+    itemClass: "fixture_currency_class",
+    tags: [],
+    requirements: {},
+    implicitModIds: [],
+    properties: {},
+  },
+  "baseItem:FixBroken": {
+    id: "FixBroken",
+    name: "Fixture Broken Base",
+    itemClass: "fixture_class",
+    tags: [],
+    requirements: {},
+    implicitModIds: ["MissingImplicit"],
+    properties: {},
+  },
+  "gem:FixBrokenGem": { id: "FixBrokenGem", name: "Fixture Broken Gem" },
   "gem:FixGem": {
     id: "FixGem",
     name: "Fixture Gem",
@@ -97,8 +130,18 @@ const catalog = {
   release: undefined,
 } as unknown as CatalogPort;
 
-const card = (kind: Parameters<typeof entityCard>[1], id: string, levels = new Map()) =>
-  entityCard(catalog, kind, id, levels);
+const context = (over: Partial<CardContext> = {}): CardContext => ({
+  gemLevels: new Map(),
+  uniqueVariants: new Map(),
+  actionOfItem: () => undefined,
+  unresolved: new Set(),
+  ...over,
+});
+const card = (
+  kind: Parameters<typeof entityCard>[1],
+  id: string,
+  levels: ReadonlyMap<string, number> = new Map(),
+) => entityCard(catalog, kind, id, context({ gemLevels: levels }));
 
 describe("entity cards", () => {
   it("describes a base item with its properties, requirements and implicit lines", () => {
@@ -108,7 +151,7 @@ describe("entity cards", () => {
       item: {
         baseName: "Fixture Bow",
         baseProperties: { "weapon.PhysicalMin": 3, "weapon.PhysicalMax": 9 },
-        requirements: { level: 7, attributes: { fix_dex: 11 } },
+        baseRequirements: { level: 7, attributes: { fix_dex: 11 } },
         icon: "assets/items/Fixture_Bow.png",
         implicits: [{ modId: "FixImplicit", text: "Fixture line one\nFixture line two" }],
         explicits: [],
@@ -123,7 +166,7 @@ describe("entity cards", () => {
     expect(c.item.name).toBe("Fixture Unique");
     expect(c.item.explicits).toEqual([{ text: "Fixture unique line" }]);
     expect(c.item.baseProperties).toEqual({ "weapon.PhysicalMin": 3, "weapon.PhysicalMax": 9 });
-    expect(c.item.requirements).toBeUndefined();
+    expect(c.item.baseRequirements).toBeUndefined();
   });
 
   it("shows a gem at the level the guide plans and counts stats without text", () => {
@@ -163,12 +206,15 @@ describe("entity cards", () => {
     expect(card("mod", "FixNoText")).toMatchObject({ lines: [], untranslated: 1, tier: 3 });
   });
 
-  it("lists only an ascendancy's notables and names its class", () => {
+  it("lists an ascendancy's nodes with their kinds and names its class", () => {
     expect(card("ascendancy", "FixAsc")).toEqual({
       kind: "ascendancy",
       name: "Fixture Ascendancy",
       className: "Fixture Class",
-      notables: ["Fixture Notable"],
+      nodes: [
+        { name: "Fixture Notable", nodeKind: "notable" },
+        { name: "Fixture Small", nodeKind: "small" },
+      ],
     });
   });
 
@@ -181,9 +227,89 @@ describe("entity cards", () => {
     });
   });
 
+  it("shows a unique's planned variant, or only the shared lines when none is chosen", () => {
+    const planned = entityCard(
+      catalog,
+      "uniqueItem",
+      "FixVariants",
+      context({ uniqueVariants: new Map([["FixVariants", "new"]]) }),
+    );
+    expect(planned).toMatchObject({
+      item: {
+        variantName: "New Fixture",
+        explicits: [{ text: "Shared line" }, { text: "New line" }],
+      },
+    });
+    const mentioned = card("uniqueItem", "FixVariants");
+    expect(mentioned).toMatchObject({
+      item: { variantLinesOmitted: true, explicits: [{ text: "Shared line" }] },
+    });
+  });
+
+  it("gives the item of a crafting action the action's card", () => {
+    const c = entityCard(
+      catalog,
+      "baseItem",
+      "FixOrbItem",
+      context({ actionOfItem: (id) => (id === "FixOrbItem" ? "FixOrb" : undefined) }),
+    );
+    expect(c).toMatchObject({ kind: "craftingAction", name: "Fixture Orb" });
+  });
+
+  it("lists what a card needed but could not read as unresolved", () => {
+    const ctx = context();
+    expect(entityCard(catalog, "baseItem", "FixBroken", ctx)?.kind).toBe("item");
+    expect(entityCard(catalog, "gem", "FixBrokenGem", ctx)).toBeUndefined();
+    expect([...ctx.unresolved].sort()).toEqual(["gem:FixBrokenGem", "mod:MissingImplicit"]);
+  });
+
   it("makes no card for what the catalog does not have", () => {
     expect(card("gem", "Missing")).toBeUndefined();
     expect(card("uniqueItem", "Missing")).toBeUndefined();
     expect(card("statTranslation", "FixImplicit")).toBeUndefined();
+  });
+});
+
+describe("guide view hover cards", () => {
+  it("gives every resolved entity of a guide a card under its name key, and only those", async () => {
+    const { buildGuideView } = await import("../src/guides/guide-view.js");
+    const { guide } = await import("./guide-fixture.js");
+    const { PublishedGuide } = await import("@astrolabe/contracts/guide");
+    const published = PublishedGuide.parse({
+      ...guide,
+      validation: { gates: [], completenessScore: 100, scoringConfigVersion: "1", passed: true },
+    });
+    const gem = (id: string, name: string) => ({
+      entity: {
+        id,
+        name,
+        kind: "fixture_kind",
+        tags: [],
+        levels: [{ level: 5, requirements: { attributes: {} }, stats: { a: 1 } }],
+      },
+      name,
+    });
+    const known: Record<string, { entity: unknown; name: string }> = {
+      "gem:Fixture/Gems/Main": gem("Fixture/Gems/Main", "Fixture Main"),
+      "gem:Fixture/Gems/Support": gem("Fixture/Gems/Support", "Fixture Support"),
+    };
+    const guideCatalog = {
+      dataReleaseId: published.metadata.dataReleaseId,
+      get: ({ kind, id }: { kind: string; id: string }) => known[`${kind}:${id}`],
+      list: () => [],
+    } as unknown as CatalogPort;
+    const view = await buildGuideView(published, guideCatalog, {
+      getResult: () => Promise.resolve(undefined),
+    } as never);
+    expect(Object.keys(view.names).sort()).toEqual([
+      "gem:Fixture/Gems/Main",
+      "gem:Fixture/Gems/Support",
+    ]);
+    expect(Object.keys(view.entities).sort()).toEqual(Object.keys(view.names).sort());
+    expect(view.entities["gem:Fixture/Gems/Main"]).toMatchObject({
+      kind: "gem",
+      level: 5,
+      levelFromGuide: true,
+    });
   });
 });

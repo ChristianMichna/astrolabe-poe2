@@ -40,15 +40,23 @@ export const GuideItemCard = z.object({
   itemClass: ClassificationId,
   /**
    * Properties of the base item by property id, as the catalog has them (weapon damage, attack
-   * rate, defences …); the app decides which it shows and how. Absent in views built before
-   * contracts 0.38.0.
+   * rate, defences …). These are the base's values: local modifiers of the item change them, and
+   * the item's own values would be a Path of Building number. The app labels them as base values
+   * on an item with modifiers. Absent in views built before contracts 0.38.0.
    */
   baseProperties: z.record(z.string().min(1), PropertyValue).optional(),
   /**
-   * Requirements of the base item from the catalog. Only for crafted items: a unique can require
-   * more than its base, and the catalog does not keep a unique's own requirements.
+   * Requirements of the base item from the catalog. Only for crafted items, and only the base's:
+   * modifiers and uniques can require more, and the catalog keeps neither as a requirement.
    */
-  requirements: Requirements.optional(),
+  baseRequirements: Requirements.optional(),
+  /** Name of the unique's variant whose lines the card shows; absent for one without variants. */
+  variantName: z.string().min(1).optional(),
+  /**
+   * True when the unique has variants but none is chosen (a mention in the text): the card shows
+   * only the lines all variants share.
+   */
+  variantLinesOmitted: z.boolean().optional(),
   implicits: z.array(GuideItemLine),
   explicits: z.array(GuideItemLine),
 });
@@ -66,11 +74,15 @@ export type GuideGearEntry = z.infer<typeof GuideGearEntry>;
 
 /**
  * What the app shows when the reader points at an entity named in the guide (a hover card, as
- * community guides do). Everything comes from the catalog the server runs with; a line the
- * catalog has no text for is counted in `untranslated`, never written by hand.
+ * community guides do). Everything comes from the catalog the server runs with; nothing is
+ * written by hand. Where the catalog has no text, a card says so (`untranslated`, or an item
+ * line without `text`) instead of showing raw ids.
  */
 export const GuideEntityCard = z.discriminatedUnion("kind", [
-  /** A base item (as a normal item) or a unique item. */
+  /**
+   * A base item (as a plain drop: the release's first rarity, no modifiers) or a unique item. A
+   * base item that is the item of a crafting action (a currency) gets a `craftingAction` card.
+   */
   z.object({ kind: z.literal("item"), item: GuideItemCard }),
   z.object({
     kind: z.literal("gem"),
@@ -78,14 +90,17 @@ export const GuideEntityCard = z.discriminatedUnion("kind", [
     /** Gem kind (skill, support, spirit …) as the release names it. */
     gemKind: ClassificationId,
     tags: z.array(ClassificationId),
-    /** The highest level the guide uses the gem at; the gem's first level if the plan sets none. */
+    /**
+     * The highest level the plan's skill setups (progression stages) use the gem at; the gem's
+     * first level when they set none or a level the gem does not have.
+     */
     level: z.int().positive(),
     /** True when `level` comes from the guide's plan, false when it is the gem's first level. */
     levelFromGuide: z.boolean(),
     requirements: Requirements,
     /** The gem's description from the release; absent while the release has none. */
     description: z.string().min(1).optional(),
-    /** Stat lines at `level` as the release's stat texts render them. */
+    /** Stat lines at `level` as the release renders them; empty while the release has none. */
     lines: z.array(z.string().min(1)).default([]),
     /** Stats of that level the release has no text for; shown as a count, never as raw ids. */
     untranslated: z.int().nonnegative().default(0),
@@ -108,15 +123,15 @@ export const GuideEntityCard = z.discriminatedUnion("kind", [
     generationType: ClassificationId,
     tier: z.int().positive().optional(),
     requiredLevel: z.int().nonnegative(),
-    /** Lines whose values the release could not resolve, as text. */
+    /** Greater than 0 when the release has no text for the mod: its number of stats (at least 1). */
     untranslated: z.int().nonnegative().default(0),
   }),
   z.object({
     kind: z.literal("ascendancy"),
     name: z.string().min(1),
     className: z.string().min(1).optional(),
-    /** Names of the ascendancy's notables, in catalog order. */
-    notables: z.array(z.string().min(1)),
+    /** The ascendancy's nodes with their kind, in catalog order; the app picks which it lists. */
+    nodes: z.array(z.object({ name: z.string().min(1), nodeKind: ClassificationId })),
   }),
   z.object({
     kind: z.literal("craftingAction"),
