@@ -66,11 +66,12 @@ function fakeCalc(fail?: (state: BuildState) => boolean): CalcPort & { calls: nu
     calls: 0,
     calculate: ({ state, profiles }: { state: BuildState; profiles: readonly string[] }) => {
       calc.calls++;
-      const profile = profiles[0] ?? "";
       if (fail?.(state)) {
-        return Promise.resolve({
-          [profile]: { status: "failed", error: { code: "pob", message: "boom" } },
-        });
+        return Promise.resolve(
+          Object.fromEntries(
+            profiles.map((p) => [p, { status: "failed", error: { code: "pob", message: "boom" } }]),
+          ),
+        );
       }
       const has = (id: string) =>
         state.items.some((i) => i.item.kind === "unique" && i.item.uniqueId === id);
@@ -80,9 +81,15 @@ function fakeCalc(fail?: (state: BuildState) => boolean): CalcPort & { calls: nu
         100 +
         (ring && coat ? 60 : ring ? -20 : coat ? 5 : 0) +
         (state.tree.allocated.some((n) => n.nodeId === "100") ? 10 : 0);
-      const calcId = `calc-${String(calc.calls)}`;
-      results.set(calcId, value);
-      return Promise.resolve({ [profile]: { status: "ok", calcId } });
+      return Promise.resolve(
+        Object.fromEntries(
+          profiles.map((p) => {
+            const calcId = `calc-${String(calc.calls)}-${p}`;
+            results.set(calcId, value);
+            return [p, { status: "ok", calcId }];
+          }),
+        ),
+      );
     },
     getResult: (calcId: string) => {
       const value = results.get(calcId);
@@ -183,8 +190,8 @@ describe("discovery", () => {
       "syn_fedcba9876543210/mapping/additive",
       "syn_fedcba9876543210/pinnacle/additive",
     ]);
-    // 2 baselines + 2 candidates x 2 profiles x 3 variants
-    expect(calc.calls).toBe(2 + 12);
+    // one shared baseline + 2 candidates x 3 variants, each state once for both profiles
+    expect(calc.calls).toBe(1 + 6);
   });
 
   it("keeps lines PoB does not calculate and unplaceable members as uncalibrated hints", async () => {
@@ -455,5 +462,45 @@ describe("discovery", () => {
       verdict: "failed",
       error: { code: "stat_missing" },
     });
+  });
+});
+
+describe("batching", () => {
+  it("calculates up to `concurrency` candidates at a time and keeps their order", async () => {
+    const inner = fakeCalc();
+    let inFlight = 0;
+    let most = 0;
+    const slow = {
+      ...inner,
+      engine: inner.engine,
+      getResult: inner.getResult.bind(inner),
+      calculate: async (req: Parameters<CalcPort["calculate"]>[0]) => {
+        inFlight++;
+        most = Math.max(most, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        inFlight--;
+        return inner.calculate(req);
+      },
+    } as unknown as CalcPort & { calls: number };
+    const ids = ["1", "2", "3", "4", "5"].map((n) => `syn_000000000000000${n}`);
+    const { measurements } = await run(
+      ids.map((id) => candidate({ id })),
+      slow,
+      { ...oneProfile, concurrency: 2 },
+    );
+    expect(measurements.map((m) => m.candidateId)).toEqual(ids);
+    expect(most).toBe(2);
+  });
+
+  it("calculates a shared state once, also when candidates run at the same time", async () => {
+    const calc = fakeCalc();
+    const ids = ["1", "2", "3"].map((n) => `syn_000000000000000${n}`);
+    await run(
+      ids.map((id) => candidate({ id })),
+      calc,
+      { ...oneProfile, concurrency: 3 },
+    );
+    // one baseline; each candidate's three variants are new states
+    expect(calc.calls).toBe(1 + 3 * 3);
   });
 });

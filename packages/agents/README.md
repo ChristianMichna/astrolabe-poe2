@@ -120,7 +120,9 @@ werden ohne Pfad und Punktebudget verteilt: gemessen wird, was der Knoten selbst
 Entfernt `remove` ein Mitglied, das schon im Build ist, bleiben davon abhängige Knoten und Slots
 (etwa eine Offhand) stehen; `baseline` meint dann den Build ohne dieses Mitglied, erkennbar an den
 Platzierungen der Messung.
-Kandidaten über `maxCandidates` kommen als `notMeasured` zurück. `statOf` bildet das Ziel auf den
+Jeder Build-Zustand wird einmal für alle Profile gerechnet (eine PoB-Rechnung statt einer je
+Profil), gemeinsame Basen nur einmal; bis zu `concurrency` Kandidaten laufen gleichzeitig über den
+Worker-Pool, die Messungen behalten die Reihenfolge. Kandidaten über `maxCandidates` kommen als `notMeasured` zurück. `statOf` bildet das Ziel auf den
 Stat des Builds ab (z. B. Minion-DPS).
 
 In S7 misst der Job `S7.synergy` vor der ersten Ausrüstungsaufgabe die Kandidaten des Zielbuilds

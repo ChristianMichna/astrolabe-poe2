@@ -38,6 +38,11 @@ export const DiscoveryConfig = z
     minShare: z.number().positive().max(1),
     /** Most candidates measured per call; the rest is returned as not measured, never dropped. */
     maxCandidates: z.int().positive(),
+    /**
+     * Candidates calculated at a time. The PoB worker pool runs them in parallel; more than its
+     * workers only queue there.
+     */
+    concurrency: z.int().positive(),
   })
   .strict();
 export type DiscoveryConfig = z.infer<typeof DiscoveryConfig>;
@@ -208,49 +213,147 @@ interface CalcError {
 }
 const isError = (r: Calculated | CalcError): r is CalcError => "code" in r;
 
-/** Calculates a state in one profile and reads the objective stat; a failure is an error. */
-async function calculate(
-  calc: CalcPort,
+type Calculate = (
   state: BuildState,
   profile: CalcProfileId,
   stat: string,
-): Promise<Calculated | CalcError> {
-  const outcome = (await calc.calculate({ state, profiles: [profile] }))[profile];
-  if (outcome === undefined) {
-    return {
-      code: "no_outcome",
-      message: `the calc service returned nothing for profile ${profile}`,
-    };
-  }
-  if (outcome.status === "failed") return outcome.error;
-  const result = await calc.getResult(outcome.calcId);
-  if (result === undefined) {
-    return { code: "result_missing", message: `calc result ${outcome.calcId} is not stored` };
-  }
-  const value = result.stats[stat];
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return {
-      code: "stat_missing",
-      message: `PoB result ${outcome.calcId} has no number for ${stat}`,
-    };
-  }
-  return { ref: { calcId: outcome.calcId, stat }, value };
+) => Promise<Calculated | CalcError>;
+
+/**
+ * One PoB calculation per build state for all objective profiles at once (a state is calculated
+ * once, however many profiles and candidates ask for it); the stat is read per profile. Keyed by
+ * the state object: shared baselines are the same object.
+ */
+function batchedCalculator(calc: CalcPort, profiles: readonly CalcProfileId[]): Calculate {
+  const outcomes = new WeakMap<BuildState, ReturnType<CalcPort["calculate"]>>();
+  const results = new Map<string, ReturnType<CalcPort["getResult"]>>();
+  return async (state, profile, stat) => {
+    let pending = outcomes.get(state);
+    if (pending === undefined) {
+      pending = calc.calculate({ state, profiles });
+      outcomes.set(state, pending);
+    }
+    const outcome = (await pending)[profile];
+    if (outcome === undefined) {
+      return {
+        code: "no_outcome",
+        message: `the calc service returned nothing for profile ${profile}`,
+      };
+    }
+    if (outcome.status === "failed") return outcome.error;
+    let stored = results.get(outcome.calcId);
+    if (stored === undefined) {
+      stored = calc.getResult(outcome.calcId);
+      results.set(outcome.calcId, stored);
+    }
+    const result = await stored;
+    if (result === undefined) {
+      return { code: "result_missing", message: `calc result ${outcome.calcId} is not stored` };
+    }
+    const value = result.stats[stat];
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      return {
+        code: "stat_missing",
+        message: `PoB result ${outcome.calcId} has no number for ${stat}`,
+      };
+    }
+    return { ref: { calcId: outcome.calcId, stat }, value };
+  };
 }
 
-/** Measures the candidates (up to `maxCandidates`) in every configured profile. */
+/** Runs `work` on every item with at most `limit` at a time; results keep the input order. */
+async function inOrder<T, R>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const lane = async (): Promise<void> => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await work(items[i] as T);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+  return out;
+}
+
+/** Placed members of a candidate, or why it cannot be measured (same for every profile). */
+type Prepared =
+  | { kind: "hint"; reason: string }
+  | { kind: "fail"; code: string; message: string }
+  | {
+      kind: "ready";
+      base: BuildState;
+      baseId: string;
+      singles: { ref: EntityRef; state: BuildState }[];
+      together: BuildState;
+      placements: SynergyPlacement[];
+    };
+
+/**
+ * Measures the candidates (up to `maxCandidates`) in every configured profile. Each build state is
+ * calculated once for all profiles, and up to `concurrency` candidates are calculated at a time
+ * (the PoB worker pool runs them in parallel); the measurements keep candidate and profile order.
+ */
 export async function discoverSynergies(input: DiscoveryInput): Promise<DiscoveryResult> {
   const { config, placer } = input;
   const selected = input.candidates.slice(0, config.maxCandidates);
-  const measurements: SynergyMeasurement[] = [];
-  const baselines = new Map<string, Calculated | CalcError>();
-  for (const candidate of selected) {
+  const profiles = [...new Set(config.objectives.map((o) => o.profile))];
+  const calculate = batchedCalculator(input.calc, profiles);
+  // the same baseline state object for every candidate that removes the same members
+  const bases = new Map<string, BuildState>();
+
+  const prepare = (candidate: SynergyCandidate): Prepared => {
+    if (candidate.pobSupport === "none") {
+      return { kind: "hint", reason: "PoB does not calculate a member's line" };
+    }
+    if (candidate.pobSupport === undefined) {
+      return { kind: "hint", reason: "PoB support of the members is not known yet" };
+    }
+    if (candidate.members.length < 2) {
+      // an item condition names one member and a slot requirement; placing the requirement
+      // needs a crafted item, which this version does not build
+      return {
+        kind: "hint",
+        reason: "single-member candidates (item conditions) are not measured by this version",
+      };
+    }
     // members already in the build are taken out: the baseline is the build without them
     const present = candidate.members.filter((m) => placer.contains(input.base, m.ref));
-    const base = present.reduce((s, m) => placer.remove(s, m.ref), input.base);
     const baseId = present
       .map((m) => `${m.ref.kind}\u0000${m.ref.id}`)
       .sort()
       .join("\u0001");
+    let base = bases.get(baseId);
+    if (base === undefined) {
+      base = present.reduce((s, m) => placer.remove(s, m.ref), input.base);
+      bases.set(baseId, base);
+    }
+    const singles: { ref: EntityRef; state: BuildState }[] = [];
+    for (const m of candidate.members) {
+      const placed = placer.place(base, m.ref);
+      if (!placed.ok) return problemOf(placed);
+      singles.push({ ref: m.ref, state: placed.state });
+    }
+    // all together on distinct slots
+    let together: BuildState = base;
+    const placements: SynergyPlacement[] = [];
+    const taken = new Set<string>();
+    for (const m of candidate.members) {
+      const placed = placer.place(together, m.ref, taken);
+      if (!placed.ok) return problemOf(placed);
+      together = placed.state;
+      placements.push(placed.placement);
+      if (placed.placement.slot !== undefined) taken.add(placed.placement.slot);
+    }
+    return { kind: "ready", base, baseId, singles, together, placements };
+  };
+
+  const measure = async (candidate: SynergyCandidate): Promise<SynergyMeasurement[]> => {
+    const prepared = prepare(candidate);
+    const out: SynergyMeasurement[] = [];
     for (const objective of config.objectives) {
       const profile = objective.profile;
       const stat = input.statOf?.(objective.stat) ?? objective.stat;
@@ -261,59 +364,19 @@ export async function discoverSynergies(input: DiscoveryInput): Promise<Discover
         calcProfile: profile,
         objective: stat,
       };
-      const push = (m: unknown) => measurements.push(SynergyMeasurement.parse(m));
+      const push = (m: unknown) => out.push(SynergyMeasurement.parse(m));
       const hint = (reason: string) => push({ ...head, verdict: "uncalibrated", reason });
       const fail = (code: string, message: string) =>
         push({ ...head, verdict: "failed", error: { code, message } });
-      if (candidate.pobSupport === "none") {
-        hint("PoB does not calculate a member's line");
+      if (prepared.kind === "hint") {
+        hint(prepared.reason);
         continue;
       }
-      if (candidate.pobSupport === undefined) {
-        hint("PoB support of the members is not known yet");
+      if (prepared.kind === "fail") {
+        fail(prepared.code, prepared.message);
         continue;
       }
-      if (candidate.members.length < 2) {
-        // an item condition names one member and a slot requirement; placing the requirement
-        // needs a crafted item, which this version does not build
-        hint("single-member candidates (item conditions) are not measured by this version");
-        continue;
-      }
-      // each member alone, then all together on distinct slots
-      const singles = candidate.members.map((m) => ({
-        ref: m.ref,
-        placed: placer.place(base, m.ref),
-      }));
-      let together: BuildState = base;
-      const placements: SynergyPlacement[] = [];
-      let problem: Extract<Placed, { ok: false }> | undefined = singles
-        .map((s) => s.placed)
-        .find((p): p is Extract<Placed, { ok: false }> => !p.ok);
-      if (problem === undefined) {
-        const taken = new Set<string>();
-        for (const m of candidate.members) {
-          const placed = placer.place(together, m.ref, taken);
-          if (!placed.ok) {
-            problem = placed;
-            break;
-          }
-          together = placed.state;
-          placements.push(placed.placement);
-          if (placed.placement.slot !== undefined) taken.add(placed.placement.slot);
-        }
-      }
-      if (problem !== undefined) {
-        if (problem.problem === "catalog") fail("catalog_gap", problem.reason);
-        else hint(problem.reason);
-        continue;
-      }
-
-      const baseKey = `${profile}\u0000${stat}\u0000${baseId}`;
-      let baseline = baselines.get(baseKey);
-      if (baseline === undefined) {
-        baseline = await calculate(input.calc, base, profile, stat);
-        baselines.set(baseKey, baseline);
-      }
+      const baseline = await calculate(prepared.base, profile, stat);
       if (isError(baseline)) {
         fail(baseline.code, `baseline: ${baseline.message}`);
         continue;
@@ -325,20 +388,22 @@ export async function discoverSynergies(input: DiscoveryInput): Promise<Discover
       }
       const singleCalcs: { members: EntityRef[]; calc: Calculated }[] = [];
       let error: CalcError | undefined;
-      for (const s of singles) {
-        if (!s.placed.ok) throw new Error("unreachable: a single member was not placed");
-        const r = await calculate(input.calc, s.placed.state, profile, stat);
+      for (const single of prepared.singles) {
+        const r = await calculate(single.state, profile, stat);
         if (isError(r)) {
-          error = { code: r.code, message: `with ${s.ref.kind} ${s.ref.id}: ${r.message}` };
+          error = {
+            code: r.code,
+            message: `with ${single.ref.kind} ${single.ref.id}: ${r.message}`,
+          };
           break;
         }
-        singleCalcs.push({ members: [s.ref], calc: r });
+        singleCalcs.push({ members: [single.ref], calc: r });
       }
       if (error !== undefined) {
         fail(error.code, error.message);
         continue;
       }
-      const all = await calculate(input.calc, together, profile, stat);
+      const all = await calculate(prepared.together, profile, stat);
       if (isError(all)) {
         fail(all.code, `with all members: ${all.message}`);
         continue;
@@ -357,7 +422,7 @@ export async function discoverSynergies(input: DiscoveryInput): Promise<Discover
       push({
         ...head,
         verdict,
-        placements,
+        placements: prepared.placements,
         baseline: baseline.ref,
         variants: [
           ...singleCalcs.map((v) => ({ members: v.members, calc: v.calc.ref })),
@@ -366,11 +431,20 @@ export async function discoverSynergies(input: DiscoveryInput): Promise<Discover
         decidedBy: { config: input.configPath, revision: config.revision },
       });
     }
-  }
+    return out;
+  };
+
+  const perCandidate = await inOrder(selected, config.concurrency, measure);
   return {
-    measurements,
+    measurements: perCandidate.flat(),
     notMeasured: input.candidates.slice(config.maxCandidates).map((c) => c.id),
   };
+}
+
+function problemOf(placed: Extract<Placed, { ok: false }>): Prepared {
+  return placed.problem === "catalog"
+    ? { kind: "fail", code: "catalog_gap", message: placed.reason }
+    : { kind: "hint", reason: placed.reason };
 }
 
 /**
