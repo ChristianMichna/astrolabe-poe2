@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { McpStdioClient, resolveLaunch, type McpbManifest } from "./mcpb.ts";
+import { astrolabeProcesses } from "./processes.ts";
 import {
   replay,
   ReplayRetry,
@@ -680,26 +681,6 @@ async function main(): Promise<void> {
     );
     if (astrolabeProcesses().length > 0) throw new Error("a process is left after the uninstall");
   });
-}
-
-/** PIDs of running processes with this image name (the app and its helpers, the PoB workers). */
-function processesOf(image: string): string[] {
-  const result = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${image}`, "/FO", "CSV", "/NH"], {
-    encoding: "utf8",
-  });
-  if (result.error !== undefined || result.status !== 0 || typeof result.stdout !== "string") {
-    throw new Error(`tasklist failed: ${result.error?.message ?? `exit ${result.status}`}`);
-  }
-  const escaped = image.replace(/\./g, "\\.");
-  return result.stdout
-    .split(/\r?\n/)
-    .filter((line) => new RegExp(`^"${escaped}"`, "i").test(line))
-    .map((line) => line.split('","')[1] ?? "?");
-}
-
-/** Left-over processes of the app: Astrolabe.exe and the LuaJIT calc workers. */
-function astrolabeProcesses(): string[] {
-  return [...processesOf("Astrolabe.exe"), ...processesOf("luajit.exe")];
 }
 
 let failed = false;

@@ -13,6 +13,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
   createReadStream,
+  createWriteStream,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -22,9 +23,12 @@ import {
 import { createServer, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
+import { astrolabeProcesses, processesOf } from "./processes.ts";
 
 const DEBUG_PORT = 9334;
 const FEED_PORT = 47616;
+/** Image name of the update installer electron-updater starts (artifactName in electron-builder.yml). */
+const INSTALLER_IMAGE = "Astrolabe-Setup*";
 
 const [oldInstaller, outArg, expected] = process.argv.slice(2);
 if (oldInstaller === undefined || outArg === undefined || expected === undefined) {
@@ -111,13 +115,77 @@ function installSilently(installer: string): string {
   return dir;
 }
 
-async function launch(installDir: string): Promise<Page> {
-  spawn(join(installDir, "Astrolabe.exe"), [`--remote-debugging-port=${DEBUG_PORT}`], {
-    stdio: "ignore",
+/** The last lines of a log in the output folder, for an error message. */
+/** Diagnostics for an error message; a failing lookup must not hide the original error. */
+function diagnose(lookup: () => string): string {
+  try {
+    return lookup();
+  } catch (error) {
+    return `(lookup failed: ${error instanceof Error ? error.message : String(error)})`;
+  }
+}
+
+function tail(file: string, lines = 40): string {
+  if (!existsSync(file)) return "(no log)";
+  const text = readFileSync(file, "utf8").trimEnd();
+  return text === "" ? "(empty)" : text.split(/\r?\n/).slice(-lines).join("\n");
+}
+
+/**
+ * Starts the installed app with the DevTools port; its output goes to `<out>/<logName>`.
+ * Another Astrolabe.exe would keep the single-instance lock: this start would then only hand over
+ * to it and end, and the port would never open. So no other instance may run, and an end of the
+ * started process before the port answers fails at once, with its log and what still runs.
+ */
+async function launch(installDir: string, logName: string): Promise<Page> {
+  const running = processesOf("Astrolabe.exe");
+  if (running.length > 0) {
+    throw new Error(`Astrolabe.exe already runs (PID ${running.join(", ")}) before the start`);
+  }
+  const logFile = join(outDir, logName);
+  const log = createWriteStream(logFile);
+  const child = spawn(
+    join(installDir, "Astrolabe.exe"),
+    [`--remote-debugging-port=${DEBUG_PORT}`],
+    {
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  child.stdout.pipe(log);
+  child.stderr.pipe(log);
+  const ended = new Promise<never>((_, reject) => {
+    child.once("error", (error) =>
+      reject(new Error(`Astrolabe.exe did not start: ${error.message}`, { cause: error })),
+    );
+    // "close" fires once stdout/stderr are drained, so the log holds the app's last lines.
+    child.once("close", (code, signal) =>
+      reject(
+        new Error(
+          `Astrolabe.exe ended (code ${code}, signal ${signal}) before the DevTools port opened`,
+        ),
+      ),
+    );
   });
-  browser = await until("the DevTools port", 120_000, async () =>
+  // Only the race below reads the rejection; a later end (stopApp) must not become unhandled.
+  ended.catch(() => undefined);
+  const port = until("the DevTools port", 120_000, async () =>
     chromium.connectOverCDP(`http://127.0.0.1:${DEBUG_PORT}`),
   );
+  try {
+    browser = await Promise.race([port, ended]);
+  } catch (error) {
+    port.catch(() => undefined);
+    const message = error instanceof Error ? error.message : String(error);
+    // Flush the log before reading it; unpipe first so a still running app cannot write after end.
+    child.stdout.unpipe(log);
+    child.stderr.unpipe(log);
+    await new Promise<void>((resolve) => log.end(resolve));
+    throw new Error(
+      `${message}; Astrolabe.exe running: ${diagnose(() => processesOf("Astrolabe.exe").join(", ") || "none")}; ` +
+        `${logName} (last lines):\n${tail(logFile)}`,
+      { cause: error },
+    );
+  }
   page = await until("the app window", 60_000, async () =>
     browser
       ?.contexts()
@@ -173,7 +241,7 @@ async function main(): Promise<void> {
   });
 
   const oldVersion = await step("Old app starts", async () => {
-    const p = await launch(installDir);
+    const p = await launch(installDir, "app-old.log");
     const s = await until("the app status", 120_000, async () => {
       const current = await status(p);
       return current.appVersion ? current : undefined;
@@ -207,7 +275,11 @@ async function main(): Promise<void> {
       message: string;
     };
     if (!answer.ok) throw new Error(answer.message);
+    const asked = Date.now();
+    const since = () => `${((Date.now() - asked) / 1000).toFixed(1)}s`;
     await browser?.close().catch(() => undefined);
+    browser = undefined;
+    page = undefined;
     // the installer replaces the files; the exe must say the new version afterwards
     await until("the installed exe to be the new version", 300_000, async () => {
       const out = spawnSync(
@@ -221,12 +293,38 @@ async function main(): Promise<void> {
       );
       return out.stdout.trim().startsWith(expectedVersion) ? true : undefined;
     });
-    await sleep(15_000); // the installer starts the app by itself; stop it for a controlled start
+    console.log(`installed exe is ${expectedVersion} after ${since()}`);
+    // The new exe is in place long before the installer ends: it still unpacks the other files,
+    // writes the uninstaller and shortcuts and only then starts the app (quitAndInstall with
+    // force-run). An app it starts after our stop holds the single-instance lock, and the
+    // controlled start below would only hand over to it. So wait for the installer to end and for
+    // the app it starts, stop that one and wait until no process of the app is left.
+    await until("the update installer to end", 300_000, async () =>
+      processesOf(INSTALLER_IMAGE).length === 0 ? true : undefined,
+    ).catch((error: unknown) => {
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)}; still running: ${diagnose(() => processesOf(INSTALLER_IMAGE).join(", "))}`,
+        { cause: error },
+      );
+    });
+    console.log(`update installer ended after ${since()}`);
+    await until("the app the installer starts", 120_000, async () =>
+      processesOf("Astrolabe.exe").length > 0 ? true : undefined,
+    );
+    console.log(`the installer started the app after ${since()}`);
     stopApp();
+    await until("no Astrolabe.exe left", 30_000, async () =>
+      astrolabeProcesses().length === 0 ? true : undefined,
+    ).catch((error: unknown) => {
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)}; still running: ${diagnose(() => astrolabeProcesses().join(", "))}`,
+        { cause: error },
+      );
+    });
   });
 
   await step("New app starts with the new version", async () => {
-    const p = await launch(installDir);
+    const p = await launch(installDir, "app-new.log");
     const s = await until("the new app status", 120_000, async () => {
       const current = await status(p);
       return current.appVersion ? current : undefined;

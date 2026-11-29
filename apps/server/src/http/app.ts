@@ -36,6 +36,7 @@ import type { BuiltIconAtlas } from "../tree-icons/atlas.js";
 import type { TreeIconSource } from "../tree-icons/source.js";
 import { buildCandidateView } from "../runs/candidate-view.js";
 import { buildPassiveTreeData } from "../guides/tree-data.js";
+import { arrangeGuideList } from "../guides/guide-list.js";
 import { buildFileResolvers } from "../export/build-file-resolvers.js";
 import { markdownFileName, markdownResolvers } from "../export/markdown-resolvers.js";
 import type { PobExportSettings } from "../calc/pob-calc.js";
@@ -249,13 +250,15 @@ export function createApp(options: AppOptions): FastifyInstance {
           ...(mainSkillName === undefined ? {} : { mainSkillName }),
           current: metadata.dataReleaseId === options.catalog.dataReleaseId,
           origin: originOf(guideId),
+          mode: { hardcore: guide.data.request.mode.hardcore, ssf: guide.data.request.mode.ssf },
         };
       } catch (error) {
         logger.error("stored guide cannot be read", { guideId, error });
         return { guideId, error: "The stored guide cannot be read." };
       }
     });
-    return GuideListView.parse({ guides });
+    // One guide per build, the rest archived (never deleted): see `arrangeGuideList`.
+    return GuideListView.parse(arrangeGuideList(guides));
   });
 
   app.get("/api/guides/:guideId", async (request) => {

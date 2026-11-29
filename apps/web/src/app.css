@@ -1,10 +1,20 @@
 /* App layout. Tokens only (packages/ui/src/theme/tokens.css). */
 
 .shell {
+  /* Height of the app bar as it is drawn now; everything sticky below it starts here. */
+  --app-bar: var(--ef-topbar-height);
+  /* The bar once the page is scrolled: slim, so it costs little of the screen. */
+  --app-bar-condensed: 3rem;
+
   position: relative;
   display: grid;
+  /* The row keeps the full height, so slimming the bar never moves the content. */
   grid-template-rows: var(--ef-topbar-height) 1fr auto;
   min-height: 100vh;
+}
+
+.shell--condensed {
+  --app-bar: var(--app-bar-condensed);
 }
 
 /* Engraved instrument rings behind the content, purely decorative */
@@ -32,14 +42,38 @@
 }
 
 /* Top bar */
+/* Always in view: the bar sticks to the top of the window, above the page and its sticky parts. */
 .topbar {
-  position: relative;
-  z-index: 1;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  align-self: start;
   display: flex;
+  height: var(--app-bar);
   border-bottom: var(--ef-hairline) solid var(--ef-color-line);
   align-items: center;
   gap: var(--ef-space-7);
   padding: 0 var(--ef-space-7);
+  background: color-mix(in srgb, var(--ef-color-ground) 88%, transparent);
+  backdrop-filter: blur(0.5rem);
+}
+
+/* The full-screen tree lives inside .content's stacking context; bar and footer must not cover it. */
+.shell:has(.ef-tree--expanded) :is(.topbar, .footer) {
+  visibility: hidden;
+}
+
+.shell--condensed .topbar {
+  box-shadow: 0 0.5rem 1.5rem -1rem var(--ef-color-ground);
+}
+
+.shell--condensed .brand .ef-sigil {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.shell--condensed .brand__name {
+  font-size: var(--ef-text-lg);
 }
 
 .brand {
@@ -575,6 +609,33 @@ code {
   padding: var(--ef-space-3) var(--ef-space-4);
   border: 1px solid var(--ef-color-line);
 }
+.guide-list__date {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+  margin-left: var(--ef-space-2);
+}
+.guide-archive {
+  margin-top: var(--ef-space-5);
+  border-top: 1px solid var(--ef-color-line);
+  padding-top: var(--ef-space-4);
+}
+.guide-archive > summary {
+  cursor: pointer;
+  color: var(--ef-color-text-muted);
+}
+.guide-archive > summary:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+}
+.guide-archive__note {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+}
+.guide-archive__reason {
+  display: block;
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+  padding: var(--ef-space-1) var(--ef-space-4) 0;
+}
 .guide-columns {
   display: grid;
   gap: var(--ef-space-5);
@@ -715,6 +776,9 @@ code {
 
 /* Guide page: index rail, sections, power curve, gear matrix */
 .guide-page {
+  /* Height of the sticky stage picker, for what has to stay clear of it. */
+  --guide-stage-bar: 4.5rem;
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   column-gap: var(--ef-space-6);
@@ -774,11 +838,51 @@ code {
 .guide-section {
   display: grid;
   gap: var(--ef-space-4);
-  scroll-margin-top: calc(var(--ef-space-4) + 3.5rem);
+  /* Clear of the app bar and the stage picker that stick above it. */
+  scroll-margin-top: calc(var(--app-bar-condensed) + var(--guide-stage-bar) + var(--ef-space-4));
 }
 
+/* Narrow windows: the section index is a strip that sticks under the app bar. */
 .guide-nav {
-  display: none;
+  position: sticky;
+  top: var(--app-bar);
+  z-index: 31;
+  margin-bottom: var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  background: var(--ef-color-ground);
+}
+
+@media (width < 1100px) {
+  .guide-page {
+    --guide-nav-strip: 2.5rem;
+  }
+
+  .guide-page .guide-nav ol {
+    display: flex;
+    overflow-x: auto;
+    border-left: 0;
+  }
+
+  .guide-nav .guide-nav__link {
+    white-space: nowrap;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    margin-left: 0;
+  }
+
+  .guide-nav .guide-nav__link--active {
+    border-bottom-color: var(--ef-color-verdigris);
+  }
+
+  .guide-page .stage-bar {
+    top: calc(var(--app-bar) + var(--guide-nav-strip));
+  }
+
+  .guide-section {
+    scroll-margin-top: calc(
+      var(--app-bar-condensed) + var(--guide-nav-strip) + var(--guide-stage-bar) + var(--ef-space-4)
+    );
+  }
 }
 
 @media (width >= 1100px) {
@@ -791,12 +895,16 @@ code {
   }
 
   .guide-page > .guide-nav {
-    display: block;
     grid-column: 1;
     grid-row: 1 / span 30;
     align-self: start;
-    position: sticky;
-    top: var(--ef-space-4);
+    top: calc(var(--app-bar) + var(--ef-space-4));
+    margin-bottom: 0;
+    border: 0;
+    background: none;
+    /* A long index scrolls on its own instead of running off the bottom of the window. */
+    max-height: calc(100vh - var(--app-bar) - var(--ef-space-4) * 2);
+    overflow-y: auto;
   }
 }
 
@@ -953,7 +1061,7 @@ code {
 
 .stage-bar {
   position: sticky;
-  top: 0;
+  top: var(--app-bar);
   z-index: 30;
   display: flex;
   align-items: center;
@@ -1425,7 +1533,7 @@ code {
 @media (width > 1180px) {
   #guide-stages .ef-tabs__side {
     position: sticky;
-    top: calc(var(--ef-space-4) + 4rem);
+    top: calc(var(--app-bar) + var(--guide-stage-bar) + var(--ef-space-4));
     /* The dial's labels bring their own room; a tight gap keeps dial and numbers in one 1080p screen. */
     gap: var(--ef-space-1);
   }

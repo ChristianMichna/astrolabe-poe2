@@ -346,7 +346,7 @@ automatisch nach einem Patch.
 - `GET /api/guides` listet die gespeicherten Guides (neueste zuerst) mit Release, Ascendancy- und
   Hauptskill-Name `current` (mit dem geladenen Release gebaut) und `origin` (`run`: Guide eines eigenen Laufs, `imported`: aus einer Guide-Datei, auch die Beispiel-Guides), Form `GuideListView` der
   Verträge; ein Name fehlt, wenn der Katalog die ID nicht kennt (nie durch die ID ersetzt), und ein
-  nicht lesbarer Guide steht mit `error` in der Liste (auch ein beschädigter Datensatz). `GET /api/guides/:guideId` liefert den Guide (`PublishedGuide`, 404
+  nicht lesbarer Guide steht mit `error` in der Liste (auch ein beschädigter Datensatz). Die Liste ist aufgeräumt (`arrangeGuideList`, `src/guides/guide-list.ts`, contracts 0.38.0): `guides` hält je Build (Ascendancy, Hauptskill, Modus) nur den neuesten Guide auf dem aktuellen Daten-Release; alle anderen stehen in `archived` mit Grund `superseded` (ein neuerer Guide desselben Builds, `supersededBy`) oder `older-data` (älteres Release, kein Guide des Builds auf dem aktuellen). Nichts wird gelöscht, auch archivierte Guides lassen sich öffnen und exportieren; nicht lesbare Guides werden nie versteckt. `GET /api/guides/:guideId` liefert den Guide (`PublishedGuide`, 404
   unbekannt, 400 beschädigt).
 - `GET /api/guides/:guideId/view` liefert `GuideView` der Verträge: den Guide, die Anzeigenamen
   aller Katalog-Referenzen (`names`, Schlüssel `<kind>:<id>`, gesammelt mit `collectGuideRefs`), die
@@ -366,7 +366,7 @@ automatisch nach einem Patch.
   Ergebnisse sind die Messungen der anderen Installation und werden nicht neu berechnet), die Ergebnisse unverändert gespeichert (ein anderes Ergebnis unter einer
   schon gespeicherten `calcId` lehnt den Import ab), dann der Guide in `imported_guides`
   (derselbe Guide noch einmal ersetzt die Kopie; ein Guide, den ein eigener Lauf erzeugt hat,
-  wird nicht überschrieben). Importierte Guides stehen in `GET /api/guides` nach denen der Läufe.
+  wird nicht überschrieben). Importierte Guides gelten in `GET /api/guides` wie Lauf-Guides: je Build zählt der neueste auf dem aktuellen Release.
 - Option `exampleGuidesDir` (`StartOptions`): beim Start liest `importExampleGuides` die `*.json`
   dieses Ordners als `GuideFile` und spielt jeden Guide ein, den der Speicher noch nicht hat (ein
   späterer Start lässt eine unveränderte Kopie in Ruhe, eine abweichende Fassung ersetzt sie). Eine Datei, die sich nicht einspielen lässt, steht mit Grund

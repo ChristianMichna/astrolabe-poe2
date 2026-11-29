@@ -150,6 +150,7 @@ export const loadView = (name: string): unknown => read(`${name}.view.json`);
 
 interface ViewShape {
   guide: {
+    request: { mode: { hardcore: boolean; ssf: boolean } };
     summary: { ascendancyId: string; mainSkillId: string };
     metadata: { guideId: string; dataReleaseId: string; generatedAt: string };
   };
@@ -210,7 +211,9 @@ export function answerReferenceApi(method: string, rawUrl: string): ReferenceAns
             : { mainSkillName: v.names[`gem:${v.guide.summary.mainSkillId}`] }),
           current: true,
           origin: "imported",
+          mode: v.guide.request.mode,
         })),
+        archived: [],
       },
     };
   }
