@@ -3920,6 +3920,7 @@
                         }
                       },
                       "tasks": {
+                        "minItems": 1,
                         "type": "array",
                         "items": {
                           "minItems": 1,

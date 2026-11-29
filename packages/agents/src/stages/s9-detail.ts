@@ -300,14 +300,10 @@ export function withDetails(
   return {
     progression: {
       stages: plans.progression.stages.map((s) => {
-        const guide = get(StageGuide, stageDetailKey(s.key));
-        return {
-          ...s,
-          // Corrected tasks and dangers from the detail task win over the S6 notes.
-          tasks: guide.tasks ?? s.tasks,
-          dangers: guide.dangers ?? s.dangers,
-          guide,
-        };
+        const { tasks, dangers, ...guide } = get(StageGuide, stageDetailKey(s.key));
+        // Corrected tasks and dangers from the detail task win over the S6 notes and are kept
+        // only once, in the stage itself.
+        return { ...s, tasks: tasks ?? s.tasks, dangers: dangers ?? s.dangers, guide };
       }),
     },
     gear: {

@@ -7,6 +7,7 @@ import type {
 } from "@astrolabe/contracts/build";
 import type { PipelineContext } from "../src/pipeline.js";
 import type { StageConfig } from "../src/config.js";
+import { StageGuide } from "@astrolabe/contracts/build";
 import { GuideBlock } from "@astrolabe/contracts/guide";
 import { depthCheck } from "../src/stages/s9-guide.js";
 import {
@@ -33,8 +34,8 @@ const stage = (key: string, skills: ReturnType<typeof skill>[]) =>
     levelRange: [1, 5],
     state: { skills },
     calcs: {},
-    tasks: [],
-    dangers: [],
+    tasks: [text(`${key} task`)],
+    dangers: [text(`${key} danger`)],
     rationale: [],
     allocationOrder: [],
     respecs: [],
@@ -125,7 +126,8 @@ describe("S9 detail pass", () => {
     expect(merged.gear.tiers[0]?.slots[0]?.guide?.why).toEqual(text("w"));
     expect(merged.crafting[0]?.guide?.overview).toEqual(text("o"));
     expect(withDetails(ctx(), false, plans)).toBe(plans);
-    expect(merged.progression.stages[1]?.tasks).toEqual([]);
+    expect(merged.progression.stages[1]?.tasks).toEqual([text("s-two task")]);
+    expect(merged.progression.stages[1]?.dangers).toEqual([text("s-two danger")]);
     expect(() => withDetails(ctx({ [stageDetailKey("s-one")]: 5 }), true, plans)).toThrow(
       /unreadable/,
     );
@@ -141,9 +143,11 @@ describe("S9 detail pass", () => {
     };
     const merged = withDetails(ctx(results), true, plans);
     expect(merged.progression.stages[0]?.tasks).toEqual([text("fixed task")]);
-    expect(merged.progression.stages[0]?.dangers).toEqual([]);
-    expect(merged.progression.stages[1]?.tasks).toEqual([]);
+    expect(merged.progression.stages[0]?.dangers).toEqual([text("s-one danger")]);
+    expect(merged.progression.stages[0]?.guide).not.toHaveProperty("tasks");
+    expect(merged.progression.stages[1]?.tasks).toEqual([text("s-two task")]);
     expect(merged.progression.stages[1]?.dangers).toEqual([text("fixed danger")]);
+    expect(StageGuide.safeParse({ intro: text("x"), tasks: [] }).success).toBe(false);
   });
 
   it("holds sections to the configured depth", () => {
