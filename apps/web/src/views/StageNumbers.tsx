@@ -92,7 +92,7 @@ export function StageNumbers({ stage, view }: { stage: ProgressionStage; view: G
       {stage.respecSkipped === undefined ? null : (
         // The stage stays nested without the check; it must not read as checked.
         <Callout tone="warning" title="Respec check could not be calculated for this stage">
-          {RESPEC_SKIP_TEXT[stage.respecSkipped]} The tree only adds points to the previous stage.
+          {RESPEC_SKIP_TEXT[stage.respecSkipped]}
         </Callout>
       )}
     </Panel>
