@@ -222,7 +222,9 @@ type Calculate = (
 /**
  * One PoB calculation per build state for all objective profiles at once (a state is calculated
  * once, however many profiles and candidates ask for it); the stat is read per profile. Keyed by
- * the state object: shared baselines are the same object.
+ * the state object: shared baselines are the same object, and states are never mutated. A state
+ * is calculated in every profile even when only one still needs it (e.g. a profile whose baseline
+ * has no positive value): still fewer calls than one per profile.
  */
 function batchedCalculator(calc: CalcPort, profiles: readonly CalcProfileId[]): Calculate {
   const outcomes = new WeakMap<BuildState, ReturnType<CalcPort["calculate"]>>();
@@ -261,7 +263,10 @@ function batchedCalculator(calc: CalcPort, profiles: readonly CalcProfileId[]): 
   };
 }
 
-/** Runs `work` on every item with at most `limit` at a time; results keep the input order. */
+/**
+ * Runs `work` on every item with at most `limit` at a time; results keep the input order. After a
+ * rejection no further item starts, so nothing keeps calculating against a closed engine.
+ */
 async function inOrder<T, R>(
   items: readonly T[],
   limit: number,
@@ -269,10 +274,16 @@ async function inOrder<T, R>(
 ): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
+  let stopped = false;
   const lane = async (): Promise<void> => {
-    while (next < items.length) {
+    while (!stopped && next < items.length) {
       const i = next++;
-      out[i] = await work(items[i] as T);
+      try {
+        out[i] = await work(items[i] as T);
+      } catch (error) {
+        stopped = true;
+        throw error;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));

@@ -504,3 +504,34 @@ describe("batching", () => {
     expect(calc.calls).toBe(1 + 3 * 3);
   });
 });
+
+describe("a calc that throws", () => {
+  it("rejects the discovery and starts no further candidate", async () => {
+    const inner = fakeCalc();
+    let calls = 0;
+    const throwing = {
+      ...inner,
+      engine: inner.engine,
+      getResult: inner.getResult.bind(inner),
+      calculate: async (req: Parameters<CalcPort["calculate"]>[0]) => {
+        const n = ++calls;
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        if (n === 2) throw new Error("calc pool is closed");
+        return inner.calculate(req);
+      },
+    } as unknown as CalcPort & { calls: number };
+    const ids = ["1", "2", "3", "4", "5", "6"].map((n) => `syn_000000000000000${n}`);
+    await expect(
+      run(
+        ids.map((id) => candidate({ id })),
+        throwing,
+        { ...oneProfile, concurrency: 2 },
+      ),
+    ).rejects.toThrow(/calc pool is closed/);
+    const atRejection = calls;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // the other lane may finish the candidate it is on, but takes no new one
+    expect(calls - atRejection).toBeLessThanOrEqual(3);
+    expect(calls).toBeLessThan(1 + ids.length * 3);
+  });
+});
