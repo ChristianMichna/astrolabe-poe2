@@ -261,6 +261,8 @@ describe("optimizeTree", () => {
     const b = await run(powered);
     expect(b.priorSource).toBe("nodePower");
     expect(powered.nodePowerCalls).toBe(1);
+    // an absent priority list stays absent (full sweep), it is never turned into []
+    expect(powered.nodePowerCandidates).toEqual([undefined]);
     expect(b.allocated.slice().sort()).toEqual(a.allocated.slice().sort());
     expect(b.evaluations).toBeLessThanOrEqual(a.evaluations);
   });
