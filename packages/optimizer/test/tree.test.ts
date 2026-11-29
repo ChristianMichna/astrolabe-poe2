@@ -261,6 +261,8 @@ describe("optimizeTree", () => {
     const b = await run(powered);
     expect(b.priorSource).toBe("nodePower");
     expect(powered.nodePowerCalls).toBe(1);
+    // an absent priority list stays absent (full sweep), it is never turned into []
+    expect(powered.nodePowerCandidates).toEqual([undefined]);
     expect(b.allocated.slice().sort()).toEqual(a.allocated.slice().sort());
     expect(b.evaluations).toBeLessThanOrEqual(a.evaluations);
   });
@@ -318,6 +320,75 @@ describe("optimizeTree", () => {
     });
     expect(powered.nodePowerCalls).toBe(0);
     expect(result.priorSource).toBe("exploration");
+  });
+
+  describe("priority nodes are filtered before the node power measurement", () => {
+    const run = (extra: {
+      allocated?: PassiveNodeId[];
+      required?: PassiveNodeId[];
+      forbidden?: PassiveNodeId[];
+      priority: PassiveNodeId[];
+    }) => {
+      const evaluator = new FakeEvaluator(model, { withNodePower: true });
+      const result = optimizeTree({
+        graph,
+        allocated: extra.allocated ?? [],
+        budget: 3,
+        objective: { weights: { Dps: 1 } },
+        evaluator,
+        config,
+        priorityNodeIds: extra.priority,
+        ...(extra.required === undefined ? {} : { requiredNodeIds: extra.required }),
+        ...(extra.forbidden === undefined ? {} : { forbiddenNodeIds: extra.forbidden }),
+      });
+      return { evaluator, result };
+    };
+
+    it("drops priority nodes that are already allocated (warm start)", async () => {
+      const { evaluator, result } = run({
+        allocated: [id("a1"), id("a2")],
+        priority: [id("a2"), id("a3"), id("b1")],
+      });
+      await expect(result).resolves.toMatchObject({ priorSource: "nodePower" });
+      expect(evaluator.nodePowerCandidates).toEqual([["a3", "b1"]]);
+    });
+
+    it("drops priority nodes that a required path allocates", async () => {
+      const { evaluator, result } = run({
+        required: [id("b2")],
+        priority: [id("b1"), id("b2"), id("a1")],
+      });
+      await result;
+      expect(evaluator.nodePowerCandidates).toEqual([["a1"]]);
+    });
+
+    it("drops duplicates and forbidden priority nodes", async () => {
+      const { evaluator, result } = run({
+        forbidden: [id("c1")],
+        priority: [id("a1"), id("c1"), id("a1"), id("b1")],
+      });
+      await result;
+      expect(evaluator.nodePowerCandidates).toEqual([["a1", "b1"]]);
+    });
+
+    it("drops priority nodes that cannot be reached any more", async () => {
+      // a1 is forbidden, so a2 and a3 are cut off from the class start
+      const { evaluator, result } = run({
+        forbidden: [id("a1")],
+        priority: [id("a3"), id("a2"), id("b1")],
+      });
+      await result;
+      expect(evaluator.nodePowerCandidates).toEqual([["b1"]]);
+    });
+
+    it("measures nothing, and does not sweep, when no priority node is left", async () => {
+      const { evaluator, result } = run({
+        allocated: [id("a1")],
+        priority: [id("a1")],
+      });
+      await expect(result).resolves.toMatchObject({ priorSource: "exploration" });
+      expect(evaluator.nodePowerCalls).toBe(0);
+    });
   });
 
   it("skips states the engine cannot calculate and reports them", async () => {

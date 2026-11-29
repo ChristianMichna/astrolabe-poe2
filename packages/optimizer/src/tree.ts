@@ -128,16 +128,28 @@ export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimi
 
   let priorSource: TreeOptimizeResult["priorSource"] = "exploration";
   const nodePowerFn = evaluator.nodePower?.bind(evaluator);
-  // An empty priority list means "measure nothing in advance" (explore); only an
-  // absent list asks for the full sweep, which takes about half an hour.
-  // Priority nodes that the starting tree already holds (a later round warm-starts from the
-  // previous tree) are no candidates: the engine rejects node power for an allocated node.
-  const inBase = new Set<string>(search.order);
-  const priorityCandidates = input.priorityNodeIds?.filter((nodeId) => !inBase.has(nodeId));
-  if (nodePowerFn !== undefined && priorityCandidates?.length !== 0) {
+  // The engine rejects a candidate that is allocated, listed twice or cannot be connected, so the
+  // priority list is reduced to nodes that can still be added. An absent list asks for the full
+  // sweep (about half an hour); a list that ends up empty (or was empty) measures nothing in
+  // advance and the search explores instead. It never turns into a sweep.
+  let candidates: PassiveNodeId[] | undefined;
+  if (input.priorityNodeIds !== undefined) {
+    const reachable = graph.search(new Set([graph.start, ...search.order]), forbidden, graph.size);
+    const taken = new Set(search.order);
+    const seen = new Set<string>();
+    candidates = [];
+    for (const nodeId of input.priorityNodeIds) {
+      const key = String(nodeId);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (taken.has(key) || forbidden.has(key) || !reachable.has(key)) continue;
+      candidates.push(nodeId);
+    }
+  }
+  if (nodePowerFn !== undefined && candidates?.length !== 0) {
     let power;
     try {
-      power = await nodePowerFn(search.order as PassiveNodeId[], priorityCandidates, metrics);
+      power = await nodePowerFn(search.order as PassiveNodeId[], candidates, metrics);
     } catch (cause) {
       throw new OptimizerError("evaluator_failed", "Node power measurement failed", { cause });
     }

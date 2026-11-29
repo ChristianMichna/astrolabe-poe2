@@ -115,6 +115,10 @@ liefern gleiche Ergebnisse; Zustände werden je Lauf nur einmal berechnet
   Verfeinerung und das Wachstum messen aber immer den echten Zustand.
 - `calc.nodePower` ist teuer (Vollsweep aller erreichbaren Knoten ca. 28 min
   mit 2 Workern): immer mit `priorityNodeIds` als Kandidatenliste aufrufen.
+  `optimizeTree` filtert die Liste vorher (keine bereits vergebenen, doppelten,
+  verbotenen oder nicht mehr erreichbaren Knoten), weil der Pool solche
+  Kandidaten ablehnt; bleibt nichts übrig, wird nichts vorab gemessen (nie ein
+  Vollsweep).
 - `allocateNodes` vergibt in PoB den kürzesten Pfad; der Evaluator prüft das
   nur in `confirm`. Die Suche arbeitet mit vollständigen Pfaden und ist davon
   nicht betroffen.
