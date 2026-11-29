@@ -191,6 +191,70 @@ describe("result validation", () => {
     });
     expect(r.results.map((x) => x.ok)).toEqual([true, false]);
   });
+
+  it("itemPower reports per-candidate failures and the calculated item", () => {
+    const r = parseCalcResult("calc.itemPower", {
+      base: calcResult,
+      results: [
+        {
+          key: "mod-a",
+          ok: true,
+          calcId: "calc-2",
+          deltas: { FixtureStatA: 0.5 },
+          itemText: "Fixture item text",
+          unsupportedLines: [],
+        },
+        { key: "mod-b", ok: false, error: { kind: "invalid_params", detail: "empty slot" } },
+      ],
+    });
+    expect(r.results.map((x) => x.ok)).toEqual([true, false]);
+    // a success without the item PoB calculated, or a failure without its kind, is rejected
+    expect(() =>
+      parseCalcResult("calc.itemPower", {
+        base: calcResult,
+        results: [{ key: "a", ok: true, calcId: "calc-2", deltas: {}, unsupportedLines: [] }],
+      }),
+    ).toThrow();
+    expect(() =>
+      parseCalcResult("calc.itemPower", {
+        base: calcResult,
+        results: [{ key: "a", ok: false, error: {} }],
+      }),
+    ).toThrow();
+  });
+});
+
+describe("calc.itemPower params", () => {
+  const params = {
+    handle: "h1",
+    profile: "fixture-profile",
+    metrics: ["FixtureStatA"],
+    slot: "FixtureSlot",
+  };
+
+  it("accepts mod and item candidates", () => {
+    const p = parseCalcParams("calc.itemPower", {
+      ...params,
+      candidates: [
+        { key: "m", kind: "mod", modLine: "Fixture mod line" },
+        { key: "i", kind: "item", itemText: "Fixture item text\nFixture mod line" },
+      ],
+    });
+    expect(p.candidates.map((c) => c.kind)).toEqual(["mod", "item"]);
+  });
+
+  it("rejects multi-line or blank mod lines, unknown kinds and an empty list", () => {
+    for (const candidates of [
+      [{ key: "m", kind: "mod", modLine: "Fixture line\nSecond line" }],
+      [{ key: "m", kind: "mod", modLine: "   " }],
+      [{ key: "m", kind: "mod", modLine: "x".repeat(1_001) }],
+      [{ key: "m", kind: "stat", modLine: "Fixture mod line" }],
+      [{ key: "", kind: "item", itemText: "Fixture item text" }],
+      [],
+    ]) {
+      expect(() => parseCalcParams("calc.itemPower", { ...params, candidates })).toThrow();
+    }
+  });
 });
 
 describe("JSON-RPC envelope", () => {

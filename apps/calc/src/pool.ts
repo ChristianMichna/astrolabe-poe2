@@ -2,6 +2,7 @@ import {
   CALC_PROTOCOL_VERSION,
   CalcErrorKind,
   CalcMethods,
+  MAX_ITEM_TEXT_CHARS,
   parseCalcParams,
   parseCalcResult,
   type CalcMethodName,
@@ -76,6 +77,25 @@ const EvalTreeResult = z.object({
   drifted: z.boolean(),
 });
 
+/** Answer of the worker-internal `item.candidates` (not part of the contract). */
+const ItemCandidates = z.object({
+  results: z.array(
+    z.discriminatedUnion("ok", [
+      z.object({
+        key: z.string(),
+        ok: z.literal(true),
+        itemText: z.string().min(1).max(MAX_ITEM_TEXT_CHARS),
+        unsupportedLines: z.array(z.string().min(1)),
+      }),
+      z.object({
+        key: z.string(),
+        ok: z.literal(false),
+        error: z.object({ kind: CalcErrorKind, detail: z.string().optional() }),
+      }),
+    ]),
+  ),
+});
+
 const ReachableNodes = z.object({
   nodes: z.array(z.object({ nodeId: PassiveNodeId, pathCost: z.int().positive() })),
 });
@@ -117,6 +137,7 @@ export const IMPLEMENTED_METHODS = [
   "calc.stats",
   "calc.evalBatch",
   "calc.nodePower",
+  "calc.itemPower",
 ] as const satisfies readonly CalcMethodName[];
 
 interface Slot {
@@ -298,6 +319,8 @@ export class CalcPool {
         return this.evalBatch(params as CalcParams<"calc.evalBatch">);
       case "calc.nodePower":
         return this.nodePower(params as CalcParams<"calc.nodePower">);
+      case "calc.itemPower":
+        return this.itemPower(params as CalcParams<"calc.itemPower">);
       default:
         throw new CalcServiceError(
           "unknown_method",
@@ -388,20 +411,9 @@ export class CalcPool {
    */
   private async evalBatch(p: CalcParams<"calc.evalBatch">): Promise<unknown> {
     const startedAt = Date.now();
-    const keys = p.candidates.map((c) => c.key);
-    const dup = [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
-    if (dup.length > 0) {
-      throw new CalcServiceError("invalid_params", "Candidate keys must be unique", dup.join(", "));
-    }
-    const base = await this.baseOf(p);
-    const missing = p.metrics.filter((m) => !Object.hasOwn(base.stats, m));
-    if (missing.length > 0) {
-      throw new CalcServiceError(
-        "invalid_params",
-        "Metrics missing in the base calculation",
-        missing.join(", "),
-      );
-    }
+    assertUniqueKeys(p.candidates.map((c) => c.key));
+    // the base is calculated once per handle, profile and overrides (baseOf)
+    const base = assertMetrics(await this.baseOf(p), p.metrics);
     const baseDoneAt = Date.now();
     const timing = { chunkMs: 0, fallbackMs: 0 };
     let ok = false;
@@ -495,22 +507,7 @@ export class CalcPool {
         );
       }
     }
-    if (ids.length === 0) {
-      const base = await this.request("calc.stats", {
-        handle: p.handle,
-        profile: p.profile,
-        ...overridesOf(p),
-      });
-      const missing = p.metrics.filter((m) => !Object.hasOwn(base.stats, m));
-      if (missing.length > 0) {
-        throw new CalcServiceError(
-          "invalid_params",
-          "Metrics missing in the base calculation",
-          missing.join(", "),
-        );
-      }
-      return { base, results: [] };
-    }
+    if (ids.length === 0) return { base: await this.baseStats(p), results: [] };
     const batch = await this.request("calc.evalBatch", {
       handle: p.handle,
       profile: p.profile,
@@ -541,6 +538,86 @@ export class CalcPool {
       return { nodeId, calcId: r.calcId, deltas: r.deltas, pathCost };
     });
     return { base: batch.base, results };
+  }
+
+  /**
+   * What a mod line or a whole item is worth in one slot. The worker turns each candidate into the
+   * item it puts into the slot (`item.candidates`: PoB's item parser, slot check, the added mod
+   * line must be one line PoB calculates); every such item is then calculated like an evalBatch
+   * candidate (`setItem` into a temporary state). A candidate that fails at either step is
+   * reported on its own; no failure becomes a zero delta.
+   */
+  private async itemPower(p: CalcParams<"calc.itemPower">): Promise<unknown> {
+    assertUniqueKeys(p.candidates.map((c) => c.key));
+    const raw = await this.withBuild(p.handle, (worker, wh) =>
+      worker.call(
+        "item.candidates",
+        { handle: wh, slot: p.slot, candidates: p.candidates },
+        this.opts.config.requestTimeoutMs,
+      ),
+    );
+    const parsed = ItemCandidates.safeParse(raw);
+    if (!parsed.success) {
+      throw new CalcServiceError("calc_failed", "Invalid answer to item.candidates", undefined, {
+        cause: parsed.error,
+      });
+    }
+    const items = parsed.data.results;
+    if (
+      items.length !== p.candidates.length ||
+      items.some((r, i) => r.key !== p.candidates[i]?.key)
+    ) {
+      throw new CalcServiceError(
+        "calc_failed",
+        "Answer to item.candidates does not match the candidates",
+      );
+    }
+    const toCalc = items.flatMap((r) =>
+      r.ok
+        ? [{ key: r.key, ops: [{ op: "setItem" as const, slot: p.slot, itemText: r.itemText }] }]
+        : [],
+    );
+    if (toCalc.length === 0) return { base: await this.baseStats(p), results: items };
+    const batch = await this.request("calc.evalBatch", {
+      handle: p.handle,
+      profile: p.profile,
+      ...overridesOf(p),
+      metrics: p.metrics,
+      candidates: toCalc,
+    });
+    const calculated = new Map(batch.results.map((r) => [r.key, r]));
+    const results = items.map((item): CalcResultOf<"calc.itemPower">["results"][number] => {
+      if (!item.ok) return item;
+      const r = calculated.get(item.key);
+      if (r === undefined) {
+        throw new CalcServiceError("calc_failed", "Batch result missing for a candidate", item.key);
+      }
+      if (!r.ok) return r;
+      return {
+        key: item.key,
+        ok: true,
+        calcId: r.calcId,
+        deltas: r.deltas,
+        itemText: item.itemText,
+        unsupportedLines: item.unsupportedLines,
+      };
+    });
+    return { base: batch.base, results };
+  }
+
+  /** The base calculation of a batch; every requested metric must be in it. */
+  private async baseStats(p: {
+    handle: BuildHandle;
+    profile: CalcParams<"calc.stats">["profile"];
+    overrides?: ConfigOverrides | undefined;
+    metrics: readonly string[];
+  }): Promise<CalcResultOf<"calc.stats">> {
+    const base = await this.request("calc.stats", {
+      handle: p.handle,
+      profile: p.profile,
+      ...overridesOf(p),
+    });
+    return assertMetrics(base, p.metrics);
   }
 
   /**
@@ -1002,6 +1079,29 @@ export class CalcPool {
     }
     await Promise.all(this.slots.map((s) => s.worker?.stop()));
     await rm(this.initDir, { recursive: true, force: true });
+  }
+}
+
+/** Every requested metric must be in the base calculation; otherwise the request is invalid. */
+function assertMetrics(
+  base: CalcResultOf<"calc.stats">,
+  metrics: readonly string[],
+): CalcResultOf<"calc.stats"> {
+  const missing = metrics.filter((m) => !Object.hasOwn(base.stats, m));
+  if (missing.length > 0) {
+    throw new CalcServiceError(
+      "invalid_params",
+      "Metrics missing in the base calculation",
+      missing.join(", "),
+    );
+  }
+  return base;
+}
+
+function assertUniqueKeys(keys: readonly string[]): void {
+  const dup = [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
+  if (dup.length > 0) {
+    throw new CalcServiceError("invalid_params", "Candidate keys must be unique", dup.join(", "));
   }
 }
 

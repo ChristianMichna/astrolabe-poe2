@@ -966,6 +966,118 @@ methods["tree.reachable"] = function(params)
 	return { nodes = setmetatable(out, { __jsontype = "array" }) }
 end
 
+local function asRpcError(err)
+	if getmetatable(err) == RpcError then
+		return err
+	end
+	return setmetatable({ kind = "calc_failed", message = "Path of Building raised an error", detail = tostring(err) }, RpcError)
+end
+
+-- Lines of an item PoB does not (or only partly) calculate, as collectUnsupported reads them.
+local function unsupportedItemLines(item)
+	local out = {}
+	for _, listName in ipairs(MOD_LINE_LISTS) do
+		for _, modLine in ipairs(item[listName] or {}) do
+			if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
+				out[#out + 1] = modLine.line
+			end
+		end
+	end
+	return setmetatable(out, { __jsontype = "array" })
+end
+
+-- The item a calc.itemPower candidate puts into the slot, in PoB item-text form.
+local itemCandidate = {}
+
+-- A whole item: PoB's item parser reads it, and the slot must take it (as setItem checks).
+itemCandidate.item = function(candidate, slotName)
+	if type(candidate.itemText) ~= "string" or candidate.itemText == "" then
+		fail("invalid_params", "itemText is required")
+	end
+	local item = new("Item", candidate.itemText)
+	if not item.base then
+		fail("invalid_params", "Path of Building could not read the item text")
+	end
+	if not build.itemsTab:IsItemValidForSlot(item, slotName) then
+		fail("invalid_params", "Item does not fit this slot", slotName .. ": " .. tostring(item.baseName))
+	end
+	return { itemText = item:BuildRaw(), unsupportedLines = unsupportedItemLines(item) }
+end
+
+-- One mod line added after the explicit mods of the item the slot holds now. PoB's item parser
+-- reads the new item; the line must come out as exactly one more explicit mod that PoB
+-- calculates, otherwise the candidate fails (no delta for a line PoB ignores).
+itemCandidate.mod = function(candidate, slotName)
+	local line = candidate.modLine
+	if type(line) ~= "string" or not line:match("%S") or line:find("[\r\n]") then
+		fail("invalid_params", "modLine must be one non-blank line")
+	end
+	local slot = itemSlot(slotName)
+	local held = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId]
+	if not held then
+		fail("invalid_params", "The slot holds no item to add the mod line to", slotName)
+	end
+	local copy = new("Item", held:BuildRaw())
+	local before = #copy.explicitModLines
+	table.insert(copy.explicitModLines, { line = line })
+	local item = new("Item", copy:BuildRaw())
+	if not item.base then
+		fail("calc_failed", "Path of Building could not read the item with the mod line", slotName)
+	end
+	local added = item.explicitModLines[before + 1]
+	if #item.explicitModLines ~= before + 1 or not added then
+		-- PoB drops an unreadable line on an item without parsed mods, or merges it with a
+		-- neighbouring line: a line PoB's mod parser cannot read is one PoB does not calculate.
+		local list, extra = modLib.parseMod((line:gsub("%b{}", "")))
+		if not list or extra then
+			fail("calc_failed", "Path of Building does not calculate this mod line", line)
+		end
+		fail("invalid_params", "Path of Building did not read the line as one mod line", line)
+	end
+	-- A line PoB does not calculate, or one whose variant tag does not apply to the item, would
+	-- give a delta of zero; it fails instead.
+	if added.extra or not item:CheckModLineVariant(added) then
+		fail("calc_failed", "Path of Building does not calculate this mod line", tostring(added.line))
+	end
+	return { itemText = item:BuildRaw(), unsupportedLines = setmetatable({}, { __jsontype = "array" }) }
+end
+
+-- Worker-internal (not part of the contract): the item text each calc.itemPower candidate puts into
+-- the slot, or its failure. The supervisor calculates the items as evalBatch candidates (setItem).
+-- An unknown slot fails the request; everything about one candidate fails only that candidate.
+methods["item.candidates"] = function(params)
+	if type(params.slot) ~= "string" or params.slot == "" then
+		fail("invalid_params", "slot is required")
+	end
+	if type(params.candidates) ~= "table" or #params.candidates == 0 then
+		fail("invalid_params", "candidates must be a non-empty list")
+	end
+	ensureFresh()
+	ensureLoaded(params.handle, nil, nil)
+	itemSlot(params.slot)
+	local out = {}
+	for i, candidate in ipairs(params.candidates) do
+		local make = itemCandidate[candidate.kind]
+		local ok, res = pcall(function()
+			if not make then
+				fail("invalid_params", "Unknown candidate kind", tostring(candidate.kind))
+			end
+			return make(candidate, params.slot)
+		end)
+		if ok then
+			out[i] = { key = candidate.key, ok = true, itemText = res.itemText, unsupportedLines = res.unsupportedLines }
+		else
+			local err = asRpcError(res)
+			out[i] = {
+				key = candidate.key,
+				ok = false,
+				error = { kind = err.kind, detail = err.detail and (err.message .. ": " .. err.detail) or err.message },
+			}
+		end
+	end
+	return { results = setmetatable(out, { __jsontype = "array" }) }
+end
+
 methods["build.release"] = function(params)
 	getState(params.handle)
 	states[params.handle] = nil
@@ -1138,13 +1250,6 @@ local function restoreSpec(spec, state)
 		spec.allocSubgraphNodes[i] = nil
 	end
 	spec:ImportFromNodeList(nil, state.classId, state.ascendClassId, state.secondaryAscendClassId, state.hashList, state.weaponSets, copyTable(state.hashOverrides, true), state.masteryEffects, state.treeVersion)
-end
-
-local function asRpcError(err)
-	if getmetatable(err) == RpcError then
-		return err
-	end
-	return setmetatable({ kind = "calc_failed", message = "Path of Building raised an error", detail = tostring(err) }, RpcError)
 end
 
 methods["calc.evalTree"] = function(params)
