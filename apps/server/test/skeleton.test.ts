@@ -202,6 +202,36 @@ describe("PobSkeleton", () => {
     };
     const slotConfig = { slot: "Weapon 1", rarity: "normal" };
 
+    it("chooses the weapon with the configured objective, not the player's sliders", async () => {
+      const calc = engine({ LowBow: 50, LowMace: 10 });
+      const priorities = PriorityConfig.parse({
+        version: "fixture-1",
+        sliders: [
+          {
+            id: "b",
+            label: "B",
+            description: "Raises FixEHP.",
+            metrics: { FixEHP: 1 },
+            default: 1,
+          },
+        ],
+      });
+      const { skeleton } = setup(
+        optimized,
+        undefined,
+        withWeapons,
+        {},
+        { placeholderWeapon: slotConfig, calc, priorities },
+      );
+      // Damage is not weighted at all; the weapon is still the one PoB measures best for damage.
+      const request = {
+        ...REQUEST,
+        preferences: { ...REQUEST.preferences, priorities: { b: 100 } },
+      } as typeof REQUEST;
+      const out = await skeleton.evaluate({ request, profile, candidate: cand });
+      expect(out.skeleton.items[0]?.item).toMatchObject({ baseItemId: "LowBow" });
+    });
+
     it("equips the lowest-requirement base of the class PoB measures best", async () => {
       const calc = engine({ LowBow: 50, LowMace: 10 });
       const { skeleton, withBuild } = setup(
@@ -377,6 +407,53 @@ describe("PobSkeleton", () => {
         passivePoints: 3,
       });
       expect(optimize.mock.calls.at(-1)?.[0].objective.weights).toEqual({ FixEHP: 1 });
+    });
+
+    it("weighs the progression search (S6) with the player's sliders", async () => {
+      const stagesResult = {
+        stages: [
+          {
+            key: "late",
+            budget: 1,
+            allocated: ["FixN1"],
+            allocationOrder: ["FixN1"],
+            respecs: [],
+            unspent: 0,
+            metrics: {},
+            calcId: "calc-1",
+            violations: [],
+            feasible: true,
+            stoppedBy: "budget_spent",
+          },
+        ],
+        evaluations: 1,
+        failedEvaluations: [],
+        failedEvaluationCount: 0,
+        respecSkipped: [],
+      };
+      const { skeleton, optimizeStages } = setup(
+        optimized,
+        stagesResult,
+        catalog,
+        {},
+        { priorities },
+      );
+      await skeleton.optimizeProgression({
+        request: request({ a: 100, b: 50 }),
+        profile,
+        candidate: cand,
+        target: {
+          candidateKey: "a",
+          state: BuildState.parse({ ...state, tree: { allocated: [{ nodeId: "FixN1" }] } }),
+          calcs: {},
+          rationale: [],
+        } as never,
+        stages: [{ key: "late", budget: 1, level: 20 }],
+      });
+      const call = (
+        optimizeStages.mock.calls as unknown as [{ objective: { weights: object } }][]
+      )[0];
+      expect(call?.[0].objective.weights).toEqual({ FullDPS: 1, FixEHP: 0.5 });
     });
 
     it("keeps the configured weights without positions", async () => {

@@ -30,8 +30,9 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
   Jede Abfrage hat 5 s Zeit; Ablauf und Netzfehler stehen sichtbar auf der Seite, nie als „noch nicht verbunden“.
 - **Zielbuild-Slider** (`src/intake/PrioritySliders.tsx`, F-08): im Planungsformular eine gravierte
   Skala je Slider aus `config/agents/priorities.json` (dieselbe Datei, aus der der Planer die
-  Gewichte macht; beim Start per `PriorityConfig` geprüft), mit Beschreibung, Stellung 0–100, Anteil
-  am Gesamtgewicht und einem Balken für die Balance. Alle auf 0 sperrt „Create run“ mit Hinweis;
+  Gewichte macht; beim Start per `PriorityConfig` geprüft), mit Beschreibung, Stellung 0–100 und einem
+  Balken für die Balance (Anteil der Stellungen; gleich dem Anteil am Gewicht, solange jeder Slider
+  eine eigene Metrik mit Gewicht 1 hat). Alle auf 0 sperrt „Create run“ mit Hinweis;
   „Reset to defaults“ stellt die Startstellungen her. Die Slider ersetzen die frühere Auswahl „Pace“.
 - **Plan-Seite** (`src/views/PlanWithClaude.tsx`): Planungsformular, Live-Status des Laufs und die
   Prüfung gespeicherter Guides (`GuidePatchCheckPanel`, F-19). Sie zeigt je Guide das Urteil

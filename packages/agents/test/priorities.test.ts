@@ -66,6 +66,11 @@ describe("the shipped sliders", () => {
     expect(weights).toEqual(stages.s5?.objective.weights);
     expect(weights).toEqual(stages.s6?.objective.weights);
     expect(weights).toEqual(stages.s7?.objective.weights);
+    // The sliders replace the per-tier upgrade weights too, so a tier tuned apart from the
+    // defaults would be overridden by every run from the form; keep them equal or say so.
+    for (const tier of Object.values(stages.s7?.nextUpgrades?.tiers ?? {})) {
+      expect(weights).toEqual(tier.weights);
+    }
   });
 
   it("are named in stages.json, so the server reads them", () => {

@@ -214,11 +214,12 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     if (!rarities.some((r) => r.id === wanted.rarity)) {
       throw new Error(`The release has no rarity ${wanted.rarity} for the placeholder weapon`);
     }
-    const weights = this.objectiveFor(
-      this.options.settings.objective,
-      job.profile.mainSkillId,
-      job.request,
-    ).weights;
+    // The weapon is a measurement aid so that attack skills deal damage, not a target build
+    // choice: it is chosen with the configured objective, never the player's sliders (the cache
+    // below is per class and skill, so a slider-dependent choice would depend on run order).
+    const weights = this.objectiveFor(this.options.settings.objective, job.profile.mainSkillId, {
+      preferences: { ...job.request.preferences, priorities: {} },
+    }).weights;
     // PoB's requirement stat is the highest of all items and gems, so a weapon is left out only
     // when it raises an unmet requirement above what the build without a weapon already asks.
     let unarmedStats: Record<string, number> | undefined;

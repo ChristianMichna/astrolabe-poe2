@@ -605,7 +605,7 @@ code {
   text-transform: uppercase;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: flex-grow 120ms ease-out;
+  transition: flex-grow var(--ef-duration-fast) var(--ef-ease);
 }
 
 .priorities__segment + .priorities__segment {
@@ -634,7 +634,7 @@ code {
 
 .priorities__list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: var(--ef-space-4) var(--ef-space-6);
 }
 
@@ -738,12 +738,6 @@ code {
 
 .priority__range:focus-visible::-webkit-slider-thumb {
   box-shadow: var(--ef-glow-verdigris);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .priorities__segment {
-    transition: none;
-  }
 }
 
 .connect__hint {
