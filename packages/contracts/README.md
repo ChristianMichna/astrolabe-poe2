@@ -208,6 +208,16 @@ diesem Release gebaut“; der Vertrag lehnt `carriedOver` bei `current: true` od
 Ausgangs-Release ab. `PRESENTATION_ONLY_FIELDS` (`/icon`) nennt Felder, die nur das Aussehen
 ändern; die Patch-Prüfung zählt sie nicht als Änderung.
 
+Seit 0.42.0 trägt eine Gem im Katalog optional `description` (Beschreibung im Wortlaut des
+Spiels) und jede Gem-Stufe `statSetTexts` (`GemStatSetText`: Label des Stat-Sets und die
+Zeilen, die Path of Building mit den Stat-Beschreibungen des Spiels für diese Stufe rendert;
+Default leer für ältere Releases). Das sind Spieldaten wie Mod-Texte; gemessene Werte eines
+Builds kommen weiter aus PoB-Rechnungen. Die Hover-Karte einer Gem (`GuideEntityCard` `gem`)
+füllt daraus `description` und `statSets`. `PRESENTATION_ONLY_FIELDS` nennt dazu `/description`
+und `/levels/*/statSetTexts` (`*` = Array-Index; Pfade darunter zählen mit, geprüft über
+`isPresentationOnlyField`): neue oder umformulierte Texte lösen bei der Patch-Prüfung keine
+Neuberechnung aus, geänderte Stats weiter schon.
+
 Seit 0.38.0 hat `GuideView` die Hover-Karten `entities` (`GuideEntityCard`, Schlüssel wie
 `names`: `<kind>:<id>`) für jede Entität, die der Guide nennt: `item` (Basis oder Unique als
 `GuideItemCard`), `gem` (Art, Tags, Stufe aus dem Plan oder erste Stufe, Anforderungen,

@@ -1,6 +1,6 @@
 import {
   PATCH_STATUS_SCHEMA_VERSION,
-  PRESENTATION_ONLY_FIELDS,
+  isPresentationOnlyField,
   PatchStatus,
   type CatalogDiff,
   type DataRelease,
@@ -167,10 +167,8 @@ export function revalidateGuide(input: RevalidateInput): PatchStatus {
     const fields = fate.readded
       ? [{ path: "/" }]
       : [...fate.fields.values()].filter(
-          // a new picture changes how the entity looks, not what the guide chose or measured
-          (f) =>
-            !PRESENTATION_ONLY_FIELDS.includes(f.path) &&
-            canonical(f.before) !== canonical(f.after),
+          // a new picture or wording changes how the entity reads, not what the guide chose or measured
+          (f) => !isPresentationOnlyField(f.path) && canonical(f.before) !== canonical(f.after),
         );
     if (fields.length > 0) findings.push({ ...base, impact: "changed", fields });
   }

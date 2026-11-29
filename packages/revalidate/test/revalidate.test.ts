@@ -122,6 +122,27 @@ describe("revalidateGuide", () => {
     expect(onlyPicture.findings).toEqual([]);
   });
 
+  it("does not count new gem texts, but still counts a changed gem stat", () => {
+    type Fields = NonNullable<CatalogDiff["kinds"]["gem"]>["changed"][number]["fields"];
+    const gemChange = (fields: Fields) =>
+      run([
+        diff(R1, R2, { gem: { added: [], removed: [], changed: [{ id: "gem-sup", fields }] } }),
+      ]);
+    const texts = gemChange([
+      { path: "/description", after: "Fixture description" },
+      { path: "/levels/0/statSetTexts", after: [{ lines: ["Fixture line"] }] },
+      { path: "/levels/1/statSetTexts/0/lines/0", before: "Fixture a", after: "Fixture b" },
+    ]);
+    expect(texts.verdict).toBe("unaffected");
+    const stats = gemChange([
+      { path: "/levels/1/statSetTexts/0/lines/0", before: "Fixture a", after: "Fixture b" },
+      { path: "/levels/1/stats/fixture_stat", before: 1, after: 2 },
+    ]);
+    expect(stats.findings.map((f) => f.fields?.map((x) => x.path))).toEqual([
+      ["/levels/1/stats/fixture_stat"],
+    ]);
+  });
+
   it("reports a removed id as broken and a changed one with its fields and stages", () => {
     const res = run([
       diff(R1, R2, {

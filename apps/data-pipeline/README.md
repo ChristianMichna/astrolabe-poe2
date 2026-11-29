@@ -187,7 +187,8 @@ werden, eine Warnung mit Grund, und er bleibt ohne `point` (nie `0,0`).
 - `warnings`: Daten, die PoB nicht eindeutig hergibt, sichtbar statt geraten:
   Basis-Implicits ohne genau einen passenden Mod (z. B. „Grants Skill"-Zeilen),
   Baum-Verbindungen zu fehlenden Knoten, Startknoten unbekannter Klassen,
-  Unique-Zeilen mit nicht vorhandenen Varianten, Aufstiege ohne Knoten.
+  Unique-Zeilen mit nicht vorhandenen Varianten, Aufstiege ohne Knoten,
+  Gem-Stufen mit einem Stat-Set, das PoB nicht als Text rendern kann.
 - `unresolved`: offene Stat-Zeilen von Passiven mit Grund (zusätzlich tragen Passive,
   Mods und Uniques `unresolved` selbst, seit contracts 0.8.0).
 - `hiddenStatGroups`: Mods mit Stats, deren Beschreibung keinen Text erzeugt.
@@ -198,6 +199,18 @@ werden, eine Warnung mit Grund, und er bleibt ohne `point` (nie `0,0`).
 
 Gem-Stufen enthalten unter `stats` nur Stat-IDs mit wörtlichen Werten aus dem
 ersten Stat-Set von PoB plus dessen konstante Stats.
+
+Seit contracts 0.42.0 trägt eine Gem `description` (Text des Haupteffekts in PoB)
+und jede Stufe `statSetTexts`: für jedes Stat-Set des Haupteffekts das Label und
+die Zeilen, die PoB wie in seinem eigenen Gem-Tooltip rendert
+(`calcLib.buildSkillInstanceStats` + `data.describeStats`, Qualität 0; PoB bleibt
+ungepatcht). Texte mit Zeilenumbruch werden in einzelne Zeilen geteilt. Kann PoB
+ein Set einer Stufe nicht rendern, steht eine Warnung in `findings.json` und die
+Stufe bekommt gar keine Texte (die Hover-Karte sagt dann, dass Texte fehlen),
+nie einen Teil. Weitere Effekte einer Gem und Werte wie Krit-Chance oder
+Schadensmultiplikator aus PoBs Tooltip sind nicht enthalten. Größe bei PoB 0.23.1:
+rund 3,4 MB Text im Katalog. Neue oder geänderte Texte zählen bei der Patch-Prüfung
+nicht als Änderung (`PRESENTATION_ONLY_FIELDS`), geänderte Stats schon.
 
 Stand PoB 0.23.1: 0 Fehler, 479 Warnungen, rund 2,5 s. Offene Stat-Zeilen:
 

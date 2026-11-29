@@ -10,6 +10,7 @@ import {
   GuideView,
   ItemSpec,
   PRESENTATION_ONLY_FIELDS,
+  isPresentationOnlyField,
   NextUpgrade,
   NextUpgrades,
   ProgressionStage,
@@ -601,6 +602,25 @@ describe("PRESENTATION_ONLY_FIELDS", () => {
   it("names the picture field and cannot be changed at run time", () => {
     expect(PRESENTATION_ONLY_FIELDS).toContain("/icon");
     expect(Object.isFrozen(PRESENTATION_ONLY_FIELDS)).toBe(true);
+  });
+
+  it("counts gem texts and fields below a listed one, never stats or look-alike names", () => {
+    for (const path of [
+      "/icon",
+      "/description",
+      "/levels/3/statSetTexts",
+      "/levels/3/statSetTexts/0/lines/2",
+    ])
+      expect(isPresentationOnlyField(path), path).toBe(true);
+    for (const path of [
+      "/levels/3/stats",
+      "/levels/x/statSetTexts",
+      "/levels",
+      "/iconSet",
+      "/descriptionId",
+      "/name",
+    ])
+      expect(isPresentationOnlyField(path), path).toBe(false);
   });
 });
 

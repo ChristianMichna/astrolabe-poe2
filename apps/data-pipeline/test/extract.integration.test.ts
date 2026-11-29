@@ -72,14 +72,30 @@ describe.skipIf(!hasPob)("extractRaw (real PoB)", () => {
         string,
         {
           grantedEffectId: string;
+          description?: string;
           levels: {
             level: number;
             levelRequirement?: number;
             attributes: Record<string, number> | unknown[];
+            texts: { label?: string; lines: string[] | Record<string, never> }[] | object;
+            textErrors: string[] | object;
           }[];
         }
       >;
     };
+    // PoB renders the game texts of the stat sets: most gems have lines and a description
+    const gems = Object.values(shard.entities);
+    const withLines = gems.filter((g) =>
+      g.levels.some(
+        (l) =>
+          Array.isArray(l.texts) &&
+          l.texts.some((t) => Array.isArray(t.lines) && t.lines.length > 0),
+      ),
+    );
+    expect(withLines.length).toBeGreaterThan(gems.length / 2);
+    expect(gems.filter((g) => typeof g.description === "string").length).toBeGreaterThan(
+      gems.length / 2,
+    );
     for (const [id, g] of Object.entries(shard.entities)) {
       expect(g.grantedEffectId, id).toEqual(expect.any(String));
       const levels = g.levels.map((l) => l.level);

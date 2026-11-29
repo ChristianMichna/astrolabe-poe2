@@ -767,12 +767,39 @@ loaders["gemLevels"] = function()
 						end
 					end
 				end
-				levels[#levels + 1] = { level = level, levelRequirement = req, attributes = attributes, values = values }
+				-- the game texts of each stat set at this level, rendered by PoB with the
+				-- game's stat descriptions; a set PoB cannot render is reported, not dropped
+				local texts, textErrors = {}, {}
+				for index, statSet in ipairs(effect.statSets or {}) do
+					local instance = { level = level, quality = 0, gemData = gem, grantedEffect = effect }
+					local ok, result = pcall(calcLib.buildSkillInstanceStats, instance, effect, statSet)
+					if ok then
+						ok, result = pcall(data.describeStats, result, statSet.statDescriptionScope)
+					end
+					if ok then
+						texts[#texts + 1] = { label = statSet.label, lines = result }
+					else
+						textErrors[#textErrors + 1] = "stat set " .. index .. ": " .. tostring(result)
+					end
+				end
+				levels[#levels + 1] = {
+					level = level,
+					levelRequirement = req,
+					attributes = attributes,
+					values = values,
+					texts = texts,
+					textErrors = textErrors,
+				}
 			end
 			table.sort(levels, function(a, b)
 				return a.level < b.level
 			end)
-			t[gemId] = { grantedEffectId = effect.id, support = effect.support or false, levels = levels }
+			t[gemId] = {
+				grantedEffectId = effect.id,
+				support = effect.support or false,
+				description = effect.description,
+				levels = levels,
+			}
 		end
 	end
 	return t
