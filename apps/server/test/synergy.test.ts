@@ -721,3 +721,74 @@ describe("server start with synergies", () => {
     }
   });
 });
+
+describe("candidate generation from packages/synergy", () => {
+  it("starts with the synergy config and answers lookups with the real source", async () => {
+    const { startServer } = await import("../src/start.js");
+    const { options } = await import("./start-options.js");
+    const started = await startServer({
+      ...options(),
+      catalogDir: writeSynergyRelease({ index: fixtureIndex() }),
+      calc: "fake",
+      synergyConfigPath: join(import.meta.dirname, "../../../config/synergy/candidates.json"),
+    });
+    try {
+      const response = await started.app.inject({
+        method: "GET",
+        url: "/api/health",
+        headers: { host: new URL(started.url).host },
+      });
+      expect(response.json<Record<string, unknown>>()["synergy"]).toMatchObject({
+        status: "loaded",
+        candidates: true,
+      });
+    } finally {
+      await started.app.close();
+    }
+  });
+
+  it("turns too many matches into a request the caller can narrow", async () => {
+    const { limitAsRequestError } = await import("../src/start.js");
+    const { SynergyLimitError } = await import("@astrolabe/synergy");
+    const source = limitAsRequestError({
+      candidates: () => {
+        throw new SynergyLimitError("more than a few synergy candidates match");
+      },
+    });
+    const { service: s } = service({ source });
+    await expect(s.lookup({ keys: ["mod:FixtureResist"] })).rejects.toMatchObject({
+      code: "invalid_request",
+    });
+  });
+
+  it("refuses both a source and a config", async () => {
+    const { startServer } = await import("../src/start.js");
+    const { options } = await import("./start-options.js");
+    await expect(
+      startServer({
+        ...options(),
+        calc: "fake",
+        synergySource: { candidates: () => [] },
+        synergyConfigPath: "config/synergy/candidates.json",
+      }),
+    ).rejects.toThrow(/not both/);
+  });
+});
+
+describe("real candidate source against the fixture index", () => {
+  it("passes the contract and G1 checks at the port", async () => {
+    const { createSynergyCandidateSource, parseSynergyConfig } = await import("@astrolabe/synergy");
+    const { readFileSync } = await import("node:fs");
+    const config = parseSynergyConfig(
+      JSON.parse(
+        readFileSync(join(import.meta.dirname, "../../../config/synergy/candidates.json"), "utf8"),
+      ),
+    );
+    const { service: s } = service({ source: createSynergyCandidateSource(config) });
+    const out = await s.lookup({ refs: [{ kind: "uniqueItem", id: "FixUniqueA" }] });
+    expect(out.index.status).toBe("available");
+    for (const { candidate } of out.candidates) {
+      expect(candidate.members.map((m) => m.ref.id)).toContain("FixUniqueA");
+    }
+  });
+});

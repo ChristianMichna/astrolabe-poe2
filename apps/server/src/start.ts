@@ -32,6 +32,11 @@ import { carryNotesForward, type CarryReport } from "./synergy/carry-notes.js";
 import { loadMechanicsIndex } from "./synergy/mechanics-index.js";
 import { SynergyService } from "./synergy/synergy-service.js";
 import { SynergyStore } from "./synergy/synergy-store.js";
+import {
+  createSynergyCandidateSource,
+  parseSynergyConfig,
+  SynergyLimitError,
+} from "@astrolabe/synergy";
 import { ForgeError } from "./engine/errors.js";
 import { loadReleaseForRevalidation } from "./tools/revalidate.js";
 
@@ -79,6 +84,11 @@ export interface StartOptions {
    * exists and answers that candidates cannot be generated.
    */
   synergySource?: SynergyCandidateSource;
+  /**
+   * config/synergy/candidates.json; enables candidate generation with packages/synergy. Give this
+   * or `synergySource`, not both.
+   */
+  synergyConfigPath?: string;
   allowedOrigins: readonly string[];
   /** File with the per-installation access token (created if missing). */
   tokenFile: string;
@@ -403,19 +413,65 @@ async function startSynergy(
     carry = { failed: error instanceof Error ? error.message : String(error) };
   }
   const hosts = stages.s9?.research?.hostAllowlist;
+  const source = await synergySourceOf(options);
   return new SynergyService({
     catalog,
     index,
     store: synergyStore,
     carry,
     ...(hosts === undefined ? {} : { researchHosts: hosts }),
-    ...(options.synergySource === undefined ? {} : { source: options.synergySource }),
+    ...(source === undefined ? {} : { source }),
     loadRun: async (runId) => {
       const run = runs.load(runId);
       if (run === undefined) throw new ForgeError("unknown_run", `No run with id ${runId}.`);
       return run;
     },
   });
+}
+
+/**
+ * The candidate source: given directly (tests) or built from the synergy config. A filter that
+ * matches more candidates than the config allows is the caller's to narrow (`invalid_request`);
+ * every other failure stays an internal error.
+ */
+async function synergySourceOf(options: StartOptions): Promise<SynergyCandidateSource | undefined> {
+  if (options.synergySource !== undefined && options.synergyConfigPath !== undefined) {
+    throw new Error("Give synergySource or synergyConfigPath, not both");
+  }
+  if (options.synergyConfigPath === undefined) return options.synergySource;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(options.synergyConfigPath, "utf8"));
+  } catch (error) {
+    throw new Error(`Cannot read synergy config ${options.synergyConfigPath}`, { cause: error });
+  }
+  let config: ReturnType<typeof parseSynergyConfig>;
+  try {
+    config = parseSynergyConfig(raw);
+  } catch (error) {
+    throw new Error(`Invalid synergy config ${options.synergyConfigPath}`, { cause: error });
+  }
+  return limitAsRequestError(createSynergyCandidateSource(config));
+}
+
+/** Maps the source's "too many matches" to an answer Claude can act on. */
+export function limitAsRequestError(source: SynergyCandidateSource): SynergyCandidateSource {
+  return {
+    candidates: (input) => {
+      try {
+        return source.candidates(input);
+      } catch (error) {
+        if (error instanceof SynergyLimitError) {
+          throw new ForgeError(
+            "invalid_request",
+            `${error.message}: add refs, keys or relations, or a runId`,
+            { cause: error },
+          );
+        }
+        throw error;
+      }
+    },
+  };
 }
 
 /** Runs every close step even if one throws; failures are logged, not swallowed silently. */

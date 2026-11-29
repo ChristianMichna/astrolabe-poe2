@@ -416,6 +416,10 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
   nie als „unverändert": Die Notizen bleiben im alten Release, Log und Status nennen die Lücke.
   Der Ordner eines Vorgängers muss das Release enthalten, das sein Name nennt, und jeder Diff muss
   die beiden Releases verbinden.
+- **Kandidatenquelle**: Mit `synergyConfigPath` (`--synergy-config`, Standard
+  `config/synergy/candidates.json`) baut der Server die Quelle aus `packages/synergy`. Passen mehr
+  Kandidaten als `maxCandidates`, antwortet das Tool mit `invalid_request` und der Bitte, den
+  Filter einzuschränken. Andere Fehler der Quelle bleiben interne Fehler.
 - Offen: ein Weg für Claude, Notizen einzureichen (Vertrag hat bisher nur `synergy.lookup`), ein
   Feld in `SynergyLookupOutput` für unvollständige Notizen (heute nur im Status),
-  `satisfiedKeys` aus dem Build, Anbindung von `packages/synergy` in `main.ts`/Desktop.
+  `satisfiedKeys` aus dem Build, Anbindung im Desktop (`apps/desktop`).
