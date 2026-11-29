@@ -1,0 +1,187 @@
+{
+  "$comment": "Mechanics index (ADR-0008, F-26): how PoB's parsed modifiers become facets. Tag kinds and modifier-name patterns are PoB's own vocabulary (Modules/ModParser.lua, ModTools.lua), not game facts. A new PoB tag kind is a line here; an unknown one is reported as a warning, never silently dropped.",
+  "version": "1",
+  "tags": {
+    "Condition": {
+      "relation": "requires",
+      "namespace": "condition",
+      "name": ["var", "varList"]
+    },
+    "ActorCondition/player": {
+      "relation": "requires",
+      "namespace": "condition",
+      "name": ["var", "varList"]
+    },
+    "ActorCondition/enemy": {
+      "relation": "requires",
+      "namespace": "enemyCondition",
+      "name": ["var", "varList"]
+    },
+    "Multiplier": {
+      "relation": "scalesWith",
+      "namespace": "multiplier",
+      "name": ["var", "varList"]
+    },
+    "Multiplier/player": {
+      "relation": "scalesWith",
+      "namespace": "multiplier",
+      "name": ["var", "varList"]
+    },
+    "Multiplier/enemy": {
+      "relation": "scalesWith",
+      "namespace": "enemyMultiplier",
+      "name": ["var", "varList"]
+    },
+    "MultiplierThreshold": {
+      "relation": "requires",
+      "namespace": "multiplier",
+      "name": ["var", "varList"]
+    },
+    "MultiplierThreshold/player": {
+      "relation": "requires",
+      "namespace": "multiplier",
+      "name": ["var", "varList"]
+    },
+    "MultiplierThreshold/enemy": {
+      "relation": "requires",
+      "namespace": "enemyMultiplier",
+      "name": ["var", "varList"]
+    },
+    "PerStat": {
+      "relation": "scalesWith",
+      "namespace": "stat",
+      "name": ["stat", "statList"]
+    },
+    "PercentStat": {
+      "relation": "scalesWith",
+      "namespace": "stat",
+      "name": ["stat", "statList"]
+    },
+    "StatThreshold": {
+      "relation": "requires",
+      "namespace": "stat",
+      "name": ["stat", "statList"]
+    },
+    "SkillType": {
+      "relation": "requires",
+      "namespace": "skillType",
+      "name": ["skillType", "skillTypeList"]
+    },
+    "SkillName": {
+      "relation": "requires",
+      "namespace": "skill",
+      "name": ["skillName", "skillNameList"]
+    },
+    "SkillId": {
+      "relation": "requires",
+      "namespace": "skill",
+      "name": ["skillId"]
+    },
+    "ItemCondition": {
+      "relation": "requires",
+      "namespace": "itemCondition",
+      "name": ["itemSlot"],
+      "qualifier": "rarityCond"
+    },
+    "SlotName": {
+      "relation": "requires",
+      "namespace": "slot",
+      "name": ["slotName"]
+    },
+    "SocketedIn": {
+      "relation": "requires",
+      "namespace": "slot",
+      "name": ["slotName"]
+    }
+  },
+  "ignoredTags": [
+    "Global",
+    "GlobalEffect",
+    "DistanceRamp",
+    "DisablesItem",
+    "BaseFlag",
+    "SlotNumber",
+    "Limit",
+    "Condition/none",
+    "InSlot",
+    "PerStat/parent"
+  ],
+  "tagFlags": {
+    "neg": "Not",
+    "upper": "AtMost"
+  },
+  "ignoredTagFlags": ["includeTransfigured", "unscalable", "limitTotal", "floor"],
+  "grants": [
+    {
+      "pattern": "^Condition:(.+)$",
+      "namespace": "condition"
+    },
+    {
+      "pattern": "^Multiplier:(.+)$",
+      "namespace": "multiplier"
+    },
+    {
+      "pattern": "^EnemyCondition:(.+)$",
+      "namespace": "enemyCondition"
+    }
+  ],
+  "listGrants": {
+    "Keystone": {
+      "namespace": "keystone",
+      "field": "name"
+    },
+    "ExtraSkill": {
+      "namespace": "skill",
+      "field": "skillId"
+    }
+  },
+  "wrappers": {
+    "$comment": "LIST modifiers wrapping a modifier PoB applies to someone else (ModParser: EnemyModifier, MinionModifier, ExtraAura, ExtraSkillMod). Enemy conditions and multipliers move to their enemy namespaces, so a granted enemy condition meets the tag that requires it.",
+    "modifiers": {
+      "EnemyModifier": {
+        "prefix": "Enemy",
+        "namespaces": {
+          "condition": "enemyCondition",
+          "multiplier": "enemyMultiplier"
+        }
+      },
+      "MinionModifier": {
+        "prefix": "Minion"
+      },
+      "ExtraAura": {
+        "prefix": "Aura"
+      },
+      "ExtraSkillMod": {
+        "prefix": "SkillMod"
+      }
+    }
+  },
+  "prefixNamespaces": ["mod", "condition", "multiplier", "stat"],
+  "overrideTypes": ["OVERRIDE"],
+  "flagTypes": ["FLAG", "Flag"],
+  "listTypes": ["LIST"],
+  "modFlags": true,
+  "mentions": {
+    "$comment": "A rule modifier (flag or list) whose name contains another effect key's name; PoB evaluates such modifiers in code, so the link is only a hint for measurement.",
+    "fromTypes": ["FLAG", "Flag", "LIST"],
+    "minTokens": 2
+  },
+  "usualPolarity": {
+    "$comment": "Majority sign of a key over the release's rollable affix mods; below minShare the key has no usual sign.",
+    "generationTypes": ["Prefix", "Suffix"],
+    "minShare": 0.8,
+    "minMods": 3
+  },
+  "entityNames": {
+    "$comment": "Catalog kinds whose names keystone/skill keys are resolved against.",
+    "keystone": "passiveNode",
+    "skill": "gem",
+    "keystoneNodeKinds": ["keystone"]
+  },
+  "gate": {
+    "$comment": "Release fails above these limits instead of shipping a hollow index (values from the first real index, 28.11.2026: about 10% none, under 1% unmapped).",
+    "maxNoneShare": 0.2,
+    "maxUnmappedShare": 0.05,
+    "minCoverage": 0.5
+  }
+}
