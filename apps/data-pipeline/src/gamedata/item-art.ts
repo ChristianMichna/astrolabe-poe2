@@ -33,11 +33,13 @@ export const itemArtIndexSchema = z
     items: z.record(z.string().min(1), z.string().min(1)),
     /** unique item name -> file path relative to the art directory */
     uniques: z.record(z.string().min(1), z.string().min(1)),
+    /** gem id (`BaseItemTypes.Id`) -> file path relative to the art directory; absent before gems had art */
+    gems: z.record(z.string().min(1), z.string().min(1)).default({}),
     /** items whose art is not in the patch or could not be converted */
     failed: z.array(
       z
         .object({
-          kind: z.enum(["baseItem", "uniqueItem"]),
+          kind: z.enum(["baseItem", "uniqueItem", "gem"]),
           name: z.string().min(1),
           reason: z.string().min(1),
         })
@@ -48,7 +50,7 @@ export const itemArtIndexSchema = z
 export type ItemArtIndex = z.infer<typeof itemArtIndexSchema>;
 
 export interface ArtJob {
-  kind: "baseItem" | "uniqueItem";
+  kind: "baseItem" | "uniqueItem" | "gem";
   name: string;
   /** path of the image inside the bundles */
   source: string;
@@ -63,6 +65,7 @@ export interface ArtPlan {
 }
 
 const NAME_COLUMN = "Name";
+const ID_COLUMN = "Id";
 const VISUAL_COLUMN = "ItemVisualIdentity";
 const IMAGE_COLUMN = "DDSFile";
 
@@ -115,6 +118,44 @@ export function planItemArt(
       continue;
     }
     jobs.push({ kind: "baseItem", name, source, file: fileNameOf(source, config.pathPrefix) });
+  }
+  return { jobs, missing };
+}
+
+/**
+ * The inventory image of each wanted gem: the base item row whose `Id` is the gem's id (the
+ * catalog's gem ids are the game's base item ids), then its visual identity like a base item.
+ */
+export function planGemArt(
+  baseItems: readonly GameDataRow[],
+  visuals: readonly GameDataRow[],
+  wanted: ReadonlySet<string>,
+  config: NonNullable<GameDataConfig["itemArt"]>,
+): ArtPlan {
+  const byId = new Map<string, GameDataRow>();
+  for (const row of baseItems) {
+    const id = row[ID_COLUMN];
+    if (typeof id === "string" && wanted.has(id) && !byId.has(id)) byId.set(id, row);
+  }
+  const jobs: ArtJob[] = [];
+  const missing: ArtPlan["missing"] = [];
+  for (const id of [...wanted].sort()) {
+    const row = byId.get(id);
+    const ref = row?.[VISUAL_COLUMN];
+    const source = typeof ref === "number" ? visuals[ref]?.[IMAGE_COLUMN] : undefined;
+    if (row === undefined) {
+      missing.push({ kind: "gem", name: id, reason: "no base item with this id in the game data" });
+    } else if (typeof source !== "string" || source === "") {
+      missing.push({ kind: "gem", name: id, reason: "the gem has no image in the game data" });
+    } else if (!source.startsWith(config.pathPrefix) || !source.toLowerCase().endsWith(".dds")) {
+      missing.push({
+        kind: "gem",
+        name: id,
+        reason: `image ${source} is outside ${config.pathPrefix}`,
+      });
+    } else {
+      jobs.push({ kind: "gem", name: id, source, file: fileNameOf(source, config.pathPrefix) });
+    }
   }
   return { jobs, missing };
 }
@@ -217,6 +258,8 @@ export interface ItemArtOptions {
   visuals: readonly GameDataRow[];
   wanted: ReadonlySet<string>;
   uniques?: UniqueArtTables;
+  /** catalog gem ids (`BaseItemTypes.Id`) whose image is wanted */
+  gems?: ReadonlySet<string>;
   outDir: string;
   timeoutMs: number;
   now?: Date;
@@ -275,9 +318,12 @@ export async function exportItemArt(opts: ItemArtOptions): Promise<ItemArtIndex>
   const uniquePlan: ArtPlan = opts.uniques
     ? planUniqueArt(opts.uniques, opts.visuals, opts.config)
     : { jobs: [], missing: [] };
+  const gemPlan: ArtPlan = opts.gems
+    ? planGemArt(opts.baseItems, opts.visuals, opts.gems, opts.config)
+    : { jobs: [], missing: [] };
   const plan: ArtPlan = {
-    jobs: [...basePlan.jobs, ...uniquePlan.jobs],
-    missing: [...basePlan.missing, ...uniquePlan.missing],
+    jobs: [...basePlan.jobs, ...uniquePlan.jobs, ...gemPlan.jobs],
+    missing: [...basePlan.missing, ...uniquePlan.missing, ...gemPlan.missing],
   };
   const out = resolve(opts.outDir);
   const sources = [...new Set(plan.jobs.map((j) => j.source))];
@@ -294,11 +340,13 @@ export async function exportItemArt(opts: ItemArtOptions): Promise<ItemArtIndex>
   const { done, failed } = result;
   const items: Record<string, string> = {};
   const uniques: Record<string, string> = {};
+  const gems: Record<string, string> = {};
+  const byKind = { baseItem: items, uniqueItem: uniques, gem: gems };
   const failures = [...plan.missing];
   for (const job of plan.jobs) {
     const reason = failed.get(job.source);
     if (reason !== undefined) failures.push({ kind: job.kind, name: job.name, reason });
-    else if (done.has(job.source)) (job.kind === "baseItem" ? items : uniques)[job.name] = job.file;
+    else if (done.has(job.source)) byKind[job.kind][job.name] = job.file;
   }
   const index = itemArtIndexSchema.parse({
     format: ITEM_ART_FORMAT,
@@ -307,6 +355,7 @@ export async function exportItemArt(opts: ItemArtOptions): Promise<ItemArtIndex>
     createdAt: (opts.now ?? new Date()).toISOString(),
     items,
     uniques,
+    gems,
     failed: failures,
   });
   await writeFile(join(out, INDEX_FILE), JSON.stringify(index, null, 2) + "\n");

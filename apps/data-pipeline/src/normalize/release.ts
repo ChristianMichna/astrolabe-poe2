@@ -146,7 +146,7 @@ export async function buildCatalog(
     itemArtFindings.push({
       kind: "itemArt",
       id: "all",
-      message: "no item art given, base items have no icon",
+      message: "no item art given, base items, uniques and gems have no icon",
     });
   } else {
     const art = await readItemArtIndex(extra.itemArtDir);
@@ -163,10 +163,18 @@ export async function buildCatalog(
       artFiles.push(file);
       return { ...u, icon: `${ITEM_ART_RELEASE_DIR}/${file}` };
     });
+    const withUniqueIcon = artFiles.length - withIcon;
+    norm.entities.gem = norm.entities.gem.map((g) => {
+      const file = art.gems[String(g.id)];
+      if (file === undefined) return g;
+      artFiles.push(file);
+      return { ...g, icon: `${ITEM_ART_RELEASE_DIR}/${file}` };
+    });
+    const withGemIcon = artFiles.length - withIcon - withUniqueIcon;
     itemArtFindings.push({
       kind: "itemArt",
       id: "all",
-      message: `${String(withIcon)} of ${String(norm.entities.baseItem.length)} base items and ${String(artFiles.length - withIcon)} of ${String(norm.entities.uniqueItem.length)} uniques have an icon (${String(art.failed.length)} listed in the item-art index)`,
+      message: `${String(withIcon)} of ${String(norm.entities.baseItem.length)} base items, ${String(withUniqueIcon)} of ${String(norm.entities.uniqueItem.length)} uniques and ${String(withGemIcon)} of ${String(norm.entities.gem.length)} gems have an icon (${String(art.failed.length)} listed in the item-art index)`,
     });
   }
   const essenceFindings: Finding[] = [];
