@@ -87,7 +87,12 @@ function fakeCalc() {
 }
 
 const run = async (
-  opts: { economy?: unknown; choice?: unknown[]; weights?: Record<string, number> } = {},
+  opts: {
+    economy?: unknown;
+    choice?: unknown[];
+    weights?: Record<string, number>;
+    nextUpgrades?: S7Config["nextUpgrades"];
+  } = {},
 ) => {
   const stored = { slots: opts.choice ?? [entry("SlotA", unique), entry("SlotB", crafted)] };
   const ctx = {
@@ -99,13 +104,17 @@ const run = async (
   const cfg: S7Config = {
     ...s7,
     objective: { weights: opts.weights ?? s7.objective.weights, calcProfile: "default" },
+    ...(opts.nextUpgrades === undefined ? {} : { nextUpgrades: opts.nextUpgrades }),
   };
   const step = planJob(ctx, cfg, s7.tiers, {} as never, target);
   if (step.kind !== "job") throw new Error("expected a job");
   return (await step.run(ctx)) as {
     tiers: {
       slots: { slot: string; cost: { status: string; reason?: string } }[];
-      upgradeOrder: { slot: string; gainPerCost: { status: string; value?: number } }[];
+      upgradeOrder: {
+        slot: string;
+        gainPerCost: { status: string; value?: number; reason?: string };
+      }[];
     }[];
   };
 };
@@ -318,5 +327,72 @@ describe("S7 plan job", () => {
     // M: 10/120, N: 2 * 5/60 per price 4
     expect(ratio.value).toBeCloseTo((10 / 120 + (2 * 5) / 60) / 4, 6);
     expect(ratio.source.formulaVersion).toContain("M=1,N=2");
+  });
+
+  describe("minimum price and confidence (s7.nextUpgrades)", () => {
+    const cheapUnique: ItemSpec = { kind: "unique", uniqueId: "FixUniqueCheap" as never };
+    const priced = (amounts: Record<string, { amount: number; confidence?: string }>) => ({
+      price: () =>
+        Promise.resolve({
+          league: "L",
+          inCurrencyItemId: "FixCurrency",
+          freshness: "fresh",
+          prices: Object.entries(amounts).map(([id, p]) => ({
+            item: { kind: "uniqueItem", id },
+            price: {
+              ...marketPrice,
+              value: { ...marketPrice.value, amount: p.amount },
+              source: { ...marketPrice.source, confidence: p.confidence ?? "high" },
+            },
+          })),
+        }),
+    });
+    const floor: S7Config["nextUpgrades"] = {
+      maxEntries: 5,
+      minPriceAmount: 0.1,
+      minConfidence: "medium",
+      tiers: {},
+    };
+    const choice = [entry("SlotA", cheapUnique), entry("SlotB", unique)];
+
+    it("ranks a price below the minimum as uncalibrated after the ok entries, never as 0", async () => {
+      const economy = priced({ FixUniqueCheap: { amount: 0.01 }, FixUnique: { amount: 4 } });
+      const plan = await run({ economy, choice, nextUpgrades: floor });
+      const order = plan.tiers[0]?.upgradeOrder ?? [];
+      expect(order.map((u) => [u.slot, u.gainPerCost.status])).toEqual([
+        ["SlotB", "ok"],
+        ["SlotA", "uncalibrated"],
+      ]);
+      expect(order[1]?.gainPerCost.value).toBeUndefined();
+      expect(order[1]?.gainPerCost.reason).toContain("s7.nextUpgrades.minPriceAmount");
+      // the slot keeps its measured price; only the ratio is withheld
+      expect(plan.tiers[0]?.slots.find((s) => s.slot === "SlotA")?.cost.status).toBe("ok");
+    });
+
+    it("ranks a price below the confidence floor as uncalibrated with the reason", async () => {
+      const economy = priced({
+        FixUniqueCheap: { amount: 4, confidence: "low" },
+        FixUnique: { amount: 4 },
+      });
+      const plan = await run({ economy, choice, nextUpgrades: floor });
+      const order = plan.tiers[0]?.upgradeOrder ?? [];
+      expect(order.map((u) => [u.slot, u.gainPerCost.status])).toEqual([
+        ["SlotB", "ok"],
+        ["SlotA", "uncalibrated"],
+      ]);
+      expect(order[1]?.gainPerCost.reason).toContain("s7.nextUpgrades.minConfidence");
+    });
+
+    it("keeps prices at the minimum and ranks them as before without the config block", async () => {
+      const economy = priced({ FixUniqueCheap: { amount: 0.01 }, FixUnique: { amount: 4 } });
+      const plain = await run({ economy, choice });
+      expect(plain.tiers[0]?.upgradeOrder.map((u) => [u.slot, u.gainPerCost.status])).toEqual([
+        ["SlotA", "ok"],
+        ["SlotB", "ok"],
+      ]);
+      const atFloor = priced({ FixUniqueCheap: { amount: 0.1 }, FixUnique: { amount: 4 } });
+      const kept = await run({ economy: atFloor, choice, nextUpgrades: floor });
+      expect(kept.tiers[0]?.upgradeOrder.map((u) => u.gainPerCost.status)).toEqual(["ok", "ok"]);
+    });
   });
 });

@@ -108,8 +108,14 @@ interface Candidate {
 
 const CONFIDENCE_RANK = { low: 0, medium: 1, high: 2 } as const;
 
-/** Why a price may not divide a gain (configured minimum price or confidence), if it may not. */
-function priceObjection(price: MeasuredPrice, config: NextConfig): string | undefined {
+/** The price floor of `s7.nextUpgrades`; S7's `upgradeOrder` applies it too. */
+export type PriceFloor = Pick<NextConfig, "minPriceAmount" | "minConfidence">;
+
+/**
+ * Why a price may not divide a gain (no positive amount, configured minimum price or confidence),
+ * if it may not. Prices that are not `ok` are judged by their own status, not here.
+ */
+export function priceObjection(price: MeasuredPrice, config: PriceFloor): string | undefined {
   if (price.status !== "ok") return undefined;
   if (price.value.amount <= 0) return "The item has no positive price to divide by.";
   if (config.minPriceAmount !== undefined && price.value.amount < config.minPriceAmount) {
