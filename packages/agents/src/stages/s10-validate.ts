@@ -15,6 +15,7 @@ import { Ascendancy, CharacterClass, Gem, PassiveNode } from "@astrolabe/contrac
 import type { StatMap, UnsupportedMod } from "@astrolabe/contracts/calc";
 import { GuideDocument, ResearchSection } from "@astrolabe/contracts/guide";
 import type { CalcId, EntityRef, JsonValue } from "@astrolabe/contracts/common";
+import { CRITIC_ISSUE_KINDS, type CriticIssueKind } from "../critic-kinds.js";
 import type { StageConfig } from "../config.js";
 import { type AnyTaskSpec, defineTask, type PipelineContext, type PlanStep } from "../pipeline.js";
 import { S10_CRITIC } from "../prompts.js";
@@ -39,6 +40,8 @@ import { allFindings, researchAnswer } from "./s9-research.js";
 export const S10_REPORT_KEY = "S10.report";
 export const S10_CRITIC_KEY = "S10.critic";
 
+export { CRITIC_ISSUE_KINDS, type CriticIssueKind };
+
 /** What the critic reads: the written sections of the guide. */
 export const CRITIC_SECTIONS = [
   "summary",
@@ -52,9 +55,6 @@ export const CRITIC_SECTIONS = [
   "faq",
 ] as const;
 export type CriticSection = (typeof CRITIC_SECTIONS)[number];
-
-import { CRITIC_ISSUE_KINDS, type CriticIssueKind } from "../critic-kinds.js";
-export { CRITIC_ISSUE_KINDS, type CriticIssueKind };
 
 export const CriticVerdict = z.object({
   reviewed: z
@@ -210,7 +210,7 @@ export function reportIsCurrent(ctx: PipelineContext): boolean {
 /**
  * G8 from the critic's verdict: passes only if every part was read and no blocking issue was found.
  * Issues of a kind outside `blocking` stay in the report as warnings; an issue without a kind
- * always blocks. Without `blocking` every issue blocks.
+ * always blocks. Without `blocking` every issue blocks. Exported for its tests.
  */
 export function criticGate(
   verdict: CriticVerdict | undefined,

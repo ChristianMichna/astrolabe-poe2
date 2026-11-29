@@ -1083,6 +1083,7 @@ describe("S10 critic (G8)", () => {
       ["contradiction"],
     );
     expect(findings.map((f) => f.severity)).toEqual(["error", "error"]);
+    expect(findings.every((f) => f.returnTo !== undefined)).toBe(true);
   });
 
   it("returns progression issues to the notes of S6, not to the whole stage with its tree search", async () => {

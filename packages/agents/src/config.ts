@@ -319,7 +319,7 @@ export const StageConfig = z
         maxReturnsPerStage: z.int().min(1).max(10),
         /**
          * Critic issue kinds that fail G8; issues of the other kinds stay in the report as
-         * warnings. Absent = every kind fails G8.
+         * warnings. Absent = every kind fails G8; at least one kind must block.
          */
         criticBlockingKinds: z
           .array(z.enum(CRITIC_ISSUE_KINDS))
