@@ -437,22 +437,25 @@ local function collectUnsupported()
 	if not env or not env.player or not env.player.itemList then
 		fail("calc_failed", "Path of Building has no calculation environment to read the applied items from")
 	end
-	local useSecondSet = build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.useSecondWeaponSet
+	local activeSet = (build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.useSecondWeaponSet) and 2 or 1
 	for slotName, slot in pairs(build.itemsTab.slots or {}) do
-		local itemId = slot.selItemId
-		if slot.nodeId then
-			local specJewel = build.spec and build.spec.jewels and build.spec.jewels[slot.nodeId]
-			if specJewel and specJewel ~= 0 then
-				itemId = specJewel
-			end
-		end
-		local item = itemId and itemId ~= 0 and build.itemsTab.items[itemId]
+		-- PoB's own calculation takes the item of the slot, jewel sockets included.
+		local item = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId]
 		-- With the second weapon set active, PoB lists its swap slots under the main slot names.
 		local listedAs = tostring(slotName)
-		if slot.weaponSet == 2 and useSecondSet then
+		if slot.weaponSet == 2 and activeSet == 2 then
 			listedAs = listedAs:gsub(" Swap", "")
 		end
-		local applied = item and (env.player.itemList[listedAs] == item or env.flasks[item] or env.charms[item])
+		local applied = false
+		if item and (not slot.weaponSet or slot.weaponSet == activeSet) then
+			applied = env.player.itemList[listedAs] == item or env.flasks[item] or env.charms[item]
+			-- Necromantic Talisman moves the amulet's mods to the minions and takes it out of itemList;
+			-- the mods still apply, so their lines count. A weapon replaced by Energy Blade is not
+			-- applied by PoB (a generated item takes its place), so it does not count.
+			if not applied and env.talismanModList and slot.slotName == "Amulet" and item.type == "Amulet" then
+				applied = true
+			end
+		end
 		if applied then
 			for _, listName in ipairs(MOD_LINE_LISTS) do
 				for _, modLine in ipairs(item[listName] or {}) do

@@ -114,7 +114,8 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
   Rechenumgebung, dazu aktive Flasks und Charms): nicht das Item des inaktiven
   Waffen-Sets, nicht `Ring 3` ohne Zusatzslot, nicht ein Jewel in einem Socket ohne
   vergebenen Passive oder ohne Elternsockel, und nicht ein Jewel über seinem Limit
-  (`Limited to`). Gesockelte Jewels heißen `Jewel <Knoten-Id>`.
+  (`Limited to`). Ausnahme: Mit „Necromantic Talisman“ wirken die Mods des Amuletts auf die
+  Minions und zählen weiter. Gesockelte Jewels heißen `Jewel <Knoten-Id>`.
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.

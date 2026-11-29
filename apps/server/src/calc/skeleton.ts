@@ -455,8 +455,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
 
   /**
    * The main tree of the target. With `unsupportedMods: avoid` each round measures the result and
-   * bans the nodes whose mod texts PoB reports as not calculated, then searches again (the nodes
-   * could not be told apart before, PoB reports the text only for a built tree).
+   * bans the nodes PoB names as the source of lines it does not calculate, then searches again (PoB
+   * names the source only for a built tree).
    */
   private async optimizeMainTree(
     start: BuildState,
@@ -690,7 +690,21 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           throw new Error(`Ascendancy node ${id} is not in the catalog`);
         }
       }
-      for (const [id, lines] of unsupported) if (chosen.has(id)) triggers.set(id, lines);
+      const mainTree = new Set<string>(withMainTree.tree.allocated.map((n) => n.nodeId));
+      const unattributed: string[] = [];
+      for (const [id, lines] of unsupported) {
+        if (chosen.has(id)) triggers.set(id, lines);
+        else if (!mainTree.has(id)) unattributed.push(...lines);
+      }
+      if (unattributed.length > 0) {
+        this.options.logger.info(
+          "PoB does not calculate lines of passives outside this ascendancy search",
+          {
+            ascendancy: ascendancyId,
+            lines: unattributed,
+          },
+        );
+      }
       const bad = [...triggers.keys()];
       if (bad.length === 0) return result.allocated;
       if (round + 1 >= maxRounds) {
@@ -752,7 +766,6 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     }
   }
 
-  /** The mod texts PoB reports as not calculated for the main tree plus these ascendancy nodes. */
   /**
    * The passives (by id) whose lines PoB does not calculate in this state, each with its lines, from
    * the sources PoB names for them. A result with such lines but no sources fails: matching by
