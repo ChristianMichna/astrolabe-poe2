@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CalcResult } from "../calc/result.js";
-import { ReleasePath } from "../catalog/entities.js";
+import { PropertyValue, ReleasePath, Requirements } from "../catalog/entities.js";
 import { ClassificationId } from "../common/ids.js";
 import { DataReleaseId } from "../common/version.js";
 import { BudgetTierId } from "../build/request.js";
@@ -38,6 +38,17 @@ export const GuideItemCard = z.object({
    */
   icon: ReleasePath.optional(),
   itemClass: ClassificationId,
+  /**
+   * Properties of the base item by property id, as the catalog has them (weapon damage, attack
+   * rate, defences …); the app decides which it shows and how. Absent in views built before
+   * contracts 0.38.0.
+   */
+  baseProperties: z.record(z.string().min(1), PropertyValue).optional(),
+  /**
+   * Requirements of the base item from the catalog. Only for crafted items: a unique can require
+   * more than its base, and the catalog does not keep a unique's own requirements.
+   */
+  requirements: Requirements.optional(),
   implicits: z.array(GuideItemLine),
   explicits: z.array(GuideItemLine),
 });
@@ -52,6 +63,71 @@ export const GuideGearEntry = z.object({
   alternatives: z.array(GuideItemCard.nullable()),
 });
 export type GuideGearEntry = z.infer<typeof GuideGearEntry>;
+
+/**
+ * What the app shows when the reader points at an entity named in the guide (a hover card, as
+ * community guides do). Everything comes from the catalog the server runs with; a line the
+ * catalog has no text for is counted in `untranslated`, never written by hand.
+ */
+export const GuideEntityCard = z.discriminatedUnion("kind", [
+  /** A base item (as a normal item) or a unique item. */
+  z.object({ kind: z.literal("item"), item: GuideItemCard }),
+  z.object({
+    kind: z.literal("gem"),
+    name: z.string().min(1),
+    /** Gem kind (skill, support, spirit …) as the release names it. */
+    gemKind: ClassificationId,
+    tags: z.array(ClassificationId),
+    /** The highest level the guide uses the gem at; the gem's first level if the plan sets none. */
+    level: z.int().positive(),
+    /** True when `level` comes from the guide's plan, false when it is the gem's first level. */
+    levelFromGuide: z.boolean(),
+    requirements: Requirements,
+    /** The gem's description from the release; absent while the release has none. */
+    description: z.string().min(1).optional(),
+    /** Stat lines at `level` as the release's stat texts render them. */
+    lines: z.array(z.string().min(1)).default([]),
+    /** Stats of that level the release has no text for; shown as a count, never as raw ids. */
+    untranslated: z.int().nonnegative().default(0),
+    icon: ReleasePath.optional(),
+  }),
+  z.object({
+    kind: z.literal("passiveNode"),
+    name: z.string().min(1),
+    /** Node kind (small, notable, keystone …) as defined by the release. */
+    nodeKind: ClassificationId,
+    lines: z.array(z.string().min(1)),
+    /** Name of the ascendancy the node belongs to, if any. */
+    ascendancyName: z.string().min(1).optional(),
+    /** Path of Building's numeric node id, to find the node's icon in the tree icon atlas. */
+    pobNodeId: z.int().nonnegative().optional(),
+  }),
+  z.object({
+    kind: z.literal("mod"),
+    lines: z.array(z.string().min(1)),
+    generationType: ClassificationId,
+    tier: z.int().positive().optional(),
+    requiredLevel: z.int().nonnegative(),
+    /** Lines whose values the release could not resolve, as text. */
+    untranslated: z.int().nonnegative().default(0),
+  }),
+  z.object({
+    kind: z.literal("ascendancy"),
+    name: z.string().min(1),
+    className: z.string().min(1).optional(),
+    /** Names of the ascendancy's notables, in catalog order. */
+    notables: z.array(z.string().min(1)),
+  }),
+  z.object({
+    kind: z.literal("craftingAction"),
+    name: z.string().min(1),
+    /** Action kind (currency, omen, essence …) as defined by the release. */
+    actionKind: ClassificationId,
+    icon: ReleasePath.optional(),
+  }),
+  z.object({ kind: z.literal("characterClass"), name: z.string().min(1) }),
+]);
+export type GuideEntityCard = z.infer<typeof GuideEntityCard>;
 
 /**
  * A stored guide with everything the app window needs to show it (server:
@@ -73,6 +149,11 @@ export const GuideView = z.object({
   gear: z.array(GuideGearEntry),
   /** Display names by `<kind>:<id>` of the entity (e.g. `gem:Metadata/Items/Gem/Foo`). */
   names: z.record(z.string().min(1), z.string().min(1)),
+  /**
+   * Hover cards by the same `<kind>:<id>` key, for every named entity the catalog can describe
+   * (contracts 0.38.0; empty in older views and for guides of another release).
+   */
+  entities: z.record(z.string().min(1), GuideEntityCard).default({}),
   /** Stored calculation results by calc id, for the numbers of the guide and of its stages. */
   results: z.record(z.string().min(1), CalcResult),
   /** Catalog references and calc ids the server could not resolve, as `<kind>:<id>` and `calc:<id>`. */

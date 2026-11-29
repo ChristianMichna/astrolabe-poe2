@@ -13,6 +13,20 @@ import { collectCalcIds } from "@astrolabe/contracts/guide";
 import { collectGuideRefs } from "@astrolabe/revalidate";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
+import { entityCard, guideGemLevels } from "./entity-cards.js";
+
+/** One modifier line with its catalog text; an unknown mod is listed in `unresolved`. */
+function modLine(catalog: CatalogPort, modId: string, unresolved: Set<string>): GuideItemLine {
+  const parsed = Mod.safeParse(catalog.get({ kind: "mod", id: modId })?.entity);
+  if (!parsed.success) unresolved.add(`mod:${modId}`);
+  const mod = parsed.success ? parsed.data : undefined;
+  return {
+    modId,
+    ...(mod?.text === undefined ? {} : { text: mod.text }),
+    ...(mod === undefined ? {} : { generationType: mod.generationType }),
+    ...(mod?.tier === undefined ? {} : { tier: mod.tier }),
+  };
+}
 
 /** The item as the catalog describes it, or null where the catalog lacks it (listed in `unresolved`). */
 export function itemCard(
@@ -30,16 +44,7 @@ export function itemCard(
     unresolved.add(`${kind}:${id}`);
     return undefined;
   };
-  const line = (modId: string, extra: Partial<GuideItemLine> = {}): GuideItemLine => {
-    const mod = lookup("mod", modId, Mod);
-    return {
-      modId,
-      ...(mod?.text === undefined ? {} : { text: mod.text }),
-      ...(mod === undefined ? {} : { generationType: mod.generationType }),
-      ...(mod?.tier === undefined ? {} : { tier: mod.tier }),
-      ...extra,
-    };
-  };
+  const line = (modId: string): GuideItemLine => modLine(catalog, modId, unresolved);
   if (spec.kind === "unique") {
     const unique = lookup("uniqueItem", spec.uniqueId, UniqueItem);
     const base = unique && lookup("baseItem", unique.baseItemId, BaseItem);
@@ -56,6 +61,7 @@ export function itemCard(
       baseName: base.name,
       ...(unique.icon === undefined ? {} : { icon: unique.icon }),
       itemClass: base.itemClass,
+      baseProperties: base.properties,
       implicits: base.implicitModIds.map((id) => line(id)),
       explicits: lines.map((m) => ({
         ...(m.modId === undefined ? {} : { modId: m.modId }),
@@ -71,11 +77,38 @@ export function itemCard(
     kind: "crafted",
     rarityId: spec.rarity,
     ...(rarity === undefined ? {} : { rarityName: rarity.name }),
+    ...baseCard(base, catalog, unresolved),
+    explicits: spec.mods.map((m) => line(m.modId)),
+  };
+}
+
+/**
+ * A base item on its own, as the game shows a plain drop: the release's first rarity (its plain
+ * one) and no explicit modifiers. Without a rarity list in the release the card has no rarity.
+ */
+export function plainBaseCard(base: BaseItem, catalog: CatalogPort): GuideItemCard {
+  const plain = catalog.release?.rarities?.rarities[0];
+  return {
+    kind: "crafted",
+    ...(plain === undefined ? {} : { rarityId: plain.id, rarityName: plain.name }),
+    ...baseCard(base, catalog, new Set()),
+    explicits: [],
+  };
+}
+
+/** What a crafted item takes from its base: name, image, class, properties, implicits. */
+function baseCard(
+  base: BaseItem,
+  catalog: CatalogPort,
+  unresolved: Set<string>,
+): Omit<GuideItemCard, "kind" | "rarityId" | "rarityName" | "name" | "explicits"> {
+  return {
     baseName: base.name,
     ...(base.icon === undefined ? {} : { icon: base.icon }),
     itemClass: base.itemClass,
-    implicits: base.implicitModIds.map((id) => line(id)),
-    explicits: spec.mods.map((m) => line(m.modId)),
+    baseProperties: base.properties,
+    requirements: base.requirements,
+    implicits: base.implicitModIds.map((id) => modLine(catalog, id, unresolved)),
   };
 }
 
@@ -158,12 +191,19 @@ export async function buildGuideView(
   const current = guide.metadata.dataReleaseId === catalog.dataReleaseId;
   const unresolved = new Set<string>();
   const names: Record<string, string> = {};
+  const entities: GuideView["entities"] = {};
+  const gemLevels = guideGemLevels(guide);
   for (const ref of collectGuideRefs(guide)) {
     const key = `${ref.kind}:${ref.id}`;
     if (key in names || unresolved.has(key)) continue;
     const name = current ? refName(catalog, ref.kind, ref.id) : undefined;
-    if (name === undefined) unresolved.add(key);
-    else names[key] = name;
+    if (name === undefined) {
+      unresolved.add(key);
+      continue;
+    }
+    names[key] = name;
+    const card = entityCard(catalog, ref.kind, ref.id, gemLevels);
+    if (card !== undefined) entities[key] = card;
   }
   const { results, missing } = await loadStoredResults(guide, calc);
   for (const raw of missing) unresolved.add(`calc:${raw}`);
@@ -174,6 +214,7 @@ export async function buildGuideView(
     current,
     gear,
     names,
+    entities,
     results,
     unresolved: [...unresolved],
   };
