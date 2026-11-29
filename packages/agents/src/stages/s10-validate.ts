@@ -35,13 +35,7 @@ import {
   tierDetailKey,
   withDetails,
 } from "./s9-detail.js";
-import {
-  isGuideSectionKey,
-  type S9Section,
-  sectionKey,
-  sectionSchemas,
-  walkSection,
-} from "./s9-guide.js";
+import { type S9Section, sectionKey, sectionSchemas, walkSection } from "./s9-guide.js";
 import { allFindings, researchAnswer } from "./s9-research.js";
 
 export const S10_REPORT_KEY = "S10.report";
@@ -1392,11 +1386,10 @@ export function afterReport(ctx: PipelineContext, maxReturns: number): PlanStep 
     .sort((a, b) => order(a.returnTo ?? "") - order(b.returnTo ?? ""));
   const first = returnable[0]?.returnTo;
   if (first !== undefined) {
-    // A guide section is redone on its own, so it gets only the findings that name it.
-    const group = returnable.filter((f) =>
-      isGuideSectionKey(first)
-        ? f.returnTo === first
-        : (f.returnTo ?? "").split(".")[0] === first.split(".")[0],
+    // Everything findings send back within the stage goes in one return: the engine redoes each
+    // named part (and what builds on it), so no part waits for another validation round.
+    const group = returnable.filter(
+      (f) => (f.returnTo ?? "").split(".")[0] === first.split(".")[0],
     );
     return {
       kind: "return",

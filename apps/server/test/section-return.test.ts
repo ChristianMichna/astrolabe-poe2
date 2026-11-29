@@ -22,7 +22,7 @@ function task(step: ForgeStep) {
 }
 
 describe("a gate returns one guide section", () => {
-  it("redoes only that section and keeps the later ones", async () => {
+  it("redoes every returned section, each with its own findings", async () => {
     let reports = 0;
     const pipeline: Pipeline = {
       id: "section-return",
@@ -55,7 +55,7 @@ describe("a gate returns one guide section", () => {
           return {
             kind: "return",
             stage: "S9.summary",
-            findings: [finding],
+            findings: [finding, { ...finding, code: "other", returnTo: "S9.faq" }],
             maxReturns: 2,
             summary: "x",
           };
@@ -79,13 +79,18 @@ describe("a gate returns one guide section", () => {
     t = task(out.next);
     out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "faq" } });
     if (out.result !== "accepted") throw new Error("rejected");
-    // The gates returned S9.summary: only that section is asked again, with the finding.
+    // The gates returned both sections: each is asked again, with the findings that name it.
     t = task(out.next);
     expect(t.type).toBe("S9.summary");
     expect(t.findings).toEqual([expect.objectContaining({ code: "critic_issue" })]);
     out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "s2" } });
+    if (out.result !== "accepted") throw new Error("rejected");
+    t = task(out.next);
+    expect(t.type).toBe("S9.faq");
+    expect(t.findings).toEqual([expect.objectContaining({ code: "other" })]);
+    out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: { text: "faq2" } });
     expect(out).toMatchObject({ result: "accepted", next: { kind: "done" } });
-    // Validation ran again; the faq was asked only once.
+    // Validation ran again.
     expect(reports).toBe(2);
   });
 });

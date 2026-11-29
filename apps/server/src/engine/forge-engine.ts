@@ -588,7 +588,15 @@ export class ForgeEngine {
           }
           r.returns[step.stage] = used + 1;
           const before = Object.keys(r.results).length;
-          this.dropFrom(tx, step.stage);
+          // Findings name the part that caused them (e.g. S9.faq); each named part is redone, so
+          // the earliest one is not skipped when a later one comes first in the list.
+          const byPart = new Map<string, Finding[]>();
+          for (const f of step.findings) {
+            const part = f.returnTo ?? step.stage;
+            byPart.set(part, [...(byPart.get(part) ?? []), f]);
+          }
+          if (byPart.size === 0) byPart.set(step.stage, step.findings);
+          for (const part of byPart.keys()) this.dropFrom(tx, part);
           if (Object.keys(r.results).length === before) {
             // Nothing was dropped, so planning would return again at once and burn the returns.
             r.error = {
@@ -599,7 +607,7 @@ export class ForgeEngine {
             tx.setPhase("failed");
             return { kind: "failed", error: r.error };
           }
-          r.returned[step.stage] = step.findings;
+          for (const [part, findings] of byPart) r.returned[part] = findings;
           r.current = null;
           tx.setPhase("planning");
           continue;
