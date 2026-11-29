@@ -1,8 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { BuildState } from "@astrolabe/contracts/build";
-import { CalcResult } from "@astrolabe/contracts/calc";
+import { CalcEvaluateOutput, CalcResult, CalcTools } from "@astrolabe/contracts/calc";
 import {
   type CalcProfileId,
   EntityKind,
@@ -10,7 +9,7 @@ import {
   type JsonValue,
 } from "@astrolabe/contracts/common";
 import { CraftTools, EconomyTools, GuideTools, SynergyTools } from "@astrolabe/contracts";
-import { ForgeTools, RunId, SessionCode } from "@astrolabe/contracts/forge";
+import { ForgeTools, SessionCode } from "@astrolabe/contracts/forge";
 import { entityFindings, stateEntities } from "../engine/checks.js";
 import { ForgeError } from "../engine/errors.js";
 import type { ForgeEngine } from "../engine/forge-engine.js";
@@ -166,11 +165,10 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
       })),
   );
   server.registerTool(
-    "calc_evaluate",
+    mcpToolName("calc.evaluate"),
     {
-      description:
-        "Calculate a build state with the engine and return stats per calc profile. Use the returned calcId and stat names as calc references. Pass the runId so the calculation uses the player's calc settings of that run; results without it cannot be referenced in a run's text. Lines in unsupportedMods are not calculated by the engine; unsupportedModSources names the item slot or passive node carrying each, and unsupportedModsFrom says the same per line with catalog names (a jewel in the passive tree by its socket). Do not rely on them, do not give them numbers, and prefer choices that avoid them. Costs engine time; compare a few variants, not dozens.",
-      inputSchema: z.object({ state: BuildState, runId: RunId.optional() }),
+      description: CalcTools["calc.evaluate"].description,
+      inputSchema: CalcTools["calc.evaluate"].input,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ state, runId }) =>
@@ -226,7 +224,14 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
             };
           }),
         );
-        return { status: "calculated", results };
+        // The answer goes to Claude only as the contract defines it; a mismatch fails visibly.
+        const output = CalcEvaluateOutput.safeParse({ status: "calculated", results });
+        if (!output.success) {
+          throw new Error("calc_evaluate answer does not match the CalcEvaluateOutput contract", {
+            cause: output.error,
+          });
+        }
+        return output.data;
       }),
   );
 
