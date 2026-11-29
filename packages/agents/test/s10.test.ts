@@ -709,11 +709,28 @@ describe("S10 measured gates", () => {
       { kind: "item", slot: "Fixture Slot" },
       { kind: "passive", nodeId: "fixture_unknown_node" },
     ];
+    // Fantasy catalog names; fixture_unknown_node is not in this catalog.
+    const NAMES: Record<string, string> = {
+      fix_node: "Fixture Node",
+      fix_socket: "Fixture Socket",
+    };
+    type Ref = { kind: string; id: string };
+    const base = withStats(good) as never as { catalog: { get: (r: Ref) => unknown } };
+    const catalog = {
+      ...base.catalog,
+      get: (r: Ref) =>
+        r.kind !== "passiveNode"
+          ? base.catalog.get(r)
+          : r.id in NAMES
+            ? { kind: "passiveNode", id: r.id, name: NAMES[r.id], entity: { id: r.id } }
+            : undefined,
+    };
     const run = async (unsupportedModSources?: object[]) =>
       (
         await runGates(
           {
-            ...(withStats(good) as object),
+            ...(base as object),
+            catalog,
             run: { request: { calcOverrides: {} } },
             calc: {
               calculate: () => Promise.resolve({ mapping: { status: "ok", calcId: "c" } }),
@@ -734,7 +751,22 @@ describe("S10 measured gates", () => {
         ?.findings.find((f) => f.code === "unsupported_mod");
     const named = await run([{ line: "Odd mod", sources }]);
     expect(named?.message).toContain(
-      '"Odd mod" (from the item in Fixture Slot and the passive fixture_unknown_node)',
+      '"Odd mod" (from the item in Fixture Slot and the passive fixture_unknown_node (not in the catalog))',
+    );
+    // Same wording as calc_evaluate: catalog names, a tree jewel after its socket node, an
+    // unknown socket keeps PoB's slot.
+    const more = await run([
+      {
+        line: "Odd mod",
+        sources: [
+          { kind: "passive", nodeId: "fix_node" },
+          { kind: "item", slot: "Jewel fix_socket" },
+          { kind: "item", slot: "Jewel fix_missing" },
+        ],
+      },
+    ]);
+    expect(more?.message).toContain(
+      '"Odd mod" (from the passive Fixture Node, the jewel in socket Fixture Socket and the item in Jewel fix_missing)',
     );
     // Results stored before sources were recorded keep the plain message.
     expect((await run())?.message).toContain('"Odd mod", so the numbers ignore it');

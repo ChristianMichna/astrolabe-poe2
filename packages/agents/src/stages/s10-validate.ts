@@ -19,6 +19,7 @@ import { CRITIC_ISSUE_KINDS, type CriticIssueKind } from "../critic-kinds.js";
 import type { StageConfig } from "../config.js";
 import { type AnyTaskSpec, defineTask, type PipelineContext, type PlanStep } from "../pipeline.js";
 import { S10_CRITIC } from "../prompts.js";
+import { describeUnsupportedSources } from "../unsupported-sources.js";
 import { requestContext } from "./context.js";
 import { type QualityRubric, RUBRIC_SECTIONS } from "../quality/rubric.js";
 import { judgedFindings, QualityVerdict, qualityKey, rubricFindings } from "./s10-quality.js";
@@ -540,21 +541,17 @@ interface Subject {
   unsupportedModSources?: readonly UnsupportedMod[];
 }
 
-/** " (from the item in X and the passive Y)" for a G2 message, or "" when the sources are unknown. */
+/**
+ * " (from the item in X and the passive Y)" for a G2 message, in the wording calc_evaluate gives
+ * Claude, or "" when the sources are unknown.
+ */
 function sourcesOf(
   ctx: PipelineContext,
   line: string,
   sourced?: readonly UnsupportedMod[],
 ): string {
   const sources = sourced?.find((m) => m.line === line)?.sources ?? [];
-  if (sources.length === 0) return "";
-  const named = sources.map((src) => {
-    if (src.kind === "item") return `the item in ${src.slot}`;
-    const name = ctx.catalog.get({ kind: "passiveNode", id: src.nodeId })?.name;
-    return `the passive ${name ?? src.nodeId}`;
-  });
-  const last = named.pop();
-  return ` (from ${named.length === 0 ? (last ?? "") : `${named.join(", ")} and ${last ?? ""}`})`;
+  return sources.length === 0 ? "" : ` (from ${describeUnsupportedSources(ctx.catalog, sources)})`;
 }
 
 /**
