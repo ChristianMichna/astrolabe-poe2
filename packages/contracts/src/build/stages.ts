@@ -122,6 +122,16 @@ export const StageGuide = z.object({
   gearNotes: z.array(RichText).default([]),
   checklist: z.array(RichText).default([]),
   nextStep: RichText.optional(),
+  /**
+   * Since 0.35.0: corrected stage tasks. When present they replace the tasks S6 wrote for this
+   * stage, so a gate finding about them can be fixed by redoing only this stage's detail task.
+   */
+  tasks: z.array(RichText).min(1).optional(),
+  /**
+   * Since 0.35.0: corrected stage dangers; when present they replace the S6 dangers. An empty list
+   * deliberately removes them.
+   */
+  dangers: z.array(RichText).optional(),
 });
 export type StageGuide = z.infer<typeof StageGuide>;
 
