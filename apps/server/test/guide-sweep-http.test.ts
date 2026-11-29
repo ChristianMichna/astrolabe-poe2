@@ -21,6 +21,7 @@ function app(withSweep: boolean) {
     revalidate: () => Promise.reject(new Error("not used")),
     builtWith: () => undefined,
     save: (g, to, o, at) => store.savePatchCheck(g, to, o, at),
+    remove: (g, to) => store.deletePatchCheck(g, to),
     list: (to) => store.listPatchChecks(to),
     currentReleaseId: DataReleaseId.parse(RELEASE),
     now: () => new Date(),

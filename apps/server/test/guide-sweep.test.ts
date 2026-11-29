@@ -23,6 +23,7 @@ function sweeper(store: RunStore, revalidate: (id: string) => Promise<unknown>) 
     revalidate: ((input: { guideId: string }) => revalidate(input.guideId)) as never,
     builtWith: (id) => (id === ID.d ? CURRENT : OLD),
     save: (g, to, outcome, at) => store.savePatchCheck(g, to, outcome, at),
+    remove: (g, to) => store.deletePatchCheck(g, to),
     list: (to) => store.listPatchChecks(to),
     currentReleaseId: CURRENT,
     now: () => new Date("2026-11-26T08:00:00Z"),
@@ -154,6 +155,7 @@ describe("RunStore guide helpers", () => {
       revalidate: (() =>
         Promise.reject(new ForgeError("invalid_request", "secret /path"))) as never,
       builtWith: () => OLD,
+      remove: (g, to) => store.deletePatchCheck(g, to),
       save: (g, to, o, at) => store.savePatchCheck(g, to, o, at),
       list: (to) => store.listPatchChecks(to),
       currentReleaseId: CURRENT,
@@ -268,6 +270,7 @@ describe("GuideSweeper re-measurement after a Path of Building update (F-19)", (
       revalidate: (setup.revalidate ?? (() => Promise.resolve(status(CURRENT)))) as never,
       builtWith: setup.builtWith ?? (() => OLD),
       save: (g, to, outcome, at, r) => setup.store.savePatchCheck(g, to, outcome, at, r),
+      remove: (g, to) => setup.store.deletePatchCheck(g, to),
       list: (to) => setup.store.listPatchChecks(to),
       currentReleaseId: CURRENT,
       remeasure: {
@@ -443,6 +446,81 @@ describe("GuideSweeper re-measurement after a Path of Building update (F-19)", (
     const [row] = s.view().guides;
     expect(row?.outcome?.kind).toBe("status");
     expect(row?.remeasure).toMatchObject({ status: { verdict: "outdated" } });
+    IDS = ALL;
+  });
+
+  it("drops an old verdict once a newer revision is measured with the current PoB", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let measured = { pobVersion: "v9.9.9", revision: 0 };
+    let calls = 0;
+    const s = withRemeasure({
+      store,
+      // built with the current release: no catalog check, only the re-measurement
+      builtWith: () => CURRENT,
+      measuredWith: () => measured,
+      run: (id) => {
+        calls += 1;
+        return Promise.resolve(remeasured(id, "outdated"));
+      },
+    });
+    await s.run();
+    expect(s.view().guides[0]?.remeasure).toMatchObject({ status: { verdict: "outdated" } });
+    // a rebuild stores revision 1, measured with the current PoB
+    measured = { pobVersion: "10.0.0", revision: 1 };
+    // not shown before the next sweep
+    expect(s.view().guides).toEqual([]);
+    await s.run();
+    expect(calls).toBe(1);
+    expect(s.view().guides).toEqual([]);
+    expect(store.listPatchChecks(CURRENT)).toEqual([]);
+    IDS = ALL;
+  });
+
+  it("drops an old error but keeps the catalog check when a newer revision is current", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let measured = { pobVersion: "v9.9.9", revision: 0 };
+    let revalidations = 0;
+    const s = withRemeasure({
+      store,
+      measuredWith: () => measured,
+      revalidate: () => {
+        revalidations += 1;
+        return Promise.resolve(status(CURRENT));
+      },
+      run: () => Promise.reject(new ForgeError("no_measurements", "Nothing measured.")),
+    });
+    await s.run();
+    expect(s.view().guides[0]?.remeasure).toMatchObject({ kind: "error", guideRevision: 0 });
+    measured = { pobVersion: "v10.0.0", revision: 2 };
+    const [shown] = s.view().guides;
+    expect(shown?.outcome?.kind).toBe("status");
+    expect(shown?.remeasure).toBeUndefined();
+    await s.run();
+    expect(revalidations).toBe(1);
+    const [row] = store.listPatchChecks(CURRENT);
+    expect(row?.outcome?.kind).toBe("status");
+    expect(row?.remeasure).toBeUndefined();
+    IDS = ALL;
+  });
+
+  it("re-measures a newer revision still measured with the old PoB", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let revision = 0;
+    const s = withRemeasure({
+      store,
+      measuredWith: () => ({ pobVersion: "v9.9.9", revision }),
+      run: (id) =>
+        Promise.resolve(remeasured(id, revision === 0 ? "outdated" : "current", revision)),
+    });
+    await s.run();
+    revision = 1;
+    await s.run();
+    expect(s.view().guides[0]?.remeasure).toMatchObject({
+      status: { verdict: "current", guideRevision: 1 },
+    });
     IDS = ALL;
   });
 

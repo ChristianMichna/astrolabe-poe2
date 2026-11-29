@@ -30,6 +30,8 @@ export interface GuideSweepDeps {
     checkedAt: string,
     remeasure?: RemeasureOutcome | null,
   ) => void;
+  /** Deletes the stored check of a guide against a release; nothing stored is fine. */
+  remove: (guideId: string, toReleaseId: string) => void;
   list: (toReleaseId: DataReleaseId) => GuidePatchCheck[];
   /** The data release the server runs with; guides are checked against it. */
   currentReleaseId: DataReleaseId;
@@ -81,8 +83,35 @@ export class GuideSweeper {
       releaseId: this.deps.currentReleaseId,
       running: this.current !== undefined,
       ...(this.error === undefined ? {} : { error: this.error }),
-      guides: this.deps.list(this.deps.currentReleaseId).filter((g) => existing.has(g.guideId)),
+      guides: this.deps
+        .list(this.deps.currentReleaseId)
+        .filter((g) => existing.has(g.guideId))
+        .flatMap((g) => this.withoutStale(g)),
     };
+  }
+
+  /**
+   * A stored re-measurement is bound to the revision it measured: once the newest revision of
+   * the guide is measured with the app's PoB version (a rebuild or a comment rework), the old
+   * verdict or error no longer applies and is not shown, before the next sweep deletes it. A
+   * check that holds nothing else is not shown at all.
+   */
+  private withoutStale(check: GuidePatchCheck): GuidePatchCheck[] {
+    if (check.remeasure === undefined || !this.remeasureSuperseded(check.guideId)) return [check];
+    if (check.outcome === undefined) return [];
+    return [{ guideId: check.guideId, outcome: check.outcome, checkedAt: check.checkedAt }];
+  }
+
+  /**
+   * True if the newest revision of the guide was measured with the app's PoB version, so a
+   * stored re-measurement (of an older revision) is superseded. False without a remeasure port
+   * or when the guide cannot be read: then nothing can be said and what is stored stays.
+   */
+  private remeasureSuperseded(guideId: string): boolean {
+    const r = this.deps.remeasure;
+    if (r === undefined) return false;
+    const measured = r.measuredWith(guideId);
+    return measured !== undefined && samePobVersion(measured.pobVersion, r.pobVersion);
   }
 
   /**
@@ -119,9 +148,13 @@ export class GuideSweeper {
           this.deps.logger.error("a stored run carries a guide id that is not valid", { guideId });
           continue;
         }
-        const plan = this.plan(guideId, stored.get(guideId), force);
-        if (plan.catalog !== "run" && plan.remeasure !== "run") continue;
-        await this.check(guideId, plan);
+        const check = stored.get(guideId);
+        const plan = this.plan(guideId, check, force);
+        if (plan.catalog === "run" || plan.remeasure === "run") {
+          await this.check(guideId, plan);
+        } else if (check?.remeasure !== undefined && this.remeasureSuperseded(guideId)) {
+          this.clearRemeasure(guideId, plan);
+        }
       }
     } catch (error) {
       this.deps.logger.error("guide sweep failed", { error });
@@ -165,6 +198,16 @@ export class GuideSweeper {
     // The store may close while a check runs; its result is dropped then, not written.
     if (this.stopped) return;
     this.deps.save(guideId, toReleaseId, outcome, checkedAt, remeasure);
+  }
+
+  /** Deletes a superseded re-measurement; the row goes when it holds no catalog check either. */
+  private clearRemeasure(guideId: string, plan: Plan): void {
+    const toReleaseId = this.deps.currentReleaseId;
+    if (plan.catalog === "keep") {
+      this.deps.save(guideId, toReleaseId, undefined, this.deps.now().toISOString(), null);
+    } else {
+      this.deps.remove(guideId, toReleaseId);
+    }
   }
 
   private async revalidate(guideId: string): Promise<PatchCheckOutcome> {
