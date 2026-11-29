@@ -106,9 +106,7 @@ export const GuideEntityCard = z.discriminatedUnion("kind", [
      * release has none.
      */
     statSets: z
-      .array(
-        z.object({ label: z.string().min(1).optional(), lines: z.array(z.string().min(1)) }),
-      )
+      .array(z.object({ label: z.string().min(1).optional(), lines: z.array(z.string().min(1)) }))
       .default([]),
     /** Stats of that level the release has no text for; shown as a count, never as raw ids. */
     untranslated: z.int().nonnegative().default(0),
