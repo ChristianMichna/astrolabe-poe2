@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -79,10 +79,15 @@ describe.skipIf(!havePob)("unsupported lines come only from items PoB applies", 
     const script = join(dir, "find-node.lua");
     await writeFile(script, FIND_NODE);
     const tree = join(install.srcDir, "TreeData", version, "tree.lua");
-    const { stdout } = await promisify(execFile)(install.luajit, [script, tree, field, needle], {
-      timeout: 60_000,
-    });
-    const [classId, ascendancyId, nodeId] = stdout.replace(/\n$/, "").split("\t");
+    let stdout: string;
+    try {
+      ({ stdout } = await promisify(execFile)(install.luajit, [script, tree, field, needle], {
+        timeout: 60_000,
+      }));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+    const [classId, ascendancyId, nodeId] = (stdout.split(/\r?\n/)[0] ?? "").split("\t");
     expect(nodeId, `node with ${field} ${needle}`).toBeDefined();
     return { classId: classId ?? "", ascendancyId: ascendancyId ?? "", nodeId: nodeId ?? "" };
   }
@@ -127,6 +132,8 @@ describe.skipIf(!havePob)("unsupported lines come only from items PoB applies", 
     const ring = setItem("Ring 3", itemText("Ring 1", line));
     expect((await sourcesAfter([ring])).has(line)).toBe(false);
     const node = await treeNode("stat", "Ring Slot");
+    // The node of this tree belongs to an ascendancy; its class and ascendancy come with it.
+    expect(node.ascendancyId).not.toBe("");
     const withNode = await sourcesAfter([
       { op: "setClass", classId: node.classId },
       { op: "setAscendancy", ascendancyId: node.ascendancyId },
@@ -171,19 +178,14 @@ describe.skipIf(!havePob)("unsupported lines come only from items PoB applies", 
   it("keeps the amulet's lines with the Necromantic Talisman, which moves its mods to the minions", async () => {
     const line = "Astrolabe test line on the amulet";
     const amulet = setItem("Amulet", itemText("Amulet", line));
-    // The keystone exists only in older trees of PoB; the golden build is rebuilt on one of them
-    // without its passives, which do not exist there.
-    const version = "0_3";
-    const node = await treeNode("name", "Necromantic Talisman", version);
-    const old = xml
-      .replace(/treeVersion="[^"]+"/g, `treeVersion="${version}"`)
-      .replace(/(<Spec [^>]*?)nodes="[^"]*"/, '$1nodes=""')
-      .replace(/<(WeaponSet[12]) nodes="[^"]*"/g, '<$1 nodes=""');
-    expect((await sourcesAfter([amulet], old)).get(line)).toEqual(["Amulet"]);
-    const withTalisman = await sourcesAfter(
-      [{ op: "allocateNodes", nodeIds: [node.nodeId] }, amulet],
-      old,
-    );
+    // PoB takes the amulet out of its item list once the keystone is allocated (CalcPerform), but its
+    // mods still apply (to the minions), so its lines stay reported.
+    const node = await treeNode("name", "Necromantic Talisman");
+    expect((await sourcesAfter([amulet])).get(line)).toEqual(["Amulet"]);
+    const withTalisman = await sourcesAfter([
+      { op: "allocateNodes", nodeIds: [node.nodeId] },
+      amulet,
+    ]);
     expect(withTalisman.get(line)).toEqual(["Amulet"]);
   });
 });
