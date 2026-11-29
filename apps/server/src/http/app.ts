@@ -389,7 +389,13 @@ export function createApp(options: AppOptions): FastifyInstance {
         cause: guide.error,
       });
     }
-    return GuideView.parse(await buildGuideView(guide.data, options.catalog, options.calc));
+    // A guide of an older release is shown with the running catalog when its patch check allows it.
+    const patchCheck = options.guideSweep
+      ?.view()
+      .guides.find((g) => g.guideId === guideId)?.outcome;
+    return GuideView.parse(
+      await buildGuideView(guide.data, options.catalog, options.calc, patchCheck),
+    );
   });
 
   /**

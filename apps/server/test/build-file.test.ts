@@ -38,6 +38,7 @@ function app(
   listGuideIds?: () => string[],
   calcOverride?: CalcPort,
   findRunByGuide?: (id: string) => { revisions: unknown[] } | undefined,
+  guideSweep?: { view: () => unknown },
 ) {
   const store = new RunStore(":memory:");
   const catalog = catalogOverride ?? fixtureCatalog();
@@ -65,6 +66,7 @@ function app(
       ? {}
       : { findRunByGuide: findRunByGuide as unknown as (id: string) => RunRecord | undefined }),
     ...(listGuideIds === undefined ? {} : { listGuideIds, guideOrigin: () => "imported" as const }),
+    ...(guideSweep === undefined ? {} : { guideSweep: guideSweep as never }),
   });
 }
 
@@ -514,6 +516,154 @@ describe("buildGuideView", () => {
     expect(view.unresolved).not.toContain("gem:Fixture/Gems/Main");
     expect(view.unresolved).not.toContain("calc:calc-1");
     expect(view.unresolved.length).toBeGreaterThan(0);
+  });
+});
+
+describe("buildGuideView of a guide of an older release", () => {
+  const OLDER = "poe2-0.0.1+r1";
+  const catalog = {
+    dataReleaseId: RELEASE,
+    get: (ref: { kind: string; id: string }) =>
+      ref.kind === "gem" && ref.id === "Fixture/Gems/Main"
+        ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
+        : undefined,
+  } as unknown as CatalogPort;
+  const calc = { getResult: () => Promise.resolve(undefined) } as never;
+  const status = (over: object = {}) => ({
+    kind: "status" as const,
+    status: {
+      schemaVersion: 1,
+      guideId: GUIDE_ID,
+      guideRevision: guide.metadata.revision,
+      fromReleaseId: OLDER,
+      toReleaseId: RELEASE,
+      chain: [OLDER, RELEASE],
+      factChanges: [],
+      checkedAt: "2026-11-29T10:00:00.000Z",
+      checkedReferences: 3,
+      verdict: "unaffected",
+      findings: [],
+      ...over,
+    },
+  });
+  async function view(outcome: unknown) {
+    const { buildGuideView } = await import("../src/guides/guide-view.js");
+    const { PublishedGuide, GuideView } = await import("@astrolabe/contracts/guide");
+    const doc = PublishedGuide.parse({
+      ...stored,
+      metadata: { ...stored.metadata, dataReleaseId: OLDER },
+    });
+    return GuideView.parse(await buildGuideView(doc, catalog, calc, outcome as never));
+  }
+
+  it("is shown with the running catalog after a patch check that removed nothing", async () => {
+    const shown = await view(status());
+    expect(shown.current).toBe(false);
+    expect(shown.carriedOver).toEqual({
+      fromReleaseId: OLDER,
+      verdict: "unaffected",
+      checkedAt: "2026-11-29T10:00:00.000Z",
+    });
+    expect(shown.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
+    const recalc = await view(
+      status({
+        verdict: "needs-recalc",
+        factChanges: ["pobVersion"],
+      }),
+    );
+    expect(recalc.carriedOver?.verdict).toBe("needs-recalc");
+    expect(recalc.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
+  });
+
+  it("passes the stored check of the guide from the sweep into the view route", async () => {
+    const older = { ...stored, metadata: { ...stored.metadata, dataReleaseId: OLDER } };
+    const known = {
+      ...fixtureCatalog(),
+      get: (ref: { kind: string; id: string }) =>
+        ref.kind === "gem"
+          ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
+          : undefined,
+    } as unknown as CatalogPort;
+    const sweep = (guideId: string) => ({
+      view: () => ({
+        enabled: true,
+        releaseId: RELEASE,
+        running: false,
+        guides: [{ guideId, outcome: status(), checkedAt: "2026-11-29T10:00:00.000Z" }],
+      }),
+    });
+    const get = (s: { view: () => unknown }) =>
+      app(() => older, known, undefined, undefined, undefined, s).inject({
+        method: "GET",
+        url: `/api/guides/${GUIDE_ID}/view`,
+        headers,
+      });
+    const carried = (await get(sweep(GUIDE_ID))).json<{
+      carriedOver?: unknown;
+      names: Record<string, string>;
+    }>();
+    expect(carried.carriedOver).toMatchObject({ fromReleaseId: OLDER, verdict: "unaffected" });
+    expect(carried.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
+    // the check of another guide is not this guide's
+    const other = (await get(sweep("99999999-9999-4999-8999-999999999999"))).json<{
+      carriedOver?: unknown;
+      names: Record<string, string>;
+    }>();
+    expect(other.carriedOver).toBeUndefined();
+    expect(other.names).toEqual({});
+  });
+
+  it("stays unresolved without a check, after a failed or broken one, or one of another revision", async () => {
+    const broken = status({
+      verdict: "broken",
+      findings: [
+        {
+          ref: { kind: "gem", id: "Fixture/Gems/Main" },
+          impact: "removed",
+          locations: ["/summary/mainSkillId"],
+          stageIds: [],
+        },
+      ],
+    });
+    for (const outcome of [
+      undefined,
+      { kind: "error", code: "diff_missing", message: "x" },
+      broken,
+      status({ guideRevision: guide.metadata.revision + 1 }),
+      status({ fromReleaseId: "poe2-0.0.0+r1", chain: ["poe2-0.0.0+r1", RELEASE] }),
+      status({ guideId: "99999999-9999-4999-8999-999999999999" }),
+      status({ toReleaseId: "poe2-0.0.2+r1", chain: [OLDER, "poe2-0.0.2+r1"] }),
+    ]) {
+      const shown = await view(outcome);
+      expect(shown.carriedOver).toBeUndefined();
+      expect(shown.names).toEqual({});
+      expect(shown.unresolved).toContain("gem:Fixture/Gems/Main");
+    }
+  });
+});
+
+describe("carryOverOf", () => {
+  it("never carries over a guide of the running release, whatever its check says", async () => {
+    const { carryOverOf } = await import("../src/guides/guide-view.js");
+    const { PublishedGuide } = await import("@astrolabe/contracts/guide");
+    const own = PublishedGuide.parse(stored);
+    const outcome = {
+      kind: "status" as const,
+      status: {
+        schemaVersion: 1,
+        guideId: GUIDE_ID,
+        guideRevision: own.metadata.revision,
+        fromReleaseId: RELEASE,
+        toReleaseId: RELEASE,
+        chain: [RELEASE, RELEASE],
+        factChanges: [],
+        checkedAt: "2026-11-29T10:00:00.000Z",
+        checkedReferences: 1,
+        verdict: "unaffected",
+        findings: [],
+      },
+    };
+    expect(carryOverOf(own, RELEASE, outcome as never)).toBeUndefined();
   });
 });
 

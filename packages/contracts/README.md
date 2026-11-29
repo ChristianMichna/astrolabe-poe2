@@ -198,6 +198,14 @@ rechnet (`unsupportedLines`); eine Mod-Zeile, die PoB nicht rechnet, ist ein
 Fehler des Kandidaten. Grundlage für Gear-Prioritäten und "Gewinn pro Divine"
 (Preise kommen getrennt, als `market`).
 
+Seit 0.39.0 trägt `GuideView` optional `carriedOver` (`GuideCarriedOver`: Ausgangs-Release,
+Urteil `unaffected`/`needs-recalc`, Prüfzeit): Ein Guide eines älteren Daten-Releases wird mit
+dem laufenden Katalog gezeigt (Namen, Hover-Karten `entities`, Gear-Karten, Tree), wenn die gespeicherte Patch-Prüfung
+genau dieser Revision gegen das laufende Release keine ID entfernt hat. `current` bleibt „mit
+diesem Release gebaut“; der Vertrag lehnt `carriedOver` bei `current: true` oder mit fremdem
+Ausgangs-Release ab. `PRESENTATION_ONLY_FIELDS` (`/icon`) nennt Felder, die nur das Aussehen
+ändern; die Patch-Prüfung zählt sie nicht als Änderung.
+
 Seit 0.38.0 hat `GuideView` die Hover-Karten `entities` (`GuideEntityCard`, Schlüssel wie
 `names`: `<kind>:<id>`) für jede Entität, die der Guide nennt: `item` (Basis oder Unique als
 `GuideItemCard`), `gem` (Art, Tags, Stufe aus dem Plan oder erste Stufe, Anforderungen,

@@ -342,6 +342,17 @@ interface PatchStatus {
 }
 ```
 
+### Guides älterer Daten-Releases anzeigen (contracts 0.39.0)
+
+Eine Katalog-ID kann in einem anderen Release etwas anderes bedeuten. Ein Guide wird deshalb
+nur dann mit dem laufenden Katalog angezeigt (Namen, Item-Karten, Tree), wenn er mit diesem
+Release gebaut wurde oder wenn die gespeicherte Patch-Prüfung genau seiner Revision gegen das
+laufende Release keine verwendete ID entfernt hat (`GuideView.carriedOver`, Urteil `unaffected`
+oder `needs-recalc`). Die Zahlen behalten ihr Release; bei `needs-recalc` sagt die App, dass sie
+veraltet sein können. Felder, die nur das Aussehen betreffen (`PRESENTATION_ONLY_FIELDS`,
+`/icon`), zählen in der Prüfung nicht als Änderung. Die Desktop-App lädt die Releases
+gespeicherter Guides nach, damit die Prüfung sie lesen kann.
+
 ## Abbildung auf die `.build`-Datei
 
 | Astrolabe | `.build` |

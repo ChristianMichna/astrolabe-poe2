@@ -66,6 +66,72 @@ describe("GuideSweeper", () => {
     IDS = ALL;
   });
 
+  it("checks again when a stored verdict counted a changed picture", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    const pictureOnly = {
+      ...status(CURRENT),
+      verdict: "needs-recalc",
+      checkedReferences: 1,
+      findings: [
+        {
+          ref: { kind: "baseItem", id: "Fixture Base" },
+          impact: "changed",
+          locations: ["/gear/tiers/0/slots/0/target"],
+          stageIds: [],
+          fields: [{ path: "/icon", after: "assets/items/A.png" }],
+        },
+      ],
+    };
+    store.savePatchCheck(
+      ID.a,
+      CURRENT,
+      { kind: "status", status: pictureOnly } as never,
+      "2026-11-26T07:00:00.000Z",
+    );
+    let calls = 0;
+    const s = sweeper(store, () => {
+      calls += 1;
+      return Promise.resolve(status(CURRENT));
+    });
+    await s.run();
+    expect(calls).toBe(1);
+    const outcome = s.view().guides[0]?.outcome;
+    expect(outcome?.kind === "status" ? outcome.status.verdict : undefined).toBe("unaffected");
+    await s.run();
+    expect(calls).toBe(1);
+    IDS = ALL;
+  });
+
+  it("checks again when the stored verdict belongs to another revision of the guide", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let revision = 0;
+    let calls = 0;
+    const s = new GuideSweeper({
+      listGuideIds: () => IDS,
+      revalidate: (() => {
+        calls += 1;
+        return Promise.resolve({ ...status(CURRENT), guideRevision: revision });
+      }) as never,
+      builtWith: () => OLD,
+      revisionOf: () => revision,
+      save: (g, to, outcome, at) => store.savePatchCheck(g, to, outcome, at),
+      remove: (g, to) => store.deletePatchCheck(g, to),
+      list: (to) => store.listPatchChecks(to),
+      currentReleaseId: CURRENT,
+      now: () => new Date("2026-11-26T08:00:00Z"),
+      logger: createMemoryLogger(),
+    });
+    await s.run();
+    await s.run();
+    expect(calls).toBe(1);
+    revision = 1;
+    await s.run();
+    expect(calls).toBe(2);
+    IDS = ALL;
+  });
+
   it("stop() waits for the current guide and does not write after it", async () => {
     const store = new RunStore(":memory:");
     let release: () => void = () => undefined;
