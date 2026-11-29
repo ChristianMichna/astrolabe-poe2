@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Callout, GuideNotes, Panel, Tabs } from "@astrolabe/ui";
 import type { ProgressionStage, RichText } from "@astrolabe/contracts/build";
 import {
@@ -31,6 +31,7 @@ import {
 } from "./GuideText";
 import { budgetTierOf } from "../guide/stage-budget";
 import { loadGuideList, loadGuideView } from "../api/guides";
+import { loadPatchCheck } from "../api/patch-status";
 import { RichTextView, nameOf } from "../guide/RichTextView";
 import { BuildFileExportButton } from "./BuildFileExport";
 import { StagePobCodeExport } from "./StagePobCode";
@@ -50,7 +51,11 @@ function GuideList() {
   // An import adds a guide, so the list is asked again under a new key.
   const [imports, setImports] = useState(0);
   const [imported, setImported] = useState<string | undefined>(undefined);
-  const list = useLoaded<GuideListView>(loadGuideList, `list-${imports}`);
+  // The list is read again when the check of the saved guides ends: a guide of an older release
+  // stays in the archive until its check has confirmed it for the current game data.
+  const [reads, setReads] = useState(0);
+  const check = usePatchCheckRunning(imports, () => setReads((n) => n + 1));
+  const list = useLoaded<GuideListView>(loadGuideList, `list-${imports}-${reads}`);
   return (
     <div className="page">
       <PageHeader
@@ -64,6 +69,17 @@ function GuideList() {
           setImports((n) => n + 1);
         }}
       />
+      {check.running ? (
+        <Callout tone="info" title="Checking the saved guides" live>
+          The saved guides are being checked against the current game data. Guides it confirms stay
+          in the list; the others are kept in the archive below.
+        </Callout>
+      ) : null}
+      {check.problem === undefined ? null : (
+        <Callout tone="warning" title="The check of the saved guides could not be read" live>
+          {check.problem} Guides of an older release may be in the archive until it is read.
+        </Callout>
+      )}
       {list.status === "loading" ? <p>Loading guides …</p> : null}
       {list.status === "error" ? (
         <Callout tone="danger" title="Guides could not be loaded" live>
@@ -73,6 +89,57 @@ function GuideList() {
       {list.status === "ready" ? <GuideListBody view={list.value} imported={imported} /> : null}
     </div>
   );
+}
+
+/** How often the page asks while the check of the saved guides runs. */
+const CHECK_POLL_MS = 3000;
+
+/**
+ * Follows the check of the saved guides (F-19) while it runs and calls `onFinished` once it ends.
+ * A failing read is shown, never taken for "not running".
+ */
+function usePatchCheckRunning(
+  key: number,
+  onFinished: () => void,
+): { running: boolean; problem: string | undefined } {
+  const [state, setState] = useState<{ running: boolean; problem: string | undefined }>({
+    running: false,
+    problem: undefined,
+  });
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let wasRunning = false;
+    const poll = () => {
+      loadPatchCheck(controller.signal).then(
+        (view) => {
+          if (controller.signal.aborted) return;
+          setState({ running: view.running, problem: undefined });
+          if (view.running) {
+            wasRunning = true;
+            timer = setTimeout(poll, CHECK_POLL_MS);
+          } else if (wasRunning) {
+            onFinished();
+          }
+        },
+        (error: unknown) => {
+          if (controller.signal.aborted) return;
+          setState({
+            running: false,
+            problem: error instanceof Error ? error.message : "The check could not be read.",
+          });
+        },
+      );
+    };
+    poll();
+    return () => {
+      controller.abort();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+    // `onFinished` only bumps a counter; the check is followed again after an import (`key`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return state;
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
@@ -103,7 +170,7 @@ function ReleaseBadge({ item, show }: { item: GuideListItem; show: boolean }) {
 }
 
 const ARCHIVE_REASON: Record<ArchivedGuide["reason"], string> = {
-  superseded: "Replaced by a newer guide of the same build",
+  superseded: "Replaced by another guide of the same build",
   "older-data": "Older game data",
 };
 

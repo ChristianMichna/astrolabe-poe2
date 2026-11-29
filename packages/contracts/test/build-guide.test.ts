@@ -813,6 +813,13 @@ describe("GuideListView archive (0.38.0)", () => {
         guides: [{ ...older, carriedOver: { ...carriedOver, verdict: "broken" } }],
       }).success,
     ).toBe(false);
+    // A confirmed guide is not archived for older data.
+    expect(
+      GuideListView.safeParse({
+        guides: [],
+        archived: [{ ...older, carriedOver, reason: "older-data" }],
+      }).success,
+    ).toBe(false);
     // Built with the running release, or checked from another release: nothing to carry over.
     expect(GuideListView.safeParse({ guides: [{ ...item, carriedOver }] }).success).toBe(false);
     expect(

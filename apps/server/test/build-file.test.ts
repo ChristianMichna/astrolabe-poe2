@@ -317,7 +317,11 @@ describe("guide routes", () => {
   it("keeps a guide of an older release in the list when its patch check removed nothing", async () => {
     const fromReleaseId = "poe2-0.0+r1";
     const older = { ...stored, metadata: { ...stored.metadata, dataReleaseId: fromReleaseId } };
-    const sweep = (verdict: string, toReleaseId: string = RELEASE) => ({
+    const sweep = (
+      verdict: string,
+      toReleaseId: string = RELEASE,
+      guideRevision: number = older.metadata.revision,
+    ) => ({
       view: () => ({
         guides: [
           {
@@ -327,7 +331,7 @@ describe("guide routes", () => {
               kind: "status",
               status: {
                 guideId: GUIDE_ID,
-                guideRevision: older.metadata.revision,
+                guideRevision,
                 fromReleaseId,
                 toReleaseId,
                 verdict,
@@ -357,8 +361,27 @@ describe("guide routes", () => {
       { guideId: GUIDE_ID, current: false, carriedOver: { verdict: "unaffected" } },
     ]);
     expect(confirmed.archived).toEqual([]);
-    // No check, a check of another release or one that found removed content: archived.
-    for (const guideSweep of [undefined, sweep("unaffected", "poe2-9.9+r9"), sweep("broken")]) {
+    // No check, a check of another release, of another revision, one that found removed content
+    // or one that failed: archived, never a verdict made up.
+    const failed = {
+      view: () => ({
+        guides: [
+          {
+            guideId: GUIDE_ID,
+            checkedAt: "2026-11-29T10:00:00Z",
+            outcome: { kind: "error", code: "internal", message: "diff missing" },
+          },
+        ],
+      }),
+    };
+    const otherRevision = sweep("unaffected", RELEASE, older.metadata.revision + 1);
+    for (const guideSweep of [
+      undefined,
+      sweep("unaffected", "poe2-9.9+r9"),
+      sweep("broken"),
+      otherRevision,
+      failed,
+    ]) {
       const body = await list(guideSweep);
       expect(body.guides).toEqual([]);
       expect(body.archived).toMatchObject([{ guideId: GUIDE_ID, reason: "older-data" }]);

@@ -163,7 +163,7 @@ describe("guide list", () => {
     expect(archive?.open).toBe(false);
     expect(screen.getByText(/Nothing here was deleted/)).toBeTruthy();
     expect(
-      within(archive as HTMLElement).getByText("Replaced by a newer guide of the same build"),
+      within(archive as HTMLElement).getByText("Replaced by another guide of the same build"),
     ).toBeTruthy();
     expect(within(archive as HTMLElement).getByText("Older game data")).toBeTruthy();
     // The main list holds exactly the one current guide; the archived guides still open.
@@ -281,6 +281,62 @@ describe("guide list", () => {
     expect(await screen.findByText("Checked for the current patch")).toBeTruthy();
     expect(screen.queryByText("Older game data")).toBeNull();
     expect(screen.queryByText("No guide on the current game data")).toBeNull();
+  });
+
+  it("follows the running check of the saved guides and reads the list again when it ends", async () => {
+    const item = {
+      dataReleaseId: publishedGuide.metadata.dataReleaseId,
+      generatedAt: "2026-11-10T10:00:00Z",
+      ascendancyId: "fixture_asc",
+      ascendancyName: "Fixture Ascendancy",
+      mainSkillId: "Fixture/Gems/Main",
+      current: false,
+      origin: "imported",
+      mode: { hardcore: false, ssf: false },
+    };
+    let checkReads = 0;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubGlobal("fetch", (url: string) => {
+        if (url === "/api/guides/patch-status") {
+          checkReads += 1;
+          return json({
+            enabled: true,
+            releaseId: publishedGuide.metadata.dataReleaseId,
+            running: checkReads === 1,
+            guides: [],
+          });
+        }
+        // While the check runs the guide is archived; afterwards it is confirmed.
+        return json(
+          checkReads <= 1
+            ? { guides: [], archived: [{ ...item, guideId: "old", reason: "older-data" }] }
+            : {
+                guides: [
+                  {
+                    ...item,
+                    guideId: "old",
+                    carriedOver: {
+                      fromReleaseId: item.dataReleaseId,
+                      verdict: "unaffected",
+                      checkedAt: "2026-11-29T10:00:00Z",
+                    },
+                  },
+                ],
+                archived: [],
+              },
+        );
+      });
+      window.location.hash = "#/guide";
+      render(<App />);
+      expect(await screen.findByText("Checking the saved guides")).toBeTruthy();
+      expect(await screen.findByText("No guide on the current game data")).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(await screen.findByText("Checked for the current patch")).toBeTruthy();
+      expect(screen.queryByText("Checking the saved guides")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the server's error", async () => {

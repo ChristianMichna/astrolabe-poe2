@@ -97,6 +97,15 @@ export const GuideListView = z
         }
       }
     }
+    for (const [i, g] of view.archived.entries()) {
+      if (g.reason === "older-data" && g.carriedOver !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: "a guide confirmed by a patch check is not archived for older data",
+          path: ["archived", i, "reason"],
+        });
+      }
+    }
     const seen = new Set<string>();
     for (const [i, g] of view.guides.entries()) {
       if (seen.has(g.guideId)) {

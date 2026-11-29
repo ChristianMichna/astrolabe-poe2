@@ -76,6 +76,12 @@ test("the guide list shows each build once and keeps the rest in a closed archiv
   page,
 }, testInfo) => {
   await page.route("**/api/guides", (route) => route.fulfill({ status: 200, json: answer }));
+  await page.route("**/api/guides/patch-status", (route) =>
+    route.fulfill({
+      status: 200,
+      json: { enabled: true, releaseId: "poe2-0.5.5.11+r16", running: false, guides: [] },
+    }),
+  );
   await page.goto("/#/guide");
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Saved guides");
@@ -93,7 +99,7 @@ test("the guide list shows each build once and keeps the rest in a closed archiv
     await page.screenshot({ path: join(shots, `guide-list-closed-${testInfo.project.name}.png`) });
   }
   await archive.locator("summary").click();
-  await expect(page.getByText("Replaced by a newer guide of the same build")).toBeVisible();
+  await expect(page.getByText("Replaced by another guide of the same build")).toBeVisible();
   await expect(page.getByText("Older game data", { exact: true })).toBeVisible();
   await expect(page.getByText("Checked for the current patch")).toBeVisible();
   if (shots !== undefined) {
