@@ -4,8 +4,8 @@
  * engraved scales. Tokens only.
  */
 .ef-tree {
-  --ef-tree-side-width: 320px;
-  --ef-tree-height: clamp(400px, calc(100vh - 320px), 900px);
+  --ef-tree-side-width: 20rem;
+  --ef-tree-height: clamp(25rem, calc(100vh - 20rem), 56.25rem);
 
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--ef-tree-side-width);

@@ -1,4 +1,9 @@
-import { isMinionSkill, minionMetricFloors, minionWeights } from "@astrolabe/agents";
+import {
+  isMinionSkill,
+  minionMetricFloors,
+  minionStatName,
+  minionWeights,
+} from "@astrolabe/agents";
 import type {
   MinionStatsConfig,
   ProgressionPort,
@@ -13,6 +18,7 @@ import type {
 import {
   optimizeProgression,
   optimizeTree,
+  type RespecRule,
   TreeGraph,
   createPobTreeEvaluator,
   type CalcRequester as OptimizerPool,
@@ -54,6 +60,8 @@ export interface ProgressionSettings {
     floors: Record<string, number>;
     floorsFromMetrics?: Record<string, string>;
   };
+  /** See `s6.respec` in config/agents/stages.json. */
+  respec?: RespecRule;
 }
 
 /** Settings of the endgame target tree (config/agents/stages.json → s5, without level and points). */
@@ -127,6 +135,13 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         ? {}
         : { floorsFromMetrics: minionMetricFloors(minion, objective.floorsFromMetrics) }),
     };
+  }
+
+  /** The respec rule of a build: for a minion skill its metric is the minion stat (see `objectiveFor`). */
+  private respecFor<T extends { metric: string }>(rule: T, mainSkillId: string): T {
+    const { minion, catalog } = this.options;
+    if (minion === undefined || !isMinionSkill(catalog, mainSkillId, minion)) return rule;
+    return { ...rule, metric: minionStatName(minion, rule.metric) };
   }
 
   /**
@@ -354,7 +369,16 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       (this.options.optimizeStages ?? optimizeProgression)({
         graph,
         target: targetNodes,
-        stages: input.stages.map((s) => ({ key: s.key, budget: s.budget })),
+        stages: input.stages.map((s) => ({
+          key: s.key,
+          budget: s.budget,
+          ...(s.respecMinGainRatio === undefined
+            ? {}
+            : { respecMinGainRatio: s.respecMinGainRatio }),
+        })),
+        ...(settings.respec === undefined
+          ? {}
+          : { respec: this.respecFor(settings.respec, input.profile.mainSkillId) }),
         objective: this.objectiveFor(settings.objective, input.profile.mainSkillId),
         evaluator: createPobTreeEvaluator({
           pool: this.options.pool,
@@ -372,6 +396,12 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         candidate: input.candidate.key,
         failedEvaluations: result.failedEvaluationCount,
         firstFailures: result.failedEvaluations.slice(0, 3),
+      });
+    }
+    if (result.respecSkipped.length > 0) {
+      this.options.logger.warn("progression skipped respec checks it could not calculate", {
+        candidate: input.candidate.key,
+        respecSkipped: result.respecSkipped,
       });
     }
     const last = result.stages.at(-1);
