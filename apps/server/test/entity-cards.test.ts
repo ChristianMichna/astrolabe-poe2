@@ -83,6 +83,31 @@ const entities: Record<string, unknown> = {
       { level: 5, requirements: { level: 12, attributes: { fix_dex: 20 } }, stats: { a: 2, b: 3 } },
     ],
   },
+  "gem:FixTextGem": {
+    id: "FixTextGem",
+    name: "Fixture Text Gem",
+    kind: "fixture_attack",
+    tags: [],
+    description: "Fixture description",
+    levels: [
+      {
+        level: 1,
+        requirements: { attributes: {} },
+        stats: { a: 1 },
+        statSetTexts: [
+          { label: "Fixture Part A", lines: ["Fixture line A"] },
+          { label: "Fixture Part B", lines: ["Fixture line B"] },
+          { label: "Fixture Empty", lines: [] },
+        ],
+      },
+      {
+        level: 2,
+        requirements: { attributes: {} },
+        stats: { a: 2 },
+        statSetTexts: [{ label: "Fixture Text Gem", lines: ["Fixture only line"] }],
+      },
+    ],
+  },
   "passiveNode:FixNode": {
     id: "FixNode",
     pobNodeId: 42,
@@ -177,6 +202,21 @@ describe("entity cards", () => {
       requirements: { level: 12, attributes: { fix_dex: 20 } },
       statSets: [],
       untranslated: 2,
+    });
+  });
+
+  it("takes the gem's description and the texts of its stat sets at the planned level", () => {
+    expect(card("gem", "FixTextGem")).toMatchObject({
+      description: "Fixture description",
+      statSets: [
+        { label: "Fixture Part A", lines: ["Fixture line A"] },
+        { label: "Fixture Part B", lines: ["Fixture line B"] },
+      ],
+      untranslated: 0,
+    });
+    // a single set is named after the gem itself: no label
+    expect(card("gem", "FixTextGem", new Map([["FixTextGem", 2]]))).toMatchObject({
+      statSets: [{ lines: ["Fixture only line"] }],
     });
   });
 

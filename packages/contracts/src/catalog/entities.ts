@@ -152,11 +152,26 @@ export const UniqueItem = z.object({
 });
 export type UniqueItem = z.infer<typeof UniqueItem>;
 
+/**
+ * The game text of one stat set of a gem at one level, as Path of Building renders it with the
+ * game's own stat descriptions (e.g. a skill's "Projectile" and "Beam" parts). Like modifier
+ * texts these are game data of the release; measured values (damage, cost of a build) still come
+ * from Path of Building calculations.
+ */
+export const GemStatSetText = z.object({
+  /** Name of the stat set as the game gives it (often the gem's own name for a single set). */
+  label: z.string().min(1).optional(),
+  lines: z.array(z.string().min(1)),
+});
+export type GemStatSetText = z.infer<typeof GemStatSetText>;
+
 export const GemLevel = z.object({
   level: z.int().positive(),
   requirements: Requirements,
   /** Per-level values (cost, reservation, damage …) keyed by stat id. */
   stats: z.record(z.string().min(1), z.number()),
+  /** Game texts of the gem's stat sets at this level; empty in releases without them. */
+  statSetTexts: z.array(GemStatSetText).default([]),
 });
 export type GemLevel = z.infer<typeof GemLevel>;
 
@@ -166,6 +181,8 @@ export const Gem = z.object({
   /** Gem kind (skill, support, spirit, meta …) as defined by the release. */
   kind: ClassificationId,
   tags: z.array(ClassificationId),
+  /** What the gem does, in the game's words; absent when the release has no text for it. */
+  description: z.string().min(1).optional(),
   levels: z.array(GemLevel).min(1),
   qualityStats: z.array(StatRange).default([]),
   /*

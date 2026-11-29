@@ -98,6 +98,21 @@ export function guideGemLevels(guide: PublishedGuide): Map<string, number> {
   return levels;
 }
 
+/**
+ * The stat sets of a gem level as the card shows them. A gem with one set names it after itself,
+ * so a single set loses its label; several sets keep theirs ("Projectile", "Beam").
+ */
+function statSetsOf(
+  texts: Gem["levels"][number]["statSetTexts"],
+): { label?: string; lines: string[] }[] {
+  const sets = texts.filter((t) => t.lines.length > 0);
+  return sets.map((t) =>
+    sets.length === 1 || t.label === undefined
+      ? { lines: t.lines }
+      : { label: t.label, lines: t.lines },
+  );
+}
+
 function gemCard(gem: Gem, planned: number | undefined): GuideEntityCard {
   const exact = planned === undefined ? undefined : gem.levels.find((l) => l.level === planned);
   // A planned level the gem does not have is not shown as if it were one.
@@ -111,8 +126,10 @@ function gemCard(gem: Gem, planned: number | undefined): GuideEntityCard {
     level: level.level,
     levelFromGuide: exact !== undefined,
     requirements: level.requirements,
-    statSets: [],
-    untranslated: Object.keys(level.stats).length,
+    ...(gem.description === undefined ? {} : { description: gem.description }),
+    statSets: statSetsOf(level.statSetTexts),
+    // Without texts from the release, every stat of the level is one the card cannot describe.
+    untranslated: level.statSetTexts.length > 0 ? 0 : Object.keys(level.stats).length,
     ...(gem.icon === undefined ? {} : { icon: gem.icon }),
   };
 }

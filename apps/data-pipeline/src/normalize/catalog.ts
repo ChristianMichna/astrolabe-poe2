@@ -774,6 +774,21 @@ function gemLevelStats(
   return stats;
 }
 
+/** The texts PoB rendered for a gem level's stat sets; lines PoB left empty are dropped. */
+function gemStatSetTexts(texts: Json | undefined): { label?: string; lines: string[] }[] {
+  return list(texts).map((t) => {
+    const o = obj(t);
+    const label = str(o.label);
+    return {
+      ...(label !== undefined ? { label } : {}),
+      lines: list(o.lines).flatMap((l) => {
+        const line = str(l);
+        return line === undefined ? [] : [line];
+      }),
+    };
+  });
+}
+
 function normalizeGems(raw: RawKinds, ctx: Context): Record<string, unknown>[] {
   const gems = kindOf(raw, "gems");
   const gemLevels = kindOf(raw, "gemLevels");
@@ -804,18 +819,23 @@ function normalizeGems(raw: RawKinds, ctx: Context): Record<string, unknown>[] {
       for (const [k, v] of Object.entries(obj(o.attributes)))
         if (typeof v === "number") attributes[k] = v;
       const reqLevel = num(o.levelRequirement);
+      for (const error of list(o.textErrors))
+        ctx.warn("gem", id, `level ${String(level)}: PoB cannot render ${String(error)}`);
       return {
         level,
         requirements: { ...(reqLevel !== undefined ? { level: reqLevel } : {}), attributes },
         stats: gemLevelStats(statSet, level, id, ctx),
+        statSetTexts: gemStatSetTexts(o.texts),
       };
     });
     if (levels.length === 0) ctx.error("gem", id, `no level data for PoB gem ${pobId}`);
+    const description = str(lv.description);
     out.push({
       id,
       name: ctx.requireStr("gem", id, "name", g.name),
       kind: ctx.requireStr("gem", id, "gemType", g.gemType),
       tags: trueKeys(g.tags),
+      ...(description !== undefined ? { description } : {}),
       levels,
     });
   }
