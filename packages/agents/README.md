@@ -100,5 +100,8 @@ Calc-Referenzen statt Zahlen:
 `createMemberPlacer` legt Uniques in einen Slot des Releases, der ihre Basis annimmt (Item-Klasse
 oder Partial-Base), zuerst in einen freien; Waffenset 2 und abhängige Slots sind nie Ziel. Knoten
 werden ohne Pfad und Punktebudget verteilt: gemessen wird, was der Knoten selbst bringt.
+Entfernt `remove` ein Mitglied, das schon im Build ist, bleiben davon abhängige Knoten und Slots
+(etwa eine Offhand) stehen; `baseline` meint dann den Build ohne dieses Mitglied, erkennbar an den
+Platzierungen der Messung.
 Kandidaten über `maxCandidates` kommen als `notMeasured` zurück. `statOf` bildet das Ziel auf den
 Stat des Builds ab (z. B. Minion-DPS).
