@@ -162,7 +162,7 @@ export interface ProgressionStageTree {
   unspent: number;
   /** Set when the stage may respec but its respec check could not be calculated. */
   respecSkipped?: RespecSkipReason;
-  /** Set when the stage measured a respec and the rule turned it down (contracts 0.39.0). */
+  /** Set when the stage measured a respec and the rule turned it down (contracts 0.40.0). */
   respecDeclined?: RespecDeclined;
   calcs: Record<CalcProfileId, CalcOutcome>;
 }

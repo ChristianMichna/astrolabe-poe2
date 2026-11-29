@@ -232,7 +232,7 @@ describe("stages", () => {
     expect(ProgressionStage.safeParse({ ...stage, respecSkipped: "unknown" }).success).toBe(false);
   });
 
-  describe("respecDeclined (0.39.0)", () => {
+  describe("respecDeclined (0.40.0)", () => {
     const altCalc = "calc-alt";
     const gain = {
       status: "ok",

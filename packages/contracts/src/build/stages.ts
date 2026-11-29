@@ -144,7 +144,7 @@ export const RespecSkipReason = z.enum(["evaluation_failed", "evaluation_budget"
 export type RespecSkipReason = z.infer<typeof RespecSkipReason>;
 
 /**
- * Why a stage did not respec although its free re-pick was measured (S6, since 0.39.0), one entry
+ * Why a stage did not respec although its free re-pick was measured (S6, since 0.40.0), one entry
  * per rule part that blocked it: the gain on the rule's metric stays below the stage kind's
  * threshold (`gain_below_threshold`), the objective's total is not better (`score_not_better`),
  * the re-pick misses a floor the nested tree meets (`adds_floor_violation`) or it would refund
@@ -160,7 +160,7 @@ export const RespecDeclineReason = z.enum([
 export type RespecDeclineReason = z.infer<typeof RespecDeclineReason>;
 
 /**
- * A respec the stage considered and the rule turned down (since 0.39.0): the stage stays nested.
+ * A respec the stage considered and the rule turned down (since 0.40.0): the stage stays nested.
  * Holds no free number: the re-picked tree is measured by PoB (`alternative.calcs`, profiles of
  * the stage's `calcs`), so text and UI compare `{ calcId, stat: metric }` of both; `gain` is the
  * relative gain on `metric` (re-pick / nested - 1), derived from one calculation of each (checked
@@ -215,7 +215,7 @@ export const ProgressionStage = z
     respecCost: MeasuredPrice.optional(),
     /** Set when the stage may respec but its respec check could not be calculated (since 0.35.0). */
     respecSkipped: RespecSkipReason.optional(),
-    /** Set when the stage measured a respec and the rule turned it down (since 0.39.0). */
+    /** Set when the stage measured a respec and the rule turned it down (since 0.40.0). */
     respecDeclined: RespecDeclined.optional(),
     tasks: z.array(RichText).min(1),
     dangers: z.array(RichText).default([]),
