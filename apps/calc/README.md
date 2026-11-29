@@ -23,7 +23,7 @@ den Vertrag.
 | `calc.evalBatch` | fertig: Kandidaten (Patch-Ops) gegen einen Basis-Zustand, nur Deltas der gewünschten Metriken |
 | `calc.nodePower` | fertig: Wert jedes erreichbaren Passives (Deltas, Pfadkosten); der Worker kennt dafür intern `tree.reachable` |
 | `calc.validate` | fertig: Gate G2 für einen Zustand ohne Profil (lädt und rechnet er, PoB-Hinweise als `pob_warning`, eigene Hinweise des Workers wie nicht endliche Werte als `calc_notice`, nicht gerechnete Zeilen mit Quelle) |
-| `calc.itemPower` | folgt in eigenem PR; bis dahin Fehler `unknown_method` |
+| `calc.itemPower` | fertig: Wert einer Mod-Zeile oder eines ganzen Items in einem Slot (Deltas, Fehler je Kandidat); der Worker kennt dafür intern `item.candidates` |
 
 ## Benutzung
 
@@ -166,6 +166,35 @@ Passive. Ein Vollsweep ohne `candidates` dauert damit bei 2 Workern etwa 28
 Minuten, bei 4 etwa die Hälfte. Der Aufrufer sollte `candidates` auf eine
 Vorauswahl begrenzen oder den Sweep als Hintergrundauftrag einplanen.
 
+## `calc.itemPower`
+
+Was eine Mod-Zeile oder ein ganzes Item in einem Slot wert ist (Grundlage für
+Gear-Prioritäten und "Gewinn pro Divine"; Preise kommen getrennt). Zwei Schritte:
+
+1. Der Worker (intern `item.candidates`, nicht Teil des Vertrags) macht aus jedem
+   Kandidaten das Item, das in den Slot kommt. `mod`: PoB schreibt das Item des
+   Slots neu (`Item:BuildRaw`), hängt die Zeile hinter die expliziten Mods und liest
+   das Ergebnis mit seinem eigenen Item-Parser. Die Zeile muss genau ein weiterer
+   expliziter Mod werden, den PoB rechnet; sonst scheitert der Kandidat (leerer Slot
+   oder keine Mod-Zeile: `invalid_params`, Zeile, die PoB nicht rechnet:
+   `calc_failed`). `item`: PoBs Item-Parser liest den Text, der Slot muss ihn nehmen
+   (dieselbe Prüfung wie `setItem`); Zeilen, die PoB nicht rechnet, stehen im
+   Ergebnis unter `unsupportedLines`.
+2. Jedes Item geht als `setItem`-Kandidat durch `calc.evalBatch` (eigener temporärer
+   Zustand, voller Pfad). Deltas, `calcId` und Fehler kommen von dort.
+
+Ein unbekannter Slot oder eine Metrik, die in der Basis fehlt, lässt die ganze
+Anfrage scheitern (`invalid_params`); alles andere scheitert je Kandidat, nie mit
+Delta 0. Das gilt auch, wenn kein Kandidat bis zur Rechnung kommt: dann gibt es
+trotzdem `base`. Ein Item im inaktiven Waffen-Set rechnet PoB nicht mit; sein Delta
+ist dann PoBs Ergebnis, kein Fehler.
+
+Kosten wie `calc.evalBatch` auf dem vollen Pfad (je Kandidat Patch plus Neuladen,
+~0,8 s, verteilt auf die Worker). Ein schneller Pfad wie bei Baum-Kandidaten
+(Item live tauschen und zurücksetzen) fehlt noch. Test: `test/item-power.pob.test.ts`
+(Slots, Items und Mod-Zeilen aus dem Golden Build; erwartete Deltas sind PoB-Ergebnisse
+getrennter Zustände mit und ohne Zeile bzw. Item).
+
 ## `build.applyPatch`
 
 Ein Patch wendet eine Liste von Ops auf eine Kopie des Builds an und liefert
@@ -260,8 +289,8 @@ Profil (`test/export-profile.pob.test.ts` prüft das mit den Profilen aus
   eigenen Gegnerwerte fest. `test/boss-profiles.pob.test.ts` prüft `uber` mit
   echtem PoB an einem Golden Build. Welche Profile eine Stufe verwendet, legt
   der Server fest (`config/agents/stages.json`).
-- Overrides: `calc.stats`, `calc.evalBatch` und `calc.nodePower` (und der
-  Vertrag von `calc.itemPower`, der noch nicht implementiert ist) nehmen
+- Overrides: `calc.stats`, `calc.evalBatch`, `calc.nodePower` und
+  `calc.itemPower` nehmen
   optional `overrides` (PoB-Optionsname → Wert) an. Freitext-Optionen (z. B.
   `customMods`) sind als Override gesperrt, weil sie beliebige Mod-Zeilen ohne
   Katalog-ID einschleusen würden. Das Ergebnis nennt die verwendeten Overrides
@@ -307,6 +336,8 @@ pnpm --filter @astrolabe/calc test
   Läuft überall ohne PoB.
 - `test/patch.pob.test.ts`: `build.applyPatch` gegen das echte PoB; alle IDs,
   Slots und Item-Texte stammen aus den Golden-Build-Dateien.
+- `test/item-power.pob.test.ts`: `calc.itemPower` gegen das echte PoB, ebenso
+  nur mit Daten aus den Golden-Build-Dateien.
 - `test/pob.test.ts`: gegen das echte PoB: alle Golden Builds, gleiche Zahlen
   für XML, Code und re-exportiertes XML, Profil ohne Seiteneffekt, `mainSkill`,
   fehlerhafte Builds und Profile, abgeschossener Worker. Ohne `.pob/`

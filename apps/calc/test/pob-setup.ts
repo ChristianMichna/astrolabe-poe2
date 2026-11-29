@@ -47,3 +47,32 @@ export async function startPobPool(
     ...(onEvent === undefined ? {} : { onEvent }),
   });
 }
+
+function decodeXmlText(s: string): string {
+  return s
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+/** Facts read from a build XML: allocated nodes, first gem, equipped slots with their item text. */
+export function readBuild(xml: string): {
+  nodes: string[];
+  gemId: string;
+  slots: { name: string; itemText: string }[];
+} {
+  const nodes = /<Spec [^>]*nodes="([^"]*)"/.exec(xml)?.[1]?.split(",") ?? [];
+  const gemId = /<Gem [^>]*gemId="([^"]+)"/.exec(xml)?.[1] ?? "";
+  const items = new Map<string, string>();
+  for (const m of xml.matchAll(/<Item id="(\d+)"[^>]*>([\s\S]*?)<\/Item>/g)) {
+    if (m[1] && m[2]) items.set(m[1], decodeXmlText(m[2].replace(/<ModRange[^>]*\/>/g, "")).trim());
+  }
+  const slots: { name: string; itemText: string }[] = [];
+  for (const m of xml.matchAll(/<Slot itemId="(\d+)"[^>]*name="([^"]+)"/g)) {
+    const text = m[1] ? items.get(m[1]) : undefined;
+    if (m[2] && text) slots.push({ name: m[2], itemText: text });
+  }
+  return { nodes, gemId, slots };
+}

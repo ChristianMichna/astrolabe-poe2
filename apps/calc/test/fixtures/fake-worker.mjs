@@ -81,6 +81,26 @@ const handlers = {
       ],
     };
   },
+  // calc.itemPower candidates: slot "NoSlot" fails the request, slot "Garbage" answers with the
+  // wrong keys; a candidate mentioning "badItem" fails on its own.
+  "item.candidates": (p, id) => {
+    if (!states.has(p.handle))
+      return rpcError(id, "unknown_handle", "Unknown build handle", p.handle);
+    if (p.slot === "NoSlot") return rpcError(id, "invalid_params", "No such slot", p.slot);
+    const results = p.candidates.map((c) => {
+      const text = c.kind === "mod" ? `Fake item\n${c.modLine}` : c.itemText;
+      if (text.includes("badItem")) {
+        return { key: c.key, ok: false, error: { kind: "invalid_params", detail: "unreadable" } };
+      }
+      return {
+        key: p.slot === "Garbage" ? `x${c.key}` : c.key,
+        ok: true,
+        itemText: text,
+        unsupportedLines: c.kind === "item" && text.includes("odd") ? ["odd"] : [],
+      };
+    });
+    return { results };
+  },
   // Fast tree path: one answer per candidate. FakeFast = 1 marks that this path was used;
   // a node id "drift" makes the worker report that the tree did not restore.
   "calc.evalTree": (p, id) => {
