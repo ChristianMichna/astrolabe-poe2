@@ -16,6 +16,11 @@ export type ForgeErrorCode =
   | "calc_unavailable"
   /** No mechanics index or no candidate generation (ADR-0008); the message says which. */
   | "synergy_unavailable"
+  /**
+   * Data the server stored itself (guide, PoB result, its data release) is damaged or does not
+   * fit together; not the caller's fault, so HTTP answers 500 with this code.
+   */
+  | "stored_data_invalid"
   | GuideRevalidateErrorCode
   | GuideRemeasureErrorCode;
 
@@ -29,4 +34,16 @@ export class ForgeError extends Error {
     super(message, options);
     this.name = "ForgeError";
   }
+}
+
+/** Error messages returned to callers are cut to this length. */
+export const MAX_ERROR_MESSAGE_CHARS = 2000;
+
+/** A `stored_data_invalid` error with the message cut to `MAX_ERROR_MESSAGE_CHARS`. */
+export function storedDataError(message: string, cause?: unknown): ForgeError {
+  return new ForgeError(
+    "stored_data_invalid",
+    message.slice(0, MAX_ERROR_MESSAGE_CHARS),
+    cause === undefined ? undefined : { cause },
+  );
 }

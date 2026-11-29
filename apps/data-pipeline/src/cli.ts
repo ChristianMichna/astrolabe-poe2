@@ -259,6 +259,14 @@ async function main(argv: string[]): Promise<void> {
         return typeof title === "string" && title !== "" ? [title] : [];
       }),
     );
+    // the catalog's gem ids are PoB's gameId, which is the game's base item id
+    const gemShard = await readShard(dir, snap, "gems");
+    const gemIds = new Set(
+      Object.values(gemShard).flatMap((g) => {
+        const id = (g as { gameId?: unknown } | null)?.gameId;
+        return typeof id === "string" && id !== "" ? [id] : [];
+      }),
+    );
     const [baseItems, visuals, layout, words, files] = await Promise.all([
       readGameDataTable(gameDataDir, manifest, "BaseItemTypes"),
       readGameDataTable(gameDataDir, manifest, "ItemVisualIdentity"),
@@ -274,19 +282,22 @@ async function main(argv: string[]): Promise<void> {
       visuals,
       wanted,
       uniques: { layout, words, wanted: uniqueTitles },
+      gems: gemIds,
       outDir: out,
       timeoutMs: config.toolTimeoutMs,
     });
     const have = Object.keys(index.items).length;
     const haveUnique = Object.keys(index.uniques).length;
+    const haveGem = Object.keys(index.gems).length;
     console.warn(
-      `item art of patch ${index.patch.version}: ${String(have)} of ${String(wanted.size)} base items, ${String(haveUnique)} of ${String(uniqueTitles.size)} uniques`,
+      `item art of patch ${index.patch.version}: ${String(have)} of ${String(wanted.size)} base items, ${String(haveUnique)} of ${String(uniqueTitles.size)} uniques, ${String(haveGem)} of ${String(gemIds.size)} gems`,
     );
     for (const f of index.failed.slice(0, 20))
       console.warn(`  no image: ${f.kind} ${f.name} (${f.reason})`);
-    if (index.failed.length > config.itemArt.maxFailedShare * (wanted.size + uniqueTitles.size))
+    const total = wanted.size + uniqueTitles.size + gemIds.size;
+    if (index.failed.length > config.itemArt.maxFailedShare * total)
       fail(
-        `${String(index.failed.length)} of ${String(wanted.size + uniqueTitles.size)} items have no image, more than the allowed share ${String(config.itemArt.maxFailedShare)}`,
+        `${String(index.failed.length)} of ${String(total)} items have no image, more than the allowed share ${String(config.itemArt.maxFailedShare)}`,
       );
     return;
   }

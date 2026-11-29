@@ -126,6 +126,15 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
     expect(res.statusCode).toBe(404);
   });
 
+  it("reports a stored value that is not a guide as a server data error", async () => {
+    const res = await app({
+      findGuide: () => ({ nope: true }),
+      exportPobCode: () => Promise.resolve({ code: "unused" }),
+    }).inject({ method: "GET", url: url(STAGE.key), headers });
+    expect(res.statusCode).toBe(500);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe("stored_data_invalid");
+  });
+
   it("says why there is no code without the PoB engine instead of sending an empty one", async () => {
     const res = await app({
       findGuide: () => stored,

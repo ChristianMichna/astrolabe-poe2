@@ -59,3 +59,46 @@ for (const build of manifest.builds) {
     }
   });
 }
+
+for (const build of manifest.builds) {
+  test(`${build.name}: hovering the main skill in the text opens its card inside the window`, async ({
+    page,
+  }) => {
+    const view = loadView(build.name) as {
+      names: Record<string, string>;
+      entities: Record<string, unknown>;
+      guide: { summary: { mainSkillId: string } };
+    };
+    const key = `gem:${view.guide.summary.mainSkillId}`;
+    const name = view.names[key];
+    expect(name).toBeDefined();
+    expect(view.entities[key]).toBeDefined();
+
+    await page.goto(`/#/guide/${build.guideId}`);
+    await page.evaluate(() => document.fonts.ready);
+    const exact = new RegExp(`^${(name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+    const trigger = page.locator(".ef-hovercard", { hasText: exact }).first();
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.hover();
+    const card = page.getByRole("tooltip");
+    await expect(card.getByRole("heading", { name: exact })).toBeVisible();
+    await expect(trigger).toHaveAttribute(
+      "aria-describedby",
+      (await card.getAttribute("id")) ?? "",
+    );
+
+    const box = await card.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    if (box !== null && viewport !== null) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+
+    await page.mouse.move(0, 0);
+    await expect(card).toHaveCount(0);
+  });
+}

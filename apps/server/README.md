@@ -363,8 +363,15 @@ automatisch nach einem Patch.
   werden konnte (`unresolved`). Nichts wird ersetzt oder geschätzt; nur Mods haben im Katalog
   keinen Namen, ihr Text (Zeilen mit „; " verbunden) dient als Name, und ein leerer Text bleibt
   in `unresolved`. Gehört der Guide zu einem
-  anderen Daten-Release als dem geladenen (`current: false`), werden keine Namen aufgelöst; die
+  anderen Daten-Release als dem geladenen (`current: false`), werden keine Namen aufgelöst,
+  außer die gespeicherte Patch-Prüfung genau dieser Revision gegen das geladene Release hat keine
+  ID entfernt (Urteil `unaffected` oder `needs-recalc`): Dann kommen Namen, Gear-Karten und Tree
+  aus dem geladenen Katalog und die Antwort trägt `carriedOver` (contracts 0.39.0). Die
   Ergebnisse bleiben, ungültige gespeicherte Ergebnisse stehen als `calc:<id>` in `unresolved`.
+  Die Neuprüfung (`GuideSweeper`) prüft einen gespeicherten Befund erneut, der nur ein geändertes
+  Bild zählte (vor `PRESENTATION_ONLY_FIELDS`). Das Release, mit dem der Server läuft, gilt für
+  die Prüfung als installiert, auch wenn es nicht im Release-Ordner liegt (gebündeltes Release der
+  Desktop-App).
   Die Antwort enthält je eindeutiger `calcId` ein vollständiges `CalcResult` (einige hundert KB
   bei großen Guides, lokal unkritisch).
 - `GET /api/guides/:guideId/file` liefert den Guide als `GuideFile` (Guide und die gespeicherten
@@ -396,7 +403,10 @@ automatisch nach einem Patch.
   (F-12): `{ file, omitted }`. Die Spiel-IDs und Namen kommen aus dem geladenen Release
   (`src/export/build-file-resolvers.ts`: Knoten-`gameId`, Slot-`gameId`, Unique-, Ascendancy-
   und Raritätsnamen); was das Release nicht kennt, steht in `omitted`, nie erfunden. Ein Guide
-  eines anderen Releases wird abgelehnt (400, erst neu prüfen), ein unbekannter ist 404. Offene Annahme: Der Ascendancy-Name im Export ist die Katalog-ID (PoBs `internalId`, z. B. `Druid1`); ob das die Schreibweise des Spiels ist, steht noch nicht fest (docs/data-model.md).
+  eines anderen Releases wird abgelehnt (400, erst neu prüfen), ein unbekannter ist 404. Ist der
+  gespeicherte Guide selbst kaputt (verletzt den Vertrag, Stufen nicht in Level-Reihenfolge, keine
+  Stufe), antwortet die Route 500 `stored_data_invalid` mit „cannot be exported" bzw. „is not a
+  valid guide" in der Meldung (siehe Fehlercodes der Export-Routen unten). Offene Annahme: Der Ascendancy-Name im Export ist die Katalog-ID (PoBs `internalId`, z. B. `Druid1`); ob das die Schreibweise des Spiels ist, steht noch nicht fest (docs/data-model.md).
 - `GET /api/guides/:guideId/markdown` liefert den Guide als Markdown (F-12,
   `guideToMarkdown` aus `@astrolabe/exporters`): `text/markdown; charset=utf-8` mit
   `Content-Disposition: attachment; filename="<Ascendancy-Hauptskill>.md"` (Name wie beim
@@ -404,9 +414,17 @@ automatisch nach einem Patch.
   Release (`refName`, Mods mit ihrem Text), Zahlen aus den gespeicherten PoB-Ergebnissen der
   `calcId`s des Guides (`src/export/markdown-resolvers.ts`, dieselbe Ladefunktion wie
   `/view`). Kann eine Referenz nicht aufgelöst werden (Entität unbekannt, Ergebnis fehlt oder
-  verletzt den Vertrag, Stat fehlt), antwortet die Route 400 `invalid_request` mit allen
+  verletzt den Vertrag, Stat fehlt), antwortet die Route 500 `stored_data_invalid` mit allen
   fehlenden Referenzen in der Meldung, nie mit Lücke oder `0`. Anderes Release 400 (erst neu
   prüfen), unbekannter Guide 404.
+- Fehlercodes der Export-Routen (`/build-file`, `/markdown`, `/stages/:stageKey/pob-code`):
+  Client-Fehler bleiben 4xx – unbekannter Guide 404 `unknown_run` (auch ein Lauf, der noch keinen
+  Guide veröffentlicht hat), ungültige Parameter 400 `invalid_request`, Guide eines anderen
+  Releases 400 `invalid_request` (erst neu prüfen), ohne Run-Store 400. Kaputte oder nicht
+  zusammenpassende Daten, die der Server selbst gespeichert hat (gespeicherter Guide verletzt den
+  Vertrag, Exporter lehnt ihn ab, gespeichertes PoB-Ergebnis fehlt/ist ungültig, Entität fehlt im
+  Release des Guides), sind 500 `stored_data_invalid` (`storedDataError` in
+  `src/engine/errors.ts`): Meldung auf 2000 Zeichen gekürzt, Ursache mit `cause` im Log.
 - `GET /api/guides/:guideId/stages/:stageKey/pob-code?profile=<calc-profil>` liefert eine
   Guide-Stufe als Path-of-Building-Code (F-12): `{ guideId, stageKey, label, pobVersion,
   calcProfile?, code }`. PoB lädt dafür genau den `BuildState` der Stufe (`PobCalc.exportCode`:

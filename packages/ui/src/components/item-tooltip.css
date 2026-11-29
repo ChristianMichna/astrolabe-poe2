@@ -249,9 +249,51 @@
   color: var(--ef-color-text-muted);
 }
 
+.ef-item__credit {
+  margin-right: auto;
+  color: var(--ef-color-text-faint);
+}
+
 .ef-item__footer-label {
   font-family: var(--ef-font-mono);
   letter-spacing: var(--ef-tracking-caps);
   text-transform: uppercase;
+  color: var(--ef-color-text-faint);
+}
+
+/* Header with the item's image (or a gem's, a currency's) on the right, like the game's own art. */
+.ef-item__header--art {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ef-space-3);
+}
+
+.ef-item__heading {
+  min-width: 0;
+}
+
+.ef-item__art {
+  flex: none;
+  width: auto;
+  max-width: 4rem;
+  height: auto;
+  max-height: 5.5rem;
+  object-fit: contain;
+  filter: drop-shadow(var(--ef-shadow-art));
+}
+
+.ef-item__props-caption {
+  margin: 0 0 var(--ef-space-1);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-faint);
+}
+
+.ef-item__note {
+  font-size: var(--ef-text-sm);
+  font-style: italic;
   color: var(--ef-color-text-faint);
 }

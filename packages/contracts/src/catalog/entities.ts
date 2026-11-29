@@ -40,6 +40,13 @@ export type ReleasePath = z.infer<typeof ReleasePath>;
 export const AssetPath = ReleasePath;
 export type AssetPath = ReleasePath;
 
+/**
+ * Entity fields (JSON pointers, as `FieldChange.path` gives them) that only change how an entity
+ * looks in the app, never what it does in the game: a new or changed picture does not touch a
+ * guide's choices or numbers, so the patch check of a guide (F-19) does not count it as a change.
+ */
+export const PRESENTATION_ONLY_FIELDS: readonly string[] = Object.freeze(["/icon"]);
+
 /** A stat with its roll range. min === max for fixed values. */
 export const StatRange = z
   .object({ statId: StatId, min: z.number(), max: z.number() })

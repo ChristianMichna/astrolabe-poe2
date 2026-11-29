@@ -79,6 +79,29 @@ describe("createGuideRevalidate", () => {
     expect(status.verdict).toBe("broken");
     expect(status.checkedAt).toBe("2026-11-26T05:00:00.000Z");
   });
+  it("finds the release the server runs with outside the releases folder", async () => {
+    const root = mkdtempSync(join(tmpdir(), "astrolabe-releases-"));
+    addRelease(root, OWN);
+    const bundled = mkdtempSync(join(tmpdir(), "astrolabe-bundled-"));
+    addRelease(bundled, NEXT, OWN, diffOf(OWN, NEXT));
+    const without = createGuideRevalidate({
+      findGuide: (id) => (id === GUIDE_ID ? guide : undefined),
+      releasesDir: root,
+      now,
+    });
+    expect(await code(without({ guideId: GUIDE_ID, toReleaseId: NEXT as never }))).toBe(
+      "release_unknown",
+    );
+    const tool = createGuideRevalidate({
+      findGuide: (id) => (id === GUIDE_ID ? guide : undefined),
+      releasesDir: root,
+      otherReleaseDirs: { [NEXT]: join(bundled, NEXT) },
+      now,
+    });
+    const status = await tool({ guideId: GUIDE_ID, toReleaseId: NEXT as never });
+    expect(status.chain).toEqual([OWN, NEXT]);
+    expect(status.verdict).toBe("unaffected");
+  });
   it("answers with the documented error codes", async () => {
     const { tool, root } = setup();
     const to = (toReleaseId: string, guideId = GUIDE_ID) =>

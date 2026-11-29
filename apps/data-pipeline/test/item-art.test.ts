@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   exportItemArt,
+  planGemArt,
   planItemArt,
   planUniqueArt,
   readItemArtIndex,
@@ -50,6 +51,37 @@ describe("planItemArt", () => {
       "Fixture Map",
       "Fixture Ring",
       "Unknown",
+    ]);
+  });
+});
+
+describe("planGemArt", () => {
+  const rows = [
+    { _index: 0, Id: "Fixture/Gems/Bolt", Name: "Bolt", ItemVisualIdentity: 3 },
+    { _index: 1, Id: "Fixture/Gems/Plain", Name: "Plain", ItemVisualIdentity: null },
+    { _index: 2, Id: "Fixture/Gems/Odd", Name: "Odd", ItemVisualIdentity: 2 },
+  ];
+  const gemVisuals = [...visuals, { _index: 3, Id: "d", DDSFile: "Art/2DItems/Gems/Bolt.dds" }];
+
+  it("finds a gem's image by its id and says why one is missing", () => {
+    const plan = planGemArt(
+      rows,
+      gemVisuals,
+      new Set(["Fixture/Gems/Bolt", "Fixture/Gems/Plain", "Fixture/Gems/Odd", "Fixture/Gems/Gone"]),
+      config,
+    );
+    expect(plan.jobs).toEqual([
+      {
+        kind: "gem",
+        name: "Fixture/Gems/Bolt",
+        source: "Art/2DItems/Gems/Bolt.dds",
+        file: "Gems_Bolt.png",
+      },
+    ]);
+    expect(plan.missing.map((m) => [m.name, m.reason])).toEqual([
+      ["Fixture/Gems/Gone", "no base item with this id in the game data"],
+      ["Fixture/Gems/Odd", "image Art/Other/FixtureMap.dds is outside Art/2DItems/"],
+      ["Fixture/Gems/Plain", "the gem has no image in the game data"],
     ]);
   });
 });
@@ -104,6 +136,7 @@ describe("exportItemArt", () => {
       now: new Date("2026-01-01T00:00:00Z"),
     });
     expect(index.items).toEqual({ "Fixture Helm": "Armours_Helmets_FixtureHelm.png" });
+    expect(index.gems).toEqual({});
     expect(index.failed).toEqual([
       {
         kind: "baseItem",
@@ -114,6 +147,48 @@ describe("exportItemArt", () => {
     expect(await readFile(join(outDir, "Armours_Helmets_FixtureHelm.png"), "utf8")).toBe("png");
     expect(await readItemArtIndex(outDir)).toEqual(index);
     expect(calls[0]).toBe(2);
+  });
+
+  it("files gem images under gems and lists a gem whose image fails as a gem", async () => {
+    const gemRows = [
+      ...baseItems,
+      { _index: 4, Id: "Fixture/Gems/Bolt", Name: "Bolt", ItemVisualIdentity: 3 },
+      { _index: 5, Id: "Fixture/Gems/Spark", Name: "Spark", ItemVisualIdentity: 4 },
+    ];
+    const gemVisuals = [
+      ...visuals,
+      { _index: 3, Id: "d", DDSFile: "Art/2DItems/Gems/Bolt.dds" },
+      { _index: 4, Id: "e", DDSFile: "Art/2DItems/Gems/Spark.dds" },
+    ];
+    const broken = "Art/2DItems/Gems/Spark.dds";
+    const run: FileRunner = async ({ sources, workDir }) => {
+      if (sources.includes(broken)) throw new Error("imagemagick exited with code 1.");
+      await rm(join(workDir, "files"), { recursive: true, force: true });
+      await mkdir(join(workDir, "files"), { recursive: true });
+      for (const s of sources) await writeFile(join(workDir, "files", toolOutputName(s)), "png");
+    };
+    const outDir = join(await mkdtemp(join(tmpdir(), "art-test-")), "art");
+    const index = await exportItemArt({
+      config,
+      patch,
+      tool: { version: "1.0.0", run },
+      baseItems: gemRows,
+      visuals: gemVisuals,
+      wanted: new Set(),
+      gems: new Set(["Fixture/Gems/Bolt", "Fixture/Gems/Spark"]),
+      outDir,
+      timeoutMs: 1000,
+    });
+    expect(index.items).toEqual({});
+    expect(index.gems).toEqual({ "Fixture/Gems/Bolt": "Gems_Bolt.png" });
+    expect(index.failed).toEqual([
+      {
+        kind: "gem",
+        name: "Fixture/Gems/Spark",
+        reason: expect.stringContaining("imagemagick") as string,
+      },
+    ]);
+    expect(await readItemArtIndex(outDir)).toEqual(index);
   });
 
   it("does not list a file as converted when the tool wrote nothing", async () => {
@@ -131,5 +206,24 @@ describe("exportItemArt", () => {
     });
     expect(index.items).toEqual({});
     expect(index.failed[0]?.reason).toMatch(/no converted image/);
+  });
+});
+
+describe("readItemArtIndex", () => {
+  it("reads an index written before gems had art as one without gem images", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "art-test-"));
+    await writeFile(
+      join(dir, "index.json"),
+      JSON.stringify({
+        format: "astrolabe-item-art/1",
+        patch: { version: "9.9.9" },
+        tool: { name: "pathofexile-dat", version: "1.0.0" },
+        createdAt: "2026-01-01T00:00:00.000Z",
+        items: {},
+        uniques: {},
+        failed: [],
+      }),
+    );
+    expect((await readItemArtIndex(dir)).gems).toEqual({});
   });
 });

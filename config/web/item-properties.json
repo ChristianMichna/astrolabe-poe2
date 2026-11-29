@@ -1,0 +1,116 @@
+{
+  "$comment": "How the app shows the base properties of an item on its hover card (GuideItemCard.baseProperties). Property ids are the catalog's (Path of Building's base data); labels are display text only. A property not listed here gets no line (the card counts such values in its note); a value of 0 means the base does not have it and gets no line, while a range keeps a 0 end (0–5). Formats: number, percent, seconds, range (min and max property). Attribute labels name the release's attribute ids in requirements.",
+  "version": "item-properties-1",
+  "properties": [
+    {
+      "label": "Physical Damage",
+      "format": "range",
+      "min": "weapon.PhysicalMin",
+      "max": "weapon.PhysicalMax"
+    },
+    {
+      "label": "Fire Damage",
+      "format": "range",
+      "min": "weapon.FireMin",
+      "max": "weapon.FireMax"
+    },
+    {
+      "label": "Cold Damage",
+      "format": "range",
+      "min": "weapon.ColdMin",
+      "max": "weapon.ColdMax"
+    },
+    {
+      "label": "Lightning Damage",
+      "format": "range",
+      "min": "weapon.LightningMin",
+      "max": "weapon.LightningMax"
+    },
+    {
+      "label": "Chaos Damage",
+      "format": "range",
+      "min": "weapon.ChaosMin",
+      "max": "weapon.ChaosMax"
+    },
+    {
+      "label": "Critical Hit Chance",
+      "format": "percent",
+      "id": "weapon.CritChanceBase"
+    },
+    {
+      "label": "Attacks per Second",
+      "format": "number",
+      "id": "weapon.AttackRateBase"
+    },
+    {
+      "label": "Reload Time",
+      "format": "seconds",
+      "id": "weapon.ReloadTimeBase"
+    },
+    {
+      "label": "Block Chance",
+      "format": "percent",
+      "id": "armour.BlockChance"
+    },
+    {
+      "label": "Armour",
+      "format": "number",
+      "id": "armour.Armour"
+    },
+    {
+      "label": "Evasion Rating",
+      "format": "number",
+      "id": "armour.Evasion"
+    },
+    {
+      "label": "Energy Shield",
+      "format": "number",
+      "id": "armour.EnergyShield"
+    },
+    {
+      "label": "Life Recovered",
+      "format": "number",
+      "id": "flask.life"
+    },
+    {
+      "label": "Mana Recovered",
+      "format": "number",
+      "id": "flask.mana"
+    },
+    {
+      "label": "Duration",
+      "format": "seconds",
+      "id": "flask.duration"
+    },
+    {
+      "label": "Duration",
+      "format": "seconds",
+      "id": "charm.duration"
+    },
+    {
+      "label": "Charges per Use",
+      "format": "number",
+      "id": "flask.chargesUsed"
+    },
+    {
+      "label": "Maximum Charges",
+      "format": "number",
+      "id": "flask.chargesMax"
+    },
+    {
+      "label": "Charges per Use",
+      "format": "number",
+      "id": "charm.chargesUsed"
+    },
+    {
+      "label": "Maximum Charges",
+      "format": "number",
+      "id": "charm.chargesMax"
+    }
+  ],
+  "attributes": {
+    "str": "Str",
+    "dex": "Dex",
+    "int": "Int"
+  }
+}

@@ -11,7 +11,7 @@ Andere Pakete koppeln nur hierüber; Änderungen laufen als eigener Vertrags-PR.
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `@astrolabe/contracts/common`  | Katalog-IDs (gebrandet je Art), `DataReleaseId`, `PobVersion`, `CalcProfileId`, `CalcId`, Herkunft `Source`, `sourced()`, `measured()`, `CalcRef`                                                                                                                                                                                                                                                                                                                       | alle                                |
 | `@astrolabe/contracts/catalog` | `BaseItem`, `Mod`, `UniqueItem`, `Gem`, `PassiveNode` (mit `position.point` und `arcs`), `PassiveGroup`, `CharacterClass`, `Ascendancy`, `CraftingAction`, `StatTranslation`, `DataRelease`, `CatalogManifest`, `CatalogShard`, `CatalogDiff`                                                                                                                                                                                                                           | data-pipeline, catalog-sdk, ui      |
-| `@astrolabe/contracts/calc`    | `CalcResult`, `PatchOp`, `CalcMethods` (JSON-RPC: `meta.version`, `build.*`, `calc.*`), `parseCalcParams`, `parseCalcResult`                                                                                                                                                                                                                                                                                                                                            | calc, calc-client, optimizer        |
+| `@astrolabe/contracts/calc`    | `CalcResult`, `PatchOp`, `CalcMethods` (JSON-RPC: `meta.version`, `build.*`, `calc.*`), `parseCalcParams`, `parseCalcResult`, MCP-Werkzeug `calc.evaluate` (`CalcTools`, `CalcEvaluateOutput`)                                                                                                                                                                                                                                                                                                                                            | calc, calc-client, optimizer        |
 | `@astrolabe/contracts/build`   | `BuildRequest` (S0), `BuildState`, `ItemSpec`, `RichText`, Stufen-Ergebnisse `SkillProfile` (S1), `ArchetypeCandidate`/`ArchetypeEvaluation` (S2/S3), `TargetBuild` (S5), `ProgressionPlan` (S6), `GearPlan` (S7), `CraftingPlan` (S8), `Finding` (mit `returnTo` für den gezielten Rücksprung), `ValidationReport` (S10)                                                                                                                                               | agents, optimizer, crafting-sim, ui |
 | `@astrolabe/contracts/guide`   | `GuideDocument` mit den 11 Pflichtbausteinen des Plans, `PublishedGuide` (S11, nur mit bestandenem Prüfbericht), `PatchStatus` (F-19: Revalidierung eines Guides gegen ein neues Daten-Release; Urteil folgt aus den Befunden), `GuideTools` (`guide.revalidate`: nur IDs als Eingabe, nie Pfade), `GuidePatchStatusView` (Antwort von `GET /api/guides/patch-status`: Stand der automatischen Neuprüfung gespeicherter Guides, `enabled: false` heißt „nicht geprüft“) | agents, exporters, ui               |
 | `@astrolabe/contracts/forge`   | MCP-Werkzeuge `forge.attach/next/submit/ask_user/status`, `ForgeTask`, `ForgeStep`, `UserIntervention`                                                                                                                                                                                                                                                                                                                                                                  | server, mcp-bridge, llm-gateway     |
@@ -103,6 +103,8 @@ ist die PoB-Obergrenze. Nach einem PoB-Update ist der Wert in der Config zu prü
 
 `ProgressionStage.respecSkipped` (seit 0.35.0, `RespecSkipReason`) sagt, dass die Stufe respeccen dürfte, ihre Respec-Prüfung aber nicht berechnet werden konnte: Die freie Neuwahl des Baums schlug in PoB fehl (`evaluation_failed`) oder lief ins Bewertungsbudget (`evaluation_budget`). Die Stufe bleibt dann verschachtelt; Oberfläche und Export zeigen den Hinweis, statt die Stufe wie geprüft aussehen zu lassen. Fehlt das Feld, wurde geprüft oder die Stufe darf nicht respeccen.
 
+`ProgressionStage.respecDeclined` (seit 0.40.0, `RespecDeclined`) sagt, dass die Stufe einen Respec erwogen und gemessen hat, die Respec-Regel ihn aber abgelehnt hat; die Stufe bleibt verschachtelt (Stufen-Trees bauen aufeinander auf, in der Kampagne möglichst wenige Respecs). `reasons` (`RespecDeclineReason`, mindestens einer, ohne Doppel) nennt jeden Teil der Regel, der ihn verhindert. Erzeugbar sind nur die Prüfungen, die der Optimierer nach der Messung der Neuwahl macht (`packages/optimizer/src/progression.ts`): `refund_too_large` (mehr Punkte zurück als `maxRefund`), `gain_below_threshold` (Gewinn auf der Metrik unter der Schwelle der Stufenart), `score_not_better` (Gesamtwert des Ziels nicht besser) und `adds_floor_violation` (die Neuwahl verfehlt eine Untergrenze, die der verschachtelte Baum hält). Ist die Regel abgeschaltet oder ausgeschöpft, misst der Optimierer keine Neuwahl; dafür gibt es keinen Grund, solche Werte kämen erst additiv mit einem Erzeuger dazu. Eine Stufenart ohne `respecMinGainRatio` erzeugt kein `respecDeclined`. `refunds` sind die Knoten der Vorstufe, die die Neuwahl zurückgegeben hätte; der Vertrag verlangt, dass sie im Baum der Stufe noch verteilt sind. Zahlen stehen nicht im Feld: `alternative.calcs` ist die PoB-Messung des neu gewählten Baums (mindestens ein Eintrag, nur Profile aus `calcs` der Stufe), Text und Oberfläche vergleichen `{ calcId, stat: metric }` beider Messungen; `gain` (`MeasuredRatio`, Neuwahl / verschachtelt − 1 auf `metric`) ist `derived` und braucht im Status `ok` je eine `pob`-Eingabe aus den erfolgreichen `calcs` der Stufe und aus `alternative.calcs`, mit verschiedenen calcIds. `respecDeclined` schließt `respecSkipped` und nicht leere `respecs` in derselben Stufe aus. Fehlt das Feld, wurde kein Respec gemessen (oder die Neuwahl gab keinen Punkt zurück).
+
 `CraftingPlan` trägt seit 0.30.0 optional `successChance` und `expectedAttempts` der ganzen Strategie (aus `CraftSimResult`, Herkunft `gamedata`/`derived`). Die Schritt-Chancen sagen nur, wie oft die Prüfung des Schritts besteht, bei einem Schritt ohne Prüfung immer `1`; fehlen die Plan-Werte (ältere Guides), zeigt die Oberfläche "not available" statt der Schritt-Chance.
 
 `GuideFile` (seit 0.22.0, `guide/file`) ist ein Guide als Datei zum Weitergeben: Format-Marker `astrolabe-guide`, Version 1, der `PublishedGuide` und die gespeicherten PoB-Ergebnisse, auf die seine Zahlen verweisen (`results`, Schlüssel `calcId`, jeder Eintrag muss seine `calcId` tragen, und jede `calcId`, auf die der Guide verweist, braucht ihren Eintrag: eine unvollständige Datei ist ungültig). Ergebnisse und Prüfbericht sind die Messungen der Installation, die die Datei gemacht hat; der Import prüft Form und Zusammenhang, rechnet aber nicht neu. Der Server erzeugt sie (`GET /api/guides/:id/file`) und liest sie ein (`POST /api/guides/import`); Zahlen werden dabei nur geprüft, nie neu berechnet.
@@ -161,6 +163,20 @@ Feld nicht. `calc.validate` (Gate G2) prüft einen Build-Zustand ohne Profil:
 lädt und rechnet er, PoB-Hinweise als `pob_warning`, nicht gerechnete Zeilen
 mit Quelle; `ok` heißt weder Befund noch nicht gerechnete Zeile.
 
+Das MCP-Werkzeug `calc.evaluate` (für Claude `calc_evaluate`) hat seit 0.39.0
+Ein- und Ausgabeschema im Vertrag (`CalcTools`, `calc/tools.ts`). Die Antwort
+`CalcEvaluateOutput` ist `rejected` (G1-Befunde, unbekannte Katalog-IDs, nichts
+gerechnet) oder `calculated` mit genau einem Eintrag je Calc-Profil: `ok`
+(`calcId`, `engine` `pob`/`fake`, `pobVersion`, `dataReleaseId`, `stats`,
+`warnings`, `unsupportedMods` wie im gespeicherten `CalcResult`, dazu optional
+`unsupportedModSources` und `unsupportedModsFrom`, eine lesbare Quelle je Zeile
+mit Katalog-Namen) oder `failed` mit `error`. Zahlen stehen nur mit `calcId`,
+PoB-Version und Daten-Release in der Antwort, damit Claude sie per `calcRef`
+einbindet. Der Vertrag prüft, dass `unsupportedModsFrom` genau dann vorhanden
+ist, wenn `unsupportedModSources` es ist, und dieselben Zeilen in derselben
+Reihenfolge nennt; Katalog-only-Modus liefert kein `ok`, das Werkzeug meldet
+dort einen Fehler.
+
 `build.export` nimmt seit 0.32.0 optional `profile`, `overrides` und `mainSkill`:
 Der Worker schreibt sie wie bei `calc.stats` in den Config-Tab und den Hauptskill
 des exportierten Builds, damit PoB beim Öffnen dieselben Zahlen zeigt wie das
@@ -184,6 +200,24 @@ rechnet (`unsupportedLines`); eine Mod-Zeile, die PoB nicht rechnet, ist ein
 Fehler des Kandidaten. Grundlage für Gear-Prioritäten und "Gewinn pro Divine"
 (Preise kommen getrennt, als `market`).
 
+Seit 0.39.0 trägt `GuideView` optional `carriedOver` (`GuideCarriedOver`: Ausgangs-Release,
+Urteil `unaffected`/`needs-recalc`, Prüfzeit): Ein Guide eines älteren Daten-Releases wird mit
+dem laufenden Katalog gezeigt (Namen, Hover-Karten `entities`, Gear-Karten, Tree), wenn die gespeicherte Patch-Prüfung
+genau dieser Revision gegen das laufende Release keine ID entfernt hat. `current` bleibt „mit
+diesem Release gebaut“; der Vertrag lehnt `carriedOver` bei `current: true` oder mit fremdem
+Ausgangs-Release ab. `PRESENTATION_ONLY_FIELDS` (`/icon`) nennt Felder, die nur das Aussehen
+ändern; die Patch-Prüfung zählt sie nicht als Änderung.
+
+Seit 0.38.0 hat `GuideView` die Hover-Karten `entities` (`GuideEntityCard`, Schlüssel wie
+`names`: `<kind>:<id>`) für jede Entität, die der Guide nennt: `item` (Basis oder Unique als
+`GuideItemCard`), `gem` (Art, Tags, Stufe aus dem Plan oder erste Stufe, Anforderungen,
+Beschreibung, Stat-Zeilen je Stat-Set mit Label, Anzahl Stats ohne Text), `passiveNode`, `mod`, `ascendancy`, `craftingAction`,
+`characterClass`. Alles stammt aus dem Katalog des Servers; fehlt Text, sagt die Karte das, statt
+Roh-Ids zu zeigen. `GuideItemCard` trägt dazu optional `baseProperties` (Werte der **Basis** je
+Property-Id, z. B. Waffenschaden; lokale Mods ändern sie, die echten Item-Werte wären eine
+PoB-Zahl), bei gecrafteten Items `baseRequirements` (nur die der Basis) und bei Uniques mit
+Varianten `variantName`.
+
 Seit 0.37.0 trägt jede Gear-Stufe optional `nextUpgrades` (`NextUpgrades`): `ok` mit
 Calc-Profil, Metriken und mindestens einem Eintrag, oder `unavailable` mit Grund (nie eine
 leere Liste). Ein Eintrag (`NextUpgrade`) nennt Slot, Kandidat (`UpgradeCandidate`, bisher
@@ -198,7 +232,7 @@ die mit dem Slot getauscht werden; ohne `candidate.item` leert die nächste Stuf
 ein solcher Eintrag hat nie gemessene Deltas; `notMeasured` zählt vorsortierte, nicht gemessene
 Kandidaten.
 
-Seit 0.39.0 trägt `BuildRequest.preferences` die Slider-Stellungen des Zielbuilds
+Seit 0.41.0 trägt `BuildRequest.preferences` die Slider-Stellungen des Zielbuilds
 (`priorities`, `Priorities`: Slider-ID → ganze Zahl 0–100, leer = konfiguriertes Ziel,
 sonst mindestens ein Slider über 0). Welche Slider es gibt, steht versioniert in
 `config/agents/priorities.json` (`PriorityConfig`, JSON-Schema

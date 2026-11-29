@@ -1,4 +1,5 @@
 import {
+  PRESENTATION_ONLY_FIELDS,
   GuideRemeasureErrorCode,
   GuideRevalidateErrorCode,
   samePobVersion,
@@ -6,6 +7,7 @@ import {
   type GuidePatchCheck,
   type GuidePatchStatusView,
   type PatchCheckOutcome,
+  type PatchStatus,
   type RemeasureOutcome,
 } from "@astrolabe/contracts";
 import { z } from "zod";
@@ -19,6 +21,12 @@ export interface GuideSweepDeps {
   revalidate: GuideRevalidatePort;
   /** Data release the stored guide was built with; undefined if it cannot be read. */
   builtWith: (guideId: string) => string | undefined;
+  /**
+   * Revision of the newest stored guide; a stored catalog check of another revision is made
+   * again (the view only carries a guide over with a check of its own revision). Absent: not
+   * compared.
+   */
+  revisionOf?: (guideId: string) => number | undefined;
   /**
    * Stores a check. `outcome` / `remeasure`: a value replaces the stored one, `null` says there
    * is none (same release, or same PoB version), `undefined` keeps what is stored.
@@ -53,6 +61,20 @@ export interface GuideSweepDeps {
 }
 
 const GUIDE_ID = z.uuid();
+
+/**
+ * A check stored before picture changes stopped counting (contracts 0.39.0) lists a finding that
+ * only changed a picture; it is made again so the guide does not wait for a recalculation it does
+ * not need.
+ */
+function countsPictures(status: PatchStatus): boolean {
+  return status.findings.some(
+    (f) =>
+      f.impact === "changed" &&
+      f.fields !== undefined &&
+      f.fields.some((field) => PRESENTATION_ONLY_FIELDS.includes(field.path)),
+  );
+}
 
 /** What a check needs to do for one guide. */
 interface Plan {
@@ -201,7 +223,10 @@ export class GuideSweeper {
     return {
       catalog: !catalogNeeded
         ? "none"
-        : force || stored?.outcome?.kind !== "status"
+        : force ||
+            stored?.outcome?.kind !== "status" ||
+            countsPictures(stored.outcome.status) ||
+            this.otherRevision(guideId, stored.outcome.status)
           ? "run"
           : "keep",
       remeasure: !remeasureNeeded
@@ -210,6 +235,12 @@ export class GuideSweeper {
           ? "run"
           : "keep",
     };
+  }
+
+  /** True when the stored check belongs to another revision than the stored guide's newest. */
+  private otherRevision(guideId: string, status: PatchStatus): boolean {
+    const revision = this.deps.revisionOf?.(guideId);
+    return revision !== undefined && revision !== status.guideRevision;
   }
 
   private async check(guideId: string, plan: Plan): Promise<void> {

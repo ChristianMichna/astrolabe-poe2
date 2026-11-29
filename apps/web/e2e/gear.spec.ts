@@ -102,7 +102,7 @@ test("a slot with a release image shows it, with the credit; the others keep the
   await expect(
     page.locator(".gear-cell", { hasText: "Belt" }).first().locator("svg.gear-cell__icon"),
   ).toBeVisible();
-  await expect(page.getByText("Graphics © Grinding Gear Games")).toBeVisible();
+  await expect(page.locator(".gear-doll__credit")).toHaveText(/Graphics © Grinding Gear Games/);
 });
 
 test("a release image that cannot be loaded leaves the slot icon", async ({ page }) => {

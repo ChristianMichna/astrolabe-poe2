@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataRelease } from "@astrolabe/contracts/catalog";
 import { CalcFake } from "../src/calc/calc-fake.js";
+import { storedDataError } from "../src/engine/errors.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
 import type { RunRecord } from "../src/engine/run-record.js";
 import { buildFileResolvers } from "../src/export/build-file-resolvers.js";
@@ -37,6 +38,7 @@ function app(
   listGuideIds?: () => string[],
   calcOverride?: CalcPort,
   findRunByGuide?: (id: string) => { revisions: unknown[] } | undefined,
+  guideSweep?: { view: () => unknown },
 ) {
   const store = new RunStore(":memory:");
   const catalog = catalogOverride ?? fixtureCatalog();
@@ -64,6 +66,7 @@ function app(
       ? {}
       : { findRunByGuide: findRunByGuide as unknown as (id: string) => RunRecord | undefined }),
     ...(listGuideIds === undefined ? {} : { listGuideIds, guideOrigin: () => "imported" as const }),
+    ...(guideSweep === undefined ? {} : { guideSweep: guideSweep as never }),
   });
 }
 
@@ -114,7 +117,7 @@ describe("GET /api/guides/:guideId/build-file", () => {
     expect(body.omitted).not.toContain("passive fixture_node_1: the release has no game id");
   });
 
-  it("explains a guide whose stages are out of level order instead of answering 500", async () => {
+  it("reports a stored guide whose stages are out of level order as a server data error", async () => {
     const first = stored.progression.stages[0];
     const empty = {
       ...stored,
@@ -130,8 +133,21 @@ describe("GET /api/guides/:guideId/build-file", () => {
       url: `/api/guides/${GUIDE_ID}/build-file`,
       headers,
     });
+    expect(res.statusCode).toBe(500);
+    const body = res.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe("stored_data_invalid");
+    expect(body.error.message).toMatch(/cannot be exported/);
+    expect(body.error.message).toContain("stage-2");
+  });
+
+  it("answers 400 for an empty guide id", async () => {
+    const res = await app(() => stored).inject({
+      method: "GET",
+      url: "/api/guides//build-file",
+      headers,
+    });
     expect(res.statusCode).toBe(400);
-    expect(res.json<{ error: { message: string } }>().error.message).toMatch(/cannot be exported/);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe("invalid_request");
   });
 
   it("answers 404 for an unknown guide", async () => {
@@ -153,13 +169,16 @@ describe("GET /api/guides/:guideId/build-file", () => {
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(/revalidate/);
   });
 
-  it("refuses a stored value that is not a guide", async () => {
+  it("reports a stored value that is not a guide as a server data error", async () => {
     const res = await app(() => ({ nope: true })).inject({
       method: "GET",
       url: `/api/guides/${GUIDE_ID}/build-file`,
       headers,
     });
-    expect(res.statusCode).toBe(400);
+    expect(res.statusCode).toBe(500);
+    const body = res.json<{ error: { code: string; message: string } }>();
+    expect(body.error.code).toBe("stored_data_invalid");
+    expect(body.error.message).toMatch(/is not a valid guide/);
   });
 
   it("is a bad request without a run store", async () => {
@@ -169,6 +188,17 @@ describe("GET /api/guides/:guideId/build-file", () => {
       headers,
     });
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe("storedDataError", () => {
+  it("carries a stable code, keeps the cause and cuts a long message", () => {
+    const cause = new Error("x".repeat(5000));
+    const error = storedDataError(`Guide g cannot be exported: ${cause.message}`, cause);
+    expect(error.code).toBe("stored_data_invalid");
+    expect(error.cause).toBe(cause);
+    expect(error.message).toMatch(/^Guide g cannot be exported: x+$/);
+    expect(error.message).toHaveLength(2000);
   });
 });
 
@@ -414,7 +444,9 @@ describe("GET /api/guides/:guideId/view", () => {
       catalogReleaseId: string;
       names: Record<string, string>;
       unresolved: string[];
+      entities: Record<string, unknown>;
     }>();
+    expect(body.entities).toEqual({});
     expect(body.current).toBe(false);
     expect(body.catalogReleaseId).toBe(RELEASE);
     expect(body.names).toEqual({});
@@ -455,7 +487,18 @@ describe("buildGuideView", () => {
       dataReleaseId: RELEASE,
       get: (ref: { kind: string; id: string }) =>
         ref.kind === "gem" && ref.id === "Fixture/Gems/Main"
-          ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
+          ? {
+              kind: "gem",
+              id: ref.id,
+              name: "Main Skill",
+              entity: {
+                id: ref.id,
+                name: "Main Skill",
+                kind: "fixture_kind",
+                tags: [],
+                levels: [{ level: 1, requirements: { attributes: {} }, stats: {} }],
+              },
+            }
           : undefined,
     } as unknown as CatalogPort;
     const result = validResult;
@@ -473,6 +516,154 @@ describe("buildGuideView", () => {
     expect(view.unresolved).not.toContain("gem:Fixture/Gems/Main");
     expect(view.unresolved).not.toContain("calc:calc-1");
     expect(view.unresolved.length).toBeGreaterThan(0);
+  });
+});
+
+describe("buildGuideView of a guide of an older release", () => {
+  const OLDER = "poe2-0.0.1+r1";
+  const catalog = {
+    dataReleaseId: RELEASE,
+    get: (ref: { kind: string; id: string }) =>
+      ref.kind === "gem" && ref.id === "Fixture/Gems/Main"
+        ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
+        : undefined,
+  } as unknown as CatalogPort;
+  const calc = { getResult: () => Promise.resolve(undefined) } as never;
+  const status = (over: object = {}) => ({
+    kind: "status" as const,
+    status: {
+      schemaVersion: 1,
+      guideId: GUIDE_ID,
+      guideRevision: guide.metadata.revision,
+      fromReleaseId: OLDER,
+      toReleaseId: RELEASE,
+      chain: [OLDER, RELEASE],
+      factChanges: [],
+      checkedAt: "2026-11-29T10:00:00.000Z",
+      checkedReferences: 3,
+      verdict: "unaffected",
+      findings: [],
+      ...over,
+    },
+  });
+  async function view(outcome: unknown) {
+    const { buildGuideView } = await import("../src/guides/guide-view.js");
+    const { PublishedGuide, GuideView } = await import("@astrolabe/contracts/guide");
+    const doc = PublishedGuide.parse({
+      ...stored,
+      metadata: { ...stored.metadata, dataReleaseId: OLDER },
+    });
+    return GuideView.parse(await buildGuideView(doc, catalog, calc, outcome as never));
+  }
+
+  it("is shown with the running catalog after a patch check that removed nothing", async () => {
+    const shown = await view(status());
+    expect(shown.current).toBe(false);
+    expect(shown.carriedOver).toEqual({
+      fromReleaseId: OLDER,
+      verdict: "unaffected",
+      checkedAt: "2026-11-29T10:00:00.000Z",
+    });
+    expect(shown.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
+    const recalc = await view(
+      status({
+        verdict: "needs-recalc",
+        factChanges: ["pobVersion"],
+      }),
+    );
+    expect(recalc.carriedOver?.verdict).toBe("needs-recalc");
+    expect(recalc.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
+  });
+
+  it("passes the stored check of the guide from the sweep into the view route", async () => {
+    const older = { ...stored, metadata: { ...stored.metadata, dataReleaseId: OLDER } };
+    const known = {
+      ...fixtureCatalog(),
+      get: (ref: { kind: string; id: string }) =>
+        ref.kind === "gem"
+          ? { kind: "gem", id: ref.id, name: "Main Skill", entity: {} }
+          : undefined,
+    } as unknown as CatalogPort;
+    const sweep = (guideId: string) => ({
+      view: () => ({
+        enabled: true,
+        releaseId: RELEASE,
+        running: false,
+        guides: [{ guideId, outcome: status(), checkedAt: "2026-11-29T10:00:00.000Z" }],
+      }),
+    });
+    const get = (s: { view: () => unknown }) =>
+      app(() => older, known, undefined, undefined, undefined, s).inject({
+        method: "GET",
+        url: `/api/guides/${GUIDE_ID}/view`,
+        headers,
+      });
+    const carried = (await get(sweep(GUIDE_ID))).json<{
+      carriedOver?: unknown;
+      names: Record<string, string>;
+    }>();
+    expect(carried.carriedOver).toMatchObject({ fromReleaseId: OLDER, verdict: "unaffected" });
+    expect(carried.names["gem:Fixture/Gems/Main"]).toBe("Main Skill");
+    // the check of another guide is not this guide's
+    const other = (await get(sweep("99999999-9999-4999-8999-999999999999"))).json<{
+      carriedOver?: unknown;
+      names: Record<string, string>;
+    }>();
+    expect(other.carriedOver).toBeUndefined();
+    expect(other.names).toEqual({});
+  });
+
+  it("stays unresolved without a check, after a failed or broken one, or one of another revision", async () => {
+    const broken = status({
+      verdict: "broken",
+      findings: [
+        {
+          ref: { kind: "gem", id: "Fixture/Gems/Main" },
+          impact: "removed",
+          locations: ["/summary/mainSkillId"],
+          stageIds: [],
+        },
+      ],
+    });
+    for (const outcome of [
+      undefined,
+      { kind: "error", code: "diff_missing", message: "x" },
+      broken,
+      status({ guideRevision: guide.metadata.revision + 1 }),
+      status({ fromReleaseId: "poe2-0.0.0+r1", chain: ["poe2-0.0.0+r1", RELEASE] }),
+      status({ guideId: "99999999-9999-4999-8999-999999999999" }),
+      status({ toReleaseId: "poe2-0.0.2+r1", chain: [OLDER, "poe2-0.0.2+r1"] }),
+    ]) {
+      const shown = await view(outcome);
+      expect(shown.carriedOver).toBeUndefined();
+      expect(shown.names).toEqual({});
+      expect(shown.unresolved).toContain("gem:Fixture/Gems/Main");
+    }
+  });
+});
+
+describe("carryOverOf", () => {
+  it("never carries over a guide of the running release, whatever its check says", async () => {
+    const { carryOverOf } = await import("../src/guides/guide-view.js");
+    const { PublishedGuide } = await import("@astrolabe/contracts/guide");
+    const own = PublishedGuide.parse(stored);
+    const outcome = {
+      kind: "status" as const,
+      status: {
+        schemaVersion: 1,
+        guideId: GUIDE_ID,
+        guideRevision: own.metadata.revision,
+        fromReleaseId: RELEASE,
+        toReleaseId: RELEASE,
+        chain: [RELEASE, RELEASE],
+        factChanges: [],
+        checkedAt: "2026-11-29T10:00:00.000Z",
+        checkedReferences: 1,
+        verdict: "unaffected",
+        findings: [],
+      },
+    };
+    expect(carryOverOf(own, RELEASE, outcome as never)).toBeUndefined();
   });
 });
 
@@ -559,6 +750,7 @@ describe("buildGuideView gear cards", () => {
       const entity = entities[`${ref.kind}:${ref.id}`];
       return entity === undefined ? undefined : { ...ref, name: "n", entity };
     },
+    list: () => [],
   } as unknown as CatalogPort;
   const calc = { getResult: () => Promise.resolve(undefined) } as never;
 
@@ -603,6 +795,7 @@ describe("buildGuideView gear cards", () => {
     dataReleaseId: RELEASE,
     release: { rarities: { rarities: [{ id: "rare_id", name: "Rare" }] } },
     get: catalog.get,
+    list: () => [],
   } as unknown as CatalogPort;
 
   it("describes a crafted item with the rarity name of the release and its mod tiers", async () => {

@@ -239,7 +239,18 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
         <GuideStatus view={view} />
         <CommentsBanner />
         <RevisionDiffPanel guideId={guideId} view={view} />
-        {view.current ? null : (
+        {view.current ? null : view.carriedOver !== undefined ? (
+          <Callout
+            tone={view.carriedOver.verdict === "unaffected" ? "info" : "warning"}
+            title="Shown with the app's game data"
+          >
+            This guide was built with {guide.metadata.dataReleaseId}. The patch check found every
+            entry of it in {view.catalogReleaseId}, so names, gear and the tree come from that data.{" "}
+            {view.carriedOver.verdict === "unaffected"
+              ? "Nothing the guide uses changed."
+              : "Some entries or game facts changed: its numbers keep the release they were calculated with and may be out of date."}
+          </Callout>
+        ) : (
           <Callout tone="warning" title="Older game data">
             This guide was built with {guide.metadata.dataReleaseId}; the app now runs with{" "}
             {view.catalogReleaseId}. Names are not shown until the guide is revalidated, and its
@@ -316,7 +327,10 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
                   {mechanics.decisions.map((d, i) => (
                     <li key={i}>
                       {d.subject === undefined ? null : (
-                        <strong>{nameOf(view, d.subject) ?? d.subject.id}: </strong>
+                        <>
+                          <EntityName view={view} entity={d.subject} />
+                          <strong>: </strong>
+                        </>
                       )}
                       <RichTextView text={d.reason} view={view} />
                     </li>
@@ -566,7 +580,10 @@ function StageView({
           {stage.rationale.map((r, i) => (
             <li key={i}>
               {r.subject === undefined ? null : (
-                <strong>{nameOf(view, r.subject) ?? r.subject.id}: </strong>
+                <>
+                  <EntityName view={view} entity={r.subject} />
+                  <strong>: </strong>
+                </>
               )}
               <RichTextView text={r.reason} view={view} />
             </li>

@@ -7,6 +7,7 @@ import { useLoaded } from "../api/use-loaded";
 import { nameOf } from "../guide/RichTextView";
 import { treeStageInputs } from "../guide/tree-stages";
 import { SectionComments } from "./SectionComments";
+import { showsAppData } from "../guide/app-data";
 
 /*
  * The passive tree of a guide: its allocation, stage by stage, on the tree of the data release
@@ -119,7 +120,7 @@ function TreeBody({
 }
 
 export function TreeSection({ view, stageIndex, onStageChange }: { view: GuideView } & StageProps) {
-  if (!view.current) {
+  if (!showsAppData(view)) {
     return (
       <Panel title="Passive tree" kicker="By stage">
         <p role="status">

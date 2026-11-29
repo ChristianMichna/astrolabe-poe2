@@ -1,7 +1,8 @@
 import type { EntityRef } from "@astrolabe/contracts/common";
 import type { GuideView } from "@astrolabe/contracts/guide";
 import { Badge, Panel } from "@astrolabe/ui";
-import { RichTextView, nameOf } from "../guide/RichTextView";
+import { RichTextView } from "../guide/RichTextView";
+import { EntityMention } from "../guide/EntityMention";
 
 /*
  * The written parts of a guide after its numbers: how to play, the atlas strategy, variants and
@@ -15,15 +16,9 @@ const VARIANT_LABEL = {
   ssf: "Solo self-found",
 } as const;
 
+/** An entity by its catalog name, with its hover card where the server sent one. */
 export function EntityName({ view, entity }: { view: GuideView; entity: EntityRef }) {
-  const name = nameOf(view, entity);
-  return name === undefined ? (
-    <span className="guide-unresolved" title="Not in the catalog of this release">
-      {entity.id}
-    </span>
-  ) : (
-    <strong>{name}</strong>
-  );
+  return <EntityMention view={view} entity={entity} />;
 }
 
 function Prose({
@@ -230,7 +225,7 @@ export function FaqSection({ view }: { view: GuideView }) {
       {faq.map((entry, i) => (
         <details key={i} className="guide-faq">
           <summary>
-            <RichTextView text={entry.question} view={view} />
+            <RichTextView text={entry.question} view={view} cards={false} />
           </summary>
           <p>
             <RichTextView text={entry.answer} view={view} />

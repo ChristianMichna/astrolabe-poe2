@@ -12,7 +12,8 @@ und liefert einen `PatchStatus` (Vertrag in `@astrolabe/contracts`, 0.13.0).
   Release, sich aufhebende Änderungen entfallen, entfernt und wieder hinzugefügt zählt als
   `changed` für die ganze Entität (`path: "/"`). Dazu kommen geänderte Release-Fakten (PoB-Version,
   Max-Level, Passivpunkte, Slots, Seltenheiten, Klassifikationen). Das Urteil leitet der Vertrag
-  aus den Befunden ab.
+  aus den Befunden ab. Felder aus `PRESENTATION_ONLY_FIELDS` (Bilder, `/icon`) zählen nicht als
+  Änderung: ein neues Item-Bild ändert weder Wahl noch Zahlen eines Guides.
 - Passt die Kette nicht zum Guide (falscher Start, Lücke, Zyklus, leere Liste, Release-Fakten eines anderen Releases, Dokument ohne Referenzen in `/progression`), wirft `RevalidationError`.
   Es gibt dann kein `unaffected`.
 
