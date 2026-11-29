@@ -474,8 +474,10 @@ export function createApp(options: AppOptions): FastifyInstance {
     const { guideId } = GuideParams.parse(request.params);
     const guide = guideForExport(guideId, ".build");
     const name = exportName(guide, guideId);
+    // Outside the try: a failing resolver setup is a server error, not damaged stored data.
+    const resolvers = buildFileResolvers(options.catalog);
     try {
-      return guideToBuildFile(guide, buildFileResolvers(options.catalog), name);
+      return guideToBuildFile(guide, resolvers, name);
     } catch (cause) {
       // the exporter only refuses what the stored guide itself gets wrong (stage order, no stage)
       throw storedDataError(
