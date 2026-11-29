@@ -1,0 +1,7 @@
+{
+  "$comment": "How hover cards of passive nodes and ascendancies look (apps/web/src/guide/entity-card.ts). Node kinds are the release's classification ids (config/data-pipeline/normalize.json); a kind not listed in nodeTones gets the plain passive look, and an ascendancy card lists its nodes of the kinds in ascendancyListedKinds. artCredit stands under every card that shows game art (ADR-0007).",
+  "version": "entity-cards-1",
+  "nodeTones": { "notable": "notable", "keystone": "keystone" },
+  "ascendancyListedKinds": ["notable"],
+  "artCredit": "Graphics © Grinding Gear Games"
+}

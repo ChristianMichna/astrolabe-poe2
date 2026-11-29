@@ -1,0 +1,150 @@
+import type { EntityTooltipView, ItemView } from "@astrolabe/ui";
+import type { GuideEntityCard, GuideView } from "@astrolabe/contracts/guide";
+import { releaseAssetUrl, toItemView } from "./gear-item";
+import { requirementViews } from "./item-properties";
+import { formatNumber, nameKey } from "./RichTextView";
+import { ENTITY_CARDS } from "./entity-cards-config";
+
+export { ENTITY_CARDS };
+
+/** What a hover card shows: an item slate or the card of another entity. */
+export type MentionCard =
+  | { readonly kind: "item"; readonly item: ItemView }
+  | { readonly kind: "entity"; readonly entity: EntityTooltipView };
+
+/** Game art from the data release with its credit, or nothing when the release has none. */
+const art = (icon: string | undefined): { art?: string; artCredit?: string } =>
+  icon === undefined ? {} : { art: releaseAssetUrl(icon), artCredit: ENTITY_CARDS.artCredit };
+
+/** Upper-cases the first letter of a release id for a kicker ("notable" → "Notable"). */
+const label = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
+
+/**
+ * The hover card of an entity, built only from the server's catalog card. Undefined when the
+ * server has no card for it (unknown entity, guide of another release): the name then stays plain.
+ */
+export function mentionCard(
+  view: GuideView,
+  ref: { kind: string; id: string },
+): MentionCard | undefined {
+  const key = nameKey(ref);
+  const card: GuideEntityCard | undefined = view.entities[key];
+  if (card === undefined) return undefined;
+  const provenance = { kind: "gamedata", dataRelease: view.catalogReleaseId } as const;
+  const base = { id: key, provenance };
+  switch (card.kind) {
+    case "item":
+      return { kind: "item", item: toItemView(card.item, key, view.catalogReleaseId) };
+    case "gem": {
+      const statSets = card.statSets.filter((set) => set.lines.length > 0);
+      // Whatever the release cannot describe is said on the card, never left out silently.
+      const stats =
+        card.untranslated > 0
+          ? statSets.length === 0
+            ? "This data release has no texts for the gem's stats."
+            : "Some of the gem's stats have no text in this data release."
+          : statSets.length === 0 && card.description === undefined
+            ? "This data release has no texts for this gem."
+            : undefined;
+      return {
+        kind: "entity",
+        entity: {
+          ...base,
+          tone: "gem",
+          kicker: ["Gem", label(card.gemKind)],
+          title: card.name,
+          subtitle: card.levelFromGuide
+            ? `Level ${formatNumber(card.level)} in this guide`
+            : `Level ${formatNumber(card.level)}`,
+          tags: card.tags.map((t) => t.replace(/_/g, " ")),
+          requirements: requirementViews(card.requirements),
+          ...(card.description === undefined ? {} : { description: card.description }),
+          lineGroups: statSets.map((set) =>
+            set.label === undefined ? { lines: set.lines } : { label: set.label, lines: set.lines },
+          ),
+          ...(stats === undefined ? {} : { note: stats }),
+          ...art(card.icon),
+        },
+      };
+    }
+    case "passiveNode":
+      return {
+        kind: "entity",
+        entity: {
+          ...base,
+          tone:
+            card.ascendancyName === undefined
+              ? (ENTITY_CARDS.nodeTones[card.nodeKind] ?? "passive")
+              : "ascendancy",
+          kicker: [
+            card.ascendancyName === undefined ? "Passive" : card.ascendancyName,
+            label(card.nodeKind),
+          ],
+          title: card.name,
+          lines: card.lines,
+          ...(card.lines.length === 0
+            ? { note: "This data release has no text for this passive." }
+            : {}),
+        },
+      };
+    case "mod":
+      return {
+        kind: "entity",
+        entity: {
+          ...base,
+          tone: "mod",
+          kicker: [
+            "Modifier",
+            ...(card.tier === undefined ? [] : [`Tier ${formatNumber(card.tier)}`]),
+          ],
+          // The text is what the reader pointed at; the title says what kind of line it is.
+          title: `${label(card.generationType)} modifier`,
+          lines: card.lines,
+          ...(card.requiredLevel > 0
+            ? {
+                requirements: [
+                  { label: "Level", value: formatNumber(card.requiredLevel), met: true },
+                ],
+              }
+            : {}),
+          ...(card.untranslated > 0
+            ? { note: "This data release has no text for this modifier." }
+            : {}),
+        },
+      };
+    case "ascendancy": {
+      const listed = card.nodes
+        .filter((n) => ENTITY_CARDS.ascendancyListedKinds.includes(n.nodeKind))
+        .map((n) => n.name);
+      return {
+        kind: "entity",
+        entity: {
+          ...base,
+          tone: "ascendancy",
+          kicker: ["Ascendancy", ...(card.className === undefined ? [] : [card.className])],
+          title: card.name,
+          lines: listed,
+          ...(listed.length === 0
+            ? { note: "This data release lists no passives of this kind for the ascendancy." }
+            : {}),
+        },
+      };
+    }
+    case "craftingAction":
+      return {
+        kind: "entity",
+        entity: {
+          ...base,
+          tone: "currency",
+          kicker: ["Crafting", label(card.actionKind)],
+          title: card.name,
+          ...art(card.icon),
+        },
+      };
+    case "characterClass":
+      return {
+        kind: "entity",
+        entity: { ...base, tone: "plain", kicker: ["Class"], title: card.name },
+      };
+  }
+}
