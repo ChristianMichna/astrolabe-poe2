@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Fragment } from "react";
 import { ProvenanceBadge } from "./Provenance";
 import type { ItemPropertyView, ItemRequirementView } from "./ItemTooltip";
@@ -29,8 +29,11 @@ export interface EntityTooltipView {
   readonly properties?: readonly ItemPropertyView[];
   readonly requirements?: readonly ItemRequirementView[];
   readonly description?: string;
-  /** Effect lines (stats, modifier text) in the order the catalog gives them. */
-  readonly lines?: readonly string[];
+  /**
+   * Effect lines (stats, modifier text) in the order the catalog gives them. A line may be a
+   * node, e.g. a name that opens its own card from a pinned card.
+   */
+  readonly lines?: readonly ReactNode[];
   /**
    * Further effect lines in named groups, each in its own section after `lines`: e.g. the stat
    * sets of a gem ("Projectile", "Beam"). A group without a label is shown without a caption.
@@ -96,7 +99,7 @@ export function EntityTooltip({ entity, className }: EntityTooltipProps) {
       </p>,
     );
   }
-  const lineList = (lines: readonly string[], label: string) => (
+  const lineList = (lines: readonly ReactNode[], label: string) => (
     <ul className="ef-item__mods" aria-label={label}>
       {lines.map((line, i) => (
         <li key={i} className="ef-item__mod ef-entity__line">
