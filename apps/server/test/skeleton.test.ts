@@ -9,7 +9,7 @@ import {
 import { CatalogShard } from "@astrolabe/contracts/catalog";
 import { CalcId } from "@astrolabe/contracts/common";
 import { MemoryCatalog } from "../src/catalog/memory-catalog.js";
-import { PobSkeleton, connectedPart, statLines } from "../src/calc/skeleton.js";
+import { PobSkeleton, connectedPart } from "../src/calc/skeleton.js";
 import { createMemoryLogger } from "../src/logger.js";
 import { RELEASE, REQUEST, SHARDS, candidate } from "./fixtures.js";
 
@@ -106,6 +106,15 @@ function setup(
   });
   return { skeleton, optimize, optimizeStages, withBuild, calculate, getResult, logger };
 }
+
+/** A calc result with one line PoB does not calculate, named by the passives that carry it. */
+const sourced = (line: string, ...nodeIds: string[]) =>
+  ({
+    unsupportedMods: [line],
+    unsupportedModSources: [
+      { line, sources: nodeIds.map((nodeId) => ({ kind: "passive", nodeId })) },
+    ],
+  }) as never;
 
 describe("PobSkeleton", () => {
   it("builds the empty skeleton, optimises within the budget and measures the result", async () => {
@@ -666,29 +675,26 @@ describe("PobSkeleton", () => {
       again.optimize.mockResolvedValueOnce(done as never);
       again.optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAsc1"] } as never);
       again.getResult.mockResolvedValueOnce({ unsupportedMods: [] } as never); // main tree
-      again.getResult.mockResolvedValueOnce({ unsupportedMods: [] } as never); // baseline
-      again.getResult.mockResolvedValueOnce({ unsupportedMods: [text] } as never);
+      again.getResult.mockResolvedValueOnce(sourced(text, "FixAsc1"));
       again.optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAscStart"] } as never);
       const second = await again.skeleton.optimizeTree({ ...input, ascendancyPoints: 3 });
       expect(again.optimize.mock.calls[2]?.[0].forbiddenNodeIds).toContain("FixAsc1");
       expect(second.state.tree.ascendancy).toEqual(["FixAscStart"]);
-      // a line PoB reports that no chosen node carries must fail, not pass silently
+      // a line without sources cannot be attributed: fail, do not guess from the text
       const odd = setup(done, undefined, skipped);
       odd.optimize.mockResolvedValueOnce(done as never);
       odd.optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAsc1"] } as never);
       odd.getResult.mockResolvedValueOnce({ unsupportedMods: [] } as never); // main tree
-      odd.getResult.mockResolvedValueOnce({ unsupportedMods: [] } as never);
-      odd.getResult.mockResolvedValueOnce({ unsupportedMods: [text, "Other spelling"] } as never);
+      odd.getResult.mockResolvedValueOnce({ unsupportedMods: [text] } as never);
       await expect(odd.skeleton.optimizeTree({ ...input, ascendancyPoints: 3 })).rejects.toThrow(
-        /do not match by text/,
+        /not where they come from/,
       );
-      // texts the main tree already has do not ban a node
+      // the same text carried by a main tree node does not ban the ascendancy node
       const base = setup(done, undefined, skipped);
       base.optimize.mockResolvedValueOnce(done as never);
       base.optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAsc1"] } as never);
       base.getResult.mockResolvedValueOnce({ unsupportedMods: [] } as never); // main tree
-      base.getResult.mockResolvedValueOnce({ unsupportedMods: [text] } as never);
-      base.getResult.mockResolvedValueOnce({ unsupportedMods: [text] } as never);
+      base.getResult.mockResolvedValueOnce(sourced(text, "FixN1"));
       const kept = await base.skeleton.optimizeTree({ ...input, ascendancyPoints: 3 });
       expect(kept.state.tree.ascendancy).toEqual(["FixAsc1"]);
       // the round cap fails visibly
@@ -696,8 +702,7 @@ describe("PobSkeleton", () => {
       capped.optimize.mockResolvedValueOnce(done as never);
       capped.optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAsc1"] } as never);
       capped.getResult.mockResolvedValueOnce({ unsupportedMods: [] } as never); // main tree
-      capped.getResult.mockResolvedValueOnce({ unsupportedMods: [] } as never);
-      capped.getResult.mockResolvedValueOnce({ unsupportedMods: [text] } as never);
+      capped.getResult.mockResolvedValueOnce(sourced(text, "FixAsc1"));
       await expect(capped.skeleton.optimizeTree({ ...input, ascendancyPoints: 3 })).rejects.toThrow(
         /after 1 rounds/,
       );
@@ -742,7 +747,7 @@ describe("PobSkeleton", () => {
       const { skeleton, optimize, getResult } = setup(done, undefined, flawed);
       optimize.mockResolvedValueOnce(done as never);
       optimize.mockResolvedValueOnce({ ...done, allocated: ["FixN1"] } as never);
-      getResult.mockResolvedValueOnce({ unsupportedMods: [text] } as never);
+      getResult.mockResolvedValueOnce(sourced(text, "FixN2"));
       const out = await skeleton.optimizeTree(input);
       expect(optimize.mock.calls[1]?.[0].forbiddenNodeIds).toContain("FixN2");
       // the second round continues from the first tree without the banned node
@@ -751,7 +756,7 @@ describe("PobSkeleton", () => {
       expect(out.state.tree.allocated.map((n) => n.nodeId)).toEqual(["FixN1"]);
       // the cap fails visibly
       const capped = setup(done, undefined, flawed, { unsupportedMaxRounds: 1 });
-      capped.getResult.mockResolvedValueOnce({ unsupportedMods: [text] } as never);
+      capped.getResult.mockResolvedValueOnce(sourced(text, "FixN2"));
       await expect(capped.skeleton.optimizeTree(input)).rejects.toThrow(/after 1 rounds/);
       // accept keeps the node and measures nothing
       const accepted = setup(done, undefined, flawed, { unsupportedMods: "accept" });
@@ -805,7 +810,7 @@ describe("PobSkeleton", () => {
         }),
       ]);
       const unsupported = setup(done, undefined, flawed);
-      unsupported.getResult.mockResolvedValueOnce({ unsupportedMods: [text] } as never);
+      unsupported.getResult.mockResolvedValueOnce(sourced(text, "FixN2"));
       await expect(
         unsupported.skeleton.optimizeTree({
           ...input,
@@ -814,8 +819,8 @@ describe("PobSkeleton", () => {
       ).rejects.toThrow(/asks for nodes whose mods/);
     });
 
-    it("matches the lines of a multi-line stat text one by one", async () => {
-      const line = "Second line PoB ignores";
+    it("bans the passive PoB names, not every passive with the same text", async () => {
+      const line = "Fixture line two nodes share";
       const flawed = new MemoryCatalog(RELEASE, [
         ...SHARDS,
         CatalogShard.parse({
@@ -824,7 +829,7 @@ describe("PobSkeleton", () => {
           kind: "passiveNode",
           entities: [
             node("FixStartA", ["FixN1"], { classStartFor: ["FixClassA"] }),
-            node("FixN1", ["FixStartA", "FixN2"]),
+            node("FixN1", ["FixStartA", "FixN2"], { stats: [{ text: line }] }),
             node("FixN2", ["FixN1"], { stats: [{ text: `First line\n${line}` }] }),
           ],
         }),
@@ -832,9 +837,16 @@ describe("PobSkeleton", () => {
       const { skeleton, optimize, getResult } = setup(done, undefined, flawed);
       optimize.mockResolvedValueOnce(done as never);
       optimize.mockResolvedValueOnce({ ...done, allocated: ["FixN1"] } as never);
-      getResult.mockResolvedValueOnce({ unsupportedMods: [line] } as never);
+      getResult.mockResolvedValueOnce(sourced(line, "FixN2"));
       await skeleton.optimizeTree(input);
       expect(optimize.mock.calls[1]?.[0].forbiddenNodeIds).toContain("FixN2");
+      expect(optimize.mock.calls[1]?.[0].forbiddenNodeIds).not.toContain("FixN1");
+    });
+
+    it("fails when the engine reports unsupported lines without their sources", async () => {
+      const { skeleton, getResult } = setup(done);
+      getResult.mockResolvedValueOnce({ unsupportedMods: ["Some line"] } as never);
+      await expect(skeleton.optimizeTree(input)).rejects.toThrow(/not where they come from/);
     });
 
     it("fails when the objective floors cannot be met", async () => {
@@ -917,15 +929,5 @@ describe("connectedPart", () => {
     expect(connectedPart(graph, ids(["A", "B", "C", "E"]), new Set(["A"]))).toEqual([]);
     expect(connectedPart(graph, ids(["A", "B"]), new Set(["A", "D"]))).toEqual([]);
     expect(connectedPart(graph, [], new Set())).toEqual([]);
-  });
-});
-
-describe("statLines", () => {
-  it("splits a text into its lines and keeps the whole text as well", () => {
-    expect(statLines("A")).toEqual(["A"]);
-    expect(statLines("A\nB")).toEqual(["A\nB", "A", "B"]);
-    expect(statLines("")).toEqual([]);
-    expect(statLines("A\r\nB")).toEqual(["A\r\nB", "A", "B"]);
-    expect(statLines("A\n  \nB")).toEqual(["A\n  \nB", "A", "B"]);
   });
 });
