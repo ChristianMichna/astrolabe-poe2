@@ -535,8 +535,11 @@ describe("optimizeProgression", () => {
         });
         expect(skipped.respecSkipped).toHaveLength(1);
         expect(skipped.respecDeclined).toEqual([]);
-        // One respec allowed and used in "mid": "late" is not measured, so it declines nothing.
-        const capped = await runChain({ ...rule, maxRespecs: 1 });
+        // With a second respec allowed, "late" is measured and declined (refund_too_large) ...
+        const open = await runChain({ maxRespecs: 2, maxRefund: 1, metric: "Dps" });
+        expect(open.respecDeclined.map((d) => d.stageKey)).toContain("late");
+        // ... with the one respec used in "mid", "late" is not measured and declines nothing.
+        const capped = await runChain({ maxRespecs: 1, maxRefund: 1, metric: "Dps" });
         expect(capped.respecDeclined).toEqual([]);
       });
     });
