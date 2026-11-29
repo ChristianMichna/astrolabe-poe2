@@ -301,6 +301,37 @@ berechnen konnte (`respecSkipped`), landen als Warnung im Log und mit Grund im F
 unbekannte Stufe, schlägt der Job sichtbar fehl. `maxRespecs` bleibt 0, bis Respec-Kosten
 gemessen werden (das Schema lehnt mehr ab, weil G6 jeden Respec ohne Kosten ablehnt).
 
+### Abgelehnte Respecs (F-08, contracts 0.40.0)
+
+Lehnt die Respec-Regel eine gemessene Neuwahl ab (`ProgressionResult.respecDeclined` des
+Optimierers), hängt `optimizeProgression` in `src/calc/skeleton.ts` sie als `respecDeclined` an
+ihre Stufe (gespeichertes `S6.stages`-Ergebnis, danach `ProgressionPlan`):
+
+- Nennt der Optimierer eine unbekannte Stufe, schlägt der Job sichtbar fehl, wie bei
+  `respecSkipped`.
+- Der Baum der Neuwahl (`allocated`) wird wie die Stufe gemessen: derselbe Zustand (Level,
+  skalierte Gems, Ascendancy), nur der Baum ersetzt, über `calc.calculate` mit allen
+  `s6.calcProfiles`. Der Calc-Port persistiert (`PersistedCalc`), die calcIds lösen also auch
+  nach einem Neustart auf. Die Ergebnisse stehen in `alternative.calcs`; ein fehlgeschlagenes
+  Profil bleibt ein `failed`-Outcome und wird als Warnung geloggt.
+- `gain` ist `derived` (Formel `respec.gain`, `RESPEC_GAIN_VERSION`): Neuwahl / verschachtelt − 1
+  auf `metric`, gemessen im ersten Profil von `s6.calcProfiles`. Mit diesem Profil misst der
+  Optimizer-Evaluator von S6 (`createPobTreeEvaluator`), also auch die Respec-Regel. Eingaben sind
+  die beiden `pob`-Quellen (Stufe, Neuwahl). Schlägt eine der beiden Messungen fehl oder ist ein
+  Ergebnis nicht gespeichert, ist `gain` `failed`; fehlt `metric` in PoBs Ausgabe, misst die Stufe
+  `0` auf der Metrik oder teilen sich beide eine Rechnung, ist `gain` `uncalibrated`.
+- Jede Stufe mit `respecDeclined` wird vor dem Speichern gegen `ProgressionStage` geprüft
+  (Profile, Gewinn-Eingaben, Refunds, Ausschlüsse); Label, Art und Texte, die erst später
+  kommen, füllt die Prüfung mit Markern, die nicht gespeichert werden. Ein Widerspruch lässt den
+  Job scheitern statt erst den Plan-Schritt.
+- Budget: Die Messungen laufen nach der Suche und zählen, wie die Stufenmessungen, nicht gegen
+  `maxEvaluations` des Optimierers; ein eigenes Budget für Server-Messungen gibt es nicht. Die
+  Zahl ist durch Stufen × Profile begrenzt; der Log-Eintrag „progression measured the re-picks
+  the rule declined" nennt Stufen und Anzahl der Messungen.
+
+Solange `maxRespecs` 0 ist, misst der Optimierer keine Neuwahl, und es entsteht kein
+`respecDeclined`.
+
 ## Patch-Revalidierung (F-19)
 
 `src/tools/revalidate.ts` prüft einen gespeicherten Guide gegen neuere Daten-Releases:

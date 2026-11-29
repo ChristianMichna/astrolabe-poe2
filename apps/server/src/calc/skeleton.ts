@@ -20,6 +20,7 @@ import type {
 import {
   optimizeProgression,
   optimizeTree,
+  type RespecDecline,
   type RespecRule,
   TreeGraph,
   createPobTreeEvaluator,
@@ -30,9 +31,12 @@ import {
 import {
   ArchetypeEvaluation,
   BuildState,
+  ProgressionStage,
   type BuildRequest,
+  type CalcOutcome,
   type EquippedItem,
   type PriorityConfig,
+  type RespecDeclined,
 } from "@astrolabe/contracts/build";
 import type {
   Ascendancy,
@@ -42,7 +46,7 @@ import type {
 } from "@astrolabe/contracts/catalog";
 import type { AscendancyId, PassiveNodeId } from "@astrolabe/contracts/common";
 import type { CalcProfileId } from "@astrolabe/contracts/common";
-import type { CalcResult } from "@astrolabe/contracts/calc";
+import type { CalcResult, ConfigOverrides } from "@astrolabe/contracts/calc";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
 import type { Logger } from "../logger.js";
@@ -113,6 +117,11 @@ export interface TargetSettings {
    */
   warmRefineRounds?: number;
 }
+
+/** Formula id of `RespecDeclined.gain`: re-pick / nested - 1 on the rule's metric. */
+export const RESPEC_GAIN_FORMULA = "respec.gain";
+/** Version of that formula; raise it when the computation changes. */
+export const RESPEC_GAIN_VERSION = "1";
 
 export interface PobSkeletonOptions {
   pob: Pick<PobCalc, "withBuild">;
@@ -601,6 +610,22 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         throw new Error(`The optimiser skipped the respec check of unknown stage ${key}`);
       }
     }
+    // A declined respec is stored with its stage, measured like the stage itself.
+    const declinedByStage = new Map(result.respecDeclined.map((d) => [d.stageKey, d]));
+    for (const key of declinedByStage.keys()) {
+      if (!result.stages.some((s) => s.key === key)) {
+        throw new Error(`The optimiser declined the respec of unknown stage ${key}`);
+      }
+    }
+    if (declinedByStage.size > 0) {
+      // These calculations run after the optimiser's evaluation budget (maxEvaluations) is spent
+      // and do not count against it, like the stage measurements; the log says how many there are.
+      this.options.logger.info("progression measured the re-picks the rule declined", {
+        candidate: input.candidate.key,
+        stages: [...declinedByStage.keys()],
+        measurements: declinedByStage.size * settings.calcProfiles.length,
+      });
+    }
     const last = result.stages.at(-1);
     if (last === undefined || last.allocated.length < targetNodes.length) {
       throw new Error(
@@ -652,17 +677,144 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           );
         }
       }
-      out.push({
+      const decline = declinedByStage.get(stage.key);
+      const respecDeclined =
+        decline === undefined
+          ? undefined
+          : await this.measureDeclinedRespec(decline, state, calcs, {
+              profiles: settings.calcProfiles,
+              gainProfile: settings.calcProfiles[0] as CalcProfileId,
+              overrides: input.request.calcOverrides,
+            });
+      const tree: ProgressionStageTree = {
         key: stage.key,
         state,
         allocationOrder: stage.allocationOrder,
         respecs: stage.respecs,
         unspent: stage.unspent,
         ...(respecSkipped === undefined ? {} : { respecSkipped }),
+        ...(respecDeclined === undefined ? {} : { respecDeclined }),
         calcs,
-      });
+      };
+      if (respecDeclined !== undefined) checkDeclinedRespec(tree, level);
+      out.push(tree);
     }
     return out;
+  }
+
+  /**
+   * Measures the re-pick the respec rule declined the way the stage is measured (same state with
+   * only the tree replaced, every S6 profile, the persisting calc port) and derives the gain on the
+   * rule's metric in `gainProfile`, the profile the optimiser's evaluator, and so the rule, used.
+   * A failed measurement stays a failed outcome and a failed gain; a missing value is uncalibrated.
+   */
+  private async measureDeclinedRespec(
+    decline: RespecDecline,
+    stageState: BuildState,
+    stageCalcs: Record<CalcProfileId, CalcOutcome>,
+    job: {
+      profiles: readonly CalcProfileId[];
+      gainProfile: CalcProfileId;
+      overrides: ConfigOverrides;
+    },
+  ): Promise<RespecDeclined> {
+    const state = BuildState.parse({
+      ...stageState,
+      tree: { ...stageState.tree, allocated: decline.allocated.map((nodeId) => ({ nodeId })) },
+    });
+    const calcs = await this.options.calc.calculate({
+      state,
+      profiles: job.profiles,
+      overrides: job.overrides,
+    });
+    for (const [profileId, outcome] of Object.entries(calcs)) {
+      if (outcome.status === "failed") {
+        this.options.logger.warn("the engine could not measure a declined re-pick", {
+          stage: decline.stageKey,
+          profile: profileId,
+          error: outcome.error,
+        });
+      }
+    }
+    return {
+      reasons: decline.reasons,
+      metric: decline.metric,
+      refunds: decline.refunds,
+      alternative: { calcs },
+      gain: await this.respecGain(
+        decline.metric,
+        stageCalcs[job.gainProfile],
+        calcs[job.gainProfile],
+        job.gainProfile,
+      ),
+    };
+  }
+
+  /** `RespecDeclined.gain` from one PoB result of the stage and one of the re-pick. */
+  private async respecGain(
+    metric: string,
+    nested: CalcOutcome | undefined,
+    alternative: CalcOutcome | undefined,
+    profile: CalcProfileId,
+  ): Promise<RespecDeclined["gain"]> {
+    if (nested === undefined || alternative === undefined) {
+      return {
+        status: "uncalibrated",
+        reason: `The stage or its re-pick has no calculation in profile ${profile}.`,
+      };
+    }
+    if (nested.status === "failed") return { status: "failed", error: nested.error };
+    if (alternative.status === "failed") return { status: "failed", error: alternative.error };
+    const [before, after] = await Promise.all([
+      this.options.calc.getResult(nested.calcId),
+      this.options.calc.getResult(alternative.calcId),
+    ]);
+    if (before === undefined || after === undefined) {
+      return {
+        status: "failed",
+        error: {
+          code: "calc_result_missing",
+          message: `The result ${before === undefined ? nested.calcId : alternative.calcId} is not stored`,
+        },
+      };
+    }
+    const nestedValue = before.stats[metric];
+    const alternativeValue = after.stats[metric];
+    if (nestedValue === undefined || alternativeValue === undefined) {
+      return {
+        status: "uncalibrated",
+        reason: `Path of Building reported no ${metric} for the ${nestedValue === undefined ? "stage" : "re-pick"}.`,
+      };
+    }
+    if (nestedValue === 0) {
+      return {
+        status: "uncalibrated",
+        reason: `The stage measures no ${metric}, so there is no relative gain.`,
+      };
+    }
+    if (before.calcId === after.calcId) {
+      return {
+        status: "uncalibrated",
+        reason: "The stage and its re-pick share one calculation, so there is no gain to compare.",
+      };
+    }
+    const pob = (r: CalcResult) => ({
+      kind: "pob" as const,
+      pobVersion: r.pobVersion,
+      dataReleaseId: r.dataReleaseId,
+      calcProfile: r.calcProfile,
+      calcId: r.calcId,
+    });
+    return {
+      status: "ok",
+      value: alternativeValue / nestedValue - 1,
+      source: {
+        kind: "derived",
+        formula: RESPEC_GAIN_FORMULA,
+        formulaVersion: RESPEC_GAIN_VERSION,
+        inputs: [pob(before), pob(after)],
+      },
+    };
   }
 
   /**
@@ -1116,4 +1268,27 @@ function sameGemLevels(a: BuildState, b: BuildState): boolean {
   const flat = (state: BuildState) =>
     state.skills.flatMap((s) => [s.gem, ...s.supports].map((g) => g.level));
   return JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+}
+
+/**
+ * Checks a stage with a declined respec against the contract's rules for `ProgressionStage`
+ * (profiles, gain inputs, refunds, exclusions), so a contradiction fails this job instead of the
+ * later plan step. Label, kind and texts of the stage come later (config, S6 notes); the check
+ * fills them with markers that are never stored.
+ */
+function checkDeclinedRespec(tree: ProgressionStageTree, level: number): void {
+  const parsed = ProgressionStage.safeParse({
+    ...tree,
+    order: 0,
+    label: tree.key,
+    kind: "endgame",
+    levelRange: [level, level],
+    tasks: [[{ type: "text", text: "contract check" }]],
+  });
+  if (!parsed.success) {
+    throw new Error(
+      `The declined respec of stage ${tree.key} does not satisfy the contract: ${parsed.error.message}`,
+      { cause: parsed.error },
+    );
+  }
 }
