@@ -505,6 +505,113 @@ describe("GuideSweeper re-measurement after a Path of Building update (F-19)", (
     IDS = ALL;
   });
 
+  it("hides the whole row of a guide of the current release once its newer revision is current", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let builtWith = OLD;
+    let measured = { pobVersion: "v9.9.9", revision: 0 };
+    const s = withRemeasure({
+      store,
+      builtWith: () => builtWith,
+      measuredWith: () => measured,
+      run: (id) => Promise.resolve(remeasured(id, "outdated")),
+    });
+    await s.run();
+    expect(s.view().guides[0]?.outcome?.kind).toBe("status");
+    // the rebuild uses the current release and the current PoB: the sweep would delete the row
+    builtWith = CURRENT;
+    measured = { pobVersion: "v10.0.0", revision: 1 };
+    expect(s.view().guides).toEqual([]);
+    await s.run();
+    expect(store.listPatchChecks(CURRENT)).toEqual([]);
+    IDS = ALL;
+  });
+
+  it("keeps the time of the catalog check when it only drops a superseded re-measurement", async () => {
+    IDS = [ID.a];
+    const store = new RunStore(":memory:");
+    let measured = { pobVersion: "v9.9.9", revision: 0 };
+    let now = "2026-11-26T08:00:00.000Z";
+    const s = new GuideSweeper({
+      listGuideIds: () => IDS,
+      revalidate: (() => Promise.resolve(status(CURRENT))) as never,
+      builtWith: () => OLD,
+      save: (g, to, outcome, at, r) => store.savePatchCheck(g, to, outcome, at, r),
+      remove: (g, to) => store.deletePatchCheck(g, to),
+      list: (to) => store.listPatchChecks(to),
+      currentReleaseId: CURRENT,
+      remeasure: {
+        pobVersion: NEW_POB,
+        settingsVersion: SETTINGS_VERSION,
+        measuredWith: () => measured,
+        run: ((id: string) => Promise.resolve(remeasured(id, "outdated"))) as never,
+      },
+      now: () => new Date(now),
+      logger: createMemoryLogger(),
+    });
+    await s.run();
+    measured = { pobVersion: "v10.0.0", revision: 1 };
+    now = "2026-11-27T08:00:00.000Z";
+    await s.run();
+    const [row] = store.listPatchChecks(CURRENT);
+    expect(row?.remeasure).toBeUndefined();
+    expect(row?.checkedAt).toBe("2026-11-26T08:00:00.000Z");
+    IDS = ALL;
+  });
+
+  it("keeps showing and checking stored results when a run record is damaged", async () => {
+    IDS = [ID.a, ID.b];
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { DatabaseSync } = await import("node:sqlite");
+    const path = join(mkdtempSync(join(tmpdir(), "astrolabe-sweep-")), "broken.sqlite");
+    const logger = createMemoryLogger();
+    const store = new RunStore(path, logger);
+    store.savePatchCheck(
+      ID.a,
+      CURRENT,
+      { kind: "status", status: status(CURRENT) } as never,
+      "2026-11-25T08:00:00.000Z",
+      {
+        kind: "status",
+        status: remeasured(ID.a, "outdated"),
+      } as never,
+    );
+    // a run record that names guide a but does not match the contract: findGuide throws
+    const raw = new DatabaseSync(path);
+    raw
+      .prepare("INSERT INTO runs (run_id, session_code, record, updated_at) VALUES (?, NULL, ?, ?)")
+      .run("r-broken", JSON.stringify({ guideId: ID.a, broken: true }), "2026-11-25T08:00:00.000Z");
+    raw.close();
+    expect(() => store.findGuide(ID.a)).toThrow();
+    const calls: string[] = [];
+    const s = withRemeasure({
+      store,
+      logger,
+      // as in start.ts: the metadata of the stored guide
+      measuredWith: (id) =>
+        id === ID.a
+          ? (store.findGuide(id) as { metadata: { pobVersion: string; revision: number } }).metadata
+          : { pobVersion: "v9.9.9", revision: 0 },
+      run: (id) => {
+        calls.push(id);
+        return Promise.resolve(remeasured(id, "current"));
+      },
+    });
+    const [shown] = s.view().guides;
+    expect(shown?.remeasure).toMatchObject({ status: { verdict: "outdated" } });
+    expect(logger.entries).toContainEqual({
+      level: "error",
+      message: "the stored guide could not be read",
+    });
+    await s.run();
+    expect(s.view().error).toBeUndefined();
+    // the damaged guide does not stop the sweep: b is measured
+    expect(calls).toContain(ID.b);
+    IDS = ALL;
+  });
+
   it("re-measures a newer revision still measured with the old PoB", async () => {
     IDS = [ID.a];
     const store = new RunStore(":memory:");

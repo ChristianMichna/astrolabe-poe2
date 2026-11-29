@@ -93,13 +93,45 @@ export class GuideSweeper {
   /**
    * A stored re-measurement is bound to the revision it measured: once the newest revision of
    * the guide is measured with the app's PoB version (a rebuild or a comment rework), the old
-   * verdict or error no longer applies and is not shown, before the next sweep deletes it. A
-   * check that holds nothing else is not shown at all.
+   * verdict or error no longer applies and is not shown, before the next sweep deletes it. The
+   * whole check is not shown when the sweep deletes it: it holds nothing else, or the guide is
+   * now built with the current release (no catalog check either).
    */
   private withoutStale(check: GuidePatchCheck): GuidePatchCheck[] {
     if (check.remeasure === undefined || !this.remeasureSuperseded(check.guideId)) return [check];
-    if (check.outcome === undefined) return [];
+    if (check.outcome === undefined || !this.catalogNeeded(check.guideId)) return [];
     return [{ guideId: check.guideId, outcome: check.outcome, checkedAt: check.checkedAt }];
+  }
+
+  /** False if the guide was built with the current release: it needs no catalog check. */
+  private catalogNeeded(guideId: string): boolean {
+    return this.builtWith(guideId) !== this.deps.currentReleaseId;
+  }
+
+  /**
+   * `builtWith` of the deps; a damaged stored guide (the store throws) is logged and counts as
+   * unreadable (undefined), so it neither breaks the view nor stops the sweep: its check then
+   * runs and records the error.
+   */
+  private builtWith(guideId: string): string | undefined {
+    try {
+      return this.deps.builtWith(guideId);
+    } catch (error) {
+      this.deps.logger.error("the stored guide could not be read", { guideId, error });
+      return undefined;
+    }
+  }
+
+  /** `remeasure.measuredWith` of the deps, with a damaged stored guide handled as in `builtWith`. */
+  private measuredWith(guideId: string): { pobVersion: string; revision: number } | undefined {
+    const r = this.deps.remeasure;
+    if (r === undefined) return undefined;
+    try {
+      return r.measuredWith(guideId);
+    } catch (error) {
+      this.deps.logger.error("the stored guide could not be read", { guideId, error });
+      return undefined;
+    }
   }
 
   /**
@@ -110,7 +142,7 @@ export class GuideSweeper {
   private remeasureSuperseded(guideId: string): boolean {
     const r = this.deps.remeasure;
     if (r === undefined) return false;
-    const measured = r.measuredWith(guideId);
+    const measured = this.measuredWith(guideId);
     return measured !== undefined && samePobVersion(measured.pobVersion, r.pobVersion);
   }
 
@@ -153,7 +185,7 @@ export class GuideSweeper {
         if (plan.catalog === "run" || plan.remeasure === "run") {
           await this.check(guideId, plan);
         } else if (check?.remeasure !== undefined && this.remeasureSuperseded(guideId)) {
-          this.clearRemeasure(guideId, plan);
+          this.clearRemeasure(check, plan);
         }
       }
     } catch (error) {
@@ -164,7 +196,7 @@ export class GuideSweeper {
 
   private plan(guideId: string, stored: GuidePatchCheck | undefined, force: boolean): Plan {
     // A guide built with the current release needs no catalog check.
-    const catalogNeeded = this.deps.builtWith(guideId) !== this.deps.currentReleaseId;
+    const catalogNeeded = this.catalogNeeded(guideId);
     const remeasureNeeded = this.needsRemeasure(guideId);
     return {
       catalog: !catalogNeeded
@@ -200,13 +232,16 @@ export class GuideSweeper {
     this.deps.save(guideId, toReleaseId, outcome, checkedAt, remeasure);
   }
 
-  /** Deletes a superseded re-measurement; the row goes when it holds no catalog check either. */
-  private clearRemeasure(guideId: string, plan: Plan): void {
+  /**
+   * Deletes a superseded re-measurement; the row goes when it holds no catalog check either.
+   * Nothing was checked, so the time of the kept catalog check stays.
+   */
+  private clearRemeasure(check: GuidePatchCheck, plan: Plan): void {
     const toReleaseId = this.deps.currentReleaseId;
     if (plan.catalog === "keep") {
-      this.deps.save(guideId, toReleaseId, undefined, this.deps.now().toISOString(), null);
+      this.deps.save(check.guideId, toReleaseId, undefined, check.checkedAt, null);
     } else {
-      this.deps.remove(guideId, toReleaseId);
+      this.deps.remove(check.guideId, toReleaseId);
     }
   }
 
@@ -236,7 +271,7 @@ export class GuideSweeper {
   private needsRemeasure(guideId: string): boolean {
     const r = this.deps.remeasure;
     if (r === undefined) return false;
-    const measured = r.measuredWith(guideId);
+    const measured = this.measuredWith(guideId);
     return measured === undefined || !samePobVersion(measured.pobVersion, r.pobVersion);
   }
 
@@ -264,7 +299,7 @@ export class GuideSweeper {
       attempt.pobVersion !== undefined &&
       samePobVersion(attempt.pobVersion, r.pobVersion) &&
       attempt.settingsVersion === r.settingsVersion &&
-      attempt.revision === r.measuredWith(guideId)?.revision
+      attempt.revision === this.measuredWith(guideId)?.revision
     );
   }
 
@@ -272,7 +307,7 @@ export class GuideSweeper {
   private async remeasure(guideId: string): Promise<RemeasureOutcome | undefined> {
     const r = this.deps.remeasure;
     if (r === undefined) throw new Error("remeasure called without a remeasure port");
-    const revision = r.measuredWith(guideId)?.revision;
+    const revision = this.measuredWith(guideId)?.revision;
     const attempt = {
       pobVersion: r.pobVersion,
       settingsVersion: r.settingsVersion,
