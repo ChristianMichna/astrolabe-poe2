@@ -147,6 +147,8 @@ fehlschlägt. Kein Rückfall auf ein älteres Release, wenn das neueste nachträ
 
 **Marktpreise und Crafting-Simulator** (F-14): Der Installer bringt `config/crafting` und `config/economy` mit; `AppDirs` nennt die Pfade, `startServices` reicht sie an den Server (`craftConfigPath`, `economy`). Damit gibt es in der App `craft_simulate` und `economy_price`; Preise kommen nur von poe.ninja (identifizierbarer User-Agent aus `config/economy`), Cache und Preisbücher liegen in `<userData>/economy/`. `economy.enabled` in `config/desktop/desktop.json` schaltet die Preise ab; dann bleiben Crafting-Kosten „unkalibriert“. Beim Start wird nichts abgerufen, die Abfrage passiert erst, wenn ein Lauf eine Liga nennt.
 
+**Synergie-Kandidaten** (F-26, ADR-0008): Der Installer bringt `config/synergy` mit; `AppDirs.synergyConfigPath` zeigt auf `config/synergy/candidates.json`, und `startServices` reicht den Pfad als `synergyConfigPath` an den Server. Damit liefert `synergy_lookup` in der App Kandidaten aus `packages/synergy`, sofern das Daten-Release einen Mechanik-Index hat. Ist die Datei unlesbar oder ungültig, startet der Server nicht und die App zeigt den Fehler.
+
 ## Updates, Release und Selbsttest (F-09)
 
 - **Auto-Update:** Jeder Push auf `main`, der die App berührt, baut in `desktop.yml` den

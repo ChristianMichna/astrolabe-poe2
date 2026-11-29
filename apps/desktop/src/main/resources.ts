@@ -23,6 +23,8 @@ export interface AppDirs {
   readonly optimizerConfigPath: string;
   /** Crafting simulator settings (`config/crafting/sim.json`). */
   readonly craftConfigPath: string;
+  /** Synergy candidate search settings (`config/synergy/candidates.json`). */
+  readonly synergyConfigPath: string;
   /** Economy settings and item map (`config/economy`). */
   readonly economyConfigPath: string;
   readonly economyItemMapPath: string;
@@ -69,6 +71,7 @@ export function resolveAppDirs(opts: {
       : join(root, "apps", "calc", "lua", "worker.lua"),
     optimizerConfigPath: join(root, "config", "optimizer", "tree.json"),
     craftConfigPath: join(root, "config", "crafting", "sim.json"),
+    synergyConfigPath: join(root, "config", "synergy", "candidates.json"),
     economyConfigPath: join(root, "config", "economy", "economy.json"),
     economyItemMapPath: join(root, "config", "economy", "item-map.json"),
     economyCacheDir: join(opts.userData, "economy"),

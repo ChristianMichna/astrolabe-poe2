@@ -206,6 +206,7 @@ async function boot(): Promise<void> {
       releasesDir: dirs.downloadedReleasesDir,
       exampleGuidesDir: dirs.exampleGuidesDir,
       craftConfigPath: dirs.craftConfigPath,
+      synergyConfigPath: dirs.synergyConfigPath,
       ...(config.economy.enabled
         ? {
             economy: {
