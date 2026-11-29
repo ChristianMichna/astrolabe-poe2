@@ -112,8 +112,9 @@ export class SynergyStore {
    */
   replaceMeasurements(runId: string, measurements: readonly SynergyMeasurement[]): void {
     const valid = measurements.map((m) => SynergyMeasurement.parse(m));
+    // A plain insert: two measurements of one candidate and profile are an error, not "last wins".
     const insert = this.db.prepare(
-      "INSERT INTO synergy_measurements (run_id, candidate_id, calc_profile, measurement) VALUES (?, ?, ?, ?) ON CONFLICT (run_id, candidate_id, calc_profile) DO UPDATE SET measurement = excluded.measurement",
+      "INSERT INTO synergy_measurements (run_id, candidate_id, calc_profile, measurement) VALUES (?, ?, ?, ?)",
     );
     this.db.exec("BEGIN IMMEDIATE");
     try {

@@ -170,7 +170,21 @@ export class SynergyService {
       refs,
     };
     const notes = this.deps.store.listNotes(this.deps.catalog.dataReleaseId);
-    return { status: "ok", candidates: this.generate(source, index.index, input, build, notes) };
+    let generated: SynergyCandidate[];
+    try {
+      generated = this.generate(source, index.index, input, build, notes);
+    } catch (error) {
+      // The lookup's advice (narrow the filter) does not fit a scan that already names the build.
+      if (error instanceof ForgeError && error.code === "invalid_request") {
+        throw new Error(
+          "The build matches more synergy candidates than the candidate search allows (maxCandidates in config/synergy/candidates.json)",
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+    // The source is outside input: the promise of the port is kept here, not trusted.
+    return { status: "ok", candidates: generated.filter((c) => c.pobSupport !== "none") };
   }
 
   /** Candidates from the source, checked against the contract and G1 like any outside input. */

@@ -430,10 +430,12 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
   Filter einzuschränken. Andere Fehler der Quelle bleiben interne Fehler.
 - **Synergie-Messung in S7** (`SynergyPort` aus `packages/agents`): Mit
   `synergyDiscoveryConfigPath` (`--synergy-discovery-config`, Standard
-  `config/synergy/discovery.json`, vor jedem Schreiben gelesen) bekommt der Lauf den Port.
+  `config/synergy/discovery.json`, vor jedem Schreiben gelesen) bekommt der Lauf den Port. Urteile
+  nennen die Datei als `config/synergy/<Dateiname>`, nie den Installationspfad.
   `SynergyService.candidatesFor` liefert die Kandidaten zu den Entitäten des Zielbuilds ohne
-  reine Hinweise (`pobSupport: none`), oder `unavailable` mit Grund ohne Index bzw. Quelle.
-  `SynergyStore.replaceMeasurements` ersetzt die Messungen des Laufs in einer Transaktion. Nach
+  reine Hinweise (`pobSupport: none`, auch wenn die Quelle sie liefert), oder `unavailable` mit Grund ohne Index bzw. Quelle.
+  `SynergyStore.replaceMeasurements` ersetzt die Messungen des Laufs in einer Transaktion; doppelte Messungen
+  (Kandidat und Profil) sind ein Fehler. Nach
   einem Redo von S5 zeigt `synergy_lookup` bis zur nächsten S7-Messung noch die alten Messungen.
 - Offen: ein Weg für Claude, Notizen einzureichen (Vertrag hat bisher nur `synergy.lookup`), ein
   Feld in `SynergyLookupOutput` für unvollständige Notizen (heute nur im Status),

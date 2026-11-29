@@ -476,7 +476,9 @@ async function synergySourceOf(options: StartOptions): Promise<SynergyCandidateS
 }
 
 /** Longest config path a verdict may name (contract `decidedBy.config`). */
-const MAX_CONFIG_NAME = 200;
+const MAX_CONFIG_NAME = 200; // SynergyMeasurement.decidedBy.config in packages/contracts
+/** Folder the discovery config is named under in verdicts, wherever the app keeps it. */
+const DISCOVERY_CONFIG_DIR = "config/synergy";
 
 /**
  * Thresholds of the S7 synergy scan; absent without a path. Read before anything is written, so a
@@ -497,8 +499,22 @@ async function discoveryOf(options: StartOptions): Promise<SynergyPort["discover
   }
   return {
     config: config.data,
-    configPath: path.length <= MAX_CONFIG_NAME ? path : basename(path),
+    configPath: discoveryConfigName(path),
   };
+}
+
+/**
+ * The name verdicts give the config: its file under config/synergy, never the install path
+ * (which holds the user's folder names and differs per machine).
+ */
+export function discoveryConfigName(path: string): string {
+  const name = `${DISCOVERY_CONFIG_DIR}/${basename(path)}`;
+  if (name.length > MAX_CONFIG_NAME) {
+    throw new Error(
+      `Synergy discovery config name ${name} is longer than ${MAX_CONFIG_NAME} characters`,
+    );
+  }
+  return name;
 }
 
 /** The synergy port of the S7 scan: candidates from the lookup service, measurements into the store. */
