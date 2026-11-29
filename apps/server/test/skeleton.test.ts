@@ -4,6 +4,7 @@ import {
   ArchetypeCandidate,
   BuildRequest,
   BuildState,
+  PriorityConfig,
   SkillProfile,
 } from "@astrolabe/contracts/build";
 import { CatalogShard } from "@astrolabe/contracts/catalog";
@@ -63,6 +64,7 @@ function setup(
     calc?: { calculate: unknown; getResult: unknown };
     respec?: { maxRespecs: number; maxRefund: number; metric: string };
     settings?: Partial<SkeletonSettings>;
+    priorities?: PriorityConfig;
   } = {},
 ) {
   const optimize = vi.fn<(input: TreeOptimizeInput) => Promise<never>>(() =>
@@ -107,6 +109,7 @@ function setup(
       ...(extra.respec === undefined ? {} : { respec: extra.respec }),
     },
     ...(extra.minion === undefined ? {} : { minion: extra.minion }),
+    ...(extra.priorities === undefined ? {} : { priorities: extra.priorities }),
     logger,
     optimize,
     optimizeStages: optimizeStages as never,
@@ -323,6 +326,64 @@ describe("PobSkeleton", () => {
       await expect(
         skeleton.evaluate({ request: REQUEST, profile, candidate: cand }),
       ).rejects.toThrow(/reported no FullDPS/);
+    });
+  });
+
+  describe("target build priorities", () => {
+    const optimized = {
+      allocated: ["FixN1"],
+      feasible: true,
+      violations: [],
+      failedEvaluationCount: 0,
+      failedEvaluations: [],
+      stoppedBy: "budget_spent",
+    };
+    // Fixture sliders over fantasy metric names; the weights come from the positions only.
+    const priorities = PriorityConfig.parse({
+      version: "fixture-1",
+      sliders: [
+        { id: "a", label: "A", description: "Raises FullDPS.", metrics: { FullDPS: 1 }, default: 100 },
+        { id: "b", label: "B", description: "Raises FixEHP.", metrics: { FixEHP: 1 }, default: 0 },
+      ],
+    });
+    const request = (p: Record<string, number>) =>
+      ({ ...REQUEST, preferences: { ...REQUEST.preferences, priorities: p } }) as typeof REQUEST;
+    const state = BuildState.parse({
+      classId: "FixClassA",
+      level: 20,
+      tree: { allocated: [] },
+      skills: [],
+      items: [],
+    });
+
+    it("weighs the skeleton (S3) and target (S5) searches with the player's sliders", async () => {
+      const { skeleton, optimize } = setup(optimized, undefined, catalog, {}, { priorities });
+      await skeleton.evaluate({ request: request({ a: 25, b: 100 }), profile, candidate: cand });
+      expect(optimize.mock.calls[0]?.[0].objective).toEqual({
+        weights: { FullDPS: 0.25, FixEHP: 1 },
+        floors: {},
+      });
+      await skeleton.optimizeTree({
+        request: request({ b: 50 }),
+        profile,
+        candidate: cand,
+        state,
+        passivePoints: 3,
+      });
+      expect(optimize.mock.calls.at(-1)?.[0].objective.weights).toEqual({ FixEHP: 1 });
+    });
+
+    it("keeps the configured weights without positions", async () => {
+      const { skeleton, optimize } = setup(optimized, undefined, catalog, {}, { priorities });
+      await skeleton.evaluate({ request: REQUEST, profile, candidate: cand });
+      expect(optimize.mock.calls[0]?.[0].objective.weights).toEqual({ FullDPS: 1 });
+    });
+
+    it("fails visibly for positions the server has no sliders for", async () => {
+      const { skeleton } = setup(optimized);
+      await expect(
+        skeleton.evaluate({ request: request({ a: 10 }), profile, candidate: cand }),
+      ).rejects.toThrow(/no priority sliders/);
     });
   });
 

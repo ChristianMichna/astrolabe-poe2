@@ -2,6 +2,7 @@
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
   "promptVersion": "forge-prompts-6",
+  "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
   "attributes": [

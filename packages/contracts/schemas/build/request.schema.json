@@ -99,11 +99,23 @@
             "maxLength": 256,
             "description": "Classification id defined by the data release (not a fixed enum)"
           }
+        },
+        "priorities": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
         }
       },
       "required": [
         "focus",
-        "pace",
         "complexityTolerance"
       ]
     },

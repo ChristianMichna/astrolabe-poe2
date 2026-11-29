@@ -11,6 +11,8 @@ import { GuidePatchCheckPanel } from "./GuidePatchCheck";
 import { useMcpReach } from "../api/claude-status";
 import { ClaudeConnectionStatus } from "./ClaudeConnectionStatus";
 import { RunStatusPanel } from "./RunStatusPanel";
+import { PrioritySliders } from "../intake/PrioritySliders";
+import { defaultPriorities, prioritySharesPercent } from "../intake/priorities";
 
 const RUN_KEY = "astrolabe.activeRunId";
 
@@ -136,7 +138,6 @@ function Planner({
 }
 
 type Focus = BuildRequest["preferences"]["focus"];
-type Pace = BuildRequest["preferences"]["pace"];
 type Level = BuildRequest["preferences"]["complexityTolerance"];
 
 function IntakeForm({
@@ -148,7 +149,7 @@ function IntakeForm({
 }) {
   const [idea, setIdea] = useState("");
   const [focus, setFocus] = useState<Focus>("allround");
-  const [pace, setPace] = useState<Pace>("balanced");
+  const [priorities, setPriorities] = useState(defaultPriorities);
   const [complexity, setComplexity] = useState<Level>("medium");
   const [leveling, setLeveling] = useState(intake.defaults.leveling);
   const [endgame, setEndgame] = useState(intake.defaults.endgame);
@@ -169,9 +170,9 @@ function IntakeForm({
       preferences: {
         playstyleTags: [],
         focus,
-        pace,
         complexityTolerance: complexity,
         defenceLayers: [],
+        priorities,
       },
       exclusions: [],
     };
@@ -219,16 +220,6 @@ function IntakeForm({
             ]}
           />
           <Select
-            label="Pace"
-            value={pace}
-            onChange={setPace}
-            options={[
-              ["tanky", "Tanky"],
-              ["balanced", "Balanced"],
-              ["fast", "Fast"],
-            ]}
-          />
-          <Select
             label="Complexity"
             value={complexity}
             onChange={setComplexity}
@@ -239,6 +230,7 @@ function IntakeForm({
             ]}
           />
         </div>
+        <PrioritySliders value={priorities} onChange={setPriorities} />
         <div className="intake__row">
           <Select
             label="Leveling budget"
@@ -271,7 +263,12 @@ function IntakeForm({
           </Callout>
         ) : null}
         <div>
-          <Button type="submit" variant="primary" busy={busy} disabled={idea.trim().length < 3}>
+          <Button
+            type="submit"
+            variant="primary"
+            busy={busy}
+            disabled={idea.trim().length < 3 || prioritySharesPercent(priorities) === undefined}
+          >
             Create run
           </Button>
         </div>

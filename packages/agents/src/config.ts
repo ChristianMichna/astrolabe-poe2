@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GuideSpec, specRubricGaps } from "./guide-spec.js";
 import { ResearchConfig } from "./research-config.js";
 import { QualityRubric } from "./quality/rubric.js";
-import { BudgetTierId } from "@astrolabe/contracts/build";
+import { BudgetTierId, PriorityConfig } from "@astrolabe/contracts/build";
 import { CalcProfileId } from "@astrolabe/contracts/common";
 import { CRITIC_ISSUE_KINDS } from "./critic-kinds.js";
 
@@ -18,6 +18,12 @@ export const StageConfig = z
      * changes this file.
      */
     supportGemKinds: z.array(z.string().min(1)).min(1),
+    /**
+     * File with the target build sliders (`PriorityConfig`), next to this config; the loader
+     * reads it into `priorities`. Absent: requests with slider positions are refused.
+     */
+    prioritiesFile: z.string().min(1).optional(),
+    priorities: PriorityConfig.optional(),
     /**
      * Builds whose main skill is a gem of one of `skillKinds` (the gem `kind` of the data release; the tag `minion` is on skills that deal their own damage too) take
      * their damage from PoB's minion outputs: the stat names in `statMap` are replaced for the

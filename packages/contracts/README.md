@@ -196,6 +196,15 @@ die mit dem Slot getauscht werden; ohne `candidate.item` leert die nächste Stuf
 ein solcher Eintrag hat nie gemessene Deltas; `notMeasured` zählt vorsortierte, nicht gemessene
 Kandidaten.
 
+Seit 0.38.0 trägt `BuildRequest.preferences` die Slider-Stellungen des Zielbuilds
+(`priorities`, `Priorities`: Slider-ID → ganze Zahl 0–100, leer = konfiguriertes Ziel,
+sonst mindestens ein Slider über 0). Welche Slider es gibt, steht versioniert in
+`config/agents/priorities.json` (`PriorityConfig`, JSON-Schema
+`build/priority-config`): je Slider Label, Beschreibung, Startstellung und die
+PoB-Ausgaben, die er gewichtet. Slider gewichten nur, was PoB misst; sie sind nie selbst
+eine Zahl im Guide. `preferences.pace` ist seitdem optional (vom Formular nicht mehr
+erfragt, gespeicherte Anfragen bleiben lesbar).
+
 ## Befehle
 
 ```bash

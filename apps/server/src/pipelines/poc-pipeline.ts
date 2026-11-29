@@ -107,13 +107,14 @@ export function createPocPipeline(config: PocPipelineConfig): Pipeline {
 
   const requestContext = (ctx: PipelineContext): JsonValue => {
     const r = ctx.run.request;
+    const { pace, ...preferences } = r.preferences;
     return {
       dataReleaseId: r.dataReleaseId,
       skillIdea: r.skillIdea,
       mainSkillId: r.mainSkillId ?? null,
       mode: r.mode,
       budget: r.budget,
-      preferences: r.preferences,
+      preferences: pace === undefined ? preferences : { ...preferences, pace },
       notes: r.notes ?? null,
     };
   };
