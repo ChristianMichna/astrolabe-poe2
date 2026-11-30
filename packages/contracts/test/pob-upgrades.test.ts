@@ -94,7 +94,13 @@ const view = {
       },
     ],
     skipped: [
-      { slot: "Ring 2", uniqueId: "fixture-ring", name: "Fixture Band", reason: "No help." },
+      {
+        slot: "Ring 2",
+        uniqueId: "fixture-ring",
+        name: "Fixture Band",
+        code: "no-longer-helps",
+        reason: "No help.",
+      },
     ],
   },
 };

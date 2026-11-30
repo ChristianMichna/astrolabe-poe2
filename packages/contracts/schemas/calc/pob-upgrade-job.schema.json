@@ -2173,6 +2173,17 @@
                             "type": "string",
                             "minLength": 1
                           },
+                          "variant": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "no-longer-helps",
+                              "opens-weakness"
+                            ]
+                          },
                           "reason": {
                             "type": "string",
                             "minLength": 1
@@ -2182,6 +2193,7 @@
                           "slot",
                           "uniqueId",
                           "name",
+                          "code",
                           "reason"
                         ]
                       }

@@ -245,6 +245,8 @@ export const PobUpgradeView = z
             slot: z.string().min(1),
             uniqueId: UniqueItemId,
             name: z.string().min(1),
+            variant: z.string().min(1).optional(),
+            code: z.enum(["no-longer-helps", "opens-weakness"]),
             reason: z.string().min(1),
           }),
         ),
@@ -262,7 +264,7 @@ export const PobUpgradeView = z
       source.dataReleaseId === v.dataReleaseId &&
       source.calcProfile === v.calcProfile;
     const covers = (stats: Record<string, number>, path: (string | number)[]) => {
-      const missing = metrics.filter((m) => stats[m] === undefined);
+      const missing = metrics.filter((m) => !Object.hasOwn(stats, m));
       if (missing.length > 0) issue(path, `missing weighted or guard stats: ${missing.join(", ")}`);
     };
     covers(v.base.stats, ["base", "stats"]);
