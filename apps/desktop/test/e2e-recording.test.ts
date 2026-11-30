@@ -81,9 +81,19 @@ describe("replay", () => {
     expect(log).toEqual(['submit t0 {"a":1}', "intervene chooseVariant", 'submit t1 {"b":2}']);
   });
 
-  it("fails with both names when the run asks for another task than was recorded", async () => {
+  it("fails when the run asks for a task that has no unused answer in the recording", async () => {
     const { port } = fakeApp(["S0.skill", "S2.candidate"]);
-    await expect(replay(port, recording)).rejects.toThrow(/S1\.profile.*S2\.candidate/);
+    await expect(replay(port, recording)).rejects.toThrow(/S2\.candidate.*no unused answer/);
+  });
+
+  it("answers independent tasks that the run hands out in another order than recorded", async () => {
+    const { port, log } = fakeApp(["S1.profile", "S0.skill"]);
+    const result = await replay(port, recording);
+    expect(result.submitted).toBe(2);
+    expect(log.filter((l) => l.startsWith("submit"))).toEqual([
+      'submit t0 {"b":2}',
+      'submit t1 {"a":1}',
+    ]);
   });
 
   it("fails when a recorded answer is rejected now, naming the findings", async () => {
