@@ -100,7 +100,12 @@ export async function keywordEntities(
       if (id === undefined) unknownMarks.add(mark.keywordId.trim());
       else if (mark.form.trim() !== "") forms.get(id)?.add(mark.form.trim());
     }
-    return plain.replace(/\s+/g, " ").trim();
+    // Line breaks separate the definition's paragraphs and stay; other runs of white space shrink.
+    return plain
+      .split(/\r?\n/)
+      .map((line) => line.replace(/\s+/g, " ").trim())
+      .filter((line) => line !== "")
+      .join("\n");
   };
   const definitions = new Map(complete.map((k) => [k.id, collect(k.definition)]));
   if (has(MARKED_TEXT_TABLE))
