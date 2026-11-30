@@ -3,6 +3,7 @@
 appId: app.astrolabe.desktop
 productName: Astrolabe
 copyright: Astrolabe. Fan project, not affiliated with Grinding Gear Games.
+afterPack: ./scripts/prune-tree-art.mjs
 directories:
   output: release
   buildResources: build
@@ -29,12 +30,17 @@ extraResources:
       - "!spec/**"
       - "!runtime-win32.zip"
       - "!**/*.zst"
-      # ... except the node icon sheets of the passive tree, which the tree view cuts its pictures from,
-      # and the group background sheets, which hold the node frames (together about 22 MB over all tree
-      # versions, ADR-0009).
+      # ... except the passive tree art the tree view draws (ADR-0009): node icon sheets, group
+      # background sheets (node frames), the class and ascendancy backgrounds, the background tile,
+      # the glow under notables and the connection pictures. afterPack (scripts/prune-tree-art.mjs)
+      # drops these again for every tree version but the newest, which leaves about 62 MB.
       - "src/TreeData/*/skills_*_BC1.dds.zst"
       - "src/TreeData/*/group-background_*.dds.zst"
+      - "src/TreeData/*/ascendancy-background_*.dds.zst"
+      - "src/TreeData/*/background_*.dds.zst"
+      - "src/TreeData/*/mastery-active-effect_*.dds.zst"
       - "!**/*.png"
+      - "src/TreeData/*/*_orbit_*0.png"
       - "!**/*.jpg"
   - { from: ../calc/lua, to: calc-lua }
   - { from: ../../config/calc, to: config/calc }

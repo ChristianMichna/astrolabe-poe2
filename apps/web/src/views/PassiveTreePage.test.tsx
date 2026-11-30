@@ -3,11 +3,12 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { PassiveTreeData } from "@astrolabe/contracts/guide";
 import type * as Ui from "@astrolabe/ui";
 import fixture from "../fixtures/passive-tree.json";
-import { loadPassiveTree, loadTreeIconSheet } from "../api/guides";
+import { loadPassiveTree, loadTreeBackdrop, loadTreeIconSheet } from "../api/guides";
 import { PassiveTreePage } from "./PassiveTreePage";
 
 interface SeenProps {
   iconSheet?: unknown;
+  backdrop?: { main: unknown; ascendancy: unknown };
   provenance: { dataRelease: string };
   timeline: { steps: { nodeId: string }[] };
 }
@@ -20,9 +21,16 @@ vi.mock("@astrolabe/ui", async (original) => ({
     return <div data-testid="tree" />;
   },
 }));
-vi.mock("../api/guides", () => ({ loadPassiveTree: vi.fn(), loadTreeIconSheet: vi.fn() }));
+vi.mock("../api/guides", () => ({
+  loadPassiveTree: vi.fn(),
+  loadTreeIconSheet: vi.fn(),
+  loadTreeBackdrop: vi.fn(),
+}));
 const tree = vi.mocked(loadPassiveTree);
 const icons = vi.mocked(loadTreeIconSheet);
+const backdrops = vi.mocked(loadTreeBackdrop);
+const art = { main: { tag: "main" }, ascendancy: { tag: "asc" } };
+const backdrop = { ...art, bitmaps: [] } as never;
 
 afterEach(() => {
   cleanup();
@@ -39,6 +47,7 @@ describe("PassiveTreePage", () => {
     await screen.findByTestId("tree");
     expect(tree).not.toHaveBeenCalled();
     expect(icons).not.toHaveBeenCalled();
+    expect(backdrops).not.toHaveBeenCalled();
     expect(seen.at(-1)?.iconSheet).toBeUndefined();
     expect(seen.at(-1)?.provenance.dataRelease).toBe(fixture.dataRelease);
     expect(screen.queryByText(/Grinding Gear Games/)).toBeNull();
@@ -59,8 +68,11 @@ describe("PassiveTreePage", () => {
     } as unknown as PassiveTreeData;
     tree.mockResolvedValue(running);
     icons.mockResolvedValue(sheet);
+    backdrops.mockResolvedValue(backdrop);
     render(<PassiveTreePage />);
     await waitFor(() => expect(seen.at(-1)?.iconSheet).toBe(sheet));
+    await waitFor(() => expect(seen.at(-1)?.backdrop).toEqual(art));
+    expect(backdrops).toHaveBeenCalledWith(fixture.ascendancy.id, expect.any(AbortSignal));
     expect(seen.at(-1)?.provenance.dataRelease).toBe("poe2-9.9.9+r9");
     const steps = seen.at(-1)?.timeline.steps.map((x) => x.nodeId) ?? [];
     expect(steps.length).toBeGreaterThan(0);
@@ -78,8 +90,14 @@ describe("PassiveTreePage", () => {
       skipped: [],
     } as unknown as PassiveTreeData);
     icons.mockRejectedValue(new Error("The server answered HTTP 502 for the icon image."));
+    backdrops.mockRejectedValue(new Error("The server answered HTTP 503 for the tree backdrop."));
     render(<PassiveTreePage />);
     expect(await screen.findByText("Node pictures are not available")).toBeTruthy();
     expect(screen.getByText(/HTTP 502/)).toBeTruthy();
+    expect(
+      await screen.findByText("Tree connections and background are not available"),
+    ).toBeTruthy();
+    expect(screen.getByText(/HTTP 503/)).toBeTruthy();
+    expect(seen.at(-1)?.backdrop).toBeUndefined();
   });
 });

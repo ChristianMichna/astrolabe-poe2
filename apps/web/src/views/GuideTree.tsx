@@ -2,9 +2,14 @@ import { useMemo } from "react";
 import { Callout, Panel, PassiveTree, buildTimeline, buildTreeView } from "@astrolabe/ui";
 import type { GuideView, PassiveTreeData } from "@astrolabe/contracts/guide";
 import type { TreeIconSheet } from "@astrolabe/ui";
-import { loadPassiveTree, loadTreeIconSheet } from "../api/guides";
+import {
+  loadPassiveTree,
+  loadTreeBackdrop,
+  loadTreeIconSheet,
+  type LoadedTreeBackdrop,
+} from "../api/guides";
 import { useLoaded } from "../api/use-loaded";
-import { useReleasedImage } from "./use-released-image";
+import { useReleasedImage, useReleasedImages } from "./use-released-image";
 import { nameOf } from "../guide/RichTextView";
 import { treeStageInputs } from "../guide/tree-stages";
 import { SectionComments } from "./SectionComments";
@@ -27,33 +32,56 @@ interface LoadedTreeData {
   readonly data: PassiveTreeData;
   /** Absent when the pictures could not be loaded; `iconsProblem` says why. */
   readonly iconSheet?: TreeIconSheet;
+  /** Connections and background; absent when they could not be loaded (`backdropProblem` says why). */
+  readonly backdrop?: LoadedTreeBackdrop;
   readonly iconsProblem?: string;
+  readonly backdropProblem?: string;
 }
 
-/** The tree comes first; its pictures are an extra whose failure is shown, not hidden. */
-async function loadTreeWithIcons(signal: AbortSignal): Promise<LoadedTreeData> {
+const problemOf = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
+/**
+ * The tree comes first; its pictures are an extra whose failure is shown, not hidden. The node
+ * pictures and the backdrop load side by side. When both fail (as outside the desktop app), one
+ * notice says so: the icons' problem, whose "plain shapes" covers the plain lines too.
+ */
+async function loadTreeWithArt(signal: AbortSignal, ascendancyId: string): Promise<LoadedTreeData> {
   const data = await loadPassiveTree(signal);
-  try {
-    return { data, iconSheet: await loadTreeIconSheet(signal) };
-  } catch (error) {
-    if (signal.aborted) throw error;
-    return {
-      data,
-      iconsProblem: error instanceof Error ? error.message : "The icons could not be loaded.",
-    };
+  const [icons, backdrop] = await Promise.allSettled([
+    loadTreeIconSheet(signal),
+    loadTreeBackdrop(ascendancyId, signal),
+  ]);
+  if (signal.aborted) {
+    const image = icons.status === "fulfilled" ? icons.value.image : undefined;
+    if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
+    if (backdrop.status === "fulfilled") for (const b of backdrop.value.bitmaps) b.close();
+    throw new DOMException("Aborted", "AbortError");
   }
+  return {
+    data,
+    ...(icons.status === "fulfilled"
+      ? { iconSheet: icons.value }
+      : { iconsProblem: problemOf(icons.reason, "The icons could not be loaded.") }),
+    ...(backdrop.status === "fulfilled"
+      ? { backdrop: backdrop.value }
+      : { backdropProblem: problemOf(backdrop.reason, "The backdrop could not be loaded.") }),
+  };
 }
 
 function TreeBody({
   view,
   data,
   iconSheet,
+  backdrop,
   iconsProblem,
+  backdropProblem,
   stageIndex,
   onStageChange,
 }: { view: GuideView } & LoadedTreeData & StageProps) {
-  // The window owns the picture; it is released when the tree goes away or another one arrives.
+  // The window owns the pictures; they are released when the tree goes away or others arrive.
   useReleasedImage(iconSheet?.image);
+  useReleasedImages(backdrop?.bitmaps);
   const { guide } = view;
   const ascendancyId = guide.summary.ascendancyId;
   const prepared = useMemo(() => {
@@ -90,10 +118,17 @@ function TreeBody({
         <Callout tone="warning" title="Node pictures are not available">
           {iconsProblem} The tree is drawn with plain shapes.
         </Callout>
+      ) : backdropProblem !== undefined ? (
+        <Callout tone="warning" title="Tree connections and background are not available">
+          {backdropProblem} The connections are drawn as plain lines.
+        </Callout>
       ) : null}
       <PassiveTree
         view={prepared.main}
         {...(iconSheet === undefined ? {} : { iconSheet })}
+        {...(backdrop === undefined
+          ? {}
+          : { backdrop: { main: backdrop.main, ascendancy: backdrop.ascendancy } })}
         ascendancy={{
           name: nameOf(view, { kind: "ascendancy", id: ascendancyId }) ?? ascendancyId,
           view: prepared.ascendancy,
@@ -127,7 +162,11 @@ export function TreeSection({ view, stageIndex, onStageChange }: { view: GuideVi
 }
 
 function LoadedTree({ view, stageIndex, onStageChange }: { view: GuideView } & StageProps) {
-  const loaded = useLoaded(loadTreeWithIcons, view.catalogReleaseId);
+  const ascendancyId = view.guide.summary.ascendancyId;
+  const loaded = useLoaded(
+    (signal) => loadTreeWithArt(signal, ascendancyId),
+    `${view.catalogReleaseId}/${ascendancyId}`,
+  );
   return (
     <Panel title="Passive tree" kicker="By stage">
       {loaded.status === "loading" ? <p role="status">Loading tree data…</p> : null}

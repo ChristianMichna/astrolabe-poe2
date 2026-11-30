@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import type { TreeCamera, TreeHighlight, TreeIconSheet, TreeRenderer } from "./renderer";
+import type {
+  TreeBackdropArt,
+  TreeCamera,
+  TreeHighlight,
+  TreeIconSheet,
+  TreeRenderer,
+} from "./renderer";
 import type { PassiveTreeView } from "./tree-model";
 
 export interface TreeCanvasHandle {
@@ -20,6 +26,8 @@ export interface TreeCanvasProps {
   readonly bezel?: boolean;
   /** Pictures for the larger nodes; the plain shapes show without it. */
   readonly iconSheet?: TreeIconSheet | undefined;
+  /** Path of Building's connections and background; drawn lines without it. */
+  readonly backdrop?: TreeBackdropArt | undefined;
   readonly label: string;
   readonly onHover?: (hit: { id: string; x: number; y: number } | null) => void;
   readonly onSelect?: (id: string | null) => void;
@@ -50,6 +58,7 @@ export const TreeCanvas = forwardRef<TreeCanvasHandle, TreeCanvasProps>(function
     initialFit,
     bezel,
     iconSheet,
+    backdrop,
     label,
     onHover,
     onSelect,
@@ -83,6 +92,7 @@ export const TreeCanvas = forwardRef<TreeCanvasHandle, TreeCanvasProps>(function
           view,
           ...(bezel !== undefined ? { bezel } : {}),
           ...(iconSheet !== undefined ? { iconSheet } : {}),
+          ...(backdrop !== undefined ? { backdrop } : {}),
           onHover: (hit) => callbacks.current.onHover?.(hit),
           onSelect: (id) => callbacks.current.onSelect?.(id),
           onCamera: (camera) => callbacks.current.onCamera?.(camera),
@@ -117,7 +127,7 @@ export const TreeCanvas = forwardRef<TreeCanvasHandle, TreeCanvasProps>(function
       rendererRef.current = null;
       renderer?.destroy();
     };
-  }, [view, bezel, iconSheet]);
+  }, [view, bezel, iconSheet, backdrop]);
 
   useEffect(() => {
     rendererRef.current?.setHighlight(highlight);

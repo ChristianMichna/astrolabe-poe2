@@ -21,3 +21,21 @@ export function useReleasedImage(
     };
   }, [image]);
 }
+
+/**
+ * `useReleasedImage` for a set of pictures loaded together (the tree backdrop): closes them all
+ * once the component stops showing that set. Pass the same array while the set is shown.
+ */
+export function useReleasedImages(images: readonly ImageBitmap[] | undefined): void {
+  const shown = useRef<typeof images>(undefined);
+  useEffect(() => {
+    shown.current = images;
+    return () => {
+      shown.current = undefined;
+      setTimeout(() => {
+        if (shown.current === images) return;
+        for (const image of images ?? []) image.close();
+      }, 0);
+    };
+  }, [images]);
+}

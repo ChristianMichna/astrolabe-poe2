@@ -5,9 +5,15 @@ import type { PassiveTreeView, TreeIconSheet, TreeTimeline } from "@astrolabe/ui
 import { Callout, PassiveTree, buildTimeline, buildTreeView } from "@astrolabe/ui";
 import { z } from "zod";
 import type { PassiveTreeData } from "@astrolabe/contracts/guide";
-import { loadPassiveTree, loadTreeIconSheet } from "../api/guides";
+import {
+  loadPassiveTree,
+  loadTreeBackdrop,
+  loadTreeIconSheet,
+  type LoadedTreeBackdrop,
+} from "../api/guides";
 import { getDesktopBridge } from "../desktop/bridge";
 import { PageHeader } from "../shell/PageHeader";
+import { useReleasedImages } from "./use-released-image";
 
 // The fixture is generated from a data release by
 // apps/web/scripts/make-tree-fixture.mjs. Geometry and passives are game
@@ -46,6 +52,12 @@ type State =
 type Icons =
   | { status: "none" }
   | { status: "ready"; sheet: TreeIconSheet }
+  | { status: "error"; message: string };
+
+/** Connections and backgrounds of the tree, also from the local server (desktop app only). */
+type Backdrop =
+  | { status: "none" }
+  | { status: "ready"; backdrop: LoadedTreeBackdrop }
   | { status: "error"; message: string };
 
 type Fixture = z.infer<typeof TreeFixture>;
@@ -87,6 +99,8 @@ async function load(server: PassiveTreeData | undefined): Promise<Loaded> {
 export function PassiveTreePage() {
   const [state, setState] = useState<State>({ status: "loading" });
   const [icons, setIcons] = useState<Icons>({ status: "none" });
+  const [backdrop, setBackdrop] = useState<Backdrop>({ status: "none" });
+  useReleasedImages(backdrop.status === "ready" ? backdrop.backdrop.bitmaps : undefined);
   useEffect(() => {
     if (getDesktopBridge() === undefined) {
       load(undefined).then(
@@ -134,6 +148,25 @@ export function PassiveTreePage() {
         });
       },
     );
+    loadFixture()
+      .then((fixture) => loadTreeBackdrop(fixture.ascendancy.id, controller.signal))
+      .then(
+        (loaded) => {
+          if (controller.signal.aborted) {
+            for (const bitmap of loaded.bitmaps) bitmap.close();
+            return;
+          }
+          setBackdrop({ status: "ready", backdrop: loaded });
+        },
+        (error: unknown) => {
+          if (controller.signal.aborted) return;
+          setBackdrop({
+            status: "error",
+            message:
+              error instanceof Error ? error.message : "The tree backdrop could not be loaded.",
+          });
+        },
+      );
     return () => {
       controller.abort();
       // the page owns the picture; it is released when the page goes away
@@ -169,10 +202,23 @@ export function PassiveTreePage() {
           {icons.message} The tree is drawn with plain shapes.
         </Callout>
       ) : null}
+      {backdrop.status === "error" ? (
+        <Callout tone="warning" title="Tree connections and background are not available">
+          {backdrop.message} The connections are drawn as plain lines.
+        </Callout>
+      ) : null}
       {state.status === "ready" ? (
         <PassiveTree
           view={state.data.main}
           {...(icons.status === "ready" ? { iconSheet: icons.sheet } : {})}
+          {...(backdrop.status === "ready"
+            ? {
+                backdrop: {
+                  main: backdrop.backdrop.main,
+                  ascendancy: backdrop.backdrop.ascendancy,
+                },
+              }
+            : {})}
           ascendancy={state.data.ascendancy}
           timeline={state.data.timeline}
           initialStage={1}

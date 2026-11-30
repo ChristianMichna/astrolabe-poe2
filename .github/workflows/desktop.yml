@@ -192,21 +192,32 @@ jobs:
         working-directory: apps/desktop
         shell: bash
         run: pnpm exec electron-builder --win --x64 --publish never -c.extraMetadata.version=${{ steps.version.outputs.version }}
-      - name: Check that the passive tree icon and frame sheets are in the installer
+      - name: Check that the passive tree art is in the installer
         working-directory: apps/desktop
         shell: bash
-        # The packaging filter drops all *.zst and takes the icon and frame sheets back in; without
-        # them the tree shows no node pictures or frames (F-12), so a filter that stopped working
-        # must fail the build.
+        # The packaging filter drops all *.zst and *.png and takes the tree art back in; afterPack
+        # removes it again for the older tree versions. Without it the tree shows no node pictures,
+        # frames, connections or backgrounds (F-12), so a filter or hook that stopped working must
+        # fail the build.
         run: |
-          dir=$(ls -d release/win-unpacked/resources/pob/PathOfBuilding-PoE2/src/TreeData/[0-9]*_[0-9]*/ | sort -V | tail -n 1)
+          base=release/win-unpacked/resources/pob/PathOfBuilding-PoE2/src/TreeData
+          dir=$(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V | tail -n 1)
           echo "tree data folder: $dir"
-          ls "$dir"skills_*_BC1.dds.zst "$dir"group-background_*.dds.zst
-          test "$(ls "$dir"skills_*_BC1.dds.zst | wc -l)" -ge 1
-          test "$(ls "$dir"group-background_*.dds.zst | wc -l)" -ge 1
-          if ls "$dir"*.dds.zst | grep -v -E '/(skills_.*_BC1|group-background_.*)\.dds\.zst$' | grep -q .; then
+          for art in skills_*_BC1.dds.zst group-background_*.dds.zst ascendancy-background_*.dds.zst \
+                     background_*.dds.zst mastery-active-effect_*.dds.zst '*_orbit_*0.png'; do
+            ls "$dir"$art
+            test "$(ls "$dir"$art | wc -l)" -ge 1
+          done
+          if ls "$dir"*.dds.zst | grep -v -E '/(skills_.*_BC1|group-background_.*|ascendancy-background_.*|background_.*|mastery-active-effect_.*)\.dds\.zst$' | grep -q .; then
             echo "other textures were packaged too"; exit 1
           fi
+          others=$(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V | head -n -1)
+          for old in $others; do
+            if ls "$old" | grep -E '\.(dds\.zst|png)$' | grep -q .; then
+              echo "tree art of an older tree version was packaged: $old"; exit 1
+            fi
+          done
+          du -sh "$dir"
       - uses: actions/upload-artifact@v5
         with:
           name: Astrolabe-Setup

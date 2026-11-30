@@ -53,7 +53,9 @@ describe("App", () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: "Credits" })).toBeTruthy();
     expect(
-      screen.getByText(/Item images and passive tree node icons and frames are Graphics ©/),
+      screen.getByText(
+        /Item images and the passive tree art \(node icons and frames, connections and backgrounds\)/,
+      ),
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Credits" }).getAttribute("href")).toBe("#/credits");
     window.location.hash = "";

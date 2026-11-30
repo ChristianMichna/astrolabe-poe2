@@ -10,9 +10,9 @@ export function Credits() {
       <div className="guide-prose credits">
         <h3>Game graphics</h3>
         <p>
-          Item images and passive tree node icons and frames are Graphics © Grinding Gear Games. The
-          item images are taken from the game data when a game data release is built; the node icons
-          and frames come from Path of Building&apos;s data.
+          Item images and the passive tree art (node icons and frames, connections and backgrounds)
+          are Graphics © Grinding Gear Games. The item images are taken from the game data when a
+          game data release is built; the passive tree art comes from Path of Building&apos;s data.
         </p>
         <h3>Path of Building</h3>
         <p>

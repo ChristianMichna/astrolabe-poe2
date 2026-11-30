@@ -473,12 +473,26 @@ automatisch nach einem Patch.
   Dekoder nach Pillow, CC0) mit ihrer eigenen Transparenz; ein PNG) und hält ihn im Speicher. Welcher
   Knoten welchen Rahmen bekommt, folgt PoB: Rahmen je Knotentyp aus `nodeOverlay`, eigene Rahmen der
   Ascendancy-Knoten, fester Rahmen `AscendancyMiddle` am Ascendancy-Start, keiner an Klassenstarts.
-  Im Repository liegen keine Grafiken; der Installer liefert nur diese Sheets (ca. 22 MB über alle
-  Baumversionen) mit. Grafiken © Grinding Gear Games. Ohne PoB-Ordner 404 (`no_icons`), bei einem
+  Im Repository liegen keine Grafiken; der Installer liefert nur die Tree-Grafiken der neuesten
+  Baumversion mit (ADR-0009). Grafiken © Grinding Gear Games. Ohne PoB-Ordner 404 (`no_icons`), bei einem
   Fehler beim Bauen 503 (`icons_unavailable`) mit Eintrag im Log; das Fenster zeigt dann einen
   Hinweis und den Baum mit einfachen Formen. Knoten ohne Symbol im Sheet (z. B. Meisterschaften)
   stehen in `missing`; Rahmen, die kein Sheet enthält, stehen als Warnung im Log, ihre Knoten
   bleiben ohne Rahmen.
+- `GET /api/tree/backdrop.json` (`TreeBackdrop`) und `GET /api/tree/backdrop.png`: was PoB hinter
+  und zwischen den Knoten zeichnet, aus derselben Baumversion: Hintergrundkachel (`Background2`),
+  Ring der Baummitte und sein leuchtender Teil (`BGTree`, `BGTreeActive`), Porträt-Platz der Klasse,
+  Effekt-Grafiken unter Notables und Gruppenmitten (`activeEffectImage`), Aussehen der Verbindungen
+  je Knoten (`connectionArt`) und die Plätze der Ascendancy-Porträts. Aus den Sheets
+  (`dds.ts`: DX10-Texturarrays BC1/BC7 mit Mip-Stufen) wird je Bild die Mip-Stufe gelesen, die zur
+  Zeichengröße passt. `GET /api/tree/backdrop/connector/:look/:state.png` liefert die
+  Verbindungsbilder (`<Aussehen>_orbit_<Zustand>0.png`, Zustände `normal`, `intermediate`,
+  `active`) unverändert, `GET /api/tree/backdrop/ascendancy/:id.png` das Porträt einer Ascendancy
+  (Katalog-ID, URL-kodiert): Der Server liest dafür gestreamt nur die eine Scheibe aus dem großen
+  Porträt-Sheet und hält sie im Speicher. Unbekannte Aussehen, Zustände oder Ascendancies: 404.
+  Ohne PoB-Ordner 404 (`no_backdrop`), bei einem Fehler 503 (`backdrop_unavailable`) mit Log;
+  fehlende Verbindungsbilder stehen in `missing` und als Warnung im Log, fehlt das Standard- oder
+  Ascendancy-Aussehen, scheitert der Aufbau.
 - `GET /api/guides/:guideId/build-file` liefert den Guide als `.build`-Datei des Build Planners
   (F-12): `{ file, omitted }`. Die Spiel-IDs und Namen kommen aus dem geladenen Release
   (`src/export/build-file-resolvers.ts`: Knoten-`gameId`, Slot-`gameId`, Unique-, Ascendancy-

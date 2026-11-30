@@ -28,8 +28,10 @@ Die Grafiken darin sind Spielgrafiken von GGG.
   Symbole sind wie in PoB halb so hell.
 - Der Installer packt nur diese Sheets aus dem PoB-Ordner (zusammen ca. 22 MB über alle
   Baumversionen); der Installer-Job prüft das.
-- Credit einmal: „Node icons © Grinding Gear Games" unter dem Baum und auf der Credits-Seite
-  (Symbole und Rahmen), nicht je Symbol. Keine Logos, kein Anschein offizieller Herkunft.
+- Credit einmal, nicht je Symbol: auf der Credits-Seite (Symbole und Rahmen) und als „Game graphics
+  © Grinding Gear Games" in der Fußzeile jeder Seite. (Ursprünglich auch „Node icons © Grinding
+  Gear Games" unter dem Baum; am 30.11.2026 auf Vorgabe aus dem Projekt-Chat auf die Credits-Seite
+  gelegt, siehe Erweiterung unten.) Keine Logos, kein Anschein offizieller Herkunft.
 - Fehlt ein Sheet oder ein Rahmen, zeigt das Fenster einen Hinweis bzw. der Server loggt eine
   Warnung; kein Ersatzbild.
 
@@ -60,11 +62,17 @@ bestätigt). Die Freigabe der Originalgrafiken vom 28.11.2026 gilt für alle Gra
   (PoE2-Baumdaten haben keine eigenen Gruppenhintergründe). Aus den Sheets wird die Mip-Stufe
   gelesen, die passt; es wird nichts hochskaliert.
 - Verbindungen: Die geraden Verbindungsbilder (`<Aussehen>_orbit_<Zustand>0.png`) liefert der
-  Server unverändert aus. Bögen biegt das Fenster aus demselben Streifen, statt PoBs Viertelbögen je
-  Orbit zu laden; die Bögen dort sind derselbe Streifen gebogen, so bleiben es neun kleine Bilder
-  statt etwa 165 MB Grafikspeicher.
+  Server unverändert aus. Bögen biegt das Fenster aus demselben Streifen, statt PoBs eigene
+  Bogenbilder je Orbit (`<Aussehen>Orbit1..9<Zustand>`, bis etwa 1333 px im Quadrat) zu laden. Das
+  ist eine Annäherung: Linienbild und Zustandsfarben stimmen, die Zeichnung der Bogenbilder kann im
+  Detail abweichen. Dafür bleiben es neun kleine Bilder statt etwa 165 MB Grafikspeicher.
 - Ascendancy-Porträts liegen in einem 42-MB-Sheet; der Server liest daraus nur die Scheibe der
   gefragten Ascendancy (gestreamt) und hält das Ergebnis im Speicher.
-- Der Installer packt die zusätzlichen Sheets und Verbindungsbilder mit (zusammen etwa 58 MB).
-- Credit wird zu „passive tree art © Grinding Gear Games" (Symbole, Rahmen, Verbindungen,
-  Hintergründe), weiterhin einmal unter dem Baum und auf der Credits-Seite.
+- Der Installer packt die zusätzlichen Sheets und Verbindungsbilder mit, aber nur noch für die
+  neueste Baumversion: Der Server liest nur `TreeData/<neueste Version>`, ein afterPack-Schritt
+  (`apps/desktop/scripts/prune-tree-art.mjs`) entfernt die Grafiken der älteren Versionen wieder.
+  Zusammen mit Symbolen und Rahmen sind das etwa 62 MB (bei PoB v0.23.1); über alle Versionen wären
+  es etwa 245 MB. Der Installer-Job prüft beides.
+- Credit: Die Credits-Seite nennt die Tree-Grafiken („passive tree art": Symbole, Rahmen,
+  Verbindungen, Hintergründe) als Graphics © Grinding Gear Games, dazu der Hinweis „Game graphics
+  © Grinding Gear Games" in der Fußzeile jeder Seite; nicht unter jedem Baum.

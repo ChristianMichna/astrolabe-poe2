@@ -25,6 +25,7 @@ import {
   collectCalcIds,
   GuideView,
   PassiveTreeData,
+  TreeBackdrop,
   TreeIconAtlas,
   PublishedGuide,
 } from "@astrolabe/contracts/guide";
@@ -32,9 +33,14 @@ import { guideToBuildFile, guideToMarkdown } from "@astrolabe/exporters";
 import { buildCommentsView } from "../guides/comments.js";
 import type { RunRecord } from "../engine/run-record.js";
 import { buildGuideView, carryOverOf } from "../guides/guide-view.js";
-import { withCatalogIds } from "../tree-icons/catalog-ids.js";
+import {
+  pobAscendancyNames,
+  withCatalogBackdrop,
+  withCatalogIds,
+} from "../tree-icons/catalog-ids.js";
 import type { BuiltIconAtlas } from "../tree-icons/atlas.js";
-import type { TreeIconSource } from "../tree-icons/source.js";
+import type { BuiltBackdrop } from "../tree-icons/backdrop.js";
+import type { TreeBackdropSource, TreeIconSource } from "../tree-icons/source.js";
 import { buildCandidateView } from "../runs/candidate-view.js";
 import { buildPassiveTreeData } from "../guides/tree-data.js";
 import { arrangeGuideList } from "../guides/guide-list.js";
@@ -81,6 +87,8 @@ export interface AppOptions extends ForgeMcpDeps {
   guideSweep?: GuideSweeper;
   /** Node icons for the passive tree (`/api/tree/icons.json` and `.png`); absent = the routes answer 404. */
   treeIcons?: TreeIconSource;
+  /** What is drawn behind and between the tree's nodes (`/api/tree/backdrop*`); absent = 404. */
+  treeBackdrop?: TreeBackdropSource;
   /** The stored guide with this id (see `RunStore.findGuide`), unvalidated; enables the guide and `.build` routes. */
   findGuide?: (guideId: string) => unknown;
   /**
@@ -334,6 +342,106 @@ export function createApp(options: AppOptions): FastifyInstance {
     withIconAtlas(reply, (atlas) =>
       reply.type("image/png").header("cache-control", "private, max-age=3600").send(atlas.png),
     ),
+  );
+
+  // The backdrop is an extra like the icons: a failure says why and the tree is drawn without it.
+  let backdropIndex: TreeBackdrop | undefined;
+  let ascendancyNames: Map<string, string> | undefined;
+  const noBackdrop = (reply: FastifyReply) =>
+    reply.code(404).send({
+      error: {
+        code: "no_backdrop",
+        message: "This server has no Path of Building folder for the tree backdrop.",
+      },
+    });
+  const backdropFailed = (reply: FastifyReply, error: unknown, what: string) => {
+    logger.error("tree backdrop failed", { error, what });
+    return reply.code(503).send({
+      error: { code: "backdrop_unavailable", message: `The ${what} could not be built.` },
+    });
+  };
+  const withBackdrop = async (
+    reply: FastifyReply,
+    send: (built: BuiltBackdrop, index: TreeBackdrop, source: TreeBackdropSource) => unknown,
+  ): Promise<unknown> => {
+    const source = options.treeBackdrop;
+    if (source === undefined) return noBackdrop(reply);
+    let built: BuiltBackdrop;
+    try {
+      built = await source.backdrop();
+      if (backdropIndex === undefined && built.index.missing.length > 0) {
+        // what is missing is not drawn; the rest is
+        logger.warn("tree backdrop pictures missing", { pictures: built.index.missing });
+      }
+      if (backdropIndex === undefined) {
+        const { backdrop, unmatched } = withCatalogBackdrop(built, options.catalog);
+        if (unmatched.nodes.length > 0 || unmatched.ascendancies.length > 0) {
+          // PoB knows them, the catalog of the running release does not: they are not drawn
+          logger.warn("tree backdrop entries without a catalog entity", { ...unmatched });
+        }
+        backdropIndex = TreeBackdrop.parse(backdrop);
+      }
+    } catch (error) {
+      return backdropFailed(reply, error, "passive tree backdrop");
+    }
+    return send(built, backdropIndex, source);
+  };
+  const picture = (reply: FastifyReply, png: Buffer) =>
+    reply.type("image/png").header("cache-control", "private, max-age=3600").send(png);
+  app.get("/api/tree/backdrop.json", (_request, reply) =>
+    withBackdrop(reply, (_built, index) => index),
+  );
+  app.get("/api/tree/backdrop.png", (_request, reply) =>
+    withBackdrop(reply, (built) => picture(reply, built.png)),
+  );
+  /** `<name>.png` of a picture route, or undefined. */
+  const pngName = (params: unknown, key: string): string | undefined => {
+    const value = (params as Record<string, unknown> | undefined)?.[key];
+    return typeof value === "string" && value.endsWith(".png") ? value.slice(0, -4) : undefined;
+  };
+  const notFound = (reply: FastifyReply, code: string, message: string) =>
+    reply.code(404).send({ error: { code, message } });
+  app.get("/api/tree/backdrop/connector/:look/:state", (request, reply) =>
+    withBackdrop(reply, async (built, _index, source) => {
+      const { look } = z.object({ look: z.string() }).parse(request.params);
+      const state = pngName(request.params, "state");
+      // looked up in the list the backdrop built, never used as a path
+      const files = Object.hasOwn(built.connectorFiles, look)
+        ? built.connectorFiles[look]
+        : undefined;
+      const file =
+        files !== undefined && state !== undefined && Object.hasOwn(files, state)
+          ? files[state as keyof typeof files]
+          : undefined;
+      if (file === undefined) {
+        return notFound(reply, "no_connector", "The tree has no such connector picture.");
+      }
+      try {
+        return picture(reply, await source.connector(file));
+      } catch (error) {
+        return backdropFailed(reply, error, "connector picture");
+      }
+    }),
+  );
+  app.get("/api/tree/backdrop/ascendancy/:portrait", (request, reply) =>
+    withBackdrop(reply, async (built, _index, source) => {
+      const id = pngName(request.params, "portrait");
+      ascendancyNames ??= pobAscendancyNames(built, options.catalog);
+      // looked up by catalog id, never used as a path
+      const name = id === undefined ? undefined : ascendancyNames.get(id);
+      const image =
+        name !== undefined && Object.hasOwn(built.portraits, name)
+          ? built.portraits[name]
+          : undefined;
+      if (image === undefined) {
+        return notFound(reply, "no_portrait", "The tree has no portrait for this ascendancy.");
+      }
+      try {
+        return picture(reply, await source.portrait(image));
+      } catch (error) {
+        return backdropFailed(reply, error, "ascendancy portrait");
+      }
+    }),
   );
 
   app.get("/api/guides/:guideId/comments", async (request) => {

@@ -34,5 +34,6 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}", "reference/**/*.test.ts"],
+    setupFiles: ["src/test-setup.ts"],
   },
 }));
