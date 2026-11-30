@@ -111,7 +111,7 @@ const plan = await optimizeProgression({
      216 → 283 s. Der Lauf endet am Rechenbudget (`maxEvaluations` 2000,
      `truncated`, `exchangeStoppedBy: "evaluation_budget"`).
 6. Progression: `optimizeProgression` ordnet einen Ziel-Tree in verschachtelte
-   Stufen (jede Stufe ⊇ vorherige, damit ohne Respec), je Stufe mit eigener
+   Stufen (jede Stufe ⊇ vorherige, damit ohne Respec; ein Respec nur mit `respec`-Regel), je Stufe mit eigener
    Zielfunktion möglich; die Stufe nutzt ihre Punkte immer voll aus.
 
 ## Tempo: Kandidaten als kleine Änderung des Suchbaums

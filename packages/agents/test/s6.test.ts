@@ -229,4 +229,19 @@ describe("S6 stages", () => {
       ["late", respecDeclined],
     ]);
   });
+
+  it("tells Claude which nodes a respecced stage refunds", () => {
+    const stages = [tree("early", ["a"]), { ...tree("late", ["b"]), respecs: ["a"] }];
+    const spec = notesTask(
+      { run: { request: {} }, result: () => undefined, catalog: {} } as never,
+      config,
+      s6,
+      stages as ProgressionStageTree[],
+    );
+    const context = spec.context as { stages: { key: string; respecs?: string[] }[] };
+    expect(context.stages.map((s) => [s.key, s.respecs])).toEqual([
+      ["early", []],
+      ["late", ["a"]],
+    ]);
+  });
 });

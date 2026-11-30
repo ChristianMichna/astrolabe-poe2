@@ -141,6 +141,22 @@ export function StageNumbers({ stage, view }: { stage: ProgressionStage; view: G
           />
         )}
       </StatGrid>
+      {stage.respecs.length === 0 ? null : (
+        // An accepted respec has no cost figure; the player still needs to see which points go.
+        <Callout tone="info" title="Respec at the start of this stage">
+          <p>
+            Refund {stage.respecs.length} passive point{stage.respecs.length === 1 ? "" : "s"} and
+            take the tree of this stage:
+          </p>
+          <ul className="stage-respec__list">
+            {stage.respecs.map((id) => (
+              <li key={id}>
+                <EntityMention view={view} entity={{ kind: "passiveNode", id }} />
+              </li>
+            ))}
+          </ul>
+        </Callout>
+      )}
       {stage.respecSkipped === undefined ? null : (
         // The stage stays nested without the check; it must not read as checked.
         <Callout tone="warning" title="Respec check could not be calculated for this stage">

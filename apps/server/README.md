@@ -325,8 +325,10 @@ unerfüllte Attribut-Anforderung über den Stand ohne Waffe hebt.
 berechnen konnte (`respecSkipped`), landen als Warnung im Log und mit Grund im Feld
 `respecSkipped` ihrer Stufe (gespeichertes `S6.stages`-Ergebnis, `ProgressionPlan`, contracts
 0.35.0); Guide-Ansicht und Markdown-Export zeigen es an der Stufe. Nennt der Optimierer eine
-unbekannte Stufe, schlägt der Job sichtbar fehl. `maxRespecs` bleibt 0, bis Respec-Kosten
-gemessen werden (das Schema lehnt mehr ab, weil G6 jeden Respec ohne Kosten ablehnt).
+unbekannte Stufe, schlägt der Job sichtbar fehl. `maxRespecs` ist 2 (Vorgabe Christian
+30.11.2026): wenige Respecs nur bei großem Gewinn, Kosten werden nicht gemessen. Die
+Entscheidung misst auf der Basis des Ziel-Builds (siehe oben), die Standardconfig ist noch
+nicht mit echtem PoB gemessen (Budget).
 
 ### Abgelehnte Respecs (F-08, contracts 0.40.0)
 
@@ -366,7 +368,7 @@ ihre Stufe (gespeichertes `S6.stages`-Ergebnis, danach `ProgressionPlan`):
   den Messungen nennt der Log-Eintrag „progression measured the re-picks the rule declined" Stufen
   und Anzahl der tatsächlich gelaufenen Messungen.
 
-Solange `maxRespecs` 0 ist, misst der Optimierer keine Neuwahl, und es entsteht kein
+Ist `maxRespecs` 0 (oder fehlt `respec`), misst der Optimierer keine Neuwahl, und es entsteht kein
 `respecDeclined`.
 
 ## Patch-Revalidierung (F-19)

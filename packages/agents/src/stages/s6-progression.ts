@@ -134,7 +134,8 @@ export function notesTask(
         JSON.stringify(
           s6.stages.map((s) => {
             const tree = trees.find((t) => t.key === s.key);
-            // The respec outcome goes along, so the notes can say why the stage stays nested.
+            // The respec outcome goes along, so the notes can say why a stage stays nested or tell
+            // the player to respec (refunded nodes) and why it pays off.
             return {
               key: s.key,
               label: s.label,
@@ -142,6 +143,7 @@ export function notesTask(
               act: s.act,
               levelRange: s.levelRange,
               newNodes: tree?.allocationOrder,
+              respecs: tree?.respecs,
               respecSkipped: tree?.respecSkipped,
               respecDeclined: tree?.respecDeclined,
             };

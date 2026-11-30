@@ -750,6 +750,29 @@ describe("guide page", () => {
     expect((await screen.findAllByText(/Worker timed out\./)).length).toBeGreaterThan(0);
   });
 
+  it("shows the refunded passives of an accepted respec without a cost", async () => {
+    const stage = publishedGuide.progression.stages[0];
+    const guide = {
+      ...publishedGuide,
+      progression: { stages: [{ ...stage, respecs: ["fixture_node_1"] }] },
+    };
+    vi.stubGlobal("fetch", () =>
+      json({
+        ...view,
+        guide,
+        names: { ...view.names, "passiveNode:fixture_node_1": "Fixture Notable" },
+        unresolved: [],
+      }),
+    );
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    const title = await screen.findByText("Respec at the start of this stage");
+    const callout = title.closest(".ef-callout");
+    expect(callout).not.toBeNull();
+    expect(within(callout as HTMLElement).getByText("Fixture Notable")).toBeTruthy();
+    expect(screen.queryByText(/Respec ·/)).toBeNull();
+  });
+
   it("marks a result of another release as outdated and shows the cost of a respec", async () => {
     const stage = publishedGuide.progression.stages[0];
     const guide = {
