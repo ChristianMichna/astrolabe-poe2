@@ -1136,18 +1136,42 @@ methods["tree.reachable"] = function(params)
 		if not node.alloc and node.path and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
 			-- Nodes in the radius of a jewel that allows unconnected allocation
 			-- are allocated alone (PassiveSpec:AllocNode), the path is not.
-			local cost = 0
+			-- `path` is what allocating the node really allocates: the unallocated nodes of PoB's path,
+			-- nearest to the tree first and the node itself last, so a caller can ask for exactly
+			-- that tree (the patch check rejects passives a patch does not name).
+			local path = {}
 			if #node.intuitiveLeapLikesAffecting > 0 then
-				cost = 1
+				path[1] = node
 			else
+				local hasSelf = false
 				for _, pathNode in ipairs(node.path) do
 					if not pathNode.alloc then
-						cost = cost + 1
+						path[#path + 1] = pathNode
+						hasSelf = hasSelf or pathNode == node
 					end
 				end
+				if not hasSelf then
+					path[#path + 1] = node
+				end
+				table.sort(path, function(x, y)
+					if x == node then
+						return false
+					elseif y == node then
+						return true
+					end
+					return (x.pathDist or 0) < (y.pathDist or 0)
+				end)
 			end
-			if cost > 0 then
-				out[#out + 1] = { nodeId = tostring(id), pathCost = cost }
+			if #path > 0 then
+				local ids = {}
+				for i, pathNode in ipairs(path) do
+					ids[i] = tostring(pathNode.id)
+				end
+				out[#out + 1] = {
+					nodeId = tostring(id),
+					pathCost = #path,
+					path = setmetatable(ids, { __jsontype = "array" }),
+				}
 			end
 		end
 	end
