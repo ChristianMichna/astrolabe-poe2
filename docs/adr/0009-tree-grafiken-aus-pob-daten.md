@@ -44,6 +44,27 @@ Die Grafiken darin sind Spielgrafiken von GGG.
 ## Folgen
 
 - Ein PoB-Update mit neuen Baumdaten bringt neue Symbole und Rahmen ohne Code-Änderung.
-- Verbindungstexturen, Gruppen- und Meisterschafts-Hintergründe von PoB sind nicht Teil davon;
-  die Kanten bleiben eigene Linien.
+- ~~Verbindungstexturen, Gruppen- und Meisterschafts-Hintergründe von PoB sind nicht Teil davon;
+  die Kanten bleiben eigene Linien.~~ Erweitert am 30.11.2026, siehe unten.
 - Die Freigabe durch GGG ist wie bei ADR-0007 mündlich über Christian.
+
+## Erweiterung (30.11.2026): Verbindungen und Hintergründe
+
+Christian möchte den Baum „genau wie in Path of Building" (30.11.2026, Auftrag mit den Symbolen
+der kleinen Knoten; die Koordination hat Verbindungen und Hintergründe ausdrücklich als Teil davon
+bestätigt). Die Freigabe der Originalgrafiken vom 28.11.2026 gilt für alle Grafiken des Baums.
+
+- Gleicher Weg wie oben: Der Server baut zur Laufzeit aus `TreeData/<Version>` einen zweiten Index
+  mit Bild (`TreeBackdrop`, contracts 0.48.0, `GET /api/tree/backdrop.json|png`): Hintergrundkachel,
+  Ring der Mitte mit leuchtendem Teil, Effekt-Grafiken unter Notables und Gruppenmitten
+  (PoE2-Baumdaten haben keine eigenen Gruppenhintergründe). Aus den Sheets wird die Mip-Stufe
+  gelesen, die passt; es wird nichts hochskaliert.
+- Verbindungen: Die geraden Verbindungsbilder (`<Aussehen>_orbit_<Zustand>0.png`) liefert der
+  Server unverändert aus. Bögen biegt das Fenster aus demselben Streifen, statt PoBs Viertelbögen je
+  Orbit zu laden; die Bögen dort sind derselbe Streifen gebogen, so bleiben es neun kleine Bilder
+  statt etwa 165 MB Grafikspeicher.
+- Ascendancy-Porträts liegen in einem 42-MB-Sheet; der Server liest daraus nur die Scheibe der
+  gefragten Ascendancy (gestreamt) und hält das Ergebnis im Speicher.
+- Der Installer packt die zusätzlichen Sheets und Verbindungsbilder mit (zusammen etwa 58 MB).
+- Credit wird zu „passive tree art © Grinding Gear Games" (Symbole, Rahmen, Verbindungen,
+  Hintergründe), weiterhin einmal unter dem Baum und auf der Credits-Seite.

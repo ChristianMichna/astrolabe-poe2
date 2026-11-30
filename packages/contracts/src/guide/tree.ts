@@ -106,7 +106,7 @@ export const TreeIconAtlas = z
     }
     const seen = new Set<string>();
     atlas.missing.forEach((id, at) => {
-      if (seen.has(id) || id in atlas.icons) {
+      if (seen.has(id) || Object.hasOwn(atlas.icons, id)) {
         ctx.addIssue({
           code: "custom",
           path: ["missing", at],
@@ -150,17 +150,26 @@ export const TreeConnectorArt = z.object({
 });
 export type TreeConnectorArt = z.infer<typeof TreeConnectorArt>;
 
+/** Names an object already has; a look by such a name would resolve to the object's own members. */
+const RESERVED_NAMES: ReadonlySet<string> = new Set(
+  Object.getOwnPropertyNames(Object.prototype).concat("prototype"),
+);
+
 /** Name of a connector look; it is part of the picture's URL. */
-const ConnectorArtName = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const ConnectorArtName = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,64}$/)
+  .refine((name) => !RESERVED_NAMES.has(name), { message: "reserved name" });
 
 /**
  * What the engine draws behind and between the nodes of the passive tree (server:
  * GET /api/tree/backdrop.json, since 0.48.0): the picture GET /api/tree/backdrop.png with the
  * background tile, the ring around the tree's centre and the node effects; the connector pictures
  * (one URL each, see TreeConnectorImage); and per ascendancy the place of its portrait (the
- * picture is GET /api/tree/backdrop/ascendancy/<ascendancyId>.png). Like the icon atlas it is
- * built from the engine's tree data at run time and is not part of the data release. Sizes in
- * tree units are half extents, as the engine draws them.
+ * picture is GET /api/tree/backdrop/ascendancy/<ascendancyId>.png; the window encodes the id
+ * with encodeURIComponent, the server only looks it up and never uses it as a path). Like the
+ * icon atlas it is built from the engine's tree data at run time and is not part of the data
+ * release. Sizes in tree units are half extents, as the engine draws them.
  */
 export const TreeBackdrop = z
   .object({
@@ -218,7 +227,7 @@ export const TreeBackdrop = z
       }
     }
     const known = (name: string, path: (string | number)[]) => {
-      if (!(name in backdrop.connectors)) {
+      if (!Object.hasOwn(backdrop.connectors, name)) {
         ctx.addIssue({ code: "custom", path, message: `connector look ${name} does not exist` });
       }
     };
@@ -227,5 +236,12 @@ export const TreeBackdrop = z
     for (const [id, name] of Object.entries(backdrop.nodeConnectors)) {
       known(name, ["nodeConnectors", id]);
     }
+    const seen = new Set<string>();
+    backdrop.missing.forEach((name, at) => {
+      if (seen.has(name)) {
+        ctx.addIssue({ code: "custom", path: ["missing", at], message: `${name} is listed twice` });
+      }
+      seen.add(name);
+    });
   });
 export type TreeBackdrop = z.infer<typeof TreeBackdrop>;

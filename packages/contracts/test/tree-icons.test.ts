@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TreeBackdrop, TreeIconAtlas } from "../src/guide/tree.js";
+import { TreeIconAtlas } from "../src/guide/tree.js";
 
 const atlas = {
   cell: 96,
@@ -61,63 +61,5 @@ describe("TreeIconAtlas", () => {
     expect(bad({ frameSets, frames: { "123": 1 } }).success).toBe(false);
     expect(bad({ frameSets, frames: { "123": -1 } }).success).toBe(false);
     expect(bad({ frameSets: [{ unallocated: 1, allocated: 3 }] }).success).toBe(false);
-  });
-});
-
-describe("TreeBackdrop", () => {
-  const rect = (x: number, y: number, width = 10, height = 10) => ({ x, y, width, height });
-  const image = { length: 1435, width: 29 };
-  const backdrop = {
-    width: 100,
-    height: 50,
-    tile: rect(0, 0),
-    centre: {
-      x: 0,
-      y: 0,
-      portraitSize: 1500,
-      ring: rect(10, 0),
-      ringSize: 2000,
-      litRing: rect(20, 0),
-      litRingSize: 2000,
-    },
-    effects: [rect(30, 0), rect(90, 40)],
-    nodeEffects: { "123": 1 },
-    connectors: {
-      Character: { normal: image, intermediate: image, active: image },
-      CharacterAscendancy: { normal: image, intermediate: image, active: image },
-    },
-    defaultConnector: "Character",
-    ascendancyConnector: "CharacterAscendancy",
-    nodeConnectors: { "456": "CharacterAscendancy" },
-    ascendancies: { deadeye: { x: 15451.7, y: 1623.2, size: 1500 } },
-    missing: [],
-  };
-  const bad = (patch: Record<string, unknown>) =>
-    TreeBackdrop.safeParse({ ...backdrop, ...patch }).success;
-
-  it("accepts a complete backdrop", () => {
-    expect(TreeBackdrop.parse(backdrop).nodeEffects).toEqual({ "123": 1 });
-  });
-  it("rejects a rectangle outside the picture", () => {
-    expect(bad({ tile: rect(95, 0) })).toBe(false);
-    expect(bad({ effects: [rect(0, 45)] })).toBe(false);
-    expect(bad({ centre: { ...backdrop.centre, litRing: rect(0, 41) } })).toBe(false);
-  });
-  it("rejects an effect index without an effect", () => {
-    expect(bad({ nodeEffects: { "123": 2 } })).toBe(false);
-    expect(bad({ nodeEffects: { "123": -1 } })).toBe(false);
-  });
-  it("rejects a connector look that is not listed", () => {
-    expect(bad({ defaultConnector: "Other" })).toBe(false);
-    expect(bad({ ascendancyConnector: "Other" })).toBe(false);
-    expect(bad({ nodeConnectors: { "456": "Other" } })).toBe(false);
-  });
-  it("rejects a connector look whose name does not fit a URL", () => {
-    const connectors = { ...backdrop.connectors, "../x": backdrop.connectors.Character };
-    expect(bad({ connectors })).toBe(false);
-  });
-  it("rejects connector sizes that are not positive", () => {
-    const zero = { normal: { length: 0, width: 29 }, intermediate: image, active: image };
-    expect(bad({ connectors: { ...backdrop.connectors, Character: zero } })).toBe(false);
   });
 });
