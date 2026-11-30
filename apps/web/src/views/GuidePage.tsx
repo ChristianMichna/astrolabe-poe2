@@ -8,7 +8,7 @@ import {
   type GuideListView,
   type GuideView,
 } from "@astrolabe/contracts/guide";
-import { CraftingSection, shownWithGear } from "./GuideCrafting";
+import { CraftingSection, gearTitle, craftingPlansOf, shownWithGear } from "./GuideCrafting";
 import { useLoaded } from "../api/use-loaded";
 import { GearSection } from "./GuideGear";
 import { StageBar } from "./StageBar";
@@ -347,9 +347,9 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
     { id: "guide-summary", label: "Overview" },
     { id: "guide-mechanics", label: "How it works" },
     { id: "guide-stages", label: "Leveling to endgame" },
-    { id: "guide-gear", label: guide.crafting.length > 0 ? "Gear and crafting" : "Gear" },
+    { id: "guide-gear", label: gearTitle() },
     // Plans of a gear slot are in the gear view; only the others keep a section of their own.
-    ...(guide.crafting.some((p) => !shownWithGear(p, view))
+    ...(craftingPlansOf(view).some((p) => !shownWithGear(p, view))
       ? [{ id: "guide-crafting", label: "More crafting" }]
       : []),
     { id: "guide-tree", label: "Passive tree" },
@@ -574,7 +574,7 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
             stageTier={stageTier}
           />
         </section>
-        {guide.crafting.some((p) => !shownWithGear(p, view)) ? (
+        {craftingPlansOf(view).some((p) => !shownWithGear(p, view)) ? (
           <section id="guide-crafting" className="guide-section" tabIndex={-1}>
             <CraftingSection view={view} />
           </section>
