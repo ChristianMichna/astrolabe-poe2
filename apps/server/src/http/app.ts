@@ -15,10 +15,13 @@ import {
   POB_IMPORT_MAX_CODE_CHARS,
   PobImportRequest,
   PobImportView,
+  PobUpgradeJobId,
+  PobUpgradeRequest,
 } from "@astrolabe/contracts/calc";
 import { CalcId, CalcProfileId, EntityKind } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
 import { summarizeRunTiming } from "../engine/run-timing.js";
+import type { UpgradeReviewJobs } from "../review/upgrade-jobs.js";
 import { renderRunTelemetry } from "../telemetry-text.js";
 import { UserIntervention } from "@astrolabe/contracts/forge";
 import {
@@ -114,6 +117,13 @@ export interface AppOptions extends ForgeMcpDeps {
    * (`PobCalc.importCode`); absent without PoB, then the import route says so.
    */
   importPobCode?: (code: string, profiles: readonly CalcProfileId[]) => Promise<PobImportView>;
+  /**
+   * Upgrade reviews of pasted Path of Building codes as jobs (F-18); absent without PoB or without
+   * config/review/upgrades.json, then the routes say so.
+   */
+  upgradeReviews?: UpgradeReviewJobs;
+  /** Why `upgradeReviews` is absent although PoB runs (e.g. no review config). */
+  reviewUnavailableReason?: string;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
   findRunByGuide?: (guideId: string) => RunRecord | undefined;
   /** Ids of all stored guides, newest first (see `RunStore.listGuideIds`). */
@@ -143,6 +153,7 @@ const GuideViewQuery = z.object({ revision: z.coerce.number().int().min(0).optio
 
 /** A pasted code is text of at most `POB_IMPORT_MAX_CODE_CHARS` characters (plus the JSON frame). */
 const POB_IMPORT_BODY_LIMIT_BYTES = POB_IMPORT_MAX_CODE_CHARS * 4 + 1024;
+const UpgradeJobParams = z.object({ jobId: PobUpgradeJobId });
 const GuideParams = z.object({ guideId: z.string().min(1).max(200) });
 const CatalogBrowseParams = z.object({ kind: EntityKind, id: z.string().min(1).max(512) });
 const StageParams = GuideParams.extend({ stageKey: z.string().min(1).max(200) });
@@ -724,6 +735,45 @@ export function createApp(options: AppOptions): FastifyInstance {
       );
     }
     return checked.data;
+  });
+
+  // Upgrade paths of a pasted build (F-18): starts a review job; PoB measures for minutes.
+  app.post(
+    "/api/pob/upgrades",
+    { bodyLimit: POB_IMPORT_BODY_LIMIT_BYTES },
+    async (request, reply) => {
+      const { code } = PobUpgradeRequest.parse(request.body);
+      if (options.upgradeReviews === undefined) {
+        throw new ForgeError(
+          "calc_unavailable",
+          options.importPobCode === undefined
+            ? (options.catalogOnlyReason ?? "Upgrade paths need the Path of Building engine.")
+            : (options.reviewUnavailableReason ?? "Upgrade paths are not configured."),
+        );
+      }
+      return reply.code(202).send(options.upgradeReviews.start(code));
+    },
+  );
+
+  // The state of an upgrade review: running with progress, done with the view, or failed.
+  app.get("/api/pob/upgrades/:jobId", async (request, reply) => {
+    const { jobId } = UpgradeJobParams.parse(request.params);
+    if (options.upgradeReviews === undefined) {
+      throw new ForgeError(
+        "calc_unavailable",
+        options.reviewUnavailableReason ?? "Upgrade paths are not available in this app.",
+      );
+    }
+    const job = options.upgradeReviews.get(jobId);
+    if (job === undefined) {
+      return reply.code(404).send({
+        error: {
+          code: "not_found",
+          message: "This review is unknown or too old. Start the review again.",
+        },
+      });
+    }
+    return job;
   });
 
   // The stage's build as Path of Building code: the exact build its numbers were calculated on.
