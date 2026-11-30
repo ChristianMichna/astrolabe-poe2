@@ -99,7 +99,9 @@ unsere Werte nicht unbemerkt verschieben.
   Quellen: `examples/guides/lightning-arrow.json` (Ranger/Deadeye),
   `examples/guides/boneshatter.json` (Warrior/Titan) und
   `evals/reference-builds/skeletal-storm.view.json` (Witch/Infernalist),
-  Daten-Release `poe2-0.5.5.10+r15`.
+  Daten-Release `poe2-0.5.5.10+r15`. Die Beispiel-Guides unter `examples/guides/` wurden am 30.11.
+  auf r19 neu erzeugt (#359); die Builds hier bleiben der eingefrorene r15-Stand, die `note`s im
+  Manifest sagen das.
   - je Guide die 6 Stufen (Akt 1 bis 5, Endgame; Level 12 bis 100) mit dem
     Calc-Profil `mapping`, das Endgame zusätzlich mit `pinnacle` (7 je Guide);
   - je Guide die Gear-Stufen (`gear-<tier>`), also der Endgame-Build mit den

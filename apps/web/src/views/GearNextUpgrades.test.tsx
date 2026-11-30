@@ -91,7 +91,7 @@ const list = NextUpgrades.parse({
       },
       unsupportedLines: ["Fixture line PoB skips"],
       gain: { status: "ok", value: 0.1, source: derived("gear.upgrade-gain") },
-      price: { status: "uncalibrated", reason: "A rare item has no entry in the price book." },
+      price: { status: "uncalibrated", reason: "This item has no entry in the price book." },
       gainPerCost: { status: "uncalibrated", reason: "The gain per cost needs a price." },
     },
     {
@@ -154,7 +154,7 @@ describe("GearNextUpgrades", () => {
     // a missing price stays uncalibrated, and so does the gain per cost
     expect(within(boots).getByText("Fixture Boots Base")).toBeTruthy();
     expect(
-      within(boots).getByText("Uncalibrated: A rare item has no entry in the price book."),
+      within(boots).getByText("Uncalibrated: This item has no entry in the price book."),
     ).toBeTruthy();
     expect(within(boots).getByText("Uncalibrated: The gain per cost needs a price.")).toBeTruthy();
     expect(within(boots).getByRole("note").textContent).toContain("Fixture line PoB skips");
