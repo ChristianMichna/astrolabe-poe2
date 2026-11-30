@@ -48,7 +48,27 @@ import { useDesktopStatus } from "../desktop/useDesktopStatus";
 
 export function GuidePage() {
   const guideId = useGuideId();
+  const desktop = useDesktopStatus();
+  // The list is the start page, so a plain browser (preview, e2e) says why it is empty
+  // instead of showing two failed requests.
+  if (guideId === undefined && desktop.kind === "browser") return <GuideListBrowser />;
   return guideId === undefined ? <GuideList /> : <GuideDetail guideId={guideId} />;
+}
+
+function GuideListBrowser() {
+  return (
+    <div className="page">
+      <PageHeader
+        kicker="Guides"
+        title="Saved guides"
+        subtitle="Guides Claude finished for you on this computer."
+      />
+      <Callout tone="warning" title="Guides need the desktop app">
+        This page runs in a normal browser. Open Astrolabe from its installer or the desktop
+        shortcut to see your saved guides.
+      </Callout>
+    </div>
+  );
 }
 
 function GuideList() {

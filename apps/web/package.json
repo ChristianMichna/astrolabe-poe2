@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Astrolabe frontend (React + Vite): app shell, build overview and design-system gallery on sample data.",
+  "description": "Astrolabe frontend (React + Vite): app shell, guide pages and design-system gallery.",
   "scripts": {
     "dev": "vite",
     "dev:reference": "vite --mode reference --host 127.0.0.1",

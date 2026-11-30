@@ -1,7 +1,7 @@
 # apps/web
 
 Das Frontend von Astrolabe (React + Vite, Komponenten aus `@astrolabe/ui`). Es läuft im Fenster der
-Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit Beispieldaten.
+Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser (Guides und Planung brauchen die Desktop-App).
 
 - Der Browser-Seite fehlt der Zugriffstoken; `/api/*` beantwortet das App-Protokoll der Desktop-Hülle
   und fügt ihn dort hinzu. Die Seite sieht den Token nie.

@@ -52,8 +52,8 @@ Markdown ausgenommen, weil deutsche Tabellen von Hand umbrochen sind).
 Jedes Paket bringt die Skripte `typecheck`, `test` und `build` mit, dann
 greifen `pnpm typecheck|test|build` und die CI automatisch.
 
-`apps/web` ist das Frontend (React + Vite) mit App-Gerüst, Build-Übersicht
-und Design-System-Galerie (`#/design`), vorerst auf Beispieldaten.
+`apps/web` ist das Frontend (React + Vite) mit App-Gerüst, Guide-Seiten
+und Design-System-Galerie (`#/design`, mit Beispieldaten).
 Bausteine, Tokens und Schriften liegen in `packages/ui` (siehe dessen README).
 
 ## CI (GitHub Actions)

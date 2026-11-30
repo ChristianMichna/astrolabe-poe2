@@ -10,10 +10,10 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("opens the guide page by default, without sample data", async () => {
+  it("opens the guide list by default, without sample data", async () => {
     render(<App />);
-    expect(screen.queryByText("Emberweaver")).toBeNull();
-    expect(await screen.findByText("PoB offline")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Saved guides");
+    expect(screen.getByText("Guides need the desktop app")).toBeTruthy();
     expect(screen.queryByText("Sample data", { selector: ".topbar .ef-badge" })).toBeNull();
   });
 
@@ -63,6 +63,8 @@ describe("parseRoute", () => {
     expect(parseRoute("#/design")).toBe("design");
     expect(parseRoute("#/tree")).toBe("tree");
     expect(parseRoute("#/credits")).toBe("credits");
+    expect(parseRoute("#/guide")).toBe("guide");
+    expect(parseRoute("#/guide/abc")).toBe("guide");
     expect(parseRoute("#/unknown")).toBe("guide");
     expect(parseRoute("")).toBe("guide");
   });
