@@ -4,6 +4,7 @@ import { CatalogPage } from "./views/CatalogPage";
 import { Credits } from "./views/Credits";
 import { DesignSystem } from "./views/DesignSystem";
 import { GuidePage } from "./views/GuidePage";
+import { ImportPage } from "./views/ImportPage";
 import { PassiveTreePage } from "./views/PassiveTreePage";
 import { PlanWithClaude } from "./views/PlanWithClaude";
 
@@ -17,6 +18,8 @@ export function App() {
         <DesignSystem />
       ) : route === "tree" ? (
         <PassiveTreePage />
+      ) : route === "import" ? (
+        <ImportPage />
       ) : route === "catalog" ? (
         <CatalogPage />
       ) : route === "plan" ? (

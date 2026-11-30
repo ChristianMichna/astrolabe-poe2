@@ -2764,3 +2764,32 @@ code {
 .catalog__card {
   max-width: 28rem;
 }
+
+/* Import of a build */
+.import-form {
+  display: grid;
+  gap: var(--ef-space-3);
+  max-width: 48rem;
+}
+.import-form__code {
+  background: var(--ef-color-surface-1);
+  border: 1px solid var(--ef-color-line);
+  color: var(--ef-color-text);
+  font: inherit;
+  font-size: var(--ef-text-sm);
+  padding: var(--ef-space-2) var(--ef-space-3);
+  resize: vertical;
+  word-break: break-all;
+}
+.import-form__code:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+}
+.import-result {
+  display: grid;
+  gap: var(--ef-space-4);
+  margin-top: var(--ef-space-4);
+}
+.import-result__list {
+  margin: var(--ef-space-2) 0 0;
+  padding-left: var(--ef-space-5);
+}
