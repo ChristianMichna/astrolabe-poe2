@@ -1,7 +1,7 @@
 # Referenzmuster guter Build-Guides
 
 Stand: 28.11.2026. Grundlage des Guide-Critics (`docs/guide-critic/README.md`)
-und der Rubrik `config/agents/guide-rubric.json` (Version `guide-rubric-3`).
+und der Rubrik `config/agents/guide-rubric.json` (Version `guide-rubric-5`).
 
 **Was hier steht:** Aufbau- und Schreibmuster starker Community-Guides, in
 eigenen Worten zusammengefasst. **Was hier nicht steht:** kein kopierter Text,
@@ -84,7 +84,7 @@ wissen, wie man genau diesen Build spielt, nicht wie das Spiel funktioniert.
 
 Spec-Einträge `audience`, `why-and-what`, `build-pitfalls` (`guide-spec-3`),
 Rubrikfragen `stage-veteran`, `mechanics-gem-why`, `build-pitfalls`,
-`playstyle-veteran` (`guide-rubric-3`).
+`playstyle-veteran` (`guide-rubric-5`).
 
 ## 3. Was schwache Guides falsch machen
 
@@ -118,3 +118,44 @@ stimmen?** Dann ist er generisch.
 
 Diese Muster stecken als Beispiele (`examples`) in den Rubrik-Fragen, damit
 jeder Prüfer, Claude oder ein anderes Modell, dieselbe Messlatte hat.
+
+## 5. Zahlen im Guide-Text (Christian, 30.11.2026)
+
+Christian (30.11.): Die Texte enthielten viel zu viele konkrete Zahlen („tauscht man X ein,
+errechnet sich Y Schaden und Z effektive Trefferpunkte“); ein Spieler im Spielfluss braucht
+Statprioritäten und Entscheidungen, keine Messwerte. Gelesen wurde neben den bekannten Referenzen
+der von Christian genannte Mobalytics-Guide „Martial Artist Monk“ (PoE2, Liga-Starter bis Endgame);
+Maxroll sperrt Bots per robots.txt und wurde nicht abgerufen.
+
+Befund dort: **keine** DPS- oder EHP-Werte im Text. Zahlen sind Schwellen mit Folge („mindestens
+so viel Spirit am Amulett, sonst Herald weglassen“, „Bewegungstempo möglichst hoch“) oder Mod-Zahlen;
+Slot-Notizen folgen immer derselben Reihenfolge: wichtigste Priorität, Zusatzmods mit Zweck,
+günstige Alternative, Auslöser für das Upgrade; Budget-Optionen tragen einen Preishinweis.
+
+Regeln daraus (Spec `readable`, Rubrik `guide-rubric-5`):
+
+- Priorität in Worten (Statrang, Grund, Ersatz), Messwerte nur zum Entscheiden, das Ergebnis dann in
+  Worten („deutlich stärker“, „spielt nur gegen Bosse eine Rolle“).
+- Eine Zahl steht nur, wenn der Spieler wegen ihr anders handelt: Schwelle mit Folge, Anforderung,
+  die knapp verfehlt wird, Kosten, die die Kaufreihenfolge bestimmen.
+- Gemessene Obergrenzen je Textteil (Regeln `*-numbers`, Maß `calcs`); drei Prüffragen
+  (`slot-priorities-in-words`, `tier-readable`, `stage-numbers-decisive`).
+
+## 6. Kürze und Crafting (Christian, 30.11.2026, 22:53)
+
+Christian: Die Guides sind noch viel zu ausführlich; Vorbild ist der Maxroll-Defiler-Guide (PoE1,
+„pure perfection"): auf den Punkt, nur nützliche Informationen, kein Fluff, kein „Hardcore-Number-
+Crunching". Crafting-Ratschläge bleiben vorerst ganz aus den Guides (die Plan-Texte nennen bisher
+nur Exalted Orbs; Tuning folgt nach dem Release). Maxroll sperrt Bots per robots.txt, der Guide wurde
+nicht abgerufen; die Muster stammen aus den gelesenen Mobalytics-/Vulkk-Guides und den früheren Notizen.
+
+Regeln (Spec `concise`, `depth`, `why-and-what`, `craft`; Rubrik `guide-rubric-5`):
+
+- Zuerst die Entscheidung oder Anweisung, der Grund in einem Nebensatz, dann Schluss.
+- Notiz, Tipp, Begründung, Checklistenzeile: ein bis zwei Sätze; FAQ-Antwort höchstens drei.
+- Kein Ankündigungssatz, keine Füllwörter, kein Hinweis darauf, was der Guide gemessen hat oder nicht.
+- Kein Fakt zweimal, schon gar nicht dieselbe Empfehlung in Slot, Tier und FAQ.
+- Gemessene Mindestwörter der Rubrik sind niedrig angesetzt; die Prüffragen `concise-summary` und
+  `concise-gear` prüfen die Kürze.
+- Crafting: ein kurzer Hinweis (fertiges Item, Kauf im Handel); keine Währungsfolgen, keine
+  Erfolgschancen, keine Notbehelfe.

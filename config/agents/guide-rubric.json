@@ -1,6 +1,6 @@
 {
-  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md.",
-  "version": "guide-rubric-3",
+  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md. Version 3 (29.11.2026): veteran questions. Version 4 (30.11.2026, product owner): readability. The guide is read by people during play, so measured results are not a table to recite; `calcs` rules cap the numbers quoted from a calculation per part of the text, and three questions ask whether the text ranks and explains in words and quotes a number only where it decides what the player does next. Version 5 (30.11.2026, product owner): brevity. Notes, tips and answers are one to three plain sentences; minimums are lowered, and crafting advice is out of scope until after the release, so the crafting rules ask for one short overview only.",
+  "version": "guide-rubric-5",
   "rules": [
     {
       "id": "summary-intro-paragraphs",
@@ -17,7 +17,7 @@
       "description": "The introduction says what the build does, how it defends and how it grows.",
       "path": "/summary/introduction",
       "measure": "words",
-      "min": 150,
+      "min": 90,
       "returnTo": "S9.summary"
     },
     {
@@ -26,7 +26,7 @@
       "description": "The strengths are listed.",
       "path": "/summary/strengths",
       "measure": "count",
-      "min": 3,
+      "min": 1,
       "returnTo": "S9.summary"
     },
     {
@@ -35,7 +35,7 @@
       "description": "The weaknesses are listed.",
       "path": "/summary/weaknesses",
       "measure": "count",
-      "min": 2,
+      "min": 1,
       "returnTo": "S9.summary"
     },
     {
@@ -44,7 +44,7 @@
       "description": "The guide closes with a short summary.",
       "path": "/summary/closing",
       "measure": "words",
-      "min": 20,
+      "min": 10,
       "returnTo": "S9.summary"
     },
     {
@@ -53,7 +53,7 @@
       "description": "The explanation of how the build works is more than a statement.",
       "path": "/mechanics/explanation",
       "measure": "words",
-      "min": 80,
+      "min": 40,
       "returnTo": "S9.mechanics"
     },
     {
@@ -89,7 +89,7 @@
       "description": "The rotation is described in words.",
       "path": "/playstyle/rotation",
       "measure": "words",
-      "min": 40,
+      "min": 20,
       "returnTo": "S9.playstyle"
     },
     {
@@ -107,7 +107,7 @@
       "description": "Mapping advice is given.",
       "path": "/playstyle/mapping",
       "measure": "words",
-      "min": 30,
+      "min": 15,
       "returnTo": "S9.playstyle"
     },
     {
@@ -116,7 +116,7 @@
       "description": "Boss advice is given.",
       "path": "/playstyle/bossing",
       "measure": "words",
-      "min": 30,
+      "min": 15,
       "returnTo": "S9.playstyle"
     },
     {
@@ -125,7 +125,7 @@
       "description": "Tips are listed.",
       "path": "/playstyle/tips",
       "measure": "count",
-      "min": 3,
+      "min": 1,
       "returnTo": "S9.playstyle"
     },
     {
@@ -134,7 +134,7 @@
       "description": "Common mistakes are listed.",
       "path": "/playstyle/commonMistakes",
       "measure": "count",
-      "min": 2,
+      "min": 1,
       "returnTo": "S9.playstyle"
     },
     {
@@ -143,7 +143,7 @@
       "description": "The endgame strategy is described.",
       "path": "/atlas/strategy",
       "measure": "words",
-      "min": 40,
+      "min": 20,
       "returnTo": "S9.atlas"
     },
     {
@@ -161,7 +161,7 @@
       "description": "Waystone advice is given.",
       "path": "/atlas/waystoneTips",
       "measure": "count",
-      "min": 2,
+      "min": 1,
       "returnTo": "S9.atlas"
     },
     {
@@ -188,7 +188,7 @@
       "description": "Each answer is more than a one-liner.",
       "path": "/faq/*/answer",
       "measure": "words",
-      "min": 30,
+      "min": 8,
       "returnTo": "S9.faq"
     },
     {
@@ -197,7 +197,7 @@
       "description": "The stage explains what it is for.",
       "path": "/progression/stages/*/guide/intro",
       "measure": "words",
-      "min": 40,
+      "min": 15,
       "returnTo": "detail:stage"
     },
     {
@@ -233,7 +233,7 @@
       "description": "The gear tier is described.",
       "path": "/gear/tiers/*/description",
       "measure": "words",
-      "min": 30,
+      "min": 12,
       "returnTo": "detail:tier"
     },
     {
@@ -242,7 +242,7 @@
       "description": "The slot says why the item fits.",
       "path": "/gear/tiers/*/slots/*/guide/why",
       "measure": "words",
-      "min": 25,
+      "min": 5,
       "returnTo": "detail:slot"
     },
     {
@@ -251,7 +251,7 @@
       "description": "The slot says where to get the item.",
       "path": "/gear/tiers/*/slots/*/guide/whereToGet",
       "measure": "words",
-      "min": 12,
+      "min": 5,
       "returnTo": "detail:slot"
     },
     {
@@ -278,25 +278,97 @@
       "description": "The crafting plan has an overview of its strategy.",
       "path": "/crafting/*/guide/overview",
       "measure": "words",
-      "min": 30,
+      "min": 5,
       "returnTo": "detail:craft"
     },
     {
-      "id": "craft-tips",
-      "section": "crafting",
-      "description": "The crafting plan has tips.",
-      "path": "/crafting/*/guide/tips",
-      "measure": "count",
-      "min": 2,
-      "returnTo": "detail:craft"
+      "id": "summary-numbers",
+      "section": "summary",
+      "description": "The introduction and summary speak in words, not in measured results.",
+      "path": "/summary",
+      "measure": "calcs",
+      "max": 2,
+      "returnTo": "S9.summary"
     },
     {
-      "id": "craft-pitfalls",
+      "id": "mechanics-numbers",
+      "section": "mechanics",
+      "description": "The mechanics are explained in words; a measured value appears only where it decides something.",
+      "path": "/mechanics",
+      "measure": "calcs",
+      "max": 4,
+      "returnTo": "S9.mechanics"
+    },
+    {
+      "id": "playstyle-numbers",
+      "section": "playstyle",
+      "description": "The playstyle is followed by feel and signals, not by measured results.",
+      "path": "/playstyle",
+      "measure": "calcs",
+      "max": 1,
+      "returnTo": "S9.playstyle"
+    },
+    {
+      "id": "atlas-numbers",
+      "section": "atlas",
+      "description": "The endgame advice names priorities and modifiers, not measured results.",
+      "path": "/atlas",
+      "measure": "calcs",
+      "max": 1,
+      "returnTo": "S9.atlas"
+    },
+    {
+      "id": "variants-numbers",
+      "section": "variants",
+      "description": "A variant says what changes and why in words; a measured difference is named at most once.",
+      "path": "/variants/*/explanation",
+      "measure": "calcs",
+      "max": 1,
+      "returnTo": "S9.variants"
+    },
+    {
+      "id": "faq-numbers",
+      "section": "faq",
+      "description": "An answer gives steps, not measured results.",
+      "path": "/faq/*/answer",
+      "measure": "calcs",
+      "max": 1,
+      "returnTo": "S9.faq"
+    },
+    {
+      "id": "stage-numbers",
+      "section": "progression",
+      "description": "A stage quotes a number only where it decides the next step.",
+      "path": "/progression/stages/*/guide",
+      "measure": "calcs",
+      "max": 4,
+      "returnTo": "detail:stage"
+    },
+    {
+      "id": "tier-numbers",
+      "section": "gear",
+      "description": "A gear tier is described by what it wears and what to buy next, not by measured results.",
+      "path": "/gear/tiers/*/description",
+      "measure": "calcs",
+      "max": 2,
+      "returnTo": "detail:tier"
+    },
+    {
+      "id": "slot-numbers",
+      "section": "gear",
+      "description": "A slot ranks what to look for in words; it quotes at most one decisive threshold, never a measured result.",
+      "path": "/gear/tiers/*/slots/*/guide",
+      "measure": "calcs",
+      "max": 2,
+      "returnTo": "detail:slot"
+    },
+    {
+      "id": "craft-numbers",
       "section": "crafting",
-      "description": "The crafting plan names pitfalls.",
-      "path": "/crafting/*/guide/pitfalls",
-      "measure": "count",
-      "min": 1,
+      "description": "A crafting overview is one short note; a measured value appears only where it decides a step.",
+      "path": "/crafting/*/guide",
+      "measure": "calcs",
+      "max": 2,
       "returnTo": "detail:craft"
     }
   ],
@@ -376,18 +448,18 @@
     {
       "id": "craft-followable",
       "section": "crafting",
-      "question": "Do the crafting guides explain the strategy and its pitfalls so that a player can follow them step by step?",
+      "question": "Is the crafting guide kept to a short note that names the finished item and where it is bought, without a currency sequence or probabilities?",
       "returnTo": "detail:craft",
       "examples": [
         {
           "met": true,
-          "text": "Start from a <BaseType> that already has <ModA>, because the plan below depends on it staying in place. Use <CurrencyA> until <ModB> appears; if <ModC> rolls instead, stop and sell the base rather than continue.",
-          "why": "Strategy, order and a clear stop rule for the pitfall."
+          "text": "Look for a <BaseType> with <ModA> and <ModB>; buy it on the trade site.",
+          "why": "Names the finished item and where it comes from."
         },
         {
           "met": false,
-          "text": "Craft the item with currency until it is good.",
-          "why": "No strategy, no order, no pitfall."
+          "text": "Use <CurrencyA> until <ModB> appears, then <CurrencyB>; the chance is low, so keep failed bases as a stopgap.",
+          "why": "Currency sequence, probability and stopgap talk are out of scope."
         }
       ]
     },
@@ -658,6 +730,96 @@
           "met": false,
           "text": "Dodge the big attacks, keep your flasks up and stay mobile.",
           "why": "Advice for every build; a veteran learns nothing."
+        }
+      ]
+    },
+    {
+      "id": "slot-priorities-in-words",
+      "section": "gear",
+      "question": "Does the slot advice rank what to look for in plain words (which stats, in which order, why each matters for this build) and say what to do when a roll is missing, without reciting measured damage, effective hit points or swap results?",
+      "returnTo": "detail:slot",
+      "examples": [
+        {
+          "met": true,
+          "text": "<StatA> comes first because <MainSkill> scales with it; <StatB> second, only to close the <Resistance> gap. A rare without <StatA> is not worth wearing here. If <StatB> is missing, take it from the <OtherSlot> instead.",
+          "why": "A ranking with the reason and a fallback, in words a player can act on in a trade search."
+        },
+        {
+          "met": false,
+          "text": "Swapped into the otherwise unchanged set this item calculates to <Value> damage and <Value> effective hit points, against <Value> and <Value> for the rare.",
+          "why": "Measured results a player cannot use while choosing the next item."
+        }
+      ]
+    },
+    {
+      "id": "tier-readable",
+      "section": "gear",
+      "question": "Does the tier description read like advice from an experienced player: what the character wears, which slot to improve next and why, in words, instead of a list of measured values?",
+      "returnTo": "detail:tier",
+      "examples": [
+        {
+          "met": true,
+          "text": "This tier is built around a crafted <Weapon>; everything else is a cheap rare. Spend the first currency on the <Weapon>, then on the <Armour> for <DefenceLayer>. The rings can wait.",
+          "why": "What is worn, what to buy first and why, with nothing to decode."
+        },
+        {
+          "met": false,
+          "text": "On the finished tree the set calculates to <Value> damage and <Value> effective hit points; without the <Armour> the effective hit points fall from <Value> to <Value>.",
+          "why": "A list of measured results, no decision a player can take from it."
+        }
+      ]
+    },
+    {
+      "id": "stage-numbers-decisive",
+      "section": "progression",
+      "question": "Does the stage quote a number only where it decides what the player does next (a requirement they fall short of, a level or item threshold), and say everything else in words?",
+      "returnTo": "detail:stage",
+      "examples": [
+        {
+          "met": true,
+          "text": "<Gem> needs more <Attribute> than the tree gives here, so wear <Item> from the vendor until the next stage and keep <Gem> unsocketed until then.",
+          "why": "The shortfall is named, with the step that fixes it."
+        },
+        {
+          "met": false,
+          "text": "The stage calculates to <Value> damage, up from <Value>, with <Value> life and <Value> resistance.",
+          "why": "Measured values with no consequence for the player."
+        }
+      ]
+    },
+    {
+      "id": "concise-summary",
+      "section": "summary",
+      "question": "Is the summary short and to the point, with no filler, no repeated facts and no recital of measured values?",
+      "returnTo": "S9.summary",
+      "examples": [
+        {
+          "met": true,
+          "text": "<Skill> hits one pack leader hard and lets the rest die to the aftershock. Defence is <Layer> only; physical spikes are the weak spot. The ascendancy comes late and changes little until then.",
+          "why": "Three short claims, each decides something."
+        },
+        {
+          "met": false,
+          "text": "This build offers a powerful and exciting playstyle that is also very rewarding, and as the calculation shows it reaches a high damage value and a large number of effective hit points.",
+          "why": "Praise and a recital of measured values; nothing a player can act on."
+        }
+      ]
+    },
+    {
+      "id": "concise-gear",
+      "section": "gear",
+      "question": "Are the slot and tier notes one or two plain sentences each, naming the stat priority and the cheap fallback, without repeating the same advice slot after slot?",
+      "returnTo": "detail:slot",
+      "examples": [
+        {
+          "met": true,
+          "text": "<StatA> first, then <StatB> up to the cap, then <StatC>. Any rare with the first two works until you can afford the third.",
+          "why": "Priority, fallback and trigger in two sentences."
+        },
+        {
+          "met": false,
+          "text": "This slot is worth a noticeable share of the defence in the measurement, and the plan asks for the affixes on this piece because they raise the elemental damage of every attack with the bow, which counts in full, as the catalog says.",
+          "why": "Measurement talk and restated catalog text; no priority order."
         }
       ]
     }

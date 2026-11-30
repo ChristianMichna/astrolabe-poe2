@@ -51,10 +51,28 @@ export const RubricRule = z
     description: z.string().min(1).max(300),
     /** JSON pointer into the guide draft; `*` matches every element of an array. */
     path: z.string().regex(/^\/[A-Za-z0-9_/*-]*$/),
-    /** `count`: entries of a list; `words`: words of all text segments below the node. */
-    measure: z.enum(["count", "words"]),
-    min: z.int().positive(),
+    /**
+     * `count`: entries of a list; `words`: words of all text segments below the node; `calcs`:
+     * numbers quoted from a calculation (calc segments) below the node.
+     */
+    measure: z.enum(["count", "words", "calcs"]),
+    /** At least this many (a depth bar). Exactly one of `min` and `max` is set. */
+    min: z.int().positive().optional(),
+    /** At most this many (a readability bar, used for `calcs`: a guide is not a table of results). */
+    max: z.int().nonnegative().optional(),
     returnTo: ReturnTo,
+  })
+  .refine((r) => (r.min === undefined) !== (r.max === undefined), {
+    message: "a rule has either min or max",
+    path: ["min"],
+  })
+  .refine((r) => r.max === undefined || r.measure === "calcs", {
+    message: "max is for calcs only: more words or entries are never a defect",
+    path: ["max"],
+  })
+  .refine((r) => r.min === undefined || r.measure !== "calcs", {
+    message: "calcs are capped by max, not required by min",
+    path: ["min"],
   })
   .refine((r) => DETAIL_PATH[r.returnTo]?.test(r.path) ?? true, {
     message: "a detail task can only be asked about the text it writes",
@@ -155,6 +173,15 @@ export function wordsOf(value: unknown): number {
   return Object.values(o).reduce<number>((n, v) => n + wordsOf(v), 0);
 }
 
+/** Numbers quoted from a calculation (calc segments) below a value. */
+export function calcsOf(value: unknown): number {
+  if (Array.isArray(value)) return value.reduce<number>((n, v) => n + calcsOf(v), 0);
+  if (typeof value !== "object" || value === null) return 0;
+  const o = value as Record<string, unknown>;
+  if (o.type === "calc") return 1;
+  return Object.values(o).reduce<number>((n, v) => n + calcsOf(v), 0);
+}
+
 const countOf = (value: unknown): number =>
   Array.isArray(value) ? value.length : value === undefined || value === null ? 0 : 1;
 
@@ -222,8 +249,14 @@ export function rubricChecks(
     .filter((r) => only === undefined || only(r))
     .flatMap((rule) =>
       matchPath(draft, rule.path).map((m) => {
-        const have = rule.measure === "count" ? countOf(m.value) : wordsOf(m.value);
-        return { rule, pointer: m.pointer, have, met: have >= rule.min, ancestors: m.ancestors };
+        const have =
+          rule.measure === "count"
+            ? countOf(m.value)
+            : rule.measure === "words"
+              ? wordsOf(m.value)
+              : calcsOf(m.value);
+        const met = rule.max === undefined ? have >= (rule.min ?? 0) : have <= rule.max;
+        return { rule, pointer: m.pointer, have, met, ancestors: m.ancestors };
       }),
     );
 }
@@ -242,12 +275,21 @@ export function measureRubric(
     .filter((c) => !c.met)
     .map(({ rule, have, ancestors, pointer }) => {
       const returnTo = returnTarget(rule.returnTo, ancestors, keys);
-      const unit = rule.measure === "count" ? "entries" : "words";
+      const unit =
+        rule.measure === "count"
+          ? "entries"
+          : rule.measure === "words"
+            ? "words"
+            : "quoted numbers";
+      const bar =
+        rule.max === undefined
+          ? `asks for at least ${String(rule.min)}`
+          : `allows at most ${String(rule.max)}; say it in words and priorities instead`;
       return {
         gate: "G7" as const,
         severity: "error" as const,
         code: `rubric-${rule.id}`.slice(0, 64),
-        message: `${rule.description} It has ${String(have)} ${unit}; the guide quality rubric asks for at least ${String(rule.min)}.`,
+        message: `${rule.description} It has ${String(have)} ${unit}; the guide quality rubric ${bar}.`,
         path: pointer,
         ...(returnTo === undefined ? {} : { returnTo }),
       };

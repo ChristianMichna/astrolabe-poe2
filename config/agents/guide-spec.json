@@ -1,24 +1,24 @@
 {
-  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here.",
-  "version": "guide-spec-4",
+  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here. Version 5 (30.11.2026, product owner): the guide is read for decisions during play, not as a table of measurements; see item `readable`. Version 6 (30.11.2026, product owner): item `concise`, short Maxroll-style text and no crafting advice until after the release.",
+  "version": "guide-spec-6",
   "items": [
     {
       "id": "depth",
-      "title": "Depth of a good community guide",
+      "title": "Specific and short",
       "appliesTo": ["S9.*", "S10.quality-*"],
-      "text": "The guide is held to the level of detail of the best community build guides: every section explains what to do, when and why for this build, deep enough that a veteran can play it without outside research. A statement that would fit any build (for example 'get resistances', 'use good gear') is not enough; say which, where it comes from, what it replaces and why."
+      "text": "The model is the best community guides (Maxroll, Mobalytics): short, direct, nothing the reader does not need. Each section says what to do, when and why for this build in as few words as it takes; a statement that would fit any build ('get resistances', 'use good gear') is not enough, and neither is a paragraph that restates what the catalog entry already shows."
     },
     {
       "id": "audience",
       "title": "Written for veterans",
       "appliesTo": ["S9.*", "S6.notes", "S10.quality-*"],
-      "text": "The readers are veterans with many years of Path of Exile experience who want to know how to play this one build: what to equip, what to allocate and what is unusual about it. They already know the general game: how passive trees, supports, defences, recovery, crafting and the endgame work. Never explain general mechanics and never give advice that holds for every build, such as taking the nodes in the order of the table, adding supports when the stage names them, capping resistances, using recovery items or upgrading gear when you can. Spend every sentence on what is specific to this build: what it does differently from similar builds, why each choice beat the obvious alternative, and where the build is fragile."
+      "text": "The readers are veterans with many years of Path of Exile experience who want to know how to play this one build: what to equip, what to allocate and what is unusual about it. Never explain general mechanics and never give advice that holds for every build. Spend every sentence on what is specific to this build: what it does differently from similar builds, why a choice beat the obvious alternative, where the build is fragile."
     },
     {
       "id": "why-and-what",
       "title": "Every instruction with its reason and its specifics",
       "appliesTo": ["S9.*", "S6.notes", "S10.quality-*"],
-      "text": "An instruction without its reason and its specifics is incomplete. 'Use <Skill> from the first pack on' must say which supports it runs with, what each support changes for this skill, why it is used that early and what it replaces. Every gem, support, passive and item recommendation names the effect it has on this build (by catalog entity), the alternative a veteran would expect and why this guide does not take it, and the measured effect by calculation reference wherever one exists. When the context has a field `supports`, it lists every support of the endgame build with the calculation of the build with it and without it, per profile, and the tracked stats it changes: cite both calculations for what the support adds, say plainly when it only changes defence stats (for example the minions' survivability) and what that buys. Prefer one precise, reasoned paragraph over several vague sentences."
+      "text": "Give the reason with every recommendation, in one clause: what the gem, support, node or item does for this build and, where a veteran would expect something else, why this guide does not take it. The measurements exist so that you choose well; they are not the text; say 'clearly stronger', 'barely matters' or 'only helps against bosses'. When the context has a field `supports`, use its with/without calculations to decide what each support adds and say it in words, and say plainly when it only changes defence stats. One precise sentence beats a paragraph."
     },
     {
       "id": "build-pitfalls",
@@ -34,7 +34,7 @@
         "S9.faq",
         "S10.quality-*"
       ],
-      "text": "Find and explain the niche problems of this exact build that even an experienced player runs into, the things a good guide warns about before they hurt: an attribute requirement of a gem or item that the tree and gear barely meet in some stage, spirit or mana that runs short, a resistance or defence gap at a given stage, two items or gems that conflict, a mechanic the calculation does not show. When the context has a field `pressure`, it lists, per stage and gear tier, where the build is short of or barely meets its attributes, spirit, resistances or mana, as pairs of citable stats; then start from it, cite the numbers by calculation reference and explain the cause and the fix. Entries with `withGear` false are progression stages measured on the passive tree without gear: an attribute point there says the tree alone does not cover the requirement, so name the gear of that stage that makes it up (from the gear tables) or the node that would; never call it a shortage of the equipped build. Entries with `withGear` true are gear tiers measured with their items and show real shortages. For each one say when it appears, how the player notices it and how to alleviate it: which node, item line, gem level or swap fixes it and what that costs."
+      "text": "Find and explain the niche problems of this exact build that even an experienced player runs into, the things a good guide warns about before they hurt: an attribute requirement of a gem or item that the tree and gear barely meet in some stage, spirit or mana that runs short, a resistance or defence gap at a given stage, two items or gems that conflict, a mechanic the calculation does not show. When the context has a field `pressure`, it lists, per stage and gear tier, where the build is short of or barely meets its attributes, spirit, resistances or mana, as pairs of citable stats; then start from it and explain the cause and the fix; the shortfall may be quoted by calculation reference, since that number decides what the player does. Entries with `withGear` false are progression stages measured on the passive tree without gear: an attribute point there says the tree alone does not cover the requirement, so name the gear of that stage that makes it up (from the gear tables) or the node that would; never call it a shortage of the equipped build. Entries with `withGear` true are gear tiers measured with their items and show real shortages. For each one say when it appears, how the player notices it and how to alleviate it: which node, item line, gem level or swap fixes it and what that costs."
     },
     {
       "id": "endgame-first",
@@ -44,9 +44,22 @@
     },
     {
       "id": "numbers-by-reference",
-      "title": "Numbers only by reference",
+      "title": "Numbers: by reference, and only when they matter",
       "appliesTo": ["S9.*", "S6.notes", "S7.*", "S8.*"],
-      "text": "Never type a number that describes the game or the build (damage, life, resistances, costs, chances, levels). Reference a calculation result, or say plainly that a value is not available. A price or value you do not have is reported as not known, never estimated."
+      "text": "Never type a number that describes the game or the build (damage, life, resistances, costs, chances, levels). Where a number is worth quoting, reference a calculation result; where a value is not available, say plainly that it is not known. A price or value you do not have is reported as not known, never estimated. Then ask of every number whether the reader needs it: see 'Written to be read in play'."
+    },
+    {
+      "id": "readable",
+      "title": "Written to be read in play",
+      "appliesTo": ["S9.*", "S6.notes", "S7.*", "S8.*"],
+      "text": "The guide is read by a player in the middle of a session who wants to make the next gear or tree decision, not by an auditor. Write advice, rankings and reasons in plain words; rank stats and mods by priority instead of listing measured values. Never recite measured results such as damage, effective hit points or what a swap 'calculates to'; use them only to decide, then say the outcome in words ('clearly stronger', 'only matters against bosses', 'barely changes the clear'). Quote a number only where it decides what the player does next: a threshold with its consequence (an attribute, spirit or resistance requirement that is short, a level, a movement speed or mana line that must be reached, 'without it drop X'), or a cost that decides the order of purchases. A good test: could the player act differently because of this number? If not, leave it out. Per slot the strongest guides answer in this order: the one priority that matters most, the extra mods and what they are for, the cheaper alternative or fallback, and the trigger to upgrade ('as soon as X is affordable'). Name budget options and say plainly when a price is not known. Describe progression by triggers (the item, level or currency that moves the player on), not only by order."
+    },
+    {
+      "id": "concise",
+      "title": "Concise, no fluff",
+      "appliesTo": ["S9.*", "S6.notes"],
+      "text": "Write like the best community guides: lead with the decision or the instruction, give the reason in one clause, stop. A note, tip, reason or checklist line is one or two sentences; an answer is three at most. No introductions that announce what the next sentence says, no filler ('it is worth noting', 'this is why the guide'), no hedging about what the guide did or did not measure, no repetition of a fact the section already states or another section covers. Lists are short: keep the entries that change what the player does, drop the rest. Never describe the same slot, node or support in three places. Crafting advice is out of scope until after the release (Christian, 30.11.): do not describe currency steps, success chances or stopgap versions anywhere in the guide; for a crafted slot say what to look for on the finished item and that it is bought on the trade site, and keep each crafting guide to a single short note.",
+      "rubric": ["concise-summary", "concise-gear"]
     },
     {
       "id": "campaign-respecs",
@@ -78,7 +91,8 @@
         "summary-weaknesses",
         "summary-closing",
         "summary-concrete",
-        "summary-specific"
+        "summary-specific",
+        "summary-numbers"
       ]
     },
     {
@@ -93,7 +107,8 @@
         "mechanics-gem-setups",
         "mechanics-reasons",
         "mechanics-catalog",
-        "mechanics-gem-why"
+        "mechanics-gem-why",
+        "mechanics-numbers"
       ]
     },
     {
@@ -110,7 +125,8 @@
         "playstyle-mistakes",
         "playstyle-followable",
         "playstyle-specific",
-        "playstyle-veteran"
+        "playstyle-veteran",
+        "playstyle-numbers"
       ]
     },
     {
@@ -123,7 +139,8 @@
         "atlas-phases",
         "atlas-waystones",
         "atlas-concrete",
-        "atlas-build-specific"
+        "atlas-build-specific",
+        "atlas-numbers"
       ]
     },
     {
@@ -131,14 +148,14 @@
       "title": "Variants",
       "appliesTo": ["S9.variants"],
       "text": "Each variant says what changes against the main build and why it fits its budget or mode.",
-      "rubric": ["variants-count", "variants-reasoned"]
+      "rubric": ["variants-count", "variants-reasoned", "variants-numbers"]
     },
     {
       "id": "faq",
       "title": "Troubleshooting",
       "appliesTo": ["S9.faq"],
       "text": "Answer real problems of this build with steps the player can take.",
-      "rubric": ["faq-count", "faq-answer-words", "faq-actionable", "build-pitfalls"]
+      "rubric": ["faq-count", "faq-answer-words", "faq-actionable", "build-pitfalls", "faq-numbers"]
     },
     {
       "id": "stage",
@@ -152,7 +169,9 @@
         "stage-gear-notes",
         "stage-concrete",
         "stage-specific",
-        "stage-veteran"
+        "stage-veteran",
+        "stage-numbers",
+        "stage-numbers-decisive"
       ]
     },
     {
@@ -160,21 +179,35 @@
       "title": "A gear budget tier",
       "appliesTo": ["S9.tier-*"],
       "text": "Describe what the character wears at this budget and which slot to improve first when currency arrives. The most expensive tier names the chase items it is built around, what each adds for this build and the order to acquire them.",
-      "rubric": ["tier-description", "gear-upgrade-path", "gear-aspirational"]
+      "rubric": [
+        "tier-description",
+        "gear-upgrade-path",
+        "gear-aspirational",
+        "tier-numbers",
+        "tier-readable"
+      ]
     },
     {
       "id": "slot",
       "title": "A gear slot",
       "appliesTo": ["S9.slot-*"],
       "text": "For this slot give the reason for the item, the modifiers to look for in order of priority, where to get it, acceptable alternatives and how to upgrade.",
-      "rubric": ["slot-why", "slot-where", "slot-stats", "slot-alternatives", "slot-actionable"]
+      "rubric": [
+        "slot-why",
+        "slot-where",
+        "slot-stats",
+        "slot-alternatives",
+        "slot-actionable",
+        "slot-numbers",
+        "slot-priorities-in-words"
+      ]
     },
     {
       "id": "craft",
       "title": "A crafting plan",
       "appliesTo": ["S9.craft-*"],
-      "text": "Explain the strategy so a player can follow it, with the tips and the pitfalls of each important step.",
-      "rubric": ["craft-overview", "craft-tips", "craft-pitfalls", "craft-followable"]
+      "text": "Crafting advice is out of scope for now (Christian, 30.11.). Write one short overview sentence that names the finished item to look for and where it is bought; no currency sequence, no probabilities, no stopgap versions.",
+      "rubric": ["craft-overview", "craft-followable", "craft-numbers"]
     },
     {
       "id": "research",

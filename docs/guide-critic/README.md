@@ -20,7 +20,7 @@ Critic nähert es an durch:
    (`INDEPENDENT_REVIEW` in `packages/agents/src/prompts.ts`).
 2. **Referenzsammlung:** `reference-patterns.md`, Aufbau- und Schreibmuster
    von Maxroll und weiteren Guides in eigenen Worten, ohne Spielfakten.
-3. **Kalibrierte Rubrik:** `config/agents/guide-rubric.json` (`guide-rubric-3`)
+3. **Kalibrierte Rubrik:** `config/agents/guide-rubric.json` (`guide-rubric-5`)
    mit Gut/Schlecht-Beispielen je Frage; die Beispiele gehen mit jeder
    Prüfaufgabe an das Modell.
 4. **Layout-Durchgang:** `layout-checklist.md` auf Screenshots bei 1920, 2560
