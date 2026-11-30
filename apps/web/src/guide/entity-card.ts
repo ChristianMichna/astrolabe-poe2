@@ -7,6 +7,15 @@ import { ENTITY_CARDS } from "./entity-cards-config";
 
 export { ENTITY_CARDS };
 
+/**
+ * What cards are made from: the cards, names and mechanics of a guide view, or of a catalog entry
+ * (the catalog browser has no guide).
+ */
+export type MentionSource = Pick<
+  GuideView,
+  "entities" | "names" | "keywordForms" | "catalogReleaseId"
+>;
+
 /** What a hover card shows: an item slate or the card of another entity. */
 export type MentionCard =
   | { readonly kind: "item"; readonly item: ItemView }
@@ -32,7 +41,7 @@ const label = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
  * server has no card for it (unknown entity, guide of another release): the name then stays plain.
  */
 export function mentionCard(
-  view: GuideView,
+  view: MentionSource,
   ref: { kind: string; id: string },
 ): MentionCard | undefined {
   const key = nameKey(ref);

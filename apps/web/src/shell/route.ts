@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 // Hash routing: the Electron shell loads the build from file://, where
 // path-based routing has no server to fall back on.
 
-export type RouteId = "tree" | "design" | "plan" | "guide" | "credits";
+export type RouteId = "tree" | "design" | "plan" | "guide" | "credits" | "catalog";
 
 export interface NavEntry {
   readonly id: RouteId | "crafting";
@@ -18,6 +18,7 @@ export interface NavEntry {
 export const NAV: readonly NavEntry[] = [
   { id: "plan", label: "Plan", href: "#/plan", desktopOnly: true },
   { id: "guide", label: "Guide", href: "#/guide", desktopOnly: true },
+  { id: "catalog", label: "Catalog", href: "#/catalog", desktopOnly: true },
   { id: "tree", label: "Passive Tree", href: "#/tree" },
   { id: "crafting", label: "Crafting", upcoming: true },
   { id: "design", label: "Design System", href: "#/design" },
@@ -27,6 +28,7 @@ export function parseRoute(hash: string): RouteId {
   if (hash === "#/design") return "design";
   if (hash === "#/tree") return "tree";
   if (hash === "#/plan") return "plan";
+  if (hash === "#/catalog" || hash.startsWith("#/catalog/")) return "catalog";
   if (hash === "#/credits") return "credits";
   // The guide list is the start page; unknown hashes land there too.
   return "guide";
@@ -38,6 +40,15 @@ export function guideIdOf(hash: string): string | undefined {
   if (!hash.startsWith(prefix)) return undefined;
   const id = decodeURIComponent(hash.slice(prefix.length));
   return id === "" ? undefined : id;
+}
+
+/** The entity a `#/catalog/<kind>/<id>` route names; undefined for the plain catalog. */
+export function catalogRefOf(hash: string): { kind: string; id: string } | undefined {
+  const prefix = "#/catalog/";
+  if (!hash.startsWith(prefix)) return undefined;
+  const [kind, ...rest] = hash.slice(prefix.length).split("/");
+  const id = decodeURIComponent(rest.join("/"));
+  return kind === undefined || kind === "" || id === "" ? undefined : { kind, id };
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -60,4 +71,14 @@ export function useGuideId(): string | undefined {
     () => guideIdOf(window.location.hash),
     () => undefined,
   );
+}
+
+/** The catalog entity of the hash route, re-read when the hash changes. */
+export function useCatalogRef(): { kind: string; id: string } | undefined {
+  const hash = useSyncExternalStore(
+    subscribe,
+    () => window.location.hash,
+    () => "",
+  );
+  return catalogRefOf(hash);
 }

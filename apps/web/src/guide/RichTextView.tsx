@@ -16,7 +16,10 @@ export function formatNumber(value: number): string {
 export const nameKey = (ref: { kind: string; id: string }): string => `${ref.kind}:${ref.id}`;
 
 /** Name of an entity, or undefined when the server could not resolve it. */
-export function nameOf(view: GuideView, ref: { kind: string; id: string }): string | undefined {
+export function nameOf(
+  view: Pick<GuideView, "names">,
+  ref: { kind: string; id: string },
+): string | undefined {
   return view.names[nameKey(ref)];
 }
 

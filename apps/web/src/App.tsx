@@ -1,5 +1,6 @@
 import { AppShell } from "./shell/AppShell";
 import { useRoute } from "./shell/route";
+import { CatalogPage } from "./views/CatalogPage";
 import { Credits } from "./views/Credits";
 import { DesignSystem } from "./views/DesignSystem";
 import { GuidePage } from "./views/GuidePage";
@@ -16,6 +17,8 @@ export function App() {
         <DesignSystem />
       ) : route === "tree" ? (
         <PassiveTreePage />
+      ) : route === "catalog" ? (
+        <CatalogPage />
       ) : route === "plan" ? (
         <PlanWithClaude />
       ) : (

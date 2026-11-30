@@ -2363,3 +2363,93 @@ code {
   margin: 0;
   padding-left: var(--ef-space-5);
 }
+
+/* Catalog browser */
+.catalog {
+  display: grid;
+  grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+  gap: var(--ef-space-5);
+  align-items: start;
+}
+@media (max-width: 52rem) {
+  .catalog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.catalog__search {
+  display: grid;
+  gap: var(--ef-space-3);
+}
+.catalog__label {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+}
+.catalog__input {
+  background: var(--ef-color-surface-1);
+  border: 1px solid var(--ef-color-line);
+  color: var(--ef-color-text);
+  font: inherit;
+  padding: var(--ef-space-2) var(--ef-space-3);
+}
+.catalog__input:focus-visible,
+.catalog__kind:focus-visible,
+.catalog__hit:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+}
+.catalog__kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-2);
+}
+.catalog__kind {
+  background: transparent;
+  border: 1px solid var(--ef-color-line);
+  color: var(--ef-color-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--ef-text-sm);
+  padding: var(--ef-space-1) var(--ef-space-3);
+}
+.catalog__kind[aria-pressed="true"] {
+  border-color: var(--ef-color-verdigris);
+  color: var(--ef-color-text);
+}
+.catalog__count {
+  color: var(--ef-color-text-muted);
+  margin-left: var(--ef-space-1);
+}
+.catalog__note {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+  margin: 0;
+}
+.catalog__hits {
+  display: grid;
+  gap: var(--ef-space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.catalog__hit {
+  align-items: center;
+  border: 1px solid var(--ef-color-line);
+  color: var(--ef-color-text);
+  display: flex;
+  gap: var(--ef-space-3);
+  justify-content: space-between;
+  padding: var(--ef-space-2) var(--ef-space-3);
+}
+.catalog__hit[aria-current="true"] {
+  border-color: var(--ef-color-verdigris);
+}
+.catalog__hit-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.catalog__detail {
+  position: sticky;
+  top: var(--ef-space-4);
+}
+.catalog__card {
+  max-width: 28rem;
+}

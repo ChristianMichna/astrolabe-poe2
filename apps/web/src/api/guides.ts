@@ -17,7 +17,7 @@ import { ApiError } from "./client";
 
 const ErrorBody = z.object({ error: z.object({ message: z.string() }) });
 
-async function get<T>(
+export async function get<T>(
   url: string,
   schema: z.ZodType<T>,
   signal: AbortSignal | undefined,

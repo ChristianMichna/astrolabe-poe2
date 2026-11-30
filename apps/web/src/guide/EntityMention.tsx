@@ -1,15 +1,14 @@
 import type { ReactNode } from "react";
 import { EntityTooltip, HoverCard, ItemTooltip } from "@astrolabe/ui";
 import type { EntityTooltipView } from "@astrolabe/ui";
-import type { GuideView } from "@astrolabe/contracts/guide";
 import { keywordSpans } from "@astrolabe/contracts/catalog";
 import type { ItemView } from "@astrolabe/ui";
-import { mentionCard, type MentionCard } from "./entity-card";
+import { mentionCard, type MentionCard, type MentionSource } from "./entity-card";
 import { nameOf } from "./RichTextView";
 
 /** The card's lines, where a line names an entity with a card, as that entity's own mention. */
 function withLinkedLines(
-  view: GuideView,
+  view: MentionSource,
   entity: EntityTooltipView,
   refs: readonly ({ kind: "passiveNode"; id: string } | undefined)[] | undefined,
 ): EntityTooltipView {
@@ -32,7 +31,7 @@ function withLinkedLines(
  * mechanic, so a pinned card opens the mechanic's explanation next to it. `self` is the keyword
  * the text explains, which does not link to itself.
  */
-function withKeywords(view: GuideView, text: string, self?: string): ReactNode {
+function withKeywords(view: MentionSource, text: string, self?: string): ReactNode {
   // only mechanics with a name: a mention without one would show its id instead of the word
   const spans = keywordSpans(text, view.keywordForms).filter(
     (s) => s.keywordId !== self && view.names[`keyword:${s.keywordId}`] !== undefined,
@@ -59,7 +58,7 @@ function withKeywords(view: GuideView, text: string, self?: string): ReactNode {
 }
 
 /** The card with the mechanics its texts name linked (see `withKeywords`). */
-function withKeywordsInCard(view: GuideView, card: MentionCard, self?: string): MentionCard {
+function withKeywordsInCard(view: MentionSource, card: MentionCard, self?: string): MentionCard {
   const link = (node: ReactNode): ReactNode =>
     typeof node === "string" ? withKeywords(view, node, self) : node;
   if (card.kind === "item") {
@@ -101,7 +100,7 @@ export function EntityMention({
   children,
   term = false,
 }: {
-  view: GuideView;
+  view: MentionSource;
   entity: { kind: string; id: string };
   /** False where the name sits inside another interactive element: no card, just the name. */
   card?: boolean;
@@ -137,12 +136,12 @@ export function EntityMention({
  * A component of its own, so the links are worked out only when the card opens, not for every
  * name in the guide.
  */
-function MentionCardView({
+export function MentionCardView({
   view,
   entity,
   card: plain,
 }: {
-  view: GuideView;
+  view: MentionSource;
   entity: { kind: string; id: string };
   card: MentionCard;
 }) {
