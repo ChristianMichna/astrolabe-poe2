@@ -274,7 +274,7 @@ describe("guide file routes", () => {
     expect(missing.json<{ error: { code: string } }>().error.code).toBe("unknown_run");
   });
 
-  it("reports a guide whose stored results are missing or damaged as a server data error", async () => {
+  it("reports a guide whose stored results are missing as a server data error", async () => {
     // The guide is found (as a run's guide would be), but no valid result of it is stored.
     const a = appOver(new RunStore(":memory:"), () => stored);
     const out = await a.inject({ method: "GET", url: `/api/guides/${GUIDE_ID}/file`, headers });
