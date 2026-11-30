@@ -89,6 +89,11 @@ export function GearNextUpgrades({
   return (
     <section className="gear-next" aria-label="What to improve next">
       <h3>What to improve next</h3>
+      {list.status === "ok" && list.entries.length > 0 ? (
+        <p className="gear-next__lead">
+          In this order; the numbers on the gear match it. Each piece comes from the next budget.
+        </p>
+      ) : null}
       {list.status === "unavailable" ? (
         <p role="status">{list.reason}</p>
       ) : (
@@ -122,13 +127,17 @@ export function GearNextUpgrades({
                   ))}
                 </p>
               )}
-              <Ledger rows={rows(u, list.metrics, view)} />
-              {u.unsupportedLines.length === 0 ? null : (
-                <p role="note">
-                  Path of Building does not calculate these lines, so the change leaves them out:{" "}
-                  {u.unsupportedLines.join(" / ")}
-                </p>
-              )}
+              {/* The order is what the reader acts on; the measured numbers behind it on request. */}
+              <details className="gear-next__numbers">
+                <summary>Why this order</summary>
+                <Ledger rows={rows(u, list.metrics, view)} />
+                {u.unsupportedLines.length === 0 ? null : (
+                  <p role="note">
+                    Path of Building does not calculate these lines, so the change leaves them out:{" "}
+                    {u.unsupportedLines.join(" / ")}
+                  </p>
+                )}
+              </details>
             </li>
           ))}
         </ol>

@@ -14,11 +14,20 @@ import { SlotIcon } from "./SlotIcon";
  * the pointer (CSS), so moving on to the next slot works at once.
  */
 
+/** Small marks on the cells: slots the tier crafts, and the order in which to upgrade slots. */
+export interface CellMarks {
+  readonly crafted: ReadonlySet<string>;
+  readonly order: ReadonlyMap<string, number>;
+}
+
+const NO_MARKS: CellMarks = { crafted: new Set(), order: new Map() };
+
 interface Props {
   readonly entries: readonly GuideGearEntry[];
   readonly view: GuideView;
   readonly selected: string | null;
   readonly onSelect: (slot: string) => void;
+  readonly marks?: CellMarks;
 }
 
 function cellStyle(slot: string): CSSProperties | undefined {
@@ -35,12 +44,16 @@ function Cell({
   view,
   selected,
   onSelect,
+  marks,
 }: {
   entry: GuideGearEntry;
   view: GuideView;
   selected: boolean;
   onSelect: (slot: string) => void;
+  marks: CellMarks;
 }) {
+  const crafted = marks.crafted.has(entry.slot);
+  const order = marks.order.get(entry.slot);
   const area = GEAR_LAYOUT.slots[entry.slot];
   const rarity = entry.target === null ? "empty" : (rarityOf(entry.target) ?? "normal");
   const icon = GEAR_LAYOUT.icons[entry.slot] ?? "generic";
@@ -74,7 +87,7 @@ function Cell({
         type="button"
         className="gear-cell__frame"
         aria-pressed={selected}
-        aria-label={`${entry.slot}: ${entry.target === null ? "not in game data" : `${rarity} ${entry.target.name ?? entry.target.baseName}`}`}
+        aria-label={`${entry.slot}: ${entry.target === null ? "not in game data" : `${rarity} ${entry.target.name ?? entry.target.baseName}`}${crafted ? ", crafted" : ""}${order === undefined ? "" : `, upgrade ${String(order)}`}`}
         {...(entry.target === null || selected ? {} : { "aria-describedby": tipId })}
         onClick={() => onSelect(entry.slot)}
       >
@@ -90,6 +103,20 @@ function Cell({
           <SlotIcon icon={icon} className="gear-cell__icon" />
         )}
         <span className="gear-cell__slot">{entry.slot}</span>
+        {crafted || order !== undefined ? (
+          <span className="gear-cell__marks" aria-hidden="true">
+            {order === undefined ? null : (
+              <span className="gear-mark gear-mark--order" title={`Upgrade order ${String(order)}`}>
+                {order}
+              </span>
+            )}
+            {crafted ? (
+              <span className="gear-mark gear-mark--craft" title="Crafted: the slot has a plan">
+                ⚒
+              </span>
+            ) : null}
+          </span>
+        ) : null}
         {entry.target === null ? (
           <span className="gear-cell__name">Not in game data</span>
         ) : (
@@ -122,7 +149,7 @@ function Cell({
   );
 }
 
-export function GearPaperDoll({ entries, view, selected, onSelect }: Props) {
+export function GearPaperDoll({ entries, view, selected, onSelect, marks = NO_MARKS }: Props) {
   const placed = entries.filter((e) => GEAR_LAYOUT.slots[e.slot] !== undefined);
   const others = entries.filter((e) => GEAR_LAYOUT.slots[e.slot] === undefined);
   const rows = Math.max(
@@ -150,6 +177,7 @@ export function GearPaperDoll({ entries, view, selected, onSelect }: Props) {
             view={view}
             selected={selected === e.slot}
             onSelect={onSelect}
+            marks={marks}
           />
         ))}
       </div>
@@ -162,6 +190,7 @@ export function GearPaperDoll({ entries, view, selected, onSelect }: Props) {
               view={view}
               selected={selected === e.slot}
               onSelect={onSelect}
+              marks={marks}
             />
           ))}
         </div>
