@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 // Hash routing: the Electron shell loads the build from file://, where
 // path-based routing has no server to fall back on.
 
-export type RouteId = "overview" | "tree" | "design" | "plan" | "guide" | "credits";
+export type RouteId = "tree" | "design" | "plan" | "guide" | "credits";
 
 export interface NavEntry {
   readonly id: RouteId | "crafting";
@@ -16,7 +16,6 @@ export interface NavEntry {
 }
 
 export const NAV: readonly NavEntry[] = [
-  { id: "overview", label: "Build", href: "#/" },
   { id: "plan", label: "Plan", href: "#/plan", desktopOnly: true },
   { id: "guide", label: "Guide", href: "#/guide", desktopOnly: true },
   { id: "tree", label: "Passive Tree", href: "#/tree" },
@@ -29,8 +28,8 @@ export function parseRoute(hash: string): RouteId {
   if (hash === "#/tree") return "tree";
   if (hash === "#/plan") return "plan";
   if (hash === "#/credits") return "credits";
-  if (hash === "#/guide" || hash.startsWith("#/guide/")) return "guide";
-  return "overview";
+  // The guide list is the start page; unknown hashes land there too.
+  return "guide";
 }
 
 /** The guide a `#/guide/<id>` route names; undefined for the list. */
@@ -50,7 +49,7 @@ export function useRoute(): RouteId {
   return useSyncExternalStore(
     subscribe,
     () => parseRoute(window.location.hash),
-    () => "overview",
+    () => "guide",
   );
 }
 

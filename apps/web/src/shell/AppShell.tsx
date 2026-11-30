@@ -21,7 +21,7 @@ export function AppShell({ route, children }: { route: RouteId; children: ReactN
         <path d="M50 1 V99 M1 50 H99" />
       </svg>
       <header className="topbar">
-        <a className="brand" href="#/" aria-label="Astrolabe, go to build overview">
+        <a className="brand" href="#/" aria-label="Astrolabe, go to the guide list">
           <Sigil size={36} />
           <span className="brand__name">
             Astro<span className="brand__accent">labe</span>
@@ -69,8 +69,8 @@ export function AppShell({ route, children }: { route: RouteId; children: ReactN
   );
 }
 
-/** The pages that show the built-in sample build; guides and planning show real data. */
-const SAMPLE_ROUTES: ReadonlySet<RouteId> = new Set(["overview", "tree", "design"]);
+/** The pages that show built-in sample data; guides and planning show real data. */
+const SAMPLE_ROUTES: ReadonlySet<RouteId> = new Set(["tree", "design"]);
 
 /** Honest connection state: sample data in a browser, real server state in the desktop app. */
 function StatusBadges({ route }: { route: RouteId }) {
