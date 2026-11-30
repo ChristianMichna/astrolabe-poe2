@@ -27,6 +27,7 @@ const config: DesktopConfig = {
     firstCheckDelaySeconds: 1,
     checkIntervalHours: 1,
     listTimeoutSeconds: 1,
+    maxReleasePages: 1,
     installTimeoutMinutes: 1,
     allowedRedirectHosts: ["github.com"],
     maxDownloadMegabytes: 1,
@@ -35,6 +36,7 @@ const config: DesktopConfig = {
     maxDecompressionRatio: 1,
     maxEntries: 1,
     leftoverMinAgeMinutes: 1,
+    guideRecheck: { requestTimeoutSeconds: 1, waitMinutes: 1, pollSeconds: 1 },
     patchNotice: {
       enabled: true,
       releaseTag: "game-patch-notice",

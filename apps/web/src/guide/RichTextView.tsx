@@ -1,5 +1,6 @@
 import type { RichText } from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
+import { EntityMention } from "./EntityMention";
 
 const WHOLE = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const ONE_DIGIT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
@@ -23,20 +24,22 @@ export function nameOf(view: GuideView, ref: { kind: string; id: string }): stri
  * Guide prose: text as written, entities by their catalog name and numbers from the stored
  * calculation they reference. What cannot be resolved is shown as such, never as a made-up value.
  */
-export function RichTextView({ text, view }: { text: RichText; view: GuideView }) {
+export function RichTextView({
+  text,
+  view,
+  cards = true,
+}: {
+  text: RichText;
+  view: GuideView;
+  /** False inside interactive elements (e.g. a `<summary>`): names stay bold without a card. */
+  cards?: boolean;
+}) {
   return (
     <>
       {text.map((segment, i) => {
         if (segment.type === "text") return <span key={i}>{segment.text}</span>;
         if (segment.type === "entity") {
-          const name = nameOf(view, segment.ref);
-          return name === undefined ? (
-            <span key={i} className="guide-unresolved" title="Not in the catalog of this release">
-              {segment.ref.id}
-            </span>
-          ) : (
-            <strong key={i}>{name}</strong>
-          );
+          return <EntityMention key={i} view={view} entity={segment.ref} card={cards} />;
         }
         if (segment.type === "source") {
           const at = view.guide.research.findIndex((f) => f.id === segment.id);

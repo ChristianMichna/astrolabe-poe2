@@ -6,7 +6,11 @@ import {
   GUIDE_FILE_FORMAT,
   GuideDocument,
   GuideFile,
+  GuideListView,
+  GuideView,
   ItemSpec,
+  PRESENTATION_ONLY_FIELDS,
+  isPresentationOnlyField,
   NextUpgrade,
   NextUpgrades,
   ProgressionStage,
@@ -231,6 +235,101 @@ describe("stages", () => {
     expect(ProgressionStage.safeParse({ ...stage, respecSkipped: "unknown" }).success).toBe(false);
   });
 
+  describe("respecDeclined (0.40.0)", () => {
+    const altCalc = "calc-alt";
+    const gain = {
+      status: "ok",
+      value: 0.5,
+      source: {
+        kind: "derived",
+        formula: "fixture.respec-gain",
+        formulaVersion: "1",
+        inputs: [pob, { ...pob, calcId: altCalc }],
+      },
+    } as const;
+    const declined = {
+      reasons: ["refund_too_large", "gain_below_threshold"],
+      metric: "FixtureMetric",
+      refunds: ["fixture_node_1"],
+      alternative: { calcs: { "fixture-profile": { status: "ok", calcId: altCalc } } },
+      gain,
+    };
+    const withDeclined = (d: unknown, extra: object = {}) =>
+      ProgressionStage.safeParse({ ...stage, ...extra, respecDeclined: d });
+
+    it("a stage may say that the rule turned a measured respec down", () => {
+      expect(ProgressionStage.parse(stage).respecDeclined).toBeUndefined();
+      const parsed = withDeclined(declined);
+      expect(parsed.error).toBeUndefined();
+      expect(parsed.data?.respecDeclined?.reasons).toEqual([
+        "refund_too_large",
+        "gain_below_threshold",
+      ]);
+      const uncalibrated = { status: "uncalibrated", reason: "fixture" };
+      expect(withDeclined({ ...declined, gain: uncalibrated }).success).toBe(true);
+    });
+
+    it("needs known, unique reasons and unique refunds", () => {
+      expect(withDeclined({ ...declined, reasons: [] }).success).toBe(false);
+      expect(withDeclined({ ...declined, reasons: ["unknown"] }).success).toBe(false);
+      const twice = ["refund_too_large", "refund_too_large"];
+      expect(withDeclined({ ...declined, reasons: twice }).success).toBe(false);
+      expect(withDeclined({ ...declined, refunds: [] }).success).toBe(false);
+      const refunds = ["fixture_node_1", "fixture_node_1"];
+      expect(withDeclined({ ...declined, refunds }).success).toBe(false);
+    });
+
+    it("has no free number: the gain is derived from the stage's and the alternative's PoB calcs", () => {
+      expect(withDeclined({ ...declined, gain: 0.5 }).success).toBe(false);
+      const onePob = { ...gain, source: { ...gain.source, inputs: [pob] } };
+      expect(withDeclined({ ...declined, gain: onePob }).success).toBe(false);
+      const notAlternative = {
+        ...gain,
+        source: { ...gain.source, inputs: [pob, { ...pob, calcId: "calc-other" }] },
+      };
+      expect(withDeclined({ ...declined, gain: notAlternative }).success).toBe(false);
+      const notStage = {
+        ...gain,
+        source: {
+          ...gain.source,
+          inputs: [{ ...pob, calcId: "calc-other" }, gain.source.inputs[1]],
+        },
+      };
+      expect(withDeclined({ ...declined, gain: notStage }).success).toBe(false);
+      const fromPob = { status: "ok", value: 0.5, source: pob };
+      expect(withDeclined({ ...declined, gain: fromPob }).success).toBe(false);
+    });
+
+    it("needs the stage's own calculation to be ok and different from the re-pick's", () => {
+      const failed = { status: "failed", error: { code: "fixture", message: "fixture" } };
+      expect(withDeclined(declined, { calcs: { "fixture-profile": failed } }).success).toBe(false);
+      // The re-pick measured under the stage's calcId: one calculation counted twice.
+      const sameCalc = {
+        ...declined,
+        alternative: { calcs: { "fixture-profile": calcOk } },
+        gain: { ...gain, source: { ...gain.source, inputs: [pob, pob] } },
+      };
+      expect(withDeclined(sameCalc).success).toBe(false);
+    });
+
+    it("measures the re-pick at least once, only with profiles of the stage", () => {
+      expect(withDeclined({ ...declined, alternative: { calcs: {} } }).success).toBe(false);
+      const otherProfile = {
+        ...declined,
+        alternative: { calcs: { "other-profile": { status: "ok", calcId: altCalc } } },
+      };
+      expect(withDeclined(otherProfile).success).toBe(false);
+      const uncalibrated = { status: "uncalibrated", reason: "fixture" };
+      expect(withDeclined({ ...otherProfile, gain: uncalibrated }).success).toBe(false);
+    });
+
+    it("refunds stay allocated and exclude respecs or a skipped check in the stage", () => {
+      expect(withDeclined({ ...declined, refunds: ["fixture_node_9"] }).success).toBe(false);
+      expect(withDeclined(declined, { respecs: ["fixture_node_1"] }).success).toBe(false);
+      expect(withDeclined(declined, { respecSkipped: "evaluation_budget" }).success).toBe(false);
+    });
+  });
+
   it("a crafting plan may name the gear tier it belongs to", () => {
     expect(CraftingPlan.safeParse({ ...crafting, tier: "mid" }).error).toBeUndefined();
     expect(CraftingPlan.safeParse({ ...crafting, tier: "" }).success).toBe(false);
@@ -451,6 +550,80 @@ describe("PublishedGuide", () => {
   });
 });
 
+describe("GuideView", () => {
+  const validation = {
+    gates: [{ gate: "G1", passed: true, findings: [] }],
+    completenessScore: 95,
+    scoringConfigVersion: "1",
+    passed: true,
+  };
+  const published = { ...guide, validation };
+  const view = {
+    guide: published,
+    catalogReleaseId: "poe2-9.8.7+r4",
+    current: false,
+    gear: [],
+    names: {},
+    results: {},
+    unresolved: [],
+  };
+  const carriedOver = {
+    fromReleaseId: releaseId,
+    verdict: "unaffected",
+    checkedAt: "2026-11-29T12:00:00Z",
+  } as const;
+
+  it("carries a guide of an older release over with the release it was built with", () => {
+    expect(GuideView.safeParse({ ...view, carriedOver }).error).toBeUndefined();
+    expect(
+      GuideView.safeParse({ ...view, carriedOver: { ...carriedOver, verdict: "needs-recalc" } })
+        .error,
+    ).toBeUndefined();
+  });
+
+  it("refuses a carry-over for a current guide, a broken check or another source release", () => {
+    expect(
+      GuideView.safeParse({ ...view, catalogReleaseId: releaseId, current: true, carriedOver })
+        .success,
+    ).toBe(false);
+    expect(
+      GuideView.safeParse({ ...view, carriedOver: { ...carriedOver, verdict: "broken" } }).success,
+    ).toBe(false);
+    expect(
+      GuideView.safeParse({
+        ...view,
+        carriedOver: { ...carriedOver, fromReleaseId: "poe2-9.8.7+r1" },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("PRESENTATION_ONLY_FIELDS", () => {
+  it("names the picture field and cannot be changed at run time", () => {
+    expect(PRESENTATION_ONLY_FIELDS).toContain("/icon");
+    expect(Object.isFrozen(PRESENTATION_ONLY_FIELDS)).toBe(true);
+  });
+
+  it("counts gem texts and fields below a listed one, never stats or look-alike names", () => {
+    for (const path of [
+      "/icon",
+      "/description",
+      "/levels/3/statSetTexts",
+      "/levels/3/statSetTexts/0/lines/2",
+    ])
+      expect(isPresentationOnlyField(path), path).toBe(true);
+    for (const path of [
+      "/levels/3/stats",
+      "/levels/x/statSetTexts",
+      "/levels",
+      "/iconSet",
+      "/descriptionId",
+      "/name",
+    ])
+      expect(isPresentationOnlyField(path), path).toBe(false);
+  });
+});
+
 describe("GuideFile", () => {
   const validation = {
     gates: [{ gate: "G1", passed: true, findings: [] }],
@@ -581,5 +754,102 @@ describe("research findings (ADR-0006)", () => {
   it("keeps the ids of a guide's findings unique", () => {
     expect(() => ResearchFindings.parse([finding, finding])).toThrow(/not unique/);
     expect(ResearchFindings.parse([finding])).toHaveLength(1);
+  });
+});
+
+describe("GuideListView archive (0.38.0)", () => {
+  const item = {
+    guideId: "g-1",
+    dataReleaseId: "poe2-1.0.0+r1",
+    generatedAt: "2026-11-29T10:00:00Z",
+    ascendancyId: "asc",
+    mainSkillId: "skill",
+    current: true,
+    origin: "run",
+    mode: { hardcore: false, ssf: false },
+  };
+
+  it("reads an answer without `archived` as an empty archive", () => {
+    expect(GuideListView.parse({ guides: [item] }).archived).toEqual([]);
+  });
+
+  it("accepts archived guides and requires the replacement for a superseded one", () => {
+    const ok = GuideListView.parse({
+      guides: [item],
+      archived: [
+        { ...item, guideId: "g-2", reason: "superseded", supersededBy: "g-1" },
+        { ...item, guideId: "g-3", current: false, reason: "older-data" },
+      ],
+    });
+    expect(ok.archived).toHaveLength(2);
+    expect(
+      GuideListView.safeParse({
+        guides: [],
+        archived: [{ ...item, reason: "superseded" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      GuideListView.safeParse({ guides: [], archived: [{ ...item, reason: "deleted" }] }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a guide listed twice and a replacement that is not listed", () => {
+    expect(
+      GuideListView.safeParse({
+        guides: [item],
+        archived: [{ ...item, reason: "older-data" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      GuideListView.safeParse({
+        guides: [item],
+        archived: [{ ...item, guideId: "g-2", reason: "superseded", supersededBy: "nope" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      GuideListView.safeParse({
+        guides: [item],
+        archived: [{ ...item, guideId: "g-2", reason: "older-data", supersededBy: "g-1" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      GuideListView.safeParse({
+        guides: [item],
+        archived: [{ ...item, guideId: "g-2", reason: "superseded", supersededBy: "g-1" }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("accepts carriedOver as in the guide view, on an older guide only", () => {
+    const carriedOver = {
+      fromReleaseId: "poe2-0.9.0+r1",
+      verdict: "unaffected",
+      checkedAt: "2026-11-29T10:00:00Z",
+    };
+    const older = { ...item, current: false, dataReleaseId: "poe2-0.9.0+r1" };
+    expect(GuideListView.safeParse({ guides: [{ ...older, carriedOver }] }).success).toBe(true);
+    expect(
+      GuideListView.safeParse({
+        guides: [{ ...older, carriedOver: { ...carriedOver, verdict: "broken" } }],
+      }).success,
+    ).toBe(false);
+    // A confirmed guide is not archived for older data.
+    expect(
+      GuideListView.safeParse({
+        guides: [],
+        archived: [{ ...older, carriedOver, reason: "older-data" }],
+      }).success,
+    ).toBe(false);
+    // Built with the running release, or checked from another release: nothing to carry over.
+    expect(GuideListView.safeParse({ guides: [{ ...item, carriedOver }] }).success).toBe(false);
+    expect(
+      GuideListView.safeParse({
+        guides: [{ ...older, carriedOver: { ...carriedOver, fromReleaseId: "poe2-0.8.0+r1" } }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("needs the game mode on a listed guide", () => {
+    expect(GuideListView.safeParse({ guides: [without(item, "mode")] }).success).toBe(false);
   });
 });

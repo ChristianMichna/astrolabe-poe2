@@ -29,6 +29,15 @@ export interface NodePowerEntry {
  * calc service (see `createPobTreeEvaluator`) and by fakes in tests. Values
  * are always the engine's; a failed state is a failure, never a zero.
  */
+export interface EvaluateOptions {
+  /**
+   * The state the given states were derived from (the search's current tree, in allocation
+   * order). A hint for speed only: an evaluator may calculate the states as small patches of it
+   * instead of patches of an empty tree. The outcomes must not depend on it.
+   */
+  base?: readonly PassiveNodeId[];
+}
+
 export interface TreeEvaluator {
   /**
    * Calculates each state (the full main-tree allocation, class start
@@ -39,7 +48,13 @@ export interface TreeEvaluator {
   evaluate(
     states: readonly (readonly PassiveNodeId[])[],
     metrics: readonly string[],
+    options?: EvaluateOptions,
   ): Promise<EvalOutcome[]>;
+  /**
+   * Optional: frees what the evaluator holds in the engine for one search (e.g. intermediate
+   * builds). The optimizer calls it once the search is over; the evaluator stays usable.
+   */
+  close?: (() => Promise<void>) | undefined;
   /**
    * Optional: measures nodes against the state `base` in one pass. Returns
    * undefined when the engine does not offer it.
@@ -113,6 +128,10 @@ export interface TreeOptimizeResult {
   feasible: boolean;
   stoppedBy: StopReason;
   refineStoppedBy: RefineStop;
+  /** Why the branch exchange ended; "off" when the config has none or zero rounds. */
+  exchangeStoppedBy: RefineStop | "off";
+  /** Branch exchanges kept (each raised the score). */
+  exchanged: number;
   /** True if the evaluation budget cut a round short, so some candidates were never measured. */
   truncated: boolean;
   /** True if the final numbers come from a full confirming calculation of the result. */

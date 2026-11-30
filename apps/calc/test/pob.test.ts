@@ -164,6 +164,12 @@ describe.skipIf(!havePob)("calc pool with headless Path of Building", () => {
     const sockets = [...xml.matchAll(/<SocketIdURL name="(Jewel \d+)"/g)].map((m) => m[1] ?? "");
     expect(sockets.length).toBeGreaterThanOrEqual(2);
     const [first = "", second = ""] = sockets;
+    // The slot names its socket by PoB node id, the id consumers look up in the catalog: an
+    // allocated passive of the build.
+    const allocated = /<Spec [^>]*nodes="([0-9,]*)"/.exec(xml)?.[1]?.split(",") ?? [];
+    for (const slot of [first, second]) {
+      expect(allocated).toContain(/^Jewel (\d+)$/.exec(slot)?.[1]);
+    }
     const one = await pool.request("build.applyPatch", {
       handle,
       ops: [{ op: "setItem", slot: first, itemText: jewel }] as never,

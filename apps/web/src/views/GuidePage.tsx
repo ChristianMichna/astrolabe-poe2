@@ -1,7 +1,13 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Callout, GuideNotes, Panel, Tabs } from "@astrolabe/ui";
 import type { ProgressionStage, RichText } from "@astrolabe/contracts/build";
-import { stageSectionKey, type GuideListView, type GuideView } from "@astrolabe/contracts/guide";
+import {
+  stageSectionKey,
+  type ArchivedGuide,
+  type GuideListItem,
+  type GuideListView,
+  type GuideView,
+} from "@astrolabe/contracts/guide";
 import { CraftingSection } from "./GuideCrafting";
 import { useLoaded } from "../api/use-loaded";
 import { GearSection } from "./GuideGear";
@@ -25,6 +31,7 @@ import {
 } from "./GuideText";
 import { budgetTierOf } from "../guide/stage-budget";
 import { loadGuideList, loadGuideView } from "../api/guides";
+import { loadPatchCheck } from "../api/patch-status";
 import { RichTextView, nameOf } from "../guide/RichTextView";
 import { BuildFileExportButton } from "./BuildFileExport";
 import { StagePobCodeExport } from "./StagePobCode";
@@ -43,7 +50,12 @@ export function GuidePage() {
 function GuideList() {
   // An import adds a guide, so the list is asked again under a new key.
   const [imports, setImports] = useState(0);
-  const list = useLoaded<GuideListView>(loadGuideList, `list-${imports}`);
+  const [imported, setImported] = useState<string | undefined>(undefined);
+  // The list is read again when the check of the saved guides ends: a guide of an older release
+  // stays in the archive until its check has confirmed it for the current game data.
+  const [reads, setReads] = useState(0);
+  const check = usePatchCheckRunning(imports, () => setReads((n) => n + 1));
+  const list = useLoaded<GuideListView>(loadGuideList, `list-${imports}-${reads}`);
   return (
     <div className="page">
       <PageHeader
@@ -51,43 +63,181 @@ function GuideList() {
         title="Saved guides"
         subtitle="Guides Claude finished for you on this computer."
       />
-      <GuideImportButton onImported={() => setImports((n) => n + 1)} />
+      <GuideImportButton
+        onImported={(guideId) => {
+          setImported(guideId);
+          setImports((n) => n + 1);
+        }}
+      />
+      {check.running ? (
+        <Callout tone="info" title="Checking the saved guides" live>
+          The saved guides are being checked against the current game data. Guides it confirms stay
+          in the list; the others are kept in the archive below.
+        </Callout>
+      ) : null}
+      {check.problem === undefined ? null : (
+        <Callout tone="warning" title="The check of the saved guides could not be read" live>
+          {check.problem} Guides of an older release may be in the archive until it is read.
+        </Callout>
+      )}
       {list.status === "loading" ? <p>Loading guides …</p> : null}
       {list.status === "error" ? (
         <Callout tone="danger" title="Guides could not be loaded" live>
           {list.message}
         </Callout>
       ) : null}
-      {list.status === "ready" && list.value.guides.length === 0 ? (
+      {list.status === "ready" ? <GuideListBody view={list.value} imported={imported} /> : null}
+    </div>
+  );
+}
+
+/** How often the page asks while the check of the saved guides runs. */
+const CHECK_POLL_MS = 3000;
+
+/**
+ * Follows the check of the saved guides (F-19) while it runs and calls `onFinished` once it ends.
+ * A failing read is shown, never taken for "not running".
+ */
+function usePatchCheckRunning(
+  key: number,
+  onFinished: () => void,
+): { running: boolean; problem: string | undefined } {
+  const [state, setState] = useState<{ running: boolean; problem: string | undefined }>({
+    running: false,
+    problem: undefined,
+  });
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let wasRunning = false;
+    const poll = () => {
+      loadPatchCheck(controller.signal).then(
+        (view) => {
+          if (controller.signal.aborted) return;
+          setState({ running: view.running, problem: undefined });
+          if (view.running) {
+            wasRunning = true;
+            timer = setTimeout(poll, CHECK_POLL_MS);
+          } else if (wasRunning) {
+            onFinished();
+          }
+        },
+        (error: unknown) => {
+          if (controller.signal.aborted) return;
+          setState({
+            running: false,
+            problem: error instanceof Error ? error.message : "The check could not be read.",
+          });
+        },
+      );
+    };
+    poll();
+    return () => {
+      controller.abort();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+    // `onFinished` only bumps a counter; the check is followed again after an import (`key`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return state;
+}
+
+const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
+
+function GuideListEntry({ item, staleBadge }: { item: GuideListItem; staleBadge: boolean }) {
+  return (
+    <a className="guide-list__link" href={`#/guide/${encodeURIComponent(item.guideId)}`}>
+      <strong>{item.ascendancyName ?? item.ascendancyId}</strong>{" "}
+      {item.mainSkillName ?? item.mainSkillId} <ReleaseBadge item={item} show={staleBadge} />{" "}
+      {item.mode.hardcore ? <Badge tone="neutral">Hardcore</Badge> : null}{" "}
+      {item.mode.ssf ? <Badge tone="neutral">SSF</Badge> : null}{" "}
+      {item.origin === "imported" ? <Badge tone="neutral">Imported file</Badge> : null}{" "}
+      <span className="guide-list__date">{dateFormat.format(new Date(item.generatedAt))}</span>
+    </a>
+  );
+}
+
+/** Says how a guide of an older release stands: confirmed for the current patch, or not. */
+function ReleaseBadge({ item, show }: { item: GuideListItem; show: boolean }) {
+  if (item.current || !show) return null;
+  if (item.carriedOver?.verdict === "unaffected") {
+    return <Badge tone="success">Checked for the current patch</Badge>;
+  }
+  if (item.carriedOver?.verdict === "needs-recalc") {
+    return <Badge tone="warning">Needs recalculation</Badge>;
+  }
+  return <Badge tone="warning">Older game data</Badge>;
+}
+
+const ARCHIVE_REASON: Record<ArchivedGuide["reason"], string> = {
+  superseded: "Replaced by another guide of the same build",
+  "older-data": "Older game data",
+};
+
+/**
+ * One guide per build, newest on the current game data; every other stored guide is kept in a
+ * closed section below, so nothing is lost and nothing outdated or doubled clutters the list.
+ */
+function GuideListBody({ view, imported }: { view: GuideListView; imported: string | undefined }) {
+  const { guides, archived } = view;
+  const readable = guides.filter((item) => !("error" in item));
+  // An import that is not the current guide of its build would look like it did nothing.
+  const importedArchived = archived.find((item) => item.guideId === imported);
+  return (
+    <>
+      {importedArchived === undefined ? null : (
+        <Callout tone="info" title="The imported guide is in the archive">
+          {importedArchived.reason === "superseded"
+            ? "A newer guide of the same build is shown above, so the imported one is kept below."
+            : "It was built with older game data, so it is kept below."}{" "}
+          <a href={`#/guide/${encodeURIComponent(importedArchived.guideId)}`}>Open it</a>
+        </Callout>
+      )}
+      {guides.length === 0 && archived.length === 0 ? (
         <Callout tone="info" title="No guide yet">
           When Claude finishes a guide in a run, it shows up here. A guide file someone gave you can
           be imported with the button above.
         </Callout>
       ) : null}
-      {list.status === "ready" ? (
+      {readable.length === 0 && archived.length > 0 ? (
+        <Callout tone="info" title="No guide on the current game data">
+          Every saved guide was built with older game data or has a newer version. They are all kept
+          below.
+        </Callout>
+      ) : null}
+      {guides.length > 0 ? (
         <ul className="guide-list">
-          {list.value.guides.map((item) => (
+          {guides.map((item) => (
             <li key={item.guideId}>
               {"error" in item ? (
                 <Callout tone="danger" title={`Guide ${item.guideId.slice(0, 8)}`}>
                   {item.error}
                 </Callout>
               ) : (
-                <a
-                  className="guide-list__link"
-                  href={`#/guide/${encodeURIComponent(item.guideId)}`}
-                >
-                  <strong>{item.ascendancyName ?? item.ascendancyId}</strong>{" "}
-                  {item.mainSkillName ?? item.mainSkillId}{" "}
-                  {item.current ? null : <Badge tone="warning">Older game data</Badge>}{" "}
-                  {item.origin === "imported" ? <Badge tone="neutral">Imported file</Badge> : null}
-                </a>
+                <GuideListEntry item={item} staleBadge />
               )}
             </li>
           ))}
         </ul>
       ) : null}
-    </div>
+      {archived.length > 0 ? (
+        <details className="guide-archive" open={readable.length === 0}>
+          <summary>Earlier versions and older game data ({archived.length})</summary>
+          <p className="guide-archive__note">
+            Nothing here was deleted. These guides are older copies of a build or were built with
+            older game data; they still open and export.
+          </p>
+          <ul className="guide-list">
+            {archived.map((item) => (
+              <li key={item.guideId}>
+                <GuideListEntry item={item} staleBadge={false} />
+                <span className="guide-archive__reason">{ARCHIVE_REASON[item.reason]}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </>
   );
 }
 
@@ -167,7 +317,18 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
         <GuideStatus view={view} />
         <CommentsBanner />
         <RevisionDiffPanel guideId={guideId} view={view} />
-        {view.current ? null : (
+        {view.current ? null : view.carriedOver !== undefined ? (
+          <Callout
+            tone={view.carriedOver.verdict === "unaffected" ? "info" : "warning"}
+            title="Shown with the app's game data"
+          >
+            This guide was built with {guide.metadata.dataReleaseId}. The patch check found every
+            entry of it in {view.catalogReleaseId}, so names, gear and the tree come from that data.{" "}
+            {view.carriedOver.verdict === "unaffected"
+              ? "Nothing the guide uses changed."
+              : "Some entries or game facts changed: its numbers keep the release they were calculated with and may be out of date."}
+          </Callout>
+        ) : (
           <Callout tone="warning" title="Older game data">
             This guide was built with {guide.metadata.dataReleaseId}; the app now runs with{" "}
             {view.catalogReleaseId}. Names are not shown until the guide is revalidated, and its
@@ -244,7 +405,10 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
                   {mechanics.decisions.map((d, i) => (
                     <li key={i}>
                       {d.subject === undefined ? null : (
-                        <strong>{nameOf(view, d.subject) ?? d.subject.id}: </strong>
+                        <>
+                          <EntityName view={view} entity={d.subject} />
+                          <strong>: </strong>
+                        </>
                       )}
                       <RichTextView text={d.reason} view={view} />
                     </li>
@@ -494,7 +658,10 @@ function StageView({
           {stage.rationale.map((r, i) => (
             <li key={i}>
               {r.subject === undefined ? null : (
-                <strong>{nameOf(view, r.subject) ?? r.subject.id}: </strong>
+                <>
+                  <EntityName view={view} entity={r.subject} />
+                  <strong>: </strong>
+                </>
               )}
               <RichTextView text={r.reason} view={view} />
             </li>

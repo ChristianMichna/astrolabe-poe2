@@ -264,6 +264,62 @@ describe("S10 gates", () => {
     ).toContain("G1:unknown_entity");
   });
 
+  describe("refunds of a declined respec (G1)", () => {
+    const declined = (refunds: string[]) => ({
+      reasons: ["gain_below_threshold"],
+      metric: "TotalDPS",
+      refunds,
+      alternative: { calcs: { mapping: { status: "ok", calcId: "c2" } } },
+      gain: { status: "uncalibrated", reason: "x" },
+    });
+    const withDeclined = (over: object) =>
+      draft({ progression: { stages: [stage(), stage({ key: "st2", ...over })] } });
+    /** Every passive is known except `missing`. */
+    const missingNode = (missing: string) => {
+      const base = ctx() as never as {
+        catalog: { get: (r: { kind: string; id: string }) => unknown };
+      };
+      return {
+        ...base,
+        catalog: {
+          ...base.catalog,
+          get: (r: { kind: string; id: string }) =>
+            r.kind === "passiveNode" && r.id === missing ? undefined : base.catalog.get(r),
+        },
+      } as never as PipelineContext;
+    };
+    const g1 = async (d: GuideDraft, c: PipelineContext) =>
+      (await runGates(c, d)).find((g) => g.gate === "G1")?.findings ?? [];
+
+    it("collects the refunds as passive nodes under the stage", () => {
+      const found = draftEntities(withDeclined({ respecDeclined: declined(["R1", "R2"]) }))
+        .filter((e) => e.path.includes("/respecDeclined/"))
+        .map((e) => [e.path, e.ref]);
+      expect(found).toEqual([
+        ["/progression/stages/1/respecDeclined/refunds/0", { kind: "passiveNode", id: "R1" }],
+        ["/progression/stages/1/respecDeclined/refunds/1", { kind: "passiveNode", id: "R2" }],
+      ]);
+    });
+
+    it("flags a refund without a catalog id at its pointer", async () => {
+      const d = withDeclined({ respecDeclined: declined(["N1", "Ghost"]) });
+      expect((await g1(d, missingNode("Ghost"))).map((f) => [f.code, f.path])).toEqual([
+        ["unknown_entity", "/progression/stages/1/respecDeclined/refunds/1"],
+      ]);
+    });
+
+    it("accepts a known refund", async () => {
+      const d = withDeclined({ respecDeclined: declined(["N1"]) });
+      expect(await g1(d, missingNode("Ghost"))).toEqual([]);
+    });
+
+    it("leaves a stage without a declined respec unchanged", async () => {
+      const plain = draft();
+      expect(draftEntities(plain).some((e) => e.path.includes("respecDeclined"))).toBe(false);
+      expect(await g1(plain, missingNode("Ghost"))).toEqual([]);
+    });
+  });
+
   it("flags a failed stage calculation (G2)", async () => {
     const d = draft({
       progression: {
@@ -579,6 +635,55 @@ describe("S10 measured gates", () => {
     expect(codes).not.toContain("attribute_requirement_unmet");
     expect(seen).toHaveLength(1);
     expect(seen[0]).toHaveLength(1);
+  });
+
+  it("leaves out gear the stage's level cannot wear when measuring a campaign stage (G3)", async () => {
+    const items = async (level: number) => {
+      const seen: unknown[] = [];
+      const base = withStats({ ...good }) as never as {
+        calc: object;
+        catalog: { get: (r: { id: string; kind?: string }) => unknown };
+      };
+      const get = base.catalog.get;
+      const c = {
+        ...(base as object),
+        catalog: {
+          ...base.catalog,
+          get: (r: { id: string; kind?: string }) =>
+            r.kind === "uniqueItem"
+              ? { entity: { id: r.id, name: "U", baseItemId: "BASE", mods: [] } }
+              : r.kind === "baseItem"
+                ? {
+                    entity: {
+                      id: r.id,
+                      name: "Base",
+                      itemClass: "c",
+                      tags: [],
+                      requirements: { level: 60, attributes: {} },
+                      implicitModIds: [],
+                      properties: {},
+                    },
+                  }
+                : get(r),
+        },
+        calc: {
+          ...base.calc,
+          calculate: (input: { state: { items: unknown[] } }) => {
+            seen.push(input.state.items);
+            return Promise.resolve({ mapping: { status: "ok", calcId: "g" } });
+          },
+        },
+      } as never as PipelineContext;
+      await runGates(c, stageAt(level, "campaign"), cfg as never);
+      return seen[0];
+    };
+    // the first gear tier asks for level 60: an act at level 5 keeps its own item in the slot,
+    // level 60 (the boundary) and 70 wear the tier's item
+    const kindOf = (list: unknown): string[] =>
+      (list as { item: { kind: string } }[]).map((i) => i.item.kind);
+    expect(kindOf(await items(5))).toEqual(["unique"]); // the stage's own Ring 1
+    expect(kindOf(await items(60))).toEqual(["crafted"]); // the tier's Ring 1
+    expect(kindOf(await items(70))).toEqual(["crafted"]);
   });
 
   it("counts a campaign stage's EHP and damage with the first gear tier worn (G4, G5)", async () => {
@@ -1213,6 +1318,17 @@ describe("S10 after the gates", () => {
     );
     expect(step).toMatchObject({ kind: "return", stage: "S6", maxReturns: 2 });
     expect(step?.kind === "return" && step.findings.map((x) => x.code)).toEqual(["b", "c"]);
+  });
+
+  it("sends every named part of the stage back in one return", () => {
+    const step = afterReport(
+      ctxWith({
+        "S10.report": report([f("G8", "a", "S9.summary"), f("G8", "b", "S9.faq")]),
+      }),
+      2,
+    );
+    expect(step).toMatchObject({ kind: "return", stage: "S9.summary" });
+    expect(step?.kind === "return" && step.findings.map((x) => x.code)).toEqual(["a", "b"]);
   });
 
   it("leaves a passed report to the publishing step", () => {

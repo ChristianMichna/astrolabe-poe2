@@ -1,10 +1,20 @@
 /* App layout. Tokens only (packages/ui/src/theme/tokens.css). */
 
 .shell {
+  /* Height of the app bar as it is drawn now; everything sticky below it starts here. */
+  --app-bar: var(--ef-topbar-height);
+  /* The bar once the page is scrolled: slim, so it costs little of the screen. */
+  --app-bar-condensed: 3rem;
+
   position: relative;
   display: grid;
+  /* The row keeps the full height, so slimming the bar never moves the content. */
   grid-template-rows: var(--ef-topbar-height) 1fr auto;
   min-height: 100vh;
+}
+
+.shell--condensed {
+  --app-bar: var(--app-bar-condensed);
 }
 
 /* Engraved instrument rings behind the content, purely decorative */
@@ -32,14 +42,38 @@
 }
 
 /* Top bar */
+/* Always in view: the bar sticks to the top of the window, above the page and its sticky parts. */
 .topbar {
-  position: relative;
-  z-index: 1;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  align-self: start;
   display: flex;
+  height: var(--app-bar);
   border-bottom: var(--ef-hairline) solid var(--ef-color-line);
   align-items: center;
   gap: var(--ef-space-7);
   padding: 0 var(--ef-space-7);
+  background: color-mix(in srgb, var(--ef-color-ground) 88%, transparent);
+  backdrop-filter: blur(0.5rem);
+}
+
+/* The full-screen tree lives inside .content's stacking context; bar and footer must not cover it. */
+.shell:has(.ef-tree--expanded) :is(.topbar, .footer) {
+  visibility: hidden;
+}
+
+.shell--condensed .topbar {
+  box-shadow: 0 0.5rem 1.5rem -1rem var(--ef-color-ground);
+}
+
+.shell--condensed .brand .ef-sigil {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.shell--condensed .brand__name {
+  font-size: var(--ef-text-lg);
 }
 
 .brand {
@@ -530,6 +564,182 @@ code {
   color: var(--ef-color-text);
 }
 
+/* Target build priorities: engraved scales, one per slider of config/agents/priorities.json */
+.priorities {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-3);
+  margin: 0;
+  padding: var(--ef-space-4);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  background: var(--ef-color-inset);
+}
+
+.priorities__title {
+  padding: 0 var(--ef-space-2);
+  font-family: var(--ef-font-display);
+  font-size: var(--ef-text-lg);
+  color: var(--ef-color-text-strong);
+}
+
+.priorities__hint {
+  margin: 0;
+  max-width: var(--ef-measure);
+  color: var(--ef-color-text-muted);
+}
+
+.priorities__balance {
+  display: flex;
+  min-height: var(--ef-space-6);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+}
+
+.priorities__segment {
+  flex-basis: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--ef-space-1) var(--ef-space-2);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: flex-grow var(--ef-duration-fast) var(--ef-ease);
+}
+
+.priorities__segment + .priorities__segment {
+  border-left: var(--ef-hairline) solid var(--ef-color-ground);
+}
+
+.priorities__segment--0 {
+  background: var(--ef-color-verdigris);
+  color: var(--ef-color-text-on-accent);
+}
+
+.priorities__segment--1 {
+  background: var(--ef-color-verdigris-dim);
+  color: var(--ef-color-text-on-accent);
+}
+
+.priorities__segment--2 {
+  background: var(--ef-color-verdigris-deep);
+  color: var(--ef-color-text-strong);
+}
+
+.priorities__segment--3 {
+  background: var(--ef-color-surface-3);
+  color: var(--ef-color-text-strong);
+}
+
+.priorities__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--ef-space-4) var(--ef-space-6);
+}
+
+.priority {
+  display: grid;
+  grid-template-columns: minmax(8rem, auto) minmax(8rem, 1fr) 3ch;
+  grid-template-areas:
+    "label range value"
+    "desc desc desc";
+  align-items: center;
+  gap: var(--ef-space-1) var(--ef-space-3);
+  padding-top: var(--ef-space-2);
+  border-top: var(--ef-hairline) solid var(--ef-color-engraving);
+}
+
+.priority__label {
+  grid-area: label;
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text);
+}
+
+.priority__value {
+  grid-area: value;
+  font-family: var(--ef-font-mono);
+  text-align: right;
+  color: var(--ef-color-verdigris-bright);
+}
+
+.priority__desc {
+  grid-area: desc;
+  margin: 0;
+  font-size: var(--ef-text-sm);
+  color: var(--ef-color-text-muted);
+}
+
+/* The scale: a hairline track filled with verdigris up to the position, ticks every tenth. */
+.priority__range {
+  grid-area: range;
+  width: 100%;
+  height: var(--ef-space-6);
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.priority__range::-webkit-slider-runnable-track {
+  height: var(--ef-space-2);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(10% - 1px),
+      var(--ef-color-line) calc(10% - 1px) 10%
+    ),
+    linear-gradient(
+      90deg,
+      var(--ef-color-verdigris-dim) 0 var(--priority-fill, 0%),
+      var(--ef-color-surface-1) var(--priority-fill, 0%) 100%
+    );
+}
+
+.priority__range::-moz-range-track {
+  height: var(--ef-space-2);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: var(--ef-color-surface-1);
+}
+
+.priority__range::-moz-range-progress {
+  height: var(--ef-space-2);
+  background: var(--ef-color-verdigris-dim);
+}
+
+/* Thumb: a lozenge (rotated square), the instrument's pointer; no rounding. */
+.priority__range::-webkit-slider-thumb {
+  width: var(--ef-space-4);
+  height: var(--ef-space-4);
+  margin-top: calc((var(--ef-space-2) - var(--ef-space-4)) / 2 - var(--ef-hairline));
+  border: var(--ef-hairline) solid var(--ef-color-verdigris-bright);
+  background: var(--ef-color-ground);
+  transform: rotate(45deg);
+  appearance: none;
+}
+
+.priority__range::-moz-range-thumb {
+  width: var(--ef-space-3);
+  height: var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-verdigris-bright);
+  border-radius: 0;
+  background: var(--ef-color-ground);
+  transform: rotate(45deg);
+}
+
+.priority__range:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+  outline-offset: 2px;
+}
+
+.priority__range:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--ef-glow-verdigris);
+}
+
 .connect__hint {
   color: var(--ef-color-text-muted);
 }
@@ -575,6 +785,33 @@ code {
   padding: var(--ef-space-3) var(--ef-space-4);
   border: 1px solid var(--ef-color-line);
 }
+.guide-list__date {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+  margin-left: var(--ef-space-2);
+}
+.guide-archive {
+  margin-top: var(--ef-space-5);
+  border-top: 1px solid var(--ef-color-line);
+  padding-top: var(--ef-space-4);
+}
+.guide-archive > summary {
+  cursor: pointer;
+  color: var(--ef-color-text-muted);
+}
+.guide-archive > summary:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+}
+.guide-archive__note {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+}
+.guide-archive__reason {
+  display: block;
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+  padding: var(--ef-space-1) var(--ef-space-4) 0;
+}
 .guide-columns {
   display: grid;
   gap: var(--ef-space-5);
@@ -597,6 +834,11 @@ code {
 .stage-unsupported__source {
   color: var(--ef-color-text-muted);
   font-size: var(--ef-text-sm);
+}
+.stage-respec__list {
+  display: grid;
+  gap: var(--ef-space-1);
+  padding-left: var(--ef-space-5);
 }
 .guide-unresolved {
   border-bottom: 1px dashed var(--ef-color-warning);
@@ -715,6 +957,9 @@ code {
 
 /* Guide page: index rail, sections, power curve, gear matrix */
 .guide-page {
+  /* Height of the sticky stage picker, for what has to stay clear of it. */
+  --guide-stage-bar: 4.5rem;
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   column-gap: var(--ef-space-6);
@@ -774,11 +1019,51 @@ code {
 .guide-section {
   display: grid;
   gap: var(--ef-space-4);
-  scroll-margin-top: calc(var(--ef-space-4) + 3.5rem);
+  /* Clear of the app bar and the stage picker that stick above it. */
+  scroll-margin-top: calc(var(--app-bar-condensed) + var(--guide-stage-bar) + var(--ef-space-4));
 }
 
+/* Narrow windows: the section index is a strip that sticks under the app bar. */
 .guide-nav {
-  display: none;
+  position: sticky;
+  top: var(--app-bar);
+  z-index: 31;
+  margin-bottom: var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  background: var(--ef-color-ground);
+}
+
+@media (width < 1100px) {
+  .guide-page {
+    --guide-nav-strip: 2.5rem;
+  }
+
+  .guide-page .guide-nav ol {
+    display: flex;
+    overflow-x: auto;
+    border-left: 0;
+  }
+
+  .guide-nav .guide-nav__link {
+    white-space: nowrap;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    margin-left: 0;
+  }
+
+  .guide-nav .guide-nav__link--active {
+    border-bottom-color: var(--ef-color-verdigris);
+  }
+
+  .guide-page .stage-bar {
+    top: calc(var(--app-bar) + var(--guide-nav-strip));
+  }
+
+  .guide-section {
+    scroll-margin-top: calc(
+      var(--app-bar-condensed) + var(--guide-nav-strip) + var(--guide-stage-bar) + var(--ef-space-4)
+    );
+  }
 }
 
 @media (width >= 1100px) {
@@ -791,12 +1076,16 @@ code {
   }
 
   .guide-page > .guide-nav {
-    display: block;
     grid-column: 1;
     grid-row: 1 / span 30;
     align-self: start;
-    position: sticky;
-    top: var(--ef-space-4);
+    top: calc(var(--app-bar) + var(--ef-space-4));
+    margin-bottom: 0;
+    border: 0;
+    background: none;
+    /* A long index scrolls on its own instead of running off the bottom of the window. */
+    max-height: calc(100vh - var(--app-bar) - var(--ef-space-4) * 2);
+    overflow-y: auto;
   }
 }
 
@@ -953,7 +1242,7 @@ code {
 
 .stage-bar {
   position: sticky;
-  top: 0;
+  top: var(--app-bar);
   z-index: 30;
   display: flex;
   align-items: center;
@@ -1425,7 +1714,7 @@ code {
 @media (width > 1180px) {
   #guide-stages .ef-tabs__side {
     position: sticky;
-    top: calc(var(--ef-space-4) + 4rem);
+    top: calc(var(--app-bar) + var(--guide-stage-bar) + var(--ef-space-4));
     /* The dial's labels bring their own room; a tight gap keeps dial and numbers in one 1080p screen. */
     gap: var(--ef-space-1);
   }
@@ -1777,4 +2066,16 @@ code {
 /* Narrower tracking keeps the longest labels ("Lightning resistance missing") on one line. */
 .stage__numbers .ef-stat__label {
   letter-spacing: var(--ef-tracking-display);
+}
+
+/*
+ * Hover cards of entities named in the guide (EntityMention, HoverCard in packages/ui). They
+ * keep the sticky app bar free at the top; --app-bar is set by the shell where it sticks.
+ */
+:root {
+  --ef-hovercard-inset-top: calc(var(--app-bar, 0px) + var(--ef-space-2));
+}
+
+.guide-entity {
+  font-weight: 600;
 }

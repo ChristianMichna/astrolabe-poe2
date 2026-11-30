@@ -15,7 +15,7 @@ Der Kern (`contracts`, `server`, `calc`, `ui`) kennt Electron nicht.
 | `src/main/ipc-handlers.ts` | Aktionen des Fensters („Plan with Claude", Befehl kopieren, Erweiterung, Update) |
 | `src/main/services.ts` | startet `startServer` und prüft den Health-Check |
 | `src/main/resources.ts` | Ordnerlayout (installiert / Entwicklung), Wahl des Daten-Release |
-| `src/main/data-sync.ts` | sucht neue Daten-Releases (GitHub Releases), installiert sie über `@astrolabe/release-sync` nach `<userData>/data-releases/<Release-ID>/`; neu geladene Daten gelten nach einem Neustart |
+| `src/main/data-sync.ts` | sucht neue Daten-Releases (GitHub Releases), installiert sie über `@astrolabe/release-sync` nach `<userData>/data-releases/<Release-ID>/`; neu geladene Daten gelten nach einem Neustart. Lädt außerdem die Release-Kette nach, die die Patch-Prüfung älterer Guides liest: alle angebotenen Releases vom ältesten Guide-Release bis vor das laufende, soweit der Server sie nicht schon lesen kann (`planNeededReleases`; das mitgelieferte zählt nicht, sobald ein neueres läuft). Neuere Guide-Releases werden nie geladen, sie würden sonst beim nächsten Start zum laufenden Release. Fehler beim Nachladen gehen einzeln mit Ursache ins Log und ändern den Datenstatus nicht. Danach wartet `src/main/guide-recheck.ts`, bis keine Prüfung mehr läuft (`dataSync.guideRecheck` in `config/desktop/desktop.json`), und stößt die Patch-Prüfung neu an, damit ältere Guides mit den aktuellen Daten angezeigt werden (F-19) |
 | `src/main/updater.ts` | `electron-updater` → Status; Installation erst nach fertigem Download |
 | `src/preload.ts`, `src/shared/bridge.ts` | schmale Brücke `window.astrolabe` (Vertrag in `bridge.ts`) |
 | `electron-builder.yml`, `scripts/` | Installer |
@@ -195,6 +195,12 @@ mit. Die App fragt nie den Spielserver.
   sie als neue Version. Job „Windows update check (local feed)“ läuft in jedem PR gegen einen lokalen
   Webserver mit dem neuen Build (der Server liefert keine Blockmap, der Updater lädt die ganze Datei);
   Job „(GitHub release)“ läuft nach dem Veröffentlichen gegen die echte Quelle.
+  Nach „Restart to update“ wartet der Test, bis der Update-Installer (`Astrolabe-Setup-*.exe`) beendet ist
+  und die von ihm gestartete App läuft, beendet diese und wartet, bis kein `Astrolabe.exe`/`luajit.exe`
+  mehr läuft; erst dann startet er die neue Version selbst. Eine App, die der Installer später startet,
+  hielte sonst die Single-Instance-Sperre, der Teststart gäbe nur an sie ab und der DevTools-Port öffnete
+  nie. Endet der Teststart vor dem Port, schlägt der Schritt sofort fehl, mit laufenden Prozessen und
+  dem App-Log (`app-old.log`, `app-new.log` im Artefakt).
   Ohne früheres Release wird der Test mit Warnung übersprungen.
 - **Aufgezeichneter Guide:** `e2e/fixtures/guide-file.json` ist das Ergebnis eines echten Laufs (Boneshatter, r14). Der Windows-Test startet die App auf diesem Daten-Release, spielt die Datei ein, öffnet die Guide-Seite (Screenshot `04-guide.png`) und speichert die `.build`-Datei (`guide.build` im Artefakt). Ein vollständiger Lauf S0 bis S11: `e2e/recording.ts` spielt die Aufzeichnung eines echten Laufs
   (`e2e/fixtures/run-recording.json`) gegen die App ab, mit echtem PoB und allen Gates; nur die Entscheidungen

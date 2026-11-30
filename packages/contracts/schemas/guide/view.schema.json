@@ -194,11 +194,23 @@
                     "maxLength": 256,
                     "description": "Classification id defined by the data release (not a fixed enum)"
                   }
+                },
+                "priorities": {
+                  "default": {},
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                  },
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
                 }
               },
               "required": [
                 "focus",
-                "pace",
                 "complexityTolerance"
               ]
             },
@@ -235,7 +247,8 @@
                       "characterClass",
                       "ascendancy",
                       "craftingAction",
-                      "statTranslation"
+                      "statTranslation",
+                      "keyword"
                     ],
                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                   },
@@ -348,7 +361,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -496,7 +510,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -625,7 +640,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -755,7 +771,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -878,7 +895,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -1034,7 +1052,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -1172,7 +1191,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -1234,7 +1254,8 @@
                           "characterClass",
                           "ascendancy",
                           "craftingAction",
-                          "statTranslation"
+                          "statTranslation",
+                          "keyword"
                         ],
                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                       },
@@ -1327,7 +1348,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -1395,7 +1417,8 @@
                           "characterClass",
                           "ascendancy",
                           "craftingAction",
-                          "statTranslation"
+                          "statTranslation",
+                          "keyword"
                         ],
                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                       },
@@ -1488,7 +1511,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -1625,7 +1649,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -1751,7 +1776,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -1813,7 +1839,8 @@
                           "characterClass",
                           "ascendancy",
                           "craftingAction",
-                          "statTranslation"
+                          "statTranslation",
+                          "keyword"
                         ],
                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                       },
@@ -1906,7 +1933,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -2512,7 +2540,8 @@
                                                     "characterClass",
                                                     "ascendancy",
                                                     "craftingAction",
-                                                    "statTranslation"
+                                                    "statTranslation",
+                                                    "keyword"
                                                   ],
                                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                 },
@@ -2661,6 +2690,355 @@
                       "evaluation_budget"
                     ]
                   },
+                  "respecDeclined": {
+                    "type": "object",
+                    "properties": {
+                      "reasons": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "gain_below_threshold",
+                            "score_not_better",
+                            "adds_floor_violation",
+                            "refund_too_large"
+                          ]
+                        }
+                      },
+                      "metric": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "refunds": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512,
+                          "description": "Passive skill id – internal game id from the data release"
+                        }
+                      },
+                      "alternative": {
+                        "type": "object",
+                        "properties": {
+                          "calcs": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                              "description": "Calc profile id from config/calc-profiles/"
+                            },
+                            "additionalProperties": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "ok"
+                                    },
+                                    "calcId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "description": "Id of a single PoB calculation"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "calcId"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "const": "failed"
+                                    },
+                                    "error": {
+                                      "type": "object",
+                                      "properties": {
+                                        "code": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "message": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "message"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "error"
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "calcs"
+                        ]
+                      },
+                      "gain": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "const": "ok"
+                              },
+                              "value": {
+                                "type": "number"
+                              },
+                              "source": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "derived"
+                                      },
+                                      "formula": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "formulaVersion": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "inputs": {
+                                        "minItems": 1,
+                                        "type": "array",
+                                        "items": {
+                                          "oneOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "const": "pob"
+                                                },
+                                                "pobVersion": {
+                                                  "type": "string",
+                                                  "pattern": "^v?\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$",
+                                                  "description": "Path of Building PoE2 release tag"
+                                                },
+                                                "dataReleaseId": {
+                                                  "type": "string",
+                                                  "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+                                                  "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
+                                                },
+                                                "calcProfile": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                                                  "description": "Calc profile id from config/calc-profiles/"
+                                                },
+                                                "calcId": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 128,
+                                                  "description": "Id of a single PoB calculation"
+                                                }
+                                              },
+                                              "required": [
+                                                "kind",
+                                                "pobVersion",
+                                                "dataReleaseId",
+                                                "calcProfile",
+                                                "calcId"
+                                              ]
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "const": "gamedata"
+                                                },
+                                                "dataReleaseId": {
+                                                  "type": "string",
+                                                  "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+                                                  "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
+                                                },
+                                                "entity": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "kind": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "baseItem",
+                                                        "mod",
+                                                        "uniqueItem",
+                                                        "gem",
+                                                        "passiveNode",
+                                                        "passiveGroup",
+                                                        "characterClass",
+                                                        "ascendancy",
+                                                        "craftingAction",
+                                                        "statTranslation",
+                                                        "keyword"
+                                                      ],
+                                                      "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
+                                                    },
+                                                    "id": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 512
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "kind",
+                                                    "id"
+                                                  ]
+                                                },
+                                                "field": {
+                                                  "type": "string",
+                                                  "format": "starts_with",
+                                                  "pattern": "^\\/.*",
+                                                  "description": "JSON pointer into the catalog entity"
+                                                }
+                                              },
+                                              "required": [
+                                                "kind",
+                                                "dataReleaseId",
+                                                "entity",
+                                                "field"
+                                              ]
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "const": "market"
+                                                },
+                                                "provider": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "description": "Provider id from config, e.g. the economy API in use"
+                                                },
+                                                "league": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "fetchedAt": {
+                                                  "type": "string",
+                                                  "format": "date-time",
+                                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                                                  "description": "ISO 8601 timestamp"
+                                                },
+                                                "confidence": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "high",
+                                                    "medium",
+                                                    "low"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "kind",
+                                                "provider",
+                                                "league",
+                                                "fetchedAt",
+                                                "confidence"
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "seed": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "formula",
+                                      "formulaVersion",
+                                      "inputs"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "value",
+                              "source"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "const": "uncalibrated"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "reason"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "error": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "message": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "message"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "error"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "reasons",
+                      "metric",
+                      "refunds",
+                      "alternative",
+                      "gain"
+                    ]
+                  },
                   "tasks": {
                     "minItems": 1,
                     "type": "array",
@@ -2742,7 +3120,8 @@
                                       "characterClass",
                                       "ascendancy",
                                       "craftingAction",
-                                      "statTranslation"
+                                      "statTranslation",
+                                      "keyword"
                                     ],
                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                   },
@@ -2865,7 +3244,8 @@
                                       "characterClass",
                                       "ascendancy",
                                       "craftingAction",
-                                      "statTranslation"
+                                      "statTranslation",
+                                      "keyword"
                                     ],
                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                   },
@@ -2928,7 +3308,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -3021,7 +3402,8 @@
                                           "characterClass",
                                           "ascendancy",
                                           "craftingAction",
-                                          "statTranslation"
+                                          "statTranslation",
+                                          "keyword"
                                         ],
                                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                       },
@@ -3149,7 +3531,8 @@
                                         "characterClass",
                                         "ascendancy",
                                         "craftingAction",
-                                        "statTranslation"
+                                        "statTranslation",
+                                        "keyword"
                                       ],
                                       "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                     },
@@ -3211,7 +3594,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -3304,7 +3688,8 @@
                                               "characterClass",
                                               "ascendancy",
                                               "craftingAction",
-                                              "statTranslation"
+                                              "statTranslation",
+                                              "keyword"
                                             ],
                                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                           },
@@ -3381,7 +3766,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -3411,7 +3797,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -3504,7 +3891,8 @@
                                               "characterClass",
                                               "ascendancy",
                                               "craftingAction",
-                                              "statTranslation"
+                                              "statTranslation",
+                                              "keyword"
                                             ],
                                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                           },
@@ -3634,7 +4022,8 @@
                                           "characterClass",
                                           "ascendancy",
                                           "craftingAction",
-                                          "statTranslation"
+                                          "statTranslation",
+                                          "keyword"
                                         ],
                                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                       },
@@ -3757,7 +4146,8 @@
                                           "characterClass",
                                           "ascendancy",
                                           "craftingAction",
-                                          "statTranslation"
+                                          "statTranslation",
+                                          "keyword"
                                         ],
                                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                       },
@@ -3877,7 +4267,8 @@
                                         "characterClass",
                                         "ascendancy",
                                         "craftingAction",
-                                        "statTranslation"
+                                        "statTranslation",
+                                        "keyword"
                                       ],
                                       "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                     },
@@ -3999,7 +4390,8 @@
                                           "characterClass",
                                           "ascendancy",
                                           "craftingAction",
-                                          "statTranslation"
+                                          "statTranslation",
+                                          "keyword"
                                         ],
                                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                       },
@@ -4121,7 +4513,8 @@
                                           "characterClass",
                                           "ascendancy",
                                           "craftingAction",
-                                          "statTranslation"
+                                          "statTranslation",
+                                          "keyword"
                                         ],
                                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                       },
@@ -4339,7 +4732,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -4965,7 +5359,8 @@
                                                           "characterClass",
                                                           "ascendancy",
                                                           "craftingAction",
-                                                          "statTranslation"
+                                                          "statTranslation",
+                                                          "keyword"
                                                         ],
                                                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                       },
@@ -5188,7 +5583,8 @@
                                               "characterClass",
                                               "ascendancy",
                                               "craftingAction",
-                                              "statTranslation"
+                                              "statTranslation",
+                                              "keyword"
                                             ],
                                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                           },
@@ -5319,7 +5715,8 @@
                                                     "characterClass",
                                                     "ascendancy",
                                                     "craftingAction",
-                                                    "statTranslation"
+                                                    "statTranslation",
+                                                    "keyword"
                                                   ],
                                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                 },
@@ -5445,7 +5842,8 @@
                                               "characterClass",
                                               "ascendancy",
                                               "craftingAction",
-                                              "statTranslation"
+                                              "statTranslation",
+                                              "keyword"
                                             ],
                                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                           },
@@ -5567,7 +5965,8 @@
                                                 "characterClass",
                                                 "ascendancy",
                                                 "craftingAction",
-                                                "statTranslation"
+                                                "statTranslation",
+                                                "keyword"
                                               ],
                                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                             },
@@ -5687,7 +6086,8 @@
                                               "characterClass",
                                               "ascendancy",
                                               "craftingAction",
-                                              "statTranslation"
+                                              "statTranslation",
+                                              "keyword"
                                             ],
                                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                           },
@@ -5851,7 +6251,8 @@
                                                           "characterClass",
                                                           "ascendancy",
                                                           "craftingAction",
-                                                          "statTranslation"
+                                                          "statTranslation",
+                                                          "keyword"
                                                         ],
                                                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                       },
@@ -6500,7 +6901,8 @@
                                                                   "characterClass",
                                                                   "ascendancy",
                                                                   "craftingAction",
-                                                                  "statTranslation"
+                                                                  "statTranslation",
+                                                                  "keyword"
                                                                 ],
                                                                 "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                               },
@@ -6748,7 +7150,8 @@
                                                                   "characterClass",
                                                                   "ascendancy",
                                                                   "craftingAction",
-                                                                  "statTranslation"
+                                                                  "statTranslation",
+                                                                  "keyword"
                                                                 ],
                                                                 "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                               },
@@ -7047,7 +7450,8 @@
                                                                   "characterClass",
                                                                   "ascendancy",
                                                                   "craftingAction",
-                                                                  "statTranslation"
+                                                                  "statTranslation",
+                                                                  "keyword"
                                                                 ],
                                                                 "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                               },
@@ -7287,7 +7691,8 @@
                                                                   "characterClass",
                                                                   "ascendancy",
                                                                   "craftingAction",
-                                                                  "statTranslation"
+                                                                  "statTranslation",
+                                                                  "keyword"
                                                                 ],
                                                                 "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                               },
@@ -7802,7 +8207,8 @@
                                                     "characterClass",
                                                     "ascendancy",
                                                     "craftingAction",
-                                                    "statTranslation"
+                                                    "statTranslation",
+                                                    "keyword"
                                                   ],
                                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                 },
@@ -8050,7 +8456,8 @@
                                       "characterClass",
                                       "ascendancy",
                                       "craftingAction",
-                                      "statTranslation"
+                                      "statTranslation",
+                                      "keyword"
                                     ],
                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                   },
@@ -8134,7 +8541,8 @@
                                             "characterClass",
                                             "ascendancy",
                                             "craftingAction",
-                                            "statTranslation"
+                                            "statTranslation",
+                                            "keyword"
                                           ],
                                           "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                         },
@@ -8247,7 +8655,8 @@
                                                       "characterClass",
                                                       "ascendancy",
                                                       "craftingAction",
-                                                      "statTranslation"
+                                                      "statTranslation",
+                                                      "keyword"
                                                     ],
                                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                   },
@@ -8431,7 +8840,8 @@
                                             "characterClass",
                                             "ascendancy",
                                             "craftingAction",
-                                            "statTranslation"
+                                            "statTranslation",
+                                            "keyword"
                                           ],
                                           "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                         },
@@ -8544,7 +8954,8 @@
                                                       "characterClass",
                                                       "ascendancy",
                                                       "craftingAction",
-                                                      "statTranslation"
+                                                      "statTranslation",
+                                                      "keyword"
                                                     ],
                                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                   },
@@ -8839,7 +9250,8 @@
                                                       "characterClass",
                                                       "ascendancy",
                                                       "craftingAction",
-                                                      "statTranslation"
+                                                      "statTranslation",
+                                                      "keyword"
                                                     ],
                                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                                   },
@@ -9104,7 +9516,8 @@
                                               "characterClass",
                                               "ascendancy",
                                               "craftingAction",
-                                              "statTranslation"
+                                              "statTranslation",
+                                              "keyword"
                                             ],
                                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                           },
@@ -9336,7 +9749,8 @@
                                                 "characterClass",
                                                 "ascendancy",
                                                 "craftingAction",
-                                                "statTranslation"
+                                                "statTranslation",
+                                                "keyword"
                                               ],
                                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                             },
@@ -9521,7 +9935,8 @@
                                       "characterClass",
                                       "ascendancy",
                                       "craftingAction",
-                                      "statTranslation"
+                                      "statTranslation",
+                                      "keyword"
                                     ],
                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                   },
@@ -9634,7 +10049,8 @@
                                                 "characterClass",
                                                 "ascendancy",
                                                 "craftingAction",
-                                                "statTranslation"
+                                                "statTranslation",
+                                                "keyword"
                                               ],
                                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                             },
@@ -9818,7 +10234,8 @@
                                       "characterClass",
                                       "ascendancy",
                                       "craftingAction",
-                                      "statTranslation"
+                                      "statTranslation",
+                                      "keyword"
                                     ],
                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                   },
@@ -9931,7 +10348,8 @@
                                                 "characterClass",
                                                 "ascendancy",
                                                 "craftingAction",
-                                                "statTranslation"
+                                                "statTranslation",
+                                                "keyword"
                                               ],
                                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                             },
@@ -10151,7 +10569,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -10273,7 +10692,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -10395,7 +10815,8 @@
                                       "characterClass",
                                       "ascendancy",
                                       "craftingAction",
-                                      "statTranslation"
+                                      "statTranslation",
+                                      "keyword"
                                     ],
                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                   },
@@ -10518,7 +10939,8 @@
                                       "characterClass",
                                       "ascendancy",
                                       "craftingAction",
-                                      "statTranslation"
+                                      "statTranslation",
+                                      "keyword"
                                     ],
                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                   },
@@ -10657,7 +11079,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -10788,7 +11211,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -10917,7 +11341,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -11040,7 +11465,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -11160,7 +11586,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -11279,7 +11706,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -11398,7 +11826,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -11517,7 +11946,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -11578,7 +12008,8 @@
                           "characterClass",
                           "ascendancy",
                           "craftingAction",
-                          "statTranslation"
+                          "statTranslation",
+                          "keyword"
                         ],
                         "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                       },
@@ -11671,7 +12102,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -11808,7 +12240,8 @@
                               "characterClass",
                               "ascendancy",
                               "craftingAction",
-                              "statTranslation"
+                              "statTranslation",
+                              "keyword"
                             ],
                             "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                           },
@@ -11939,7 +12372,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -12068,7 +12502,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -12199,7 +12634,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -12281,7 +12717,8 @@
                       "characterClass",
                       "ascendancy",
                       "craftingAction",
-                      "statTranslation"
+                      "statTranslation",
+                      "keyword"
                     ],
                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                   },
@@ -12314,7 +12751,8 @@
                         "characterClass",
                         "ascendancy",
                         "craftingAction",
-                        "statTranslation"
+                        "statTranslation",
+                        "keyword"
                       ],
                       "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                     },
@@ -12408,7 +12846,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -12539,7 +12978,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -12658,7 +13098,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -12780,7 +13221,8 @@
                                   "characterClass",
                                   "ascendancy",
                                   "craftingAction",
-                                  "statTranslation"
+                                  "statTranslation",
+                                  "keyword"
                                 ],
                                 "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                               },
@@ -12936,7 +13378,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -13021,7 +13464,8 @@
                         "characterClass",
                         "ascendancy",
                         "craftingAction",
-                        "statTranslation"
+                        "statTranslation",
+                        "keyword"
                       ],
                       "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                     },
@@ -13128,7 +13572,8 @@
                                 "characterClass",
                                 "ascendancy",
                                 "craftingAction",
-                                "statTranslation"
+                                "statTranslation",
+                                "keyword"
                               ],
                               "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                             },
@@ -13214,6 +13659,34 @@
     "current": {
       "type": "boolean"
     },
+    "carriedOver": {
+      "type": "object",
+      "properties": {
+        "fromReleaseId": {
+          "type": "string",
+          "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+          "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "unaffected",
+            "needs-recalc"
+          ]
+        },
+        "checkedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+          "description": "ISO 8601 timestamp"
+        }
+      },
+      "required": [
+        "fromReleaseId",
+        "verdict",
+        "checkedAt"
+      ]
+    },
     "gear": {
       "type": "array",
       "items": {
@@ -13268,6 +13741,67 @@
                     "minLength": 1,
                     "maxLength": 256,
                     "description": "Classification id defined by the data release (not a fixed enum)"
+                  },
+                  "baseProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "number"
+                            },
+                            "max": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "min",
+                            "max"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "baseRequirements": {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "attributes": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256,
+                          "description": "Classification id defined by the data release (not a fixed enum)"
+                        },
+                        "additionalProperties": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    }
+                  },
+                  "variantName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "variantLinesOmitted": {
+                    "type": "boolean"
                   },
                   "implicits": {
                     "type": "array",
@@ -13378,6 +13912,67 @@
                     "minLength": 1,
                     "maxLength": 256,
                     "description": "Classification id defined by the data release (not a fixed enum)"
+                  },
+                  "baseProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "number"
+                            },
+                            "max": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "min",
+                            "max"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "baseRequirements": {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "attributes": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256,
+                          "description": "Classification id defined by the data release (not a fixed enum)"
+                        },
+                        "additionalProperties": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    }
+                  },
+                  "variantName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "variantLinesOmitted": {
+                    "type": "boolean"
                   },
                   "implicits": {
                     "type": "array",
@@ -13491,6 +14086,67 @@
                       "maxLength": 256,
                       "description": "Classification id defined by the data release (not a fixed enum)"
                     },
+                    "baseProperties": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "min": {
+                                "type": "number"
+                              },
+                              "max": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "min",
+                              "max"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "baseRequirements": {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "attributes": {
+                          "default": {},
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "description": "Classification id defined by the data release (not a fixed enum)"
+                          },
+                          "additionalProperties": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        }
+                      }
+                    },
+                    "variantName": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "variantLinesOmitted": {
+                      "type": "boolean"
+                    },
                     "implicits": {
                       "type": "array",
                       "items": {
@@ -13570,6 +14226,518 @@
       }
     },
     "names": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "entities": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "item"
+              },
+              "item": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "unique",
+                      "crafted"
+                    ]
+                  },
+                  "rarityId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "description": "Classification id defined by the data release (not a fixed enum)"
+                  },
+                  "rarityName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "baseName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "icon": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^(?!\\/)(?!.*\\.\\.)[\\w./-]+$",
+                    "description": "Path relative to the data release root"
+                  },
+                  "itemClass": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "description": "Classification id defined by the data release (not a fixed enum)"
+                  },
+                  "baseProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "number"
+                            },
+                            "max": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "min",
+                            "max"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "baseRequirements": {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "attributes": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256,
+                          "description": "Classification id defined by the data release (not a fixed enum)"
+                        },
+                        "additionalProperties": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    }
+                  },
+                  "variantName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "variantLinesOmitted": {
+                    "type": "boolean"
+                  },
+                  "implicits": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "modId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "generationType": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256,
+                          "description": "Classification id defined by the data release (not a fixed enum)"
+                        },
+                        "tier": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    }
+                  },
+                  "explicits": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "modId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "generationType": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256,
+                          "description": "Classification id defined by the data release (not a fixed enum)"
+                        },
+                        "tier": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "baseName",
+                  "itemClass",
+                  "implicits",
+                  "explicits"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "item"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "gem"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "gemKind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "description": "Classification id defined by the data release (not a fixed enum)"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "description": "Classification id defined by the data release (not a fixed enum)"
+                }
+              },
+              "level": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "levelFromGuide": {
+                "type": "boolean"
+              },
+              "requirements": {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "attributes": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "description": "Classification id defined by the data release (not a fixed enum)"
+                    },
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  }
+                }
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "statSets": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "lines"
+                  ]
+                }
+              },
+              "untranslated": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "icon": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!\\/)(?!.*\\.\\.)[\\w./-]+$",
+                "description": "Path relative to the data release root"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "gemKind",
+              "tags",
+              "level",
+              "levelFromGuide",
+              "requirements"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "passiveNode"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "nodeKind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "description": "Classification id defined by the data release (not a fixed enum)"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "ascendancyName": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pobNodeId": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "nodeKind",
+              "lines"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "mod"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "generationType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "description": "Classification id defined by the data release (not a fixed enum)"
+              },
+              "tier": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "requiredLevel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "untranslated": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "kind",
+              "lines",
+              "generationType",
+              "requiredLevel"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "ascendancy"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "className": {
+                "type": "string",
+                "minLength": 1
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "nodeKind": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "description": "Classification id defined by the data release (not a fixed enum)"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "nodeKind"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "nodes"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "craftingAction"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "actionKind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "description": "Classification id defined by the data release (not a fixed enum)"
+              },
+              "icon": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!\\/)(?!.*\\.\\.)[\\w./-]+$",
+                "description": "Path relative to the data release root"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "actionKind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "characterClass"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "keyword"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "definition": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "definition"
+            ]
+          }
+        ]
+      }
+    },
+    "keywordForms": {
+      "default": {},
       "type": "object",
       "propertyNames": {
         "type": "string",

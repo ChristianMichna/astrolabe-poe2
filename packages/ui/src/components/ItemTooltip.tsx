@@ -44,13 +44,21 @@ export interface ItemView {
   readonly baseType: string;
   readonly itemClass: string;
   readonly properties: readonly ItemPropertyView[];
+  /** Small heading over the properties, e.g. when they are the base's values, not the item's. */
+  readonly propertiesCaption?: string;
   readonly requirements: readonly ItemRequirementView[];
   readonly implicits: readonly ItemModView[];
   readonly explicits: readonly ItemModView[];
   readonly flavour?: string;
   readonly corrupted?: boolean;
+  /** A quiet remark at the end, e.g. which variant of a unique the lines are. */
+  readonly note?: string;
   /** Where the guide suggests getting it (vendor, craft, trade). */
   readonly acquisition?: string;
+  /** Inventory image URL (game art from the data release); the card works without it. */
+  readonly art?: string;
+  /** Credit shown in the footer while the card shows `art` (game graphics are always credited). */
+  readonly artCredit?: string;
   /** Source of every number on the card (catalog release, PoB, sample fixture). */
   readonly provenance: ProvenanceView;
 }
@@ -80,7 +88,7 @@ const MOD_KIND_LABEL: Readonly<Record<ModKind, string>> = {
   desecrated: "Desecrated",
 };
 
-/** Item slate: rarity kicker, name, sections, mod lines. Own artwork, no game art. */
+/** Item slate: rarity kicker, name, sections, mod lines; the item image when the release has one. */
 export function ItemTooltip({ item, showTiers = false, className }: ItemTooltipProps) {
   const twoLine = item.rarity === "rare" || item.rarity === "unique";
   const title = twoLine && item.name ? item.name : item.baseType;
@@ -95,8 +103,11 @@ export function ItemTooltip({ item, showTiers = false, className }: ItemTooltipP
 
   const sections: ReactElement[] = [];
   if (item.properties.length > 0) {
-    sections.push(
-      <dl key="props" className="ef-item__section ef-item__props">
+    const list = (
+      <dl
+        key="props"
+        className={item.propertiesCaption ? "ef-item__props" : "ef-item__section ef-item__props"}
+      >
         {item.properties.map((p) => (
           <div key={p.label} className="ef-item__prop">
             <dt>{p.label}:</dt>
@@ -111,7 +122,17 @@ export function ItemTooltip({ item, showTiers = false, className }: ItemTooltipP
             </dd>
           </div>
         ))}
-      </dl>,
+      </dl>
+    );
+    sections.push(
+      item.propertiesCaption ? (
+        <div key="props" className="ef-item__section">
+          <p className="ef-item__props-caption">{item.propertiesCaption}</p>
+          {list}
+        </div>
+      ) : (
+        list
+      ),
     );
   }
   if (item.requirements.length > 0) {
@@ -145,6 +166,13 @@ export function ItemTooltip({ item, showTiers = false, className }: ItemTooltipP
       </div>,
     );
   }
+  if (item.note) {
+    sections.push(
+      <p key="note" className="ef-item__section ef-item__note">
+        {item.note}
+      </p>,
+    );
+  }
   if (item.flavour) {
     sections.push(
       <p key="flavour" className="ef-item__section ef-item__flavour">
@@ -155,19 +183,34 @@ export function ItemTooltip({ item, showTiers = false, className }: ItemTooltipP
 
   return (
     <article className={classes} aria-label={`${RARITY_LABELS[item.rarity]}: ${title}`}>
-      <header className="ef-item__header">
-        <p className="ef-item__kicker">
-          <span className="ef-item__rarity">{RARITY_LABELS[item.rarity]}</span>
-          <span aria-hidden="true"> · </span>
-          <span>{item.itemClass}</span>
-          <span className="ef-visually-hidden">, </span>
-        </p>
-        {twoLine && item.name ? <h3 className="ef-item__name">{item.name}</h3> : null}
-        {twoLine && item.name ? (
-          <p className="ef-item__base">{item.baseType}</p>
-        ) : (
-          <h3 className="ef-item__name">{item.baseType}</h3>
-        )}
+      <header className={item.art ? "ef-item__header ef-item__header--art" : "ef-item__header"}>
+        <div className="ef-item__heading">
+          <p className="ef-item__kicker">
+            <span className="ef-item__rarity">{RARITY_LABELS[item.rarity]}</span>
+            <span aria-hidden="true"> · </span>
+            <span>{item.itemClass}</span>
+            <span className="ef-visually-hidden">, </span>
+          </p>
+          {twoLine && item.name ? <h3 className="ef-item__name">{item.name}</h3> : null}
+          {twoLine && item.name ? (
+            <p className="ef-item__base">{item.baseType}</p>
+          ) : (
+            <h3 className="ef-item__name">{item.baseType}</h3>
+          )}
+        </div>
+        {item.art ? (
+          <img
+            // A new image gets a fresh element, so one that failed before is not kept hidden.
+            key={item.art}
+            className="ef-item__art"
+            src={item.art}
+            alt=""
+            // An image the release does not have is left out, never shown broken.
+            onError={(e) => {
+              e.currentTarget.hidden = true;
+            }}
+          />
+        ) : null}
       </header>
       <div className="ef-item__body">
         {sections.map((section, i) => (
@@ -178,6 +221,9 @@ export function ItemTooltip({ item, showTiers = false, className }: ItemTooltipP
         ))}
       </div>
       <footer className="ef-item__footer">
+        {item.art && item.artCredit ? (
+          <span className="ef-item__credit">{item.artCredit}</span>
+        ) : null}
         {item.acquisition ? (
           <span>
             <span className="ef-item__footer-label">Source</span> {item.acquisition}

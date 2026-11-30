@@ -1,4 +1,4 @@
-import type { PassiveNodeId, RespecSkipReason } from "@astrolabe/contracts";
+import type { PassiveNodeId, RespecDeclineReason, RespecSkipReason } from "@astrolabe/contracts";
 import type { OptimizerConfig } from "./config.ts";
 import { OptimizerError } from "./errors.ts";
 import { Evaluations } from "./evaluations.ts";
@@ -73,10 +73,28 @@ export interface RespecSkip {
   reason: RespecSkipReason;
 }
 
+/**
+ * A stage whose free re-pick was measured and turned down by the rule; the stage stays nested.
+ * Holds no number: the server measures `allocated` in its profiles and derives the gain.
+ */
+export interface RespecDecline {
+  stageKey: string;
+  /** Every part of the rule that blocks the respec, in the order of `RespecDeclineReason`. */
+  reasons: RespecDeclineReason[];
+  /** The rule's metric the gain was checked on. */
+  metric: string;
+  /** Nodes of the previous stage the re-pick would have given up; the stage keeps them. */
+  refunds: PassiveNodeId[];
+  /** The re-picked tree in allocation order. */
+  allocated: PassiveNodeId[];
+}
+
 export interface ProgressionResult {
   stages: ProgressionStageResult[];
   /** Stages that may respec but whose free re-pick could not be calculated. */
   respecSkipped: RespecSkip[];
+  /** Stages whose measured re-pick refunds points but was turned down by the rule. */
+  respecDeclined: RespecDecline[];
   evaluations: number;
   failedEvaluations: { nodeCount: number; error: { kind: string; detail?: string } }[];
   failedEvaluationCount: number;
@@ -89,6 +107,15 @@ export interface ProgressionResult {
  * re-pick its tree when that gains a lot (see `RespecRule`).
  */
 export async function optimizeProgression(input: ProgressionInput): Promise<ProgressionResult> {
+  try {
+    return await optimizeProgressionSearch(input);
+  } finally {
+    // what the evaluator built for this search is not needed anymore, also after a failure
+    await input.evaluator.close?.();
+  }
+}
+
+async function optimizeProgressionSearch(input: ProgressionInput): Promise<ProgressionResult> {
   const { graph, config } = input;
   const target = input.target.map(String);
   const targetSet = new Set(target);
@@ -158,9 +185,10 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
   let state: string[] = [];
   let respecsUsed = 0;
   const respecSkipped: RespecSkip[] = [];
+  const respecDeclined: RespecDecline[] = [];
   for (const stage of input.stages) {
     const objective = stage.objective ?? input.objective;
-    const [startOutcome] = await evals.evaluate([state]);
+    const [startOutcome] = await evals.evaluate([state], state);
     if (!startOutcome?.ok) {
       throw new OptimizerError(
         "base_failed",
@@ -223,18 +251,29 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
         }
         const big =
           nestedValue > 0 ? altValue / nestedValue - 1 >= stage.respecMinGainRatio : altValue > 0;
-        if (
-          refunded.length > 0 &&
-          refunded.length <= rule.maxRefund &&
-          big &&
-          alt.score >= final.score &&
-          addsNoViolatedFloor(scorer, alt.outcome.metrics, final.outcome.metrics)
-        ) {
+        // Every failed part of the rule, in contract order; none means the respec is taken.
+        const reasons: RespecDeclineReason[] = [
+          ...(big ? [] : ["gain_below_threshold" as const]),
+          ...(alt.score >= final.score ? [] : ["score_not_better" as const]),
+          ...(addsNoViolatedFloor(scorer, alt.outcome.metrics, final.outcome.metrics)
+            ? []
+            : ["adds_floor_violation" as const]),
+          ...(refunded.length <= rule.maxRefund ? [] : ["refund_too_large" as const]),
+        ];
+        if (refunded.length > 0 && reasons.length === 0) {
           respecsUsed += 1;
           respecs = refunded;
           order = [...free.order];
           final = alt;
           stoppedBy = free.order.length === target.length ? "target_complete" : freeStop;
+        } else if (refunded.length > 0) {
+          respecDeclined.push({
+            stageKey: stage.key,
+            reasons,
+            metric: rule.metric,
+            refunds: refunded as PassiveNodeId[],
+            allocated: [...free.order] as PassiveNodeId[],
+          });
         }
       }
     }
@@ -282,6 +321,7 @@ export async function optimizeProgression(input: ProgressionInput): Promise<Prog
   return {
     stages: results,
     respecSkipped,
+    respecDeclined,
     evaluations: evals.evaluations,
     failedEvaluations: evals.failures,
     failedEvaluationCount: evals.failedCount,

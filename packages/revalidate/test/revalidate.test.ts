@@ -83,6 +83,66 @@ describe("revalidateGuide", () => {
     expect(res.findings).toEqual([]);
     expect(res.checkedReferences).toBeGreaterThan(5);
   });
+  it("does not count a new or changed picture as a change of the guide", () => {
+    const res = run([
+      diff(R1, R2, {
+        baseItem: {
+          added: [],
+          removed: [],
+          changed: [{ id: "base-a", fields: [{ path: "/icon", after: "assets/items/A.png" }] }],
+        },
+        uniqueItem: {
+          added: [],
+          removed: [],
+          changed: [
+            {
+              id: "uniq-a",
+              fields: [
+                { path: "/icon", before: "assets/items/U1.png", after: "assets/items/U2.png" },
+                { path: "/name", before: "U", after: "V" },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(res.findings.map((f) => [f.ref.id, f.fields?.map((x) => x.path)])).toEqual([
+      ["uniq-a", ["/name"]],
+    ]);
+    const onlyPicture = run([
+      diff(R1, R2, {
+        baseItem: {
+          added: [],
+          removed: [],
+          changed: [{ id: "base-a", fields: [{ path: "/icon", after: "assets/items/A.png" }] }],
+        },
+      }),
+    ]);
+    expect(onlyPicture.verdict).toBe("unaffected");
+    expect(onlyPicture.findings).toEqual([]);
+  });
+
+  it("does not count new gem texts, but still counts a changed gem stat", () => {
+    type Fields = NonNullable<CatalogDiff["kinds"]["gem"]>["changed"][number]["fields"];
+    const gemChange = (fields: Fields) =>
+      run([
+        diff(R1, R2, { gem: { added: [], removed: [], changed: [{ id: "gem-sup", fields }] } }),
+      ]);
+    const texts = gemChange([
+      { path: "/description", after: "Fixture description" },
+      { path: "/levels/0/statSetTexts", after: [{ lines: ["Fixture line"] }] },
+      { path: "/levels/1/statSetTexts/0/lines/0", before: "Fixture a", after: "Fixture b" },
+    ]);
+    expect(texts.verdict).toBe("unaffected");
+    const stats = gemChange([
+      { path: "/levels/1/statSetTexts/0/lines/0", before: "Fixture a", after: "Fixture b" },
+      { path: "/levels/1/stats/fixture_stat", before: 1, after: 2 },
+    ]);
+    expect(stats.findings.map((f) => f.fields?.map((x) => x.path))).toEqual([
+      ["/levels/1/stats/fixture_stat"],
+    ]);
+  });
+
   it("reports a removed id as broken and a changed one with its fields and stages", () => {
     const res = run([
       diff(R1, R2, {
@@ -158,6 +218,66 @@ describe("revalidateGuide", () => {
       }),
     ]);
     expect(res.findings).toHaveLength(1);
+  });
+});
+
+describe("a declined respec (contracts 0.40.0)", () => {
+  // The refunds stay allocated in the stage, so a node also stands in the stage's tree.
+  const declined = {
+    ...guide,
+    progression: {
+      stages: [
+        {
+          ...guide.progression.stages[0],
+          state: {
+            ...guide.progression.stages[0]?.state,
+            tree: { allocated: [{ nodeId: "node-refund" }] },
+          },
+          respecDeclined: {
+            reasons: ["refund_too_large"],
+            metric: "FixtureMetric",
+            refunds: ["node-2", "node-refund"],
+            alternative: { calcs: { "fixture-profile": { status: "ok", calcId: "calc-alt" } } },
+          },
+        },
+        guide.progression.stages[1],
+      ],
+    },
+  };
+
+  it("finds each refund at its own pointer, in its stage", () => {
+    const refunds = collectGuideRefs(declined).filter((r) => r.location.includes("/refunds/"));
+    expect(refunds).toEqual([
+      {
+        kind: "passiveNode",
+        id: "node-2",
+        location: "/progression/stages/0/respecDeclined/refunds/0",
+        stageKey: "act1",
+      },
+      {
+        kind: "passiveNode",
+        id: "node-refund",
+        location: "/progression/stages/0/respecDeclined/refunds/1",
+        stageKey: "act1",
+      },
+    ]);
+  });
+
+  it("reports a refund removed by the patch once, with every place it stands at", () => {
+    const res = run(
+      [diff(R1, R2, { passiveNode: { added: [], removed: ["node-refund"], changed: [] } })],
+      {},
+      declined,
+    );
+    expect(res.verdict).toBe("broken");
+    const removed = res.findings.filter((f) => f.ref.id === "node-refund");
+    expect(removed).toHaveLength(1);
+    expect(removed[0]?.impact).toBe("removed");
+    expect(removed[0]?.locations).toEqual([
+      "/progression/stages/0/state/tree/allocated/0/nodeId",
+      "/progression/stages/0/respecDeclined/refunds/1",
+    ]);
+    expect(removed[0]?.stageIds).toEqual(["act1"]);
   });
 });
 

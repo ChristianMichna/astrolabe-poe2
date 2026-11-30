@@ -657,4 +657,264 @@ describe("optimizeTree robustness", () => {
       }),
     ).rejects.toMatchObject({ kind: "invalid_input" });
   });
+
+  describe("base hint and allocation order", () => {
+    /** Records what the search asks for; every state must be allocatable node by node. */
+    class RecordingEvaluator extends FakeEvaluator {
+      readonly asked: { states: (readonly string[])[]; base: readonly string[] | undefined }[] = [];
+      closed = 0;
+      unordered: (readonly string[])[] = [];
+      constructor(
+        model: FakeModel,
+        private readonly g: TreeGraph,
+      ) {
+        super(model);
+      }
+      override evaluate(
+        states: readonly (readonly string[])[],
+        metrics: readonly string[],
+        options?: { base?: readonly string[] },
+      ): ReturnType<FakeEvaluator["evaluate"]> {
+        // the search grows its order in place later: keep a copy
+        this.asked.push({
+          states: states.map((st) => [...st]),
+          base: options?.base === undefined ? undefined : [...options.base],
+        });
+        for (const state of states) {
+          const placed = new Set([this.g.start]);
+          for (const node of state) {
+            if (!this.g.neighbors(node).some((n) => placed.has(n))) this.unordered.push(state);
+            placed.add(node);
+          }
+        }
+        return super.evaluate(states, metrics);
+      }
+      close = (): Promise<void> => {
+        this.closed += 1;
+        return Promise.resolve();
+      };
+    }
+
+    it("hands every batch the search's tree as base and closes the evaluator once", async () => {
+      const evaluator = new RecordingEvaluator(model, graph);
+      await optimizeTree({
+        graph,
+        allocated: [id("b1"), id("b2")],
+        budget: 4,
+        objective: { weights: { Dps: 1, Life: 0.01 } },
+        evaluator,
+        config,
+      });
+      expect(evaluator.asked.length).toBeGreaterThan(2);
+      for (const { states, base } of evaluator.asked) {
+        expect(base).toBeDefined();
+        const baseSet = new Set(base);
+        for (const state of states) {
+          // a candidate is the base plus a path or the base with one node swapped; the branch
+          // exchange also measures the base without one branch (a leaf and the nodes before it)
+          const removed = [...baseSet].filter((n) => !state.includes(n));
+          const added = state.filter((n) => !baseSet.has(n));
+          if (added.length === 0 && removed.length > 1) {
+            expect(removed.length).toBeLessThanOrEqual(config.maxPathCost);
+            expect(graph.isConnected(new Set(state))).toBe(true);
+          } else {
+            expect(removed.length).toBeLessThanOrEqual(1);
+          }
+        }
+      }
+      expect(evaluator.closed).toBe(1);
+      expect(evaluator.unordered).toEqual([]);
+    });
+
+    it("closes the evaluator when the search fails", async () => {
+      const evaluator = new RecordingEvaluator(
+        { ...model, failWhen: (state) => state.length === 0 },
+        graph,
+      );
+      await expect(
+        optimizeTree({
+          graph,
+          allocated: [],
+          budget: 2,
+          objective: { weights: { Dps: 1 } },
+          evaluator,
+          config,
+        }),
+      ).rejects.toThrow(OptimizerError);
+      expect(evaluator.closed).toBe(1);
+    });
+
+    /*
+     * start - p - q - r
+     *   |           |
+     *   s --------- t
+     * Swapping out q leaves r without a neighbor before it in [p, r, s, t]; PoB would allocate
+     * its own path to r. The swap state must come in an order PoB can allocate.
+     */
+    const loopNodes: FixtureNode[] = [
+      { id: "start", edges: ["p", "s"], classStart: true },
+      { id: "p", edges: ["q"] },
+      { id: "q", edges: ["r"] },
+      { id: "r", edges: ["t"] },
+      { id: "s", edges: ["t"] },
+      { id: "t" },
+      { id: "u", edges: ["p"] },
+    ];
+    const loop = graphOf(loopNodes);
+
+    it("orders nodes so PoB can allocate them one by one, keeping the order where it works", () => {
+      expect(loop.allocationOrder(["p", "r", "s", "t"])).toEqual(["p", "s", "t", "r"]);
+      expect(loop.allocationOrder(["p", "q", "r"])).toEqual(["p", "q", "r"]);
+      // nodes that never connect stay at the end instead of being dropped
+      expect(loop.allocationOrder(["r", "p"])).toEqual(["p", "r"]);
+      expect(loop.allocationOrder(["t"])).toEqual(["t"]);
+    });
+
+    it("measures refine swaps in an order PoB can allocate", async () => {
+      const evaluator = new RecordingEvaluator(
+        {
+          stats: {
+            p: { dmg: 1 },
+            q: { dmg: 1 },
+            r: { dmg: 1 },
+            s: { dmg: 1 },
+            t: { dmg: 1 },
+            u: { dmg: 50 },
+          },
+        },
+        loop,
+      );
+      const result = await optimizeTree({
+        graph: loop,
+        allocated: [id("p"), id("q"), id("r"), id("s"), id("t")],
+        budget: 5,
+        objective: { weights: { Dps: 1 } },
+        evaluator,
+        config: { ...config, maxPathCost: 1 },
+      });
+      expect(result.allocated).toContain("u");
+      expect(evaluator.unordered).toEqual([]);
+    });
+  });
+});
+
+describe("branch exchange", () => {
+  /*
+   * start - b1 - b2        (cheap damage, best per point at every greedy step)
+   *   |
+   *   a1 - a2 - a3 - a4    (payoff at a4, four points away)
+   * With 4 points, greedy growth takes b1 and b2 first and can no longer reach a4; a single-node
+   * swap cannot move two points either. Exchanging the branch b1-b2 for a3-a4 can.
+   */
+  const branchNodes: FixtureNode[] = [
+    { id: "start", edges: ["a1", "b1"], classStart: true },
+    { id: "a1", edges: ["a2"] },
+    { id: "a2", edges: ["a3"] },
+    { id: "a3", edges: ["a4"] },
+    { id: "a4" },
+    { id: "b1", edges: ["b2"] },
+    { id: "b2" },
+  ];
+  const branchGraph = graphOf(branchNodes);
+  const branchModel: FakeModel = {
+    stats: {
+      a1: { dmg: 1 },
+      a2: { dmg: 1 },
+      a3: { dmg: 1 },
+      a4: { dmg: 60 },
+      b1: { dmg: 16 },
+      b2: { dmg: 16 },
+    },
+  };
+  const exchange = { maxRounds: 5, maxBranches: 48, regrowsPerRound: 4 };
+  const run = (
+    cfg: typeof config,
+    extra: Partial<Parameters<typeof optimizeTree>[0]> = {},
+  ): ReturnType<typeof optimizeTree> =>
+    optimizeTree({
+      graph: branchGraph,
+      allocated: [],
+      budget: 4,
+      objective: { weights: { Dps: 1 } },
+      evaluator: new FakeEvaluator(branchModel),
+      config: cfg,
+      ...extra,
+    });
+
+  it("without it, greedy growth and single swaps stay at the worse tree", async () => {
+    const withoutExchange = { ...config };
+    delete withoutExchange.exchange;
+    const result = await run(withoutExchange);
+    expect(new Set(result.allocated)).toEqual(new Set(["b1", "b2", "a1", "a2"]));
+    expect(result.exchangeStoppedBy).toBe("off");
+    expect(result.exchanged).toBe(0);
+  });
+
+  it("moves a whole branch when that scores higher, by measured values only", async () => {
+    const result = await run({ ...config, exchange });
+    expect(new Set(result.allocated)).toEqual(new Set(["a1", "a2", "a3", "a4"]));
+    expect(result.metrics["Dps"]).toBe(163);
+    expect(result.exchanged).toBe(1);
+    expect(result.exchangeStoppedBy).toBe("converged");
+    expect(result.unspent).toBe(0);
+    expect(branchGraph.isConnected(new Set(result.allocated))).toBe(true);
+  });
+
+  it("never takes away a locked node", async () => {
+    const result = await run(
+      { ...config, exchange },
+      { allocated: [id("b1"), id("b2")], lockedNodeIds: [id("b1")] },
+    );
+    expect(result.allocated).toContain("b1");
+    expect(result.allocated).toHaveLength(4);
+  });
+
+  it("is switched off with zero rounds and never lowers the score", async () => {
+    const off = await run({ ...config, exchange: { ...exchange, maxRounds: 0 } });
+    expect(off.exchanged).toBe(0);
+    expect(off.exchangeStoppedBy).toBe("off");
+    const on = await run({ ...config, exchange });
+    expect(on.score).toBeGreaterThanOrEqual(off.score);
+  });
+
+  it("keeps all points spent when spendAllPoints is on", async () => {
+    // start - p (+10) and start - n (-5): removing n scores higher, but leaves a point unspent
+    const small = graphOf([
+      { id: "start", edges: ["p", "n"], classStart: true },
+      { id: "p" },
+      { id: "n" },
+    ]);
+    const result = await optimizeTree({
+      graph: small,
+      allocated: [],
+      budget: 2,
+      objective: { weights: { Dps: 1 } },
+      evaluator: new FakeEvaluator({ stats: { p: { dmg: 10 }, n: { dmg: -5 } } }),
+      config: { ...config, spendAllPoints: true, exchange },
+    });
+    expect(new Set(result.allocated)).toEqual(new Set(["p", "n"]));
+    expect(result.unspent).toBe(0);
+    expect(result.exchanged).toBe(0);
+  });
+
+  it("reports the evaluation budget and keeps a full tree when it runs out", async () => {
+    const free = await run({ ...config, exchange });
+    const reasons = new Set<string>();
+    for (let max = 1; max < free.evaluations; max++) {
+      let result;
+      try {
+        result = await run({ ...config, exchange, maxEvaluations: max });
+      } catch (error) {
+        // too few evaluations for the start or the growth is a visible error, never a tree
+        expect(error).toBeInstanceOf(OptimizerError);
+        continue;
+      }
+      expect(result.evaluations).toBeLessThanOrEqual(max);
+      expect(branchGraph.isConnected(new Set(result.allocated))).toBe(true);
+      if (result.exchanged > 0) expect(result.unspent).toBe(0);
+      if (result.exchangeStoppedBy === "evaluation_budget") expect(result.truncated).toBe(true);
+      reasons.add(result.exchangeStoppedBy);
+    }
+    expect(reasons).toContain("evaluation_budget");
+  });
 });

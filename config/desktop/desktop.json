@@ -26,6 +26,7 @@
     "firstCheckDelaySeconds": 30,
     "checkIntervalHours": 1,
     "listTimeoutSeconds": 30,
+    "maxReleasePages": 10,
     "installTimeoutMinutes": 10,
     "allowedRedirectHosts": [
       "github.com",
@@ -38,6 +39,11 @@
     "maxDecompressionRatio": 50,
     "maxEntries": 5000,
     "leftoverMinAgeMinutes": 60,
+    "guideRecheck": {
+      "requestTimeoutSeconds": 10,
+      "waitMinutes": 60,
+      "pollSeconds": 15
+    },
     "patchNotice": {
       "$comment": "Banner when a newer game patch is out than the game data in use (F-01, Day 0). The hourly patch watcher (.github/workflows/patch-watch.yml) publishes the notice; tag and file must match config/data-pipeline/watch.json. The app never asks the game's servers. A notice older than maxAgeHours shows as stale (the watcher refreshes it at least every refreshHours there).",
       "enabled": true,

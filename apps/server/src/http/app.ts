@@ -30,17 +30,18 @@ import {
 import { guideToBuildFile, guideToMarkdown } from "@astrolabe/exporters";
 import { buildCommentsView } from "../guides/comments.js";
 import type { RunRecord } from "../engine/run-record.js";
-import { buildGuideView } from "../guides/guide-view.js";
+import { buildGuideView, carryOverOf } from "../guides/guide-view.js";
 import { withCatalogIds } from "../tree-icons/catalog-ids.js";
 import type { BuiltIconAtlas } from "../tree-icons/atlas.js";
 import type { TreeIconSource } from "../tree-icons/source.js";
 import { buildCandidateView } from "../runs/candidate-view.js";
 import { buildPassiveTreeData } from "../guides/tree-data.js";
+import { arrangeGuideList } from "../guides/guide-list.js";
 import { buildFileResolvers } from "../export/build-file-resolvers.js";
 import { markdownFileName, markdownResolvers } from "../export/markdown-resolvers.js";
 import type { PobExportSettings } from "../calc/pob-calc.js";
 import type { GuideSweeper } from "../tools/guide-sweep.js";
-import { ForgeError } from "../engine/errors.js";
+import { ForgeError, MAX_ERROR_MESSAGE_CHARS, storedDataError } from "../engine/errors.js";
 import type { ForgeEngine } from "../engine/forge-engine.js";
 import type { Logger } from "../logger.js";
 import {
@@ -59,8 +60,6 @@ const GUIDE_FILE_LIMIT_BYTES = 32_000_000;
 const SSE_KEEPALIVE_MS = 15_000;
 /** Open live-event streams over all runs; the app window needs one or two. */
 const MAX_SSE_STREAMS = 16;
-/** Validation messages returned to callers are cut to this length. */
-const MAX_ERROR_MESSAGE_CHARS = 2000;
 /** Routes that answer without the access token (no run data). */
 const PUBLIC_ROUTES = new Set(["/api/health"]);
 
@@ -166,6 +165,11 @@ export function createApp(options: AppOptions): FastifyInstance {
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ForgeError) {
+      if (error.code === "stored_data_invalid") {
+        // the server's own data is broken: log it with its cause, the caller gets code and reason
+        logger.error("stored data invalid", { error });
+        return reply.code(500).send({ error: { code: error.code, message: error.message } });
+      }
       const status =
         error.code === "unknown_run" ? 404 : error.code === "invalid_request" ? 400 : 409;
       return reply.code(status).send({ error: { code: error.code, message: error.message } });
@@ -229,6 +233,10 @@ export function createApp(options: AppOptions): FastifyInstance {
     }
     const find = options.findGuide;
     const originOf = options.guideOrigin;
+    // The same stored checks that carry a guide over in its view decide it for the list.
+    const checks = new Map(
+      (options.guideSweep?.view().guides ?? []).map((c) => [c.guideId, c.outcome]),
+    );
     const guides = options.listGuideIds().map((guideId): GuideListView["guides"][number] => {
       try {
         const guide = PublishedGuide.safeParse(find(guideId));
@@ -239,6 +247,12 @@ export function createApp(options: AppOptions): FastifyInstance {
           id: summary.ascendancyId,
         })?.name;
         const mainSkillName = options.catalog.get({ kind: "gem", id: summary.mainSkillId })?.name;
+        const current = metadata.dataReleaseId === options.catalog.dataReleaseId;
+        const carriedOver = carryOverOf(
+          guide.data,
+          options.catalog.dataReleaseId,
+          checks.get(guideId),
+        );
         return {
           guideId,
           dataReleaseId: metadata.dataReleaseId,
@@ -247,15 +261,18 @@ export function createApp(options: AppOptions): FastifyInstance {
           ...(ascendancyName === undefined ? {} : { ascendancyName }),
           mainSkillId: summary.mainSkillId,
           ...(mainSkillName === undefined ? {} : { mainSkillName }),
-          current: metadata.dataReleaseId === options.catalog.dataReleaseId,
+          current,
+          ...(carriedOver === undefined ? {} : { carriedOver }),
           origin: originOf(guideId),
+          mode: { hardcore: guide.data.request.mode.hardcore, ssf: guide.data.request.mode.ssf },
         };
       } catch (error) {
         logger.error("stored guide cannot be read", { guideId, error });
         return { guideId, error: "The stored guide cannot be read." };
       }
     });
-    return GuideListView.parse({ guides });
+    // One guide per build, the rest archived (never deleted): see `arrangeGuideList`.
+    return GuideListView.parse(arrangeGuideList(guides));
   });
 
   app.get("/api/guides/:guideId", async (request) => {
@@ -267,9 +284,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     if (stored === undefined) throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
     const guide = PublishedGuide.safeParse(stored);
     if (!guide.success) {
-      throw new ForgeError("invalid_request", `Stored guide ${guideId} is not a valid guide.`, {
-        cause: guide.error,
-      });
+      throw storedDataError(`Stored guide ${guideId} is not a valid guide.`, guide.error);
     }
     return guide.data;
   });
@@ -379,11 +394,15 @@ export function createApp(options: AppOptions): FastifyInstance {
     }
     const guide = PublishedGuide.safeParse(stored);
     if (!guide.success) {
-      throw new ForgeError("invalid_request", `Stored guide ${guideId} is not a valid guide.`, {
-        cause: guide.error,
-      });
+      throw storedDataError(`Stored guide ${guideId} is not a valid guide.`, guide.error);
     }
-    return GuideView.parse(await buildGuideView(guide.data, options.catalog, options.calc));
+    // A guide of an older release is shown with the running catalog when its patch check allows it.
+    const patchCheck = options.guideSweep
+      ?.view()
+      .guides.find((g) => g.guideId === guideId)?.outcome;
+    return GuideView.parse(
+      await buildGuideView(guide.data, options.catalog, options.calc, patchCheck),
+    );
   });
 
   /**
@@ -442,9 +461,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     if (stored === undefined) throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
     const guide = PublishedGuide.safeParse(stored);
     if (!guide.success) {
-      throw new ForgeError("invalid_request", `Stored guide ${guideId} is not a valid guide.`, {
-        cause: guide.error,
-      });
+      throw storedDataError(`Stored guide ${guideId} is not a valid guide.`, guide.error);
     }
     const { dataReleaseId } = guide.data.metadata;
     if (dataReleaseId !== options.catalog.dataReleaseId) {
@@ -470,13 +487,15 @@ export function createApp(options: AppOptions): FastifyInstance {
     const { guideId } = GuideParams.parse(request.params);
     const guide = guideForExport(guideId, ".build");
     const name = exportName(guide, guideId);
+    // Outside the try: a failing resolver setup is a server error, not damaged stored data.
+    const resolvers = buildFileResolvers(options.catalog);
     try {
-      return guideToBuildFile(guide, buildFileResolvers(options.catalog), name);
+      return guideToBuildFile(guide, resolvers, name);
     } catch (cause) {
-      throw new ForgeError(
-        "invalid_request",
+      // the exporter only refuses what the stored guide itself gets wrong (stage order, no stage)
+      throw storedDataError(
         `Guide ${guideId} cannot be exported: ${cause instanceof Error ? cause.message : "unknown error"}`,
-        { cause },
+        cause,
       );
     }
   });
@@ -490,14 +509,11 @@ export function createApp(options: AppOptions): FastifyInstance {
     try {
       markdown = guideToMarkdown(guide, resolvers);
     } catch (cause) {
-      throw new ForgeError(
-        "invalid_request",
-        // the exporter's message already says "cannot be exported"; keep it short like Zod errors
-        `Guide ${guideId}: ${cause instanceof Error ? cause.message : "unknown error"}`.slice(
-          0,
-          MAX_ERROR_MESSAGE_CHARS,
-        ),
-        { cause },
+      // Unresolved references: a stored result or a release entity the guide names is missing or
+      // damaged. The exporter's message already says "cannot be exported".
+      throw storedDataError(
+        `Guide ${guideId}: ${cause instanceof Error ? cause.message : "unknown error"}`,
+        cause,
       );
     }
     return reply
@@ -588,9 +604,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     if (stored === undefined) throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
     const guide = PublishedGuide.safeParse(stored);
     if (!guide.success) {
-      throw new ForgeError("invalid_request", `Stored guide ${guideId} is not a valid guide.`, {
-        cause: guide.error,
-      });
+      throw storedDataError(`Stored guide ${guideId} is not a valid guide.`, guide.error);
     }
     const results: Record<string, CalcResult> = {};
     const missing: string[] = [];

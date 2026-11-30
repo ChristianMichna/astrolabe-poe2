@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { compactProvenance } from "./task-context.js";
 import { z } from "zod";
 import type { BuildRequest, CalcOutcome, Finding, RichText } from "@astrolabe/contracts/build";
 import type { CalcProfileId, JsonValue } from "@astrolabe/contracts/common";
@@ -25,6 +26,7 @@ import {
   type TargetPort,
   S5_STEER_KEY,
   S5_TREE_KEY,
+  isGuideSectionKey,
 } from "@astrolabe/agents";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
@@ -50,6 +52,9 @@ const VALIDATION_STAGE = 10;
 export const ESCALATION_RETRY = "Retry the task";
 export const ESCALATION_ABORT = "Abort the run";
 
+/** Added to the instructions of a task the gates returned or rejected with findings. */
+const RETURNED_INSTRUCTIONS =
+  "The validation gates returned this task: the open problems are listed in `findings` (message and path). Redo the answer so that every listed finding is fixed.";
 /**
  * Added to the instructions of a task the player commented on (the comment is in `feedback`).
  * The rules of the task stay: ids from the catalog, numbers only as calculation references.
@@ -574,19 +579,31 @@ export class ForgeEngine {
           tx.setPhase("failed");
           return { kind: "failed", error: step.error };
         case "return": {
-          const used = r.returns[step.stage] ?? 0;
-          if (used >= step.maxReturns) {
-            r.error = {
-              code: "returns_exhausted",
-              message: `Stage ${step.stage} was returned ${String(used)} times and the gates still fail. ${step.summary}`,
-            };
-            r.current = null;
-            tx.setPhase("failed");
-            return { kind: "failed", error: r.error };
+          // Findings name the part that caused them (e.g. S9.faq); each named part is redone, so
+          // the earliest one is not skipped when a later one comes first in the list.
+          const byPart = new Map<string, Finding[]>();
+          for (const f of step.findings) {
+            const part = f.returnTo ?? step.stage;
+            byPart.set(part, [...(byPart.get(part) ?? []), f]);
           }
-          r.returns[step.stage] = used + 1;
+          if (byPart.size === 0) byPart.set(step.stage, step.findings);
+          // Every part has its own budget, so a part cannot be redone more often than allowed by
+          // returning it together with another one.
+          for (const part of byPart.keys()) {
+            const used = r.returns[part] ?? 0;
+            if (used >= step.maxReturns) {
+              r.error = {
+                code: "returns_exhausted",
+                message: `Stage ${part} was returned ${String(used)} times and the gates still fail. ${step.summary}`,
+              };
+              r.current = null;
+              tx.setPhase("failed");
+              return { kind: "failed", error: r.error };
+            }
+          }
+          for (const part of byPart.keys()) r.returns[part] = (r.returns[part] ?? 0) + 1;
           const before = Object.keys(r.results).length;
-          this.dropFrom(tx, step.stage);
+          for (const part of byPart.keys()) this.dropFrom(tx, part);
           if (Object.keys(r.results).length === before) {
             // Nothing was dropped, so planning would return again at once and burn the returns.
             r.error = {
@@ -597,7 +614,7 @@ export class ForgeEngine {
             tx.setPhase("failed");
             return { kind: "failed", error: r.error };
           }
-          r.returned[step.stage] = step.findings;
+          for (const [part, findings] of byPart) r.returned[part] = findings;
           r.current = null;
           tx.setPhase("planning");
           continue;
@@ -659,7 +676,8 @@ export class ForgeEngine {
       type.startsWith(`${stage}.`) ||
       (from !== undefined && (stageNumber(type) ?? -1) > from);
     // Parts of a stage build on each other in order (e.g. S6.stages → S6.notes → S6.plan):
-    // redoing one part drops the parts stored after it.
+    // redoing one part drops the parts stored after it. Guide sections (S9.<section>) are the
+    // exception: each is redone on its own, as with a comment.
     let partDropped = false;
     r.results = Object.fromEntries(
       Object.entries(r.results).filter(([, result]) => {
@@ -667,7 +685,12 @@ export class ForgeEngine {
           partDropped = partDropped || stageNumber(result.type) === from;
           return false;
         }
-        if (partDropped && stage.includes(".") && stageNumber(result.type) === from) {
+        if (
+          partDropped &&
+          stage.includes(".") &&
+          !isGuideSectionKey(stage) &&
+          stageNumber(result.type) === from
+        ) {
           return false;
         }
         return true;
@@ -708,11 +731,13 @@ export class ForgeEngine {
       type: spec.type,
       attempt: r.current.attempt,
       maxAttempts: this.options.config.maxAttemptsPerTask,
-      instructions: r.current.feedback.some((f) => f.kind === "comment")
-        ? `${spec.instructions} ${COMMENT_INSTRUCTIONS}`
-        : spec.instructions,
+      instructions: [
+        spec.instructions,
+        ...(r.current.findings.length > 0 ? [RETURNED_INSTRUCTIONS] : []),
+        ...(r.current.feedback.some((f) => f.kind === "comment") ? [COMMENT_INSTRUCTIONS] : []),
+      ].join(" "),
       promptVersion: spec.promptVersion,
-      context: spec.context,
+      context: compactProvenance(spec.context),
       feedback: r.current.feedback,
       findings: r.current.findings,
       responseSchema: toJsonRecord(z.toJSONSchema(spec.schema, { io: "input" })),

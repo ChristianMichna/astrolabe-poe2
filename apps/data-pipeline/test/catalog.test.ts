@@ -142,20 +142,31 @@ describe("normalizeCatalog", () => {
         name: "Gem A",
         kind: "Spell",
         tags: ["spell"],
+        description: "Fake description of Gem A.",
         levels: [
           {
             level: 1,
             requirements: { attributes: {} },
             stats: { fake_constant: 4, fake_alpha: 10 },
+            statSetTexts: [
+              { label: "Fake Set", lines: ["Fake line one", "Fake line two", "Fake line three"] },
+              { lines: [] },
+            ],
           },
           {
             level: 2,
             requirements: { level: 3, attributes: { int: 9 } },
             stats: { fake_constant: 4, fake_alpha: 12 },
+            statSetTexts: [],
           },
         ],
       },
     ]);
+    expect(warnings).toContainEqual({
+      kind: "gem",
+      id: "Metadata/Fake/Game/GemA",
+      message: "level 2: PoB cannot render stat set 2: fake failure",
+    });
     expect(summary.gemInterpolatedStatValues).toBe(2);
     expect(summary.gemAdditionalStatSets).toBe(1);
     expect(summary.gemLevelFieldsNotInContract).toEqual({ "cost.Mana": 2 });

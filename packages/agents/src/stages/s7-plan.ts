@@ -9,7 +9,12 @@ import type { ItemPrice, PricedItemRef } from "@astrolabe/contracts";
 import type { CalcId, JsonValue, PrimarySource } from "@astrolabe/contracts/common";
 import type { PipelineContext, PlanStep } from "../pipeline.js";
 import { GearChoice, gearKey, geared, type S7Config } from "./s7-gear.js";
-import { type MeasuredTier, nextUpgradesOf, weightsKey } from "./s7-next-upgrades.js";
+import {
+  type MeasuredTier,
+  nextUpgradesOf,
+  priceObjection,
+  weightsKey,
+} from "./s7-next-upgrades.js";
 
 type PobSource = Extract<PrimarySource, { kind: "pob" }>;
 
@@ -217,17 +222,26 @@ export function planJob(
             });
             continue;
           }
-          if (cost.status === "uncalibrated" || cost.value.amount <= 0) {
+          if (cost.status === "uncalibrated") {
             upgrades.push({
               slot: entry.slot,
               sort: Number.NEGATIVE_INFINITY,
               ratio: {
                 status: "uncalibrated",
-                reason:
-                  cost.status === "uncalibrated"
-                    ? `The gain per cost needs a price: ${cost.reason}`
-                    : "The item has no positive price to divide by.",
+                reason: `The gain per cost needs a price: ${cost.reason}`,
               },
+            });
+            continue;
+          }
+          // A tiny or thinly traded price would put an item first, so the price floor of the
+          // "what to improve next" list holds here too (s7.nextUpgrades; only a positive price
+          // without that block).
+          const objection = priceObjection(cost, s7.nextUpgrades ?? {});
+          if (objection !== undefined) {
+            upgrades.push({
+              slot: entry.slot,
+              sort: Number.NEGATIVE_INFINITY,
+              ratio: { status: "uncalibrated", reason: objection },
             });
             continue;
           }

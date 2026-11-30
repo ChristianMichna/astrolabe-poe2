@@ -5,12 +5,15 @@ import { NAV } from "./route";
 import { getDesktopBridge } from "../desktop/bridge";
 import { useDesktopStatus } from "../desktop/useDesktopStatus";
 import { PatchBanner } from "./PatchBanner";
+import { useScrolledPast } from "./useScrolledPast";
 
 export function AppShell({ route, children }: { route: RouteId; children: ReactNode }) {
   const inDesktop = getDesktopBridge() !== undefined;
   const entries = NAV.filter((entry) => inDesktop || entry.desktopOnly !== true);
+  // The app bar stays at the top of the window and slims down once the page is scrolled.
+  const condensed = useScrolledPast();
   return (
-    <div className="shell">
+    <div className={condensed ? "shell shell--condensed" : "shell"}>
       <svg className="engraving" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
         <circle cx="50" cy="50" r="49" />
         <circle cx="50" cy="50" r="38" />

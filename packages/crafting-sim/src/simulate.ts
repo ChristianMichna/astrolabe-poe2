@@ -93,7 +93,38 @@ function uncalibratedResult(
   };
 }
 
+/** Runs between two points where the asynchronous variant gives the event loop back. */
+const YIELD_EVERY_RUNS = 500;
+
+/** Synchronous simulation; blocks the thread for large run counts (see `simulateAsync`). */
 export function simulate(rawRequest: CraftSimRequest, options: SimulateOptions): CraftSimResult {
+  const it = simulateSteps(rawRequest, options);
+  for (;;) {
+    const next = it.next();
+    if (next.done === true) return next.value;
+  }
+}
+
+/**
+ * Same result as `simulate`, but hands control back to the event loop every few hundred runs, so
+ * a long simulation does not freeze the local server (API, live status, other runs).
+ */
+export async function simulateAsync(
+  rawRequest: CraftSimRequest,
+  options: SimulateOptions,
+): Promise<CraftSimResult> {
+  const it = simulateSteps(rawRequest, options);
+  for (;;) {
+    const next = it.next();
+    if (next.done === true) return next.value;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+}
+
+function* simulateSteps(
+  rawRequest: CraftSimRequest,
+  options: SimulateOptions,
+): Generator<void, CraftSimResult> {
   const parsed = CraftSimRequestSchema.safeParse(rawRequest);
   if (!parsed.success) {
     throw new CraftSimInputError(`invalid craft.simulate request: ${parsed.error.message}`, {
@@ -159,6 +190,7 @@ export function simulate(rawRequest: CraftSimRequest, options: SimulateOptions):
     clauses.every((c) => c.anyOfModIds.some((m) => state.mods.includes(m)));
 
   for (let run = 0; run < runs; run++) {
+    if (run > 0 && run % YIELD_EVERY_RUNS === 0) yield;
     const state: State = {
       mods: [...request.start.modIds],
       rarity: request.start.rarity,

@@ -1,0 +1,57 @@
+/*
+ * Cards for gems, passives, modifiers, ascendancy and currency: the item slate (item-tooltip.css)
+ * with the colour of the entity family in place of the rarity colour.
+ */
+.ef-entity--gem {
+  --ef-item-color: var(--ef-color-gem);
+}
+
+.ef-entity--passive {
+  --ef-item-color: var(--ef-color-text-muted);
+}
+
+.ef-entity--notable {
+  --ef-item-color: var(--ef-color-text);
+}
+
+.ef-entity--keystone {
+  --ef-item-color: var(--ef-color-text-strong);
+}
+
+.ef-entity--ascendancy {
+  --ef-item-color: var(--ef-color-verdigris-bright);
+}
+
+.ef-entity--mod {
+  --ef-item-color: var(--ef-color-mod);
+}
+
+.ef-entity--currency {
+  --ef-item-color: var(--ef-color-currency);
+}
+
+.ef-entity__tags {
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-faint);
+}
+
+.ef-entity__description {
+  color: var(--ef-color-text);
+}
+
+.ef-entity__line {
+  color: var(--ef-color-mod);
+}
+
+.ef-entity__note {
+  font-size: var(--ef-text-sm);
+  font-style: italic;
+  color: var(--ef-color-text-faint);
+}
+
+.ef-entity__footer {
+  justify-content: flex-end;
+}

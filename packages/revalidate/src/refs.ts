@@ -29,6 +29,8 @@ const KIND_BY_FIELD: Readonly<Record<string, EntityKind>> = {
   nodeId: "passiveNode",
   allocationOrder: "passiveNode",
   respecs: "passiveNode",
+  /** `ProgressionStage.respecDeclined.refunds` (contracts 0.40.0), the only `refunds` field. */
+  refunds: "passiveNode",
   relevantNodes: "passiveNode",
   ascendancy: "passiveNode",
   actionIds: "craftingAction",

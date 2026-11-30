@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   Ascendancy,
   BaseItem,
+  Gem,
   CatalogDiff,
   CatalogManifest,
   CatalogShard,
@@ -469,5 +470,41 @@ describe("CatalogDiff", () => {
       kinds: { weapon: { added: [], removed: [], changed: [] } },
     };
     expect(CatalogDiff.safeParse(d).success).toBe(false);
+  });
+});
+
+describe("Gem texts", () => {
+  // Fantasy fixture: shape only, no game data.
+  const gem = {
+    id: "Fixture/Gem",
+    name: "Fixture Gem",
+    kind: "fixture_kind",
+    tags: [],
+    levels: [{ level: 1, requirements: { attributes: {} }, stats: {} }],
+  };
+
+  it("reads a release without texts: no description, empty stat set texts", () => {
+    const parsed = Gem.parse(gem);
+    expect(parsed.description).toBeUndefined();
+    expect(parsed.levels[0]?.statSetTexts).toEqual([]);
+  });
+
+  it("keeps the description and the texts of each stat set, with or without a label", () => {
+    const texts = [{ label: "Fixture Part", lines: ["Fixture line"] }, { lines: [] }];
+    const parsed = Gem.parse({
+      ...gem,
+      description: "Fixture description",
+      levels: [{ ...gem.levels[0], statSetTexts: texts }],
+    });
+    expect(parsed.description).toBe("Fixture description");
+    expect(parsed.levels[0]?.statSetTexts).toEqual(texts);
+  });
+
+  it("rejects empty texts instead of carrying them as data", () => {
+    expect(Gem.safeParse({ ...gem, description: "" }).success).toBe(false);
+    const emptyLine = [{ lines: [""] }];
+    expect(
+      Gem.safeParse({ ...gem, levels: [{ ...gem.levels[0], statSetTexts: emptyLine }] }).success,
+    ).toBe(false);
   });
 });

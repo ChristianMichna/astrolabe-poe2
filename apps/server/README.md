@@ -240,6 +240,15 @@ nicht automatisch geholt; er geht mit `resume` weiter.
 `optimizeTree`; er wird mit `PobCalc` in `start.ts` verdrahtet, sobald
 `CalcPool.baseBuild` in main ist.
 
+## Zielbuild-Slider (F-08)
+
+`loadStageConfig` liest `prioritiesFile` aus `stages.json` (`config/agents/priorities.json`) nach
+`stages.priorities`; `PobSkeleton` bekommt sie als Option `priorities`. `objectiveFor` nimmt die
+Slider-Stellungen des Antrags (`request.preferences.priorities`) und ersetzt damit die Gewichte der
+Suche in S3 (Skelett, Platzhalter-Waffe, Ascendancy), S5 (Haupt- und Ascendancy-Baum) und S6
+(Stufen); Untergrenzen bleiben. Erst danach greift die Minion-Umbenennung. Stellungen ohne
+Slider-Konfiguration lassen den Job sichtbar scheitern, nie still mit dem Standardziel.
+
 ## Crafting und Preise als MCP-Werkzeuge
 
 `craft_simulate` (Monte-Carlo-Simulation, Paket `crafting-sim`) und `economy_price`
@@ -291,6 +300,47 @@ berechnen konnte (`respecSkipped`), landen als Warnung im Log und mit Grund im F
 0.35.0); Guide-Ansicht und Markdown-Export zeigen es an der Stufe. Nennt der Optimierer eine
 unbekannte Stufe, schlägt der Job sichtbar fehl. `maxRespecs` bleibt 0, bis Respec-Kosten
 gemessen werden (das Schema lehnt mehr ab, weil G6 jeden Respec ohne Kosten ablehnt).
+
+### Abgelehnte Respecs (F-08, contracts 0.40.0)
+
+Lehnt die Respec-Regel eine gemessene Neuwahl ab (`ProgressionResult.respecDeclined` des
+Optimierers), hängt `optimizeProgression` in `src/calc/skeleton.ts` sie als `respecDeclined` an
+ihre Stufe (gespeichertes `S6.stages`-Ergebnis, danach `ProgressionPlan`):
+
+- Nennt der Optimierer eine unbekannte Stufe oder eine Stufe mehrfach, schlägt der Job sichtbar
+  fehl, wie bei `respecSkipped`.
+- Der Baum der Neuwahl (`allocated`) wird wie die Stufe gemessen: derselbe Stufenzustand (Level,
+  skalierte Gems, Ascendancy), nur der Baum ersetzt, über `calc.calculate` mit allen
+  `s6.calcProfiles`. Der Calc-Port persistiert (`PersistedCalc`), die calcIds lösen also auch
+  nach einem Neustart auf. Die Ergebnisse stehen in `alternative.calcs`; ein fehlgeschlagenes
+  Profil bleibt ein `failed`-Outcome und wird als Warnung geloggt.
+- `gain` ist `derived` (Formel `respec.gain`, `RESPEC_GAIN_VERSION`): Neuwahl / verschachtelt − 1
+  auf `metric`, gemessen im ersten Profil von `s6.calcProfiles`. Eingaben sind die beiden
+  `pob`-Quellen (Stufe, Neuwahl).
+- Profil gleich, Zustand nicht: Der Optimizer-Evaluator von S6 (`createPobTreeEvaluator`), mit
+  dem die Respec-Regel entscheidet, misst im selben Profil, aber auf seiner eigenen Basis
+  (`input.target.state` mit leerem Baum: Ziel-Level, Gem-Level des Ziels, keine Ascendancy). Der
+  Server misst im Stufenzustand. Der gespeicherte `gain` kann deshalb von der Zahl abweichen, auf
+  der die Regel entschied. Liegt er auf der anderen Seite der Schwelle der Stufe
+  (`respecMinGainRatio`) als `gain_below_threshold` sagt, gibt es eine Warnung im Log; die Gründe
+  bleiben die des Optimierers.
+- `failed`: Eine der beiden Messungen schlägt fehl, die Engine liefert ein angefordertes Profil
+  nicht (`calc_profile_missing`) oder ein Ergebnis ist nicht gespeichert (`calc_result_missing`,
+  mit allen fehlenden calcIds). `uncalibrated`: `metric` fehlt in PoBs Ausgabe, die Stufe misst
+  auf der Metrik keinen positiven Wert (wie in der Regel) oder beide teilen sich eine Rechnung.
+  Beides wird mit Stufe und Grund als Warnung geloggt.
+- Jede Stufe mit `respecDeclined` wird vor dem Speichern gegen `ProgressionStage` geprüft
+  (Profile, Gewinn-Eingaben, Refunds, Ausschlüsse); Label, Art und Texte, die erst später
+  kommen, füllt die Prüfung mit Markern, die nicht gespeichert werden. Ein Widerspruch lässt den
+  Job scheitern statt erst den Plan-Schritt.
+- Budget: Die Messungen laufen nach der Suche, Stufe für Stufe nacheinander, und zählen gegen kein
+  Budget: nicht gegen `maxEvaluations` des Optimierers und nicht gegen `maxRespecs` (abgelehnte
+  Respecs verbrauchen kein Respec). Die Zahl ist durch abgelehnte Stufen × Profile begrenzt. Nach
+  den Messungen nennt der Log-Eintrag „progression measured the re-picks the rule declined" Stufen
+  und Anzahl der tatsächlich gelaufenen Messungen.
+
+Solange `maxRespecs` 0 ist, misst der Optimierer keine Neuwahl, und es entsteht kein
+`respecDeclined`.
 
 ## Patch-Revalidierung (F-19)
 
@@ -346,27 +396,39 @@ automatisch nach einem Patch.
 - `GET /api/guides` listet die gespeicherten Guides (neueste zuerst) mit Release, Ascendancy- und
   Hauptskill-Name `current` (mit dem geladenen Release gebaut) und `origin` (`run`: Guide eines eigenen Laufs, `imported`: aus einer Guide-Datei, auch die Beispiel-Guides), Form `GuideListView` der
   Verträge; ein Name fehlt, wenn der Katalog die ID nicht kennt (nie durch die ID ersetzt), und ein
-  nicht lesbarer Guide steht mit `error` in der Liste (auch ein beschädigter Datensatz). `GET /api/guides/:guideId` liefert den Guide (`PublishedGuide`, 404
-  unbekannt, 400 beschädigt).
+  nicht lesbarer Guide steht mit `error` in der Liste (auch ein beschädigter Datensatz). Die Liste ist aufgeräumt (`arrangeGuideList`, `src/guides/guide-list.ts`, contracts 0.38.0): `guides` hält je Build (Ascendancy, Hauptskill, Modus) nur den neuesten Guide auf dem aktuellen Daten-Release; ein Guide auf älterem Release zählt auch, wenn die gespeicherte Patch-Prüfung gegen das laufende Release nichts entfernt hat (`carriedOver`, Regel `carryOverOf` und Quelle `guideSweep.view()` wie bei der Guide-Ansicht, contracts 0.42.0; solange die Prüfung nach einem Release-Wechsel noch läuft, steht ein älterer Guide im Archiv); alle anderen stehen in `archived` mit Grund `superseded` (ein neuerer Guide desselben Builds, `supersededBy`) oder `older-data` (älteres Release, kein Guide des Builds auf dem aktuellen). Nichts wird gelöscht, auch archivierte Guides lassen sich öffnen und exportieren; nicht lesbare Guides werden nie versteckt. `GET /api/guides/:guideId` liefert den Guide (`PublishedGuide`, 404
+  unbekannt, ohne Run-Store 400; ein gespeicherter Guide, der den Vertrag verletzt, ist 500
+  `stored_data_invalid` mit „is not a valid guide“, siehe Fehlercodes der Export-Routen unten).
 - `GET /api/guides/:guideId/view` liefert `GuideView` der Verträge: den Guide, die Anzeigenamen
-  aller Katalog-Referenzen (`names`, Schlüssel `<kind>:<id>`, gesammelt mit `collectGuideRefs`), die
+  aller Katalog-Referenzen (`names`, Schlüssel `<kind>:<id>`, gesammelt mit `collectGuideRefs`), deren Hover-Karten (`entities`, `src/guides/entity-cards.ts`; dazu seit contracts 0.43.0 Namen und Karten der Knoten jeder genannten Aszendenz über `linkedRefs`, eine Ebene tief, damit die App sie als Unterkarte öffnen kann; ein Knoten, den der Katalog nicht kennt oder nicht beschreiben kann, steht in `unresolved`; seit contracts 0.44.0 auch die Karten der Spielmechaniken (`keyword:<id>`), deren Formen in den Texten der Karten, des Gears und der Erklärungen selbst stehen, mit `keywordForms`; eine Form, die zwei Keywords teilen, verweist auf keins), die
   gespeicherten Rechenergebnisse aller `calcId` im Guide (`results`) und was nicht aufgelöst
   werden konnte (`unresolved`). Nichts wird ersetzt oder geschätzt; nur Mods haben im Katalog
   keinen Namen, ihr Text (Zeilen mit „; " verbunden) dient als Name, und ein leerer Text bleibt
   in `unresolved`. Gehört der Guide zu einem
-  anderen Daten-Release als dem geladenen (`current: false`), werden keine Namen aufgelöst; die
+  anderen Daten-Release als dem geladenen (`current: false`), werden keine Namen aufgelöst,
+  außer die gespeicherte Patch-Prüfung genau dieser Revision gegen das geladene Release hat keine
+  ID entfernt (Urteil `unaffected` oder `needs-recalc`): Dann kommen Namen, Gear-Karten und Tree
+  aus dem geladenen Katalog und die Antwort trägt `carriedOver` (contracts 0.39.0). Die
   Ergebnisse bleiben, ungültige gespeicherte Ergebnisse stehen als `calc:<id>` in `unresolved`.
+  Die Neuprüfung (`GuideSweeper`) prüft einen gespeicherten Befund erneut, der nur ein geändertes
+  Bild zählte (vor `PRESENTATION_ONLY_FIELDS`). Das Release, mit dem der Server läuft, gilt für
+  die Prüfung als installiert, auch wenn es nicht im Release-Ordner liegt (gebündeltes Release der
+  Desktop-App).
   Die Antwort enthält je eindeutiger `calcId` ein vollständiges `CalcResult` (einige hundert KB
-  bei großen Guides, lokal unkritisch).
+  bei großen Guides, lokal unkritisch). Unbekannter Guide oder unbekannte `revision` 404,
+  ungültige `revision` und fehlender Run-Store 400; ein gespeicherter Guide oder eine
+  gespeicherte Revision, die den Vertrag verletzt, ist 500 `stored_data_invalid`.
 - `GET /api/guides/:guideId/file` liefert den Guide als `GuideFile` (Guide und die gespeicherten
   PoB-Ergebnisse, auf die seine Zahlen verweisen), zum Weitergeben. Fehlt ein gültiges Ergebnis,
   endet der Export mit einem Fehler, der die `calcId`s nennt (nie eine Datei mit fehlenden Zahlen).
+  Unbekannter Guide 404; ein gespeicherter Guide, der den Vertrag verletzt, ist 500
+  `stored_data_invalid`.
   `POST /api/guides/import` (Body bis 32 MB) liest so eine Datei ein: Format und Vertrag werden
   geprüft, auch dass jede `calcId` des Guides ihr Ergebnis in der Datei hat (400 sonst; die
   Ergebnisse sind die Messungen der anderen Installation und werden nicht neu berechnet), die Ergebnisse unverändert gespeichert (ein anderes Ergebnis unter einer
   schon gespeicherten `calcId` lehnt den Import ab), dann der Guide in `imported_guides`
   (derselbe Guide noch einmal ersetzt die Kopie; ein Guide, den ein eigener Lauf erzeugt hat,
-  wird nicht überschrieben). Importierte Guides stehen in `GET /api/guides` nach denen der Läufe.
+  wird nicht überschrieben). Importierte Guides gelten in `GET /api/guides` wie Lauf-Guides: je Build zählt der neueste auf dem aktuellen Release.
 - Option `exampleGuidesDir` (`StartOptions`): beim Start liest `importExampleGuides` die `*.json`
   dieses Ordners als `GuideFile` und spielt jeden Guide ein, den der Speicher noch nicht hat (ein
   späterer Start lässt eine unveränderte Kopie in Ruhe, eine abweichende Fassung ersetzt sie). Eine Datei, die sich nicht einspielen lässt, steht mit Grund
@@ -387,7 +449,10 @@ automatisch nach einem Patch.
   (F-12): `{ file, omitted }`. Die Spiel-IDs und Namen kommen aus dem geladenen Release
   (`src/export/build-file-resolvers.ts`: Knoten-`gameId`, Slot-`gameId`, Unique-, Ascendancy-
   und Raritätsnamen); was das Release nicht kennt, steht in `omitted`, nie erfunden. Ein Guide
-  eines anderen Releases wird abgelehnt (400, erst neu prüfen), ein unbekannter ist 404. Offene Annahme: Der Ascendancy-Name im Export ist die Katalog-ID (PoBs `internalId`, z. B. `Druid1`); ob das die Schreibweise des Spiels ist, steht noch nicht fest (docs/data-model.md).
+  eines anderen Releases wird abgelehnt (400, erst neu prüfen), ein unbekannter ist 404. Ist der
+  gespeicherte Guide selbst kaputt (verletzt den Vertrag, Stufen nicht in Level-Reihenfolge, keine
+  Stufe), antwortet die Route 500 `stored_data_invalid` mit „cannot be exported" bzw. „is not a
+  valid guide" in der Meldung (siehe Fehlercodes der Export-Routen unten). Offene Annahme: Der Ascendancy-Name im Export ist die Katalog-ID (PoBs `internalId`, z. B. `Druid1`); ob das die Schreibweise des Spiels ist, steht noch nicht fest (docs/data-model.md).
 - `GET /api/guides/:guideId/markdown` liefert den Guide als Markdown (F-12,
   `guideToMarkdown` aus `@astrolabe/exporters`): `text/markdown; charset=utf-8` mit
   `Content-Disposition: attachment; filename="<Ascendancy-Hauptskill>.md"` (Name wie beim
@@ -395,9 +460,17 @@ automatisch nach einem Patch.
   Release (`refName`, Mods mit ihrem Text), Zahlen aus den gespeicherten PoB-Ergebnissen der
   `calcId`s des Guides (`src/export/markdown-resolvers.ts`, dieselbe Ladefunktion wie
   `/view`). Kann eine Referenz nicht aufgelöst werden (Entität unbekannt, Ergebnis fehlt oder
-  verletzt den Vertrag, Stat fehlt), antwortet die Route 400 `invalid_request` mit allen
+  verletzt den Vertrag, Stat fehlt), antwortet die Route 500 `stored_data_invalid` mit allen
   fehlenden Referenzen in der Meldung, nie mit Lücke oder `0`. Anderes Release 400 (erst neu
   prüfen), unbekannter Guide 404.
+- Fehlercodes der Export-Routen (`/build-file`, `/markdown`, `/stages/:stageKey/pob-code`):
+  Client-Fehler bleiben 4xx – unbekannter Guide 404 `unknown_run` (auch ein Lauf, der noch keinen
+  Guide veröffentlicht hat), ungültige Parameter 400 `invalid_request`, Guide eines anderen
+  Releases 400 `invalid_request` (erst neu prüfen), ohne Run-Store 400. Kaputte oder nicht
+  zusammenpassende Daten, die der Server selbst gespeichert hat (gespeicherter Guide verletzt den
+  Vertrag, Exporter lehnt ihn ab, gespeichertes PoB-Ergebnis fehlt/ist ungültig, Entität fehlt im
+  Release des Guides), sind 500 `stored_data_invalid` (`storedDataError` in
+  `src/engine/errors.ts`): Meldung auf 2000 Zeichen gekürzt, Ursache mit `cause` im Log.
 - `GET /api/guides/:guideId/stages/:stageKey/pob-code?profile=<calc-profil>` liefert eine
   Guide-Stufe als Path-of-Building-Code (F-12): `{ guideId, stageKey, label, pobVersion,
   calcProfile?, code }`. PoB lädt dafür genau den `BuildState` der Stufe (`PobCalc.exportCode`:

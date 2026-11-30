@@ -1,0 +1,107 @@
+/*
+ * Hover cards: a name in running text that opens its card on hover, focus or tap. The trigger
+ * keeps the weight of the surrounding emphasis and gets an engraved dotted underline in
+ * verdigris, so a reader sees that it can be pointed at without the text turning into links.
+ */
+.ef-hovercard {
+  cursor: help;
+  text-decoration: underline dotted var(--ef-color-verdigris-dim);
+  text-decoration-thickness: var(--ef-hairline);
+  text-underline-offset: 0.22em;
+  transition: text-decoration-color var(--ef-duration-fast) var(--ef-ease);
+}
+
+.ef-hovercard:hover,
+.ef-hovercard--open {
+  text-decoration-color: var(--ef-color-verdigris-bright);
+}
+
+/* A pinned card's name keeps a solid line, so the reader sees which name the card belongs to. */
+.ef-hovercard--pinned {
+  text-decoration-style: solid;
+}
+
+.ef-hovercard:focus-visible {
+  outline: var(--ef-hairline) solid var(--ef-color-focus);
+  outline-offset: 0.125rem;
+}
+
+.ef-hovercard__card {
+  position: fixed;
+  z-index: var(--ef-z-hovercard);
+  max-width: calc(100vw - 2 * var(--ef-space-3));
+  pointer-events: none;
+  /* Read by HoverCard: the room the app keeps free at the top (sticky bars) and the gap. */
+  scroll-margin-top: var(--ef-hovercard-inset-top, 0rem);
+  scroll-margin-bottom: var(--ef-space-2);
+  animation: ef-hovercard-in var(--ef-duration-fast) var(--ef-ease);
+}
+
+.ef-hovercard__card > .ef-item {
+  max-width: none;
+}
+
+/* Pinned: the card is a small panel the reader works in (names inside open sub-cards). */
+.ef-hovercard__card--pinned {
+  pointer-events: auto;
+}
+
+.ef-hovercard__card--pinned > .ef-item {
+  box-shadow:
+    var(--ef-shadow-tooltip),
+    0 0 0 var(--ef-hairline) var(--ef-color-verdigris-dim);
+}
+
+.ef-hovercard__close {
+  position: absolute;
+  /* Above the card's own positioned panel, which comes later in the card. */
+  z-index: 1;
+  top: var(--ef-space-1);
+  right: var(--ef-space-1);
+  display: grid;
+  place-items: center;
+  width: var(--ef-space-5);
+  height: var(--ef-space-5);
+  padding: 0;
+  border: var(--ef-hairline) solid transparent;
+  background: transparent;
+  color: var(--ef-color-text-muted);
+  font: inherit;
+  font-size: var(--ef-text-md);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ef-hovercard__close:hover {
+  border-color: var(--ef-color-line-strong);
+  color: var(--ef-color-text-strong);
+}
+
+.ef-hovercard__close:focus-visible {
+  outline: var(--ef-hairline) solid var(--ef-color-focus);
+  outline-offset: 0.125rem;
+}
+
+@keyframes ef-hovercard-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-hovercard {
+    transition: none;
+  }
+
+  .ef-hovercard__card {
+    animation: none;
+  }
+}
+
+/* Room for the close button next to the title (and the art) of a pinned card. */
+.ef-hovercard__card--pinned .ef-item__header {
+  padding-right: calc(var(--ef-space-5) + var(--ef-space-5));
+}

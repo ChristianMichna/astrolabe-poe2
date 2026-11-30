@@ -18,6 +18,7 @@ import {
   type NormalizeSummary,
 } from "./catalog.ts";
 import { currencyBaseItems } from "./currency.ts";
+import { keywordEntities } from "./keywords.ts";
 import { currencyActions } from "./currency-actions.ts";
 import { essenceActions } from "./essence.ts";
 import { applyGameIds } from "./game-ids.ts";
@@ -140,13 +141,24 @@ export async function buildCatalog(
       message: "no game data given, currency items are left out",
     });
   }
+  if (extra.gameDataDir !== undefined) {
+    const kw = await keywordEntities(extra.gameDataDir);
+    norm.entities.keyword.push(...(kw.keywords as unknown as typeof norm.entities.keyword));
+    currencyFindings.push(...kw.findings);
+  } else {
+    currencyFindings.push({
+      kind: "keyword",
+      id: "all",
+      message: "no game data given, cards explain no game mechanics",
+    });
+  }
   const itemArtFindings: Finding[] = [];
   const artFiles: string[] = [];
   if (extra.itemArtDir === undefined) {
     itemArtFindings.push({
       kind: "itemArt",
       id: "all",
-      message: "no item art given, base items have no icon",
+      message: "no item art given, base items, uniques and gems have no icon",
     });
   } else {
     const art = await readItemArtIndex(extra.itemArtDir);
@@ -163,10 +175,18 @@ export async function buildCatalog(
       artFiles.push(file);
       return { ...u, icon: `${ITEM_ART_RELEASE_DIR}/${file}` };
     });
+    const withUniqueIcon = artFiles.length - withIcon;
+    norm.entities.gem = norm.entities.gem.map((g) => {
+      const file = art.gems[String(g.id)];
+      if (file === undefined) return g;
+      artFiles.push(file);
+      return { ...g, icon: `${ITEM_ART_RELEASE_DIR}/${file}` };
+    });
+    const withGemIcon = artFiles.length - withIcon - withUniqueIcon;
     itemArtFindings.push({
       kind: "itemArt",
       id: "all",
-      message: `${String(withIcon)} of ${String(norm.entities.baseItem.length)} base items and ${String(artFiles.length - withIcon)} of ${String(norm.entities.uniqueItem.length)} uniques have an icon (${String(art.failed.length)} listed in the item-art index)`,
+      message: `${String(withIcon)} of ${String(norm.entities.baseItem.length)} base items, ${String(withUniqueIcon)} of ${String(norm.entities.uniqueItem.length)} uniques and ${String(withGemIcon)} of ${String(norm.entities.gem.length)} gems have an icon (${String(art.failed.length)} listed in the item-art index)`,
     });
   }
   const essenceFindings: Finding[] = [];

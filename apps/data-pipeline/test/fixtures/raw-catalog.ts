@@ -170,9 +170,26 @@ export function rawSnapshot() {
     gemLevels: {
       "Metadata/Fake/GemA": {
         grantedEffectId: "FakeEffectA",
+        description: "Fake description of Gem A.",
         levels: [
-          { level: 1, attributes: {}, values: { "cost.Mana": 5 } },
-          { level: 2, levelRequirement: 3, attributes: { int: 9 }, values: { "cost.Mana": 6 } },
+          {
+            level: 1,
+            attributes: {},
+            values: { "cost.Mana": 5 },
+            texts: [
+              { label: "Fake Set", lines: ["Fake line one", "", "Fake line two\nFake line three"] },
+              { lines: {} },
+            ],
+            textErrors: {},
+          },
+          {
+            level: 2,
+            levelRequirement: 3,
+            attributes: { int: 9 },
+            values: { "cost.Mana": 6 },
+            texts: [{ label: "Fake Set", lines: ["Fake partial line"] }],
+            textErrors: ["stat set 2: fake failure"],
+          },
         ],
       },
     } as Record<string, Record<string, unknown>>,

@@ -50,6 +50,7 @@ describe("validateCatalog for crafting actions", () => {
       characterClass: [],
       ascendancy: [],
       statTranslation: [],
+      keyword: [],
     };
     const { errors } = validateCatalog({
       ...empty,

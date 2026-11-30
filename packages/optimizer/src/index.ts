@@ -13,6 +13,7 @@ export {
   type ProgressionResult,
   type ProgressionStageInput,
   type ProgressionStageResult,
+  type RespecDecline,
   type RespecRule,
   type RespecSkip,
 } from "./progression.ts";

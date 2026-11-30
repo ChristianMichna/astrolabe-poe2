@@ -41,10 +41,19 @@ function requireKnown(graph: TreeGraph, ids: readonly string[], what: string): v
 
 /**
  * Finds the allocation within `budget` that maximizes the objective: greedy
- * growth by measured gain per point, then single-node swaps. Every value is
+ * growth by measured gain per point, then single-node swaps and branch exchanges. Every value is
  * measured by the evaluator; the result is feasible only if all floors hold.
  */
 export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimizeResult> {
+  try {
+    return await optimizeTreeSearch(input);
+  } finally {
+    // what the evaluator built for this search is not needed anymore, also after a failure
+    await input.evaluator.close?.();
+  }
+}
+
+async function optimizeTreeSearch(input: TreeOptimizeInput): Promise<TreeOptimizeResult> {
   const { graph, config, objective, evaluator } = input;
   const allocated = input.allocated.map(String);
   const required = (input.requiredNodeIds ?? []).map(String);
@@ -95,7 +104,7 @@ export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimi
     input.onProgress,
   );
 
-  const [baseOutcome] = await evals.evaluate([allocated]);
+  const [baseOutcome] = await evals.evaluate([allocated], allocated);
   if (!baseOutcome?.ok) {
     throw new OptimizerError(
       "base_failed",
@@ -178,7 +187,10 @@ export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimi
   const stoppedBy: StopReason = await search.grow(input.budget, {
     spendAll: config.spendAllPoints,
   });
-  const refineStoppedBy = await search.refine();
+  let refineStoppedBy = await search.refine();
+  const exchange = await search.exchange(input.budget, config.spendAllPoints);
+  // an exchange moves whole branches; single swaps can find more on the new tree
+  if (exchange.exchanged > 0) refineStoppedBy = await search.refine();
 
   const scored = await search.score(search.order);
   if (scored === undefined) {
@@ -219,6 +231,8 @@ export async function optimizeTree(input: TreeOptimizeInput): Promise<TreeOptimi
     feasible: violations.length === 0,
     stoppedBy,
     refineStoppedBy,
+    exchangeStoppedBy: exchange.stoppedBy,
+    exchanged: exchange.exchanged,
     truncated: evals.truncated,
     confirmed,
     priorSource,

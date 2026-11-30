@@ -17,6 +17,7 @@ import { GearMatrix } from "./GearMatrix";
 import { GearNextUpgrades } from "./GearNextUpgrades";
 import { GearEndgameNumbers, isEndgameGearTier } from "./GearEndgameNumbers";
 import { stageSpan, stagesOfTier } from "../guide/stage-budget";
+import { showsAppData } from "../guide/app-data";
 
 /*
  * The gear plan of a guide: one tab per budget tier, one card per slot. The tier follows the stage
@@ -143,7 +144,7 @@ export function GearSection({
   const tier =
     picked ?? (stageTier !== undefined && tiers.includes(stageTier) ? stageTier : (tiers[0] ?? ""));
   if (tiers.length === 0) return null;
-  if (!view.current) {
+  if (!showsAppData(view)) {
     return (
       <Panel title="Gear" kicker="By budget">
         <p role="status">

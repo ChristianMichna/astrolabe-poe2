@@ -80,9 +80,11 @@ describe("guide list", () => {
             mainSkillId: "Fixture/Gems/Main",
             current: false,
             origin: "imported",
+            mode: { hardcore: false, ssf: false },
           },
           { guideId: "broken-guide-id", error: "The stored guide cannot be read." },
         ],
+        archived: [],
       }),
     );
     window.location.hash = "#/guide";
@@ -108,6 +110,7 @@ describe("guide list", () => {
             mainSkillId: "Fixture/Gems/Main",
             current: true,
             origin: "run",
+            mode: { hardcore: false, ssf: false },
           },
         ],
       }),
@@ -116,6 +119,224 @@ describe("guide list", () => {
     render(<App />);
     expect(await screen.findByText("Fixture Ascendancy")).toBeTruthy();
     expect(screen.queryByText("Imported file")).toBeNull();
+  });
+
+  it("keeps older copies and outdated guides in a closed archive instead of the list", async () => {
+    const base = {
+      dataReleaseId: publishedGuide.metadata.dataReleaseId,
+      ascendancyId: "fixture_asc",
+      ascendancyName: "Fixture Ascendancy",
+      mainSkillId: "Fixture/Gems/Main",
+      mainSkillName: "Main Skill",
+      origin: "run",
+      mode: { hardcore: false, ssf: false },
+    };
+    vi.stubGlobal("fetch", () =>
+      json({
+        guides: [{ ...base, guideId: "new", generatedAt: "2026-11-29T10:00:00Z", current: true }],
+        archived: [
+          {
+            ...base,
+            guideId: "old",
+            generatedAt: "2026-11-20T10:00:00Z",
+            current: true,
+            reason: "superseded",
+            supersededBy: "new",
+          },
+          {
+            ...base,
+            guideId: "stale",
+            mainSkillName: "Other Skill",
+            generatedAt: "2026-11-10T10:00:00Z",
+            current: false,
+            reason: "older-data",
+          },
+        ],
+      }),
+    );
+    window.location.hash = "#/guide";
+    render(<App />);
+    const archive = (await screen.findByText(/Earlier versions and older game data \(2\)/)).closest(
+      "details",
+    );
+    expect(archive).not.toBeNull();
+    expect(archive?.open).toBe(false);
+    expect(screen.getByText(/Nothing here was deleted/)).toBeTruthy();
+    expect(
+      within(archive as HTMLElement).getByText("Replaced by another guide of the same build"),
+    ).toBeTruthy();
+    expect(within(archive as HTMLElement).getByText("Older game data")).toBeTruthy();
+    // The main list holds exactly the one current guide; the archived guides still open.
+    const links = screen
+      .getAllByRole("link")
+      .filter((a) => a.getAttribute("href")?.startsWith("#/guide/"));
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "#/guide/new",
+      "#/guide/old",
+      "#/guide/stale",
+    ]);
+    expect(screen.queryByText("No guide yet")).toBeNull();
+  });
+
+  it("opens the archive and says why when no guide is on the current game data", async () => {
+    vi.stubGlobal("fetch", () =>
+      json({
+        guides: [],
+        archived: [
+          {
+            guideId: "stale",
+            dataReleaseId: publishedGuide.metadata.dataReleaseId,
+            generatedAt: "2026-11-10T10:00:00Z",
+            ascendancyId: "fixture_asc",
+            ascendancyName: "Fixture Ascendancy",
+            mainSkillId: "Fixture/Gems/Main",
+            current: false,
+            origin: "run",
+            mode: { hardcore: true, ssf: false },
+            reason: "older-data",
+          },
+        ],
+      }),
+    );
+    window.location.hash = "#/guide";
+    render(<App />);
+    expect(await screen.findByText("No guide on the current game data")).toBeTruthy();
+    expect(screen.queryByText("No guide yet")).toBeNull();
+    expect(screen.getByText("Hardcore")).toBeTruthy();
+    const archive = screen.getByText(/Earlier versions and older game data/).closest("details");
+    expect(archive?.open).toBe(true);
+  });
+
+  it("says where an imported guide went when it landed in the archive", async () => {
+    const item = {
+      dataReleaseId: publishedGuide.metadata.dataReleaseId,
+      generatedAt: "2026-11-10T10:00:00Z",
+      ascendancyId: "fixture_asc",
+      ascendancyName: "Fixture Ascendancy",
+      mainSkillId: "Fixture/Gems/Main",
+      current: true,
+      origin: "imported",
+      mode: { hardcore: false, ssf: false },
+    };
+    let imported = false;
+    const newer = {
+      ...item,
+      guideId: "newer",
+      origin: "run",
+      generatedAt: "2026-11-29T10:00:00Z",
+    };
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url === "/api/guides/import" && init?.method === "POST") {
+        imported = true;
+        return json({ guideId: "imported-one" }, 201);
+      }
+      return json({
+        guides: [newer],
+        archived: imported
+          ? [{ ...item, guideId: "imported-one", reason: "superseded", supersededBy: "newer" }]
+          : [],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    window.location.hash = "#/guide";
+    render(<App />);
+    await screen.findByText("Fixture Ascendancy");
+    expect(screen.queryByText("The imported guide is in the archive")).toBeNull();
+    const input = screen.getByLabelText("Guide file") as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(["{}"], "guide.json", { type: "application/json" })] },
+    });
+    expect(await screen.findByText("The imported guide is in the archive")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open it" }).getAttribute("href")).toBe(
+      "#/guide/imported-one",
+    );
+  });
+
+  it("keeps a guide of an older release in the list when its patch check confirmed it", async () => {
+    vi.stubGlobal("fetch", () =>
+      json({
+        guides: [
+          {
+            guideId: GUIDE_ID,
+            dataReleaseId: publishedGuide.metadata.dataReleaseId,
+            generatedAt: "2026-11-27T10:00:00Z",
+            ascendancyId: "fixture_asc",
+            ascendancyName: "Fixture Ascendancy",
+            mainSkillId: "Fixture/Gems/Main",
+            current: false,
+            carriedOver: {
+              fromReleaseId: publishedGuide.metadata.dataReleaseId,
+              verdict: "unaffected",
+              checkedAt: "2026-11-29T10:00:00Z",
+            },
+            origin: "imported",
+            mode: { hardcore: false, ssf: false },
+          },
+        ],
+        archived: [],
+      }),
+    );
+    window.location.hash = "#/guide";
+    render(<App />);
+    expect(await screen.findByText("Checked for the current patch")).toBeTruthy();
+    expect(screen.queryByText("Older game data")).toBeNull();
+    expect(screen.queryByText("No guide on the current game data")).toBeNull();
+  });
+
+  it("follows the running check of the saved guides and reads the list again when it ends", async () => {
+    const item = {
+      dataReleaseId: publishedGuide.metadata.dataReleaseId,
+      generatedAt: "2026-11-10T10:00:00Z",
+      ascendancyId: "fixture_asc",
+      ascendancyName: "Fixture Ascendancy",
+      mainSkillId: "Fixture/Gems/Main",
+      current: false,
+      origin: "imported",
+      mode: { hardcore: false, ssf: false },
+    };
+    let checkReads = 0;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubGlobal("fetch", (url: string) => {
+        if (url === "/api/guides/patch-status") {
+          checkReads += 1;
+          return json({
+            enabled: true,
+            releaseId: publishedGuide.metadata.dataReleaseId,
+            running: checkReads === 1,
+            guides: [],
+          });
+        }
+        // While the check runs the guide is archived; afterwards it is confirmed.
+        return json(
+          checkReads <= 1
+            ? { guides: [], archived: [{ ...item, guideId: "old", reason: "older-data" }] }
+            : {
+                guides: [
+                  {
+                    ...item,
+                    guideId: "old",
+                    carriedOver: {
+                      fromReleaseId: item.dataReleaseId,
+                      verdict: "unaffected",
+                      checkedAt: "2026-11-29T10:00:00Z",
+                    },
+                  },
+                ],
+                archived: [],
+              },
+        );
+      });
+      window.location.hash = "#/guide";
+      render(<App />);
+      expect(await screen.findByText("Checking the saved guides")).toBeTruthy();
+      expect(await screen.findByText("No guide on the current game data")).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(await screen.findByText("Checked for the current patch")).toBeTruthy();
+      expect(screen.queryByText("Checking the saved guides")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the server's error", async () => {
@@ -545,6 +766,135 @@ describe("guide page", () => {
     expect(screen.getByText("2.5")).toBeTruthy();
     // A stage whose respec check ran carries no hint.
     expect(screen.queryByText("Respec check could not be calculated for this stage")).toBeNull();
+    // Without `respecDeclined` the stage shows no declined respec.
+    expect(screen.queryByText("Respec considered, previous tree kept")).toBeNull();
+  });
+
+  describe("a respec the stage considered and declined", () => {
+    const stage = publishedGuide.progression.stages[0];
+    const pob = (calcId: string) => ({
+      kind: "pob",
+      pobVersion: "v9.9.9",
+      dataReleaseId: publishedGuide.metadata.dataReleaseId,
+      calcProfile: "mapping",
+      calcId,
+    });
+    const okGain = {
+      status: "ok",
+      value: 0.034,
+      source: {
+        kind: "derived",
+        formula: "respec.gain",
+        formulaVersion: "1",
+        inputs: [pob("calc-1"), pob("calc-2")],
+      },
+    };
+    const declinedGuide = (gain: unknown) => ({
+      ...publishedGuide,
+      progression: {
+        stages: [
+          {
+            ...stage,
+            calcs: { mapping: { status: "ok", calcId: "calc-1" } },
+            respecDeclined: {
+              reasons: ["gain_below_threshold", "refund_too_large"],
+              metric: "CombinedDPS",
+              refunds: ["fixture_node_1"],
+              alternative: { calcs: { mapping: { status: "ok", calcId: "calc-2" } } },
+              gain,
+            },
+          },
+        ],
+      },
+    });
+    const result = (calcId: string, dps: number) => ({
+      ...view.results["calc-1"],
+      calcId,
+      calcProfile: "mapping",
+      stats: { CombinedDPS: dps },
+    });
+    const declinedView = (gain: unknown, results: Record<string, unknown>) => ({
+      ...view,
+      guide: declinedGuide(gain),
+      names: { ...view.names, "passiveNode:fixture_node_1": "Fixture Notable" },
+      unresolved: [],
+      results,
+    });
+    async function note(body: unknown): Promise<HTMLElement> {
+      vi.stubGlobal("fetch", () => json(body));
+      window.location.hash = `#/guide/${GUIDE_ID}`;
+      render(<App />);
+      const title = await screen.findByText("Respec considered, previous tree kept");
+      const callout = title.closest(".ef-callout");
+      if (!(callout instanceof HTMLElement)) throw new Error("callout not found");
+      return callout;
+    }
+
+    it("names the reasons, the kept passives, both measurements and the gain", async () => {
+      const callout = await note(
+        declinedView(okGain, {
+          "calc-1": result("calc-1", 1000),
+          "calc-2": result("calc-2", 1034),
+        }),
+      );
+      const inNote = within(callout);
+      expect(inNote.getByText(/does not gain enough on the measured stat/)).toBeTruthy();
+      expect(inNote.getByText(/refund more passive points than a respec here allows/)).toBeTruthy();
+      expect(inNote.getByText("Fixture Notable")).toBeTruthy();
+      expect(inNote.getByText("Damage per second · this stage · mapping")).toBeTruthy();
+      expect(inNote.getByText("1,000")).toBeTruthy();
+      expect(inNote.getByText("Damage per second · re-picked tree · mapping")).toBeTruthy();
+      expect(inNote.getByText("1,034")).toBeTruthy();
+      expect(inNote.getByText("Re-pick gain on Damage per second (%)")).toBeTruthy();
+      expect(inNote.getByText("3.4")).toBeTruthy();
+      expect(inNote.getByText(/respec\.gain v1/)).toBeTruthy();
+      // A neutral note, not the warning of a skipped check.
+      expect(callout.className).toContain("ef-callout--info");
+      expect(screen.queryByText("Respec check could not be calculated for this stage")).toBeNull();
+    });
+
+    it("shows an uncalibrated gain as uncalibrated", async () => {
+      const callout = await note(
+        declinedView(
+          { status: "uncalibrated", reason: "This stage reports no damage to compare." },
+          { "calc-1": result("calc-1", 0), "calc-2": result("calc-2", 1034) },
+        ),
+      );
+      const inNote = within(callout);
+      expect(inNote.getByText("Uncalibrated")).toBeTruthy();
+      expect(inNote.getByText("This stage reports no damage to compare.")).toBeTruthy();
+    });
+
+    it("shows a failed gain and a missing result of the re-pick as not available", async () => {
+      const callout = await note(
+        declinedView(
+          {
+            status: "failed",
+            error: { code: "calc_failed", message: "The re-pick could not be compared." },
+          },
+          { "calc-1": result("calc-1", 1000) },
+        ),
+      );
+      const inNote = within(callout);
+      expect(inNote.getByText("The re-pick could not be compared.")).toBeTruthy();
+      expect(inNote.getByText(/stored result of this calculation is not available/)).toBeTruthy();
+      expect(inNote.getAllByText("Value unavailable")).toHaveLength(2);
+    });
+
+    it("shows a kept passive the catalog does not know as its marked id", async () => {
+      const callout = await note({
+        ...declinedView(okGain, {
+          "calc-1": result("calc-1", 1000),
+          "calc-2": result("calc-2", 1034),
+        }),
+        names: view.names,
+        unresolved: ["passiveNode:fixture_node_1"],
+      });
+      const unknown = within(callout).getByText("fixture_node_1");
+      expect(unknown.classList.contains("guide-unresolved")).toBe(true);
+      expect(unknown.getAttribute("title")).toBe("Not in the catalog of this release");
+      expect(within(callout).queryByText("Fixture Notable")).toBeNull();
+    });
   });
 
   it("says when the respec check of a stage could not be calculated", async () => {
@@ -651,6 +1001,33 @@ describe("guide page", () => {
     expect(await screen.findByText(/Revalidate this guide to see its gear/)).toBeTruthy();
     expect(screen.getByText(/Revalidate this guide to see its passive tree/)).toBeTruthy();
     expect(screen.queryByText(/not in the game data/)).toBeNull();
+  });
+
+  it("shows gear and tree of an older guide that the patch check carried over", async () => {
+    vi.stubGlobal("fetch", (url: string) =>
+      url.includes("/view")
+        ? json({
+            ...view,
+            current: false,
+            carriedOver: {
+              fromReleaseId: view.guide.metadata.dataReleaseId,
+              verdict: "needs-recalc",
+              checkedAt: "2026-11-29T10:00:00Z",
+            },
+            catalogReleaseId: "poe2-9.9.9+r9",
+          })
+        : json({ error: { code: "not_found", message: "not in this test" } }, 404),
+    );
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container } = render(<App />);
+    expect(await screen.findByText("Shown with the app's game data")).toBeTruthy();
+    // the gear plan's items are drawn from the catalog cards
+    expect(container.querySelectorAll("#guide-gear .gear-cell").length).toBeGreaterThan(0);
+    expect(screen.getByText(/may be out of date/)).toBeTruthy();
+    expect(screen.getByText("Checked against poe2-9.9.9+r9")).toBeTruthy();
+    expect(screen.queryByText(/Revalidate this guide to see its gear/)).toBeNull();
+    expect(screen.queryByText(/Revalidate this guide to see its passive tree/)).toBeNull();
+    expect(screen.queryByText("Older game data")).toBeNull();
   });
 
   it("says so when the release does not know the rarity of a crafted item", async () => {

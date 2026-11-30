@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { McpStdioClient, resolveLaunch, type McpbManifest } from "./mcpb.ts";
+import { astrolabeProcesses } from "./processes.ts";
 import {
   replay,
   ReplayRetry,
@@ -245,6 +246,103 @@ async function main(): Promise<void> {
     return ready;
   });
   console.log(`app ${status.appVersion}, data ${status.server.dataReleaseId}`);
+
+  // The original game pictures (F-12, ADR-0007) must reach the person: node icons in the tree
+  // and item pictures in the guides. A message instead of pictures fails the run.
+  interface Pictures {
+    credit: number;
+    art: number;
+    artTags: number;
+    gearCells: number;
+    hash: string;
+    callouts: string[];
+  }
+  const pictures = async (where: string): Promise<Pictures> => {
+    const text = await needPage().innerText("body");
+    if (text.includes("Node pictures are not available")) {
+      throw new Error(`${where}: the tree shows no node pictures: ${text.slice(0, 300)}`);
+    }
+    return (await needPage().evaluate(`(() => {
+      const tags = [...document.querySelectorAll("img.gear-cell__art")];
+      return {
+        credit: document.querySelectorAll(".tree-credit").length,
+        art: tags.filter((img) => img.complete && img.naturalWidth > 0).length,
+        artTags: tags.length,
+        gearCells: document.querySelectorAll(".gear-cell__frame").length,
+        hash: window.location.hash,
+        callouts: [...document.querySelectorAll("[role=alert], [role=status], .callout")]
+          .map((e) => e.textContent.trim().slice(0, 120)).slice(0, 5),
+      };
+    })()`)) as Pictures;
+  };
+
+  await step("Passive Tree tab draws the node icons", async () => {
+    const atlas = (await api(token, "/api/tree/icons.json")) as { icons: Record<string, number> };
+    const count = Object.keys(atlas.icons).length;
+    if (count < 100) throw new Error(`the icon atlas holds only ${count} node icons`);
+    await needPage().evaluate(`window.location.hash = "#/tree"`);
+    const seen = await until("the node icons on the tree tab", 120_000, async () => {
+      const p = await pictures("tree tab");
+      return p.credit > 0 ? p : undefined;
+    });
+    await sleep(2000);
+    await shot("02-tree-tab-icons");
+    console.log(`tree tab: ${count} node icons in the atlas, credit shown ${seen.credit}x`);
+  });
+
+  // The example guides are built with an older data release. The app downloads that release,
+  // checks the guides against the running one and then shows them with today's data.
+  // a guide of older data that is not carried over yet is listed in the archive
+  const guideList = (await api(token, "/api/guides")) as {
+    guides: { guideId?: string; dataReleaseId?: string }[];
+    archived?: { guideId?: string; dataReleaseId?: string }[];
+  };
+  const older = [...guideList.guides, ...(guideList.archived ?? [])].find(
+    (g) => g.guideId !== undefined && g.dataReleaseId !== expectedRelease,
+  );
+  const carryStep = "Example guides of an older release show item pictures and tree icons";
+  if (older?.guideId === undefined) {
+    // reported as skipped, never as a pass that checked nothing
+    console.log(`::warning::${carryStep}: no example guide of an older release, skipped`);
+    results.push({ step: carryStep, ok: true, seconds: 0, error: "skipped" });
+  } else {
+    const id = older.guideId;
+    await step(carryStep, async () => {
+      const view = await until(
+        "the patch check to carry the example guide over",
+        600_000,
+        async () => {
+          const v = (await api(token, `/api/guides/${id}/view`)) as {
+            current: boolean;
+            carriedOver?: { verdict: string };
+          };
+          return v.current || v.carriedOver !== undefined ? v : undefined;
+        },
+      );
+      console.log(`example guide ${id}: ${view.carriedOver?.verdict ?? "current"}`);
+      await needPage().evaluate(`window.location.hash = "#/guide/${id}"`);
+      await needPage().waitForLoadState("networkidle");
+      // Item pictures load lazily and the sections render once the guide is read: bring each
+      // into view on every try. A miss reports what the page shows.
+      const gear = await until("item pictures in the example guide", 120_000, async () => {
+        await needPage().evaluate(`document.getElementById("guide-gear")?.scrollIntoView()`);
+        const p = await pictures("example guide gear");
+        if (p.art > 0) return p;
+        throw new Error(`no loaded item picture yet: ${JSON.stringify(p)}`);
+      });
+      await sleep(1000);
+      await shot("03-example-guide-gear");
+      const tree = await until("tree icons in the example guide", 120_000, async () => {
+        await needPage().evaluate(`document.getElementById("guide-tree")?.scrollIntoView()`);
+        const p = await pictures("example guide tree");
+        if (p.credit > 0) return p;
+        throw new Error(`no tree icon credit yet: ${JSON.stringify(p)}`);
+      });
+      await sleep(2000);
+      await shot("03-example-guide-tree");
+      console.log(`example guide: ${gear.art} item pictures, tree credit ${tree.credit}x`);
+    });
+  }
 
   await step("Install Claude extension copies the file", async () => {
     const result = (await needPage().evaluate("window.astrolabe.installClaudeExtension()")) as {
@@ -680,26 +778,6 @@ async function main(): Promise<void> {
     );
     if (astrolabeProcesses().length > 0) throw new Error("a process is left after the uninstall");
   });
-}
-
-/** PIDs of running processes with this image name (the app and its helpers, the PoB workers). */
-function processesOf(image: string): string[] {
-  const result = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${image}`, "/FO", "CSV", "/NH"], {
-    encoding: "utf8",
-  });
-  if (result.error !== undefined || result.status !== 0 || typeof result.stdout !== "string") {
-    throw new Error(`tasklist failed: ${result.error?.message ?? `exit ${result.status}`}`);
-  }
-  const escaped = image.replace(/\./g, "\\.");
-  return result.stdout
-    .split(/\r?\n/)
-    .filter((line) => new RegExp(`^"${escaped}"`, "i").test(line))
-    .map((line) => line.split('","')[1] ?? "?");
-}
-
-/** Left-over processes of the app: Astrolabe.exe and the LuaJIT calc workers. */
-function astrolabeProcesses(): string[] {
-  return [...processesOf("Astrolabe.exe"), ...processesOf("luajit.exe")];
 }
 
 let failed = false;

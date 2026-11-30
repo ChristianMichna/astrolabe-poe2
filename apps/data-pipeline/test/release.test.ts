@@ -125,6 +125,40 @@ describe("item art", () => {
     expect(icons).toEqual(["assets/items/Fixture_Base.png"]);
     expect(await readFile(join(out, "assets/items/Fixture_Base.png"), "utf8")).toBe("png");
   });
+
+  it("sets the icon of a gem with art by its id", async () => {
+    const snap = await writeSnapshot(rawSnapshot());
+    const gems = (
+      JSON.parse(await readFile(join(snap, "raw", "gems.json"), "utf8")) as {
+        entities: Record<string, { gameId?: string }>;
+      }
+    ).entities;
+    const gemId = Object.values(gems).find((g) => typeof g.gameId === "string")?.gameId;
+    if (gemId === undefined) throw new Error("the fixture snapshot has no gem with a gameId");
+    const art = await mkdtemp(join(tmpdir(), "ef-art-"));
+    await writeFile(join(art, "Gems_Fixture.png"), "png");
+    await writeFile(
+      join(art, "index.json"),
+      JSON.stringify({
+        format: "astrolabe-item-art/1",
+        patch: { version: "9.9.9" },
+        tool: { name: "pathofexile-dat", version: "1.0.0" },
+        createdAt: NOW.toISOString(),
+        items: {},
+        uniques: {},
+        gems: { [gemId]: "Gems_Fixture.png" },
+        failed: [],
+      }),
+    );
+    const out = join(await mkdtemp(join(tmpdir(), "ef-cat-")), "catalog");
+    await buildCatalog(snap, out, config, NOW, { itemArtDir: art });
+    const shard = CatalogShard.parse(JSON.parse(await readFile(join(out, "gem.json"), "utf8")));
+    const withIcon = shard.entities.filter((e) => (e as { icon?: string }).icon !== undefined);
+    expect(withIcon.map((e) => [(e as { id: string }).id, (e as { icon?: string }).icon])).toEqual([
+      [gemId, "assets/items/Gems_Fixture.png"],
+    ]);
+    expect(await readFile(join(out, "assets/items/Gems_Fixture.png"), "utf8")).toBe("png");
+  });
 });
 
 describe("essences without game data", () => {

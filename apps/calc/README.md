@@ -114,7 +114,22 @@ CalcPool (Node)                         PobWorker × N (LuaJIT, cwd = PoB/src)
   Rechenumgebung, dazu aktive Flasks und Charms): nicht das Item des inaktiven
   Waffen-Sets, nicht `Ring 3` ohne Zusatzslot, nicht ein Jewel in einem Socket ohne
   vergebenen Passive oder ohne Elternsockel, und nicht ein Jewel über seinem Limit
-  (`Limited to`). Ausnahme: Mit „Necromantic Talisman“ wirken die Mods des Amuletts auf die Minions und zählen weiter. Gesockelte Jewels heißen `Jewel <Knoten-Id>`.
+  (`Limited to`). Ausnahme: Mit „Necromantic Talisman“ wirken die Mods des Amuletts auf die Minions und zählen weiter. Gesockelte Jewels heißen `Jewel <Knoten-Id>`
+  (PoBs Slot-Name; die Id ist die PoB-Knoten-Id des vergebenen Sockets und damit
+  die Katalog-Id des `PassiveNode`). Der Worker kennt keine Katalognamen: Den
+  Socket benennt der Verbraucher über den Katalog (`calc_evaluate` in
+  `apps/server`: „the jewel in socket <Name>“).
+  Radius-Jewels: Eine Zeile „… Passive Skills in Radius also grant <Mod>“ markiert PoB nie
+  rot, liest `<Mod>` aber erst beim Anwenden auf Passives im Radius und lässt ihn still weg,
+  wenn sein Parser ihn nicht versteht. Der Worker führt PoBs eigene Jewel-Funktion der Zeile
+  deshalb auf PoBs Stellvertreter-Passives aus (klein, Attribut, Notable wie in `CalcSetup.lua`)
+  und meldet die Zeile, wenn sie dabei keinen Mod ergibt (auch in `calc.itemPower`); was PoB im
+  Radius rechnet, bleibt ungemeldet. Test: `test/radius-jewel.pob.test.ts`, darin auch ein
+  Abgleich aller solchen Zeilen aus PoBs Daten (`test/fixtures/radius-grant-lines.lua`).
+  Grenze: Bei anderen Basen (z. B. Uniques) wendet PoB die Funktion auf die echten Knoten im
+  Radius an, jeden Typ außer Mastery. Eine Zeile für einen Knotentyp ohne Stellvertreter
+  (etwa Keystones) würde der Worker fälschlich melden. Die Daten der gepinnten Version haben
+  keine solche Zeile; der Datenabgleich nutzt dieselben Stellvertreter und fände sie nicht.
 - `mainSkill`: das Label der Hauptgruppe, wie PoB es im Hauptskill-Menü zeigt
   (eigenes Label oder die aktiven Skills der Gruppe). Genau dieses Label nimmt
   `calc.stats` auch als Eingabe; mehrdeutige Labels sind `invalid_params`.
@@ -225,6 +240,42 @@ Speicher, nach Export und Neuladen und auf jedem Worker sind gleich (Test in
 `test/patch.pob.test.ts`). Kosten: ca. 270 ms für Patch und Speichern auf
 geladenem Build; liegt im Worker gerade ein anderer Zustand, kommt ein
 Neuladen dazu. Für viele Kandidaten ist `calc.evalBatch` gedacht.
+
+## `allocateNodes`: Reihenfolge und Pfade
+
+PoBs `AllocNode` vergibt zu einem Knoten immer seinen kürzesten Pfad und
+berechnet danach alle Pfade des Baums neu (gut 30 ms bei einem Endgame-Baum,
+je Aufruf). Der Worker nutzt das so:
+
+- **Reihenfolge** (geteilter Baum, kein Waffenset): Die Knoten einer Op werden
+  in einer Reihenfolge vergeben, in der jeder schon am Baum liegt (PoBs Pfad zu
+  ihm ist er selbst): immer der erste der Liste, der das erfüllt. Eine schon
+  gültige Reihenfolge bleibt unverändert. Vorher nahm der Worker die Liste
+  stur der Reihe nach; stand ein Knoten zu früh, vergab PoB einen eigenen Pfad
+  zu ihm, also Passives, die niemand bestellt hatte (gemessen 29.11.2026: das
+  Ergebnis einer Baumsuche mit 123 Punkten bekam so 3 Punkte zu viel). Hängt ein
+  Knoten gar nicht über die Knoten der Op am Baum, vergibt PoB weiter seinen
+  Pfad.
+- **Prüfung des Ergebnisses:** Nach jedem Patch vergleicht der Worker PoBs Baum
+  mit dem bestellten: Kein Passive darf dazukommen, das keine Op nennt, und
+  jedes Passive, das eine `allocateNodes`-Op nennt (und keine spätere
+  `deallocateNodes`-Op), muss vergeben sein. Dass `deallocateNodes` auch
+  abhängige Knoten entfernt, bleibt erlaubt (siehe Tabelle), solange keiner davon
+  bestellt ist. Patches mit `setClass` oder `setAscendancy` prüft er nicht (PoB
+  entfernt dann gewollt Knoten). Eine Abweichung ist eine Warnung von
+  `build.applyPatch` (`PobCalc` und der Optimizer brechen dann ab). In
+  `calc.evalBatch` scheitert ein Baum-Kandidat mit Warnung (`calc_failed`, auf
+  dem schnellen und dem vollen Pfad gleich): seine Zahlen gehörten zu einem
+  anderen Baum.
+- **Ein Pfad auf einmal:** Sind die Knoten einer Op genau PoBs eigener Pfad zum
+  letzten von ihnen (geteilter Baum, keine Multiple-Choice- oder
+  Intuitive-Leap-artigen Knoten, Pfad beginnt nicht in einem Waffenset), ruft
+  der Worker `AllocNode` einmal für den letzten auf statt einmal je Knoten.
+  `AllocNode` markiert die Pfadknoten genauso wie einzeln vergebene Knoten;
+  der Zustand ist derselbe, nur mit einer Neuberechnung der Pfade statt einer je
+  Knoten (Test `patch.pob.test.ts`, gleiche gespeicherte Knoten, alle Stats
+  exakt gleich). `calc.evalTree` zählt solche Patches (`timing.pathsAtOnce`,
+  im Event `batch-timed`).
 
 ## `calc.evalBatch`
 

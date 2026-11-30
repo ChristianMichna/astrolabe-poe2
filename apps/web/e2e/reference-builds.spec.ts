@@ -59,3 +59,116 @@ for (const build of manifest.builds) {
     }
   });
 }
+
+for (const build of manifest.builds) {
+  test(`${build.name}: hovering the main skill in the text opens its card inside the window`, async ({
+    page,
+  }) => {
+    const view = loadView(build.name) as {
+      names: Record<string, string>;
+      entities: Record<string, unknown>;
+      guide: { summary: { mainSkillId: string } };
+    };
+    const key = `gem:${view.guide.summary.mainSkillId}`;
+    const name = view.names[key];
+    expect(name).toBeDefined();
+    expect(view.entities[key]).toBeDefined();
+
+    await page.goto(`/#/guide/${build.guideId}`);
+    await page.evaluate(() => document.fonts.ready);
+    const exact = new RegExp(`^${(name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+    const trigger = page.locator(".ef-hovercard", { hasText: exact }).first();
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.hover();
+    const card = page.getByRole("tooltip");
+    await expect(card.getByRole("heading", { name: exact })).toBeVisible();
+    await expect(trigger).toHaveAttribute(
+      "aria-describedby",
+      (await card.getAttribute("id")) ?? "",
+    );
+
+    const box = await card.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    if (box !== null && viewport !== null) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+
+    await page.mouse.move(0, 0);
+    await expect(card).toHaveCount(0);
+  });
+}
+
+// Builds whose text names their ascendancy as an entity (not every guide does).
+const namingAscendancy = manifest.builds.filter((b) =>
+  JSON.stringify(loadView(b.name)).includes('"type":"entity","ref":{"kind":"ascendancy"'),
+);
+
+test("at least one reference build names its ascendancy in the text", () => {
+  expect(namingAscendancy.length).toBeGreaterThan(0);
+});
+
+for (const build of namingAscendancy) {
+  test(`${build.name}: a clicked ascendancy card stays open and opens a node's card beside it`, async ({
+    page,
+  }) => {
+    const view = loadView(build.name) as {
+      names: Record<string, string>;
+      entities: Record<string, { kind: string; nodes?: { id?: string; name: string }[] }>;
+      guide: { summary: { ascendancyId: string } };
+    };
+    const ascKey = `ascendancy:${view.guide.summary.ascendancyId}`;
+    const ascName = view.names[ascKey];
+    const node = view.entities[ascKey]?.nodes?.find(
+      (n) => n.id !== undefined && view.entities[`passiveNode:${n.id}`] !== undefined,
+    );
+    expect(ascName).toBeDefined();
+    expect(node).toBeDefined();
+    const exact = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+
+    await page.goto(`/#/guide/${build.guideId}`);
+    await page.evaluate(() => document.fonts.ready);
+    const trigger = page.locator(".ef-hovercard", { hasText: exact(ascName ?? "") }).first();
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
+    const ascCard = page.getByRole("dialog", { name: exact(ascName ?? "") });
+    await expect(ascCard).toBeVisible();
+    // the card stays when the pointer leaves
+    await page.mouse.move(0, 0);
+    await expect(ascCard).toBeVisible();
+
+    const nodeName = exact(node?.name ?? "");
+    await ascCard.locator(".ef-hovercard", { hasText: nodeName }).first().click();
+    const nodeCard = page.getByRole("dialog", { name: nodeName });
+    await expect(nodeCard.getByRole("heading", { name: nodeName })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(2);
+
+    // the sub-card sits next to the first card, not on top of it, and inside the window
+    const a = await ascCard.boundingBox();
+    const n = await nodeCard.boundingBox();
+    const viewport = page.viewportSize();
+    expect(a).not.toBeNull();
+    expect(n).not.toBeNull();
+    if (a !== null && n !== null && viewport !== null) {
+      const apart = n.x >= a.x + a.width - 1 || n.x + n.width <= a.x + 1;
+      expect(apart).toBe(true);
+      expect(n.x).toBeGreaterThanOrEqual(0);
+      expect(n.x + n.width).toBeLessThanOrEqual(viewport.width);
+      expect(n.y).toBeGreaterThanOrEqual(0);
+      expect(n.y + n.height).toBeLessThanOrEqual(viewport.height);
+    }
+
+    // Escape closes the node's card first; the close button (clicked where it is drawn) the other
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    const close = ascCard.getByRole("button", { name: "Close" });
+    const box = await close.boundingBox();
+    expect(box).not.toBeNull();
+    if (box !== null) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+}

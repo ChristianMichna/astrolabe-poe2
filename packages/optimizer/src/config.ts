@@ -22,6 +22,27 @@ export const OptimizerConfig = z.object({
   floorPenalty: z.number().positive(),
   /** Spend all points even when the best step does not raise the score. */
   spendAllPoints: z.boolean(),
+  /**
+   * PoB evaluator: smallest difference (nodes) between its current build and the search's tree
+   * at which that tree gets a build of its own, so candidates are small patches of it (see
+   * `createPobTreeEvaluator`). "off" patches every candidate from the loaded build (the old,
+   * slow way). Absent: `DEFAULT_REBASE_MIN_NODES`.
+   */
+  rebaseMinNodes: z.union([z.int().positive(), z.literal("off")]).optional(),
+  /**
+   * Branch exchange after the single-node swaps (`TreeSearch.exchange`): frees a branch of up to
+   * `maxPathCost` nodes and regrows the points elsewhere. Absent: no branch exchange.
+   */
+  exchange: z
+    .object({
+      /** Kept exchanges at most (each round keeps one or ends the step). */
+      maxRounds: z.int().nonnegative(),
+      /** Removable branches whose removal is measured per round. */
+      maxBranches: z.int().positive(),
+      /** Branches (cheapest removal per freed point first) regrown per round. */
+      regrowsPerRound: z.int().positive(),
+    })
+    .optional(),
 });
 export type OptimizerConfig = z.infer<typeof OptimizerConfig>;
 

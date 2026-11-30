@@ -311,4 +311,184 @@ describe("guideToMarkdown", () => {
       "improve next",
     );
   });
+
+  describe("declined respec", () => {
+    const stage = (key: string, extra: Record<string, unknown> = {}): unknown => ({
+      key,
+      label: `Stage ${key}`,
+      levelRange: [1, 10],
+      respecs: [],
+      tasks: [t("Go")],
+      dangers: [t("Careful")],
+      calcs: { boss: { status: "ok", calcId: `calc-${key}` } },
+      ...extra,
+    });
+    const withStages = (...stages: unknown[]): PublishedGuide =>
+      ({
+        ...guide,
+        summary: { ...guide.summary, playstyle: t("P") },
+        progression: { stages },
+      }) as never as PublishedGuide;
+    const okGain = {
+      status: "ok",
+      value: 0.0125,
+      source: {
+        kind: "derived",
+        formula: "respec.gain",
+        formulaVersion: "1",
+        inputs: [
+          { kind: "pob", calcId: "calc-b", pobVersion: "0.23.1", calcProfile: "boss" },
+          { kind: "pob", calcId: "alt-b", pobVersion: "0.23.1", calcProfile: "boss" },
+        ],
+      },
+    };
+    const declined = (gain: unknown, refunds = ["n1", "n2"]): Record<string, unknown> => ({
+      respecDeclined: {
+        reasons: ["gain_below_threshold", "refund_too_large"],
+        metric: "CombinedDPS",
+        refunds,
+        alternative: {
+          calcs: {
+            boss: { status: "ok", calcId: "alt-b" },
+            mapping: { status: "failed", error: { code: "pob", message: "PoB crashed" } },
+          },
+        },
+        gain,
+      },
+    });
+    const values: Record<string, number> = { "calc-b": 1000, "alt-b": 1012.5 };
+    const resolvers = {
+      entityName: (r: { id: string }) => `Name of ${r.id}`,
+      statValue: (r: { calcId: string }) => values[r.calcId],
+    };
+    const line = (md: string): string | undefined =>
+      md.split("\n").find((l) => l.startsWith("Respec considered"));
+
+    it("says why the stage keeps the previous tree, with refunds, both measurements and the derived gain", () => {
+      const g = withStages(
+        stage("a"),
+        stage("b", {
+          ...declined(okGain),
+          calcs: {
+            boss: { status: "ok", calcId: "calc-b" },
+            mapping: { status: "ok", calcId: "calc-b" },
+          },
+        }),
+      );
+      expect(line(guideToMarkdown(g, resolvers))).toBe(
+        "Respec considered but this stage keeps the previous tree: the gain stays below the threshold for this stage; the re-pick would refund more points than allowed. " +
+          "The re-pick would have refunded Name of n1, Name of n2. " +
+          "CombinedDPS from Path of Building: boss: this stage 1,000, re-pick 1,012.5; mapping: this stage 1,000, re-pick failed (PoB crashed). " +
+          "Gain of the re-pick on CombinedDPS: +1.25% (derived, respec.gain 1).",
+      );
+    });
+
+    it("shows an uncalibrated or failed gain as such", () => {
+      const calcs = {
+        boss: { status: "ok", calcId: "calc-b" },
+        mapping: { status: "ok", calcId: "calc-b" },
+      };
+      const uncal = withStages(
+        stage("a"),
+        stage("b", { ...declined({ status: "uncalibrated", reason: "no stage calc" }), calcs }),
+      );
+      expect(line(guideToMarkdown(uncal, resolvers))).toMatch(
+        /Gain of the re-pick on CombinedDPS: uncalibrated \(no stage calc\)\.$/,
+      );
+      const failed = withStages(
+        stage("a"),
+        stage("b", {
+          ...declined({ status: "failed", error: { code: "x", message: "division by zero" } }),
+          calcs,
+        }),
+      );
+      expect(line(guideToMarkdown(failed, resolvers))).toMatch(
+        /Gain of the re-pick on CombinedDPS: failed \(division by zero\)\.$/,
+      );
+    });
+
+    it("names every reason, a failed calculation of the stage and a gain that rounds to zero", () => {
+      const g = withStages(
+        stage("a"),
+        stage("b", {
+          respecDeclined: {
+            reasons: [
+              "gain_below_threshold",
+              "score_not_better",
+              "adds_floor_violation",
+              "refund_too_large",
+            ],
+            metric: "CombinedDPS",
+            refunds: ["n1"],
+            alternative: { calcs: { boss: { status: "ok", calcId: "alt-b" } } },
+            gain: { ...okGain, value: 0.00004 },
+          },
+          calcs: {
+            boss: { status: "failed", error: { code: "pob", message: "stage calc broke" } },
+          },
+        }),
+      );
+      expect(line(guideToMarkdown(g, resolvers))).toBe(
+        "Respec considered but this stage keeps the previous tree: the gain stays below the threshold for this stage; " +
+          "the re-pick does not improve the overall score; the re-pick misses a minimum the current tree meets; " +
+          "the re-pick would refund more points than allowed. The re-pick would have refunded Name of n1. " +
+          "CombinedDPS from Path of Building: boss: this stage failed (stage calc broke), re-pick 1,012.5. " +
+          "Gain of the re-pick on CombinedDPS: < +0.1% (derived, respec.gain 1).",
+      );
+      const worse = withStages(
+        stage("a"),
+        stage("b", {
+          ...declined({ ...okGain, value: -0.00004 }),
+          calcs: {
+            boss: { status: "ok", calcId: "calc-b" },
+            mapping: { status: "ok", calcId: "calc-b" },
+          },
+        }),
+      );
+      expect(line(guideToMarkdown(worse, resolvers))).toMatch(/CombinedDPS: > -0\.1% \(derived/);
+    });
+
+    it("fails the export when the stage lacks a profile the re-pick was measured with", () => {
+      // the contract forbids it; the exporter still lists it instead of printing a gap
+      const g = withStages(stage("a"), stage("b", declined(okGain)));
+      expect(() => guideToMarkdown(g, resolvers)).toThrow(
+        /1 reference\(s\) could not be resolved: calcProfile:mapping$/,
+      );
+    });
+
+    it("fails the export with an unresolved refund node or calculation listed", () => {
+      const calcs = {
+        boss: { status: "ok", calcId: "calc-b" },
+        mapping: { status: "ok", calcId: "calc-b" },
+      };
+      const g = withStages(stage("a"), stage("b", { ...declined(okGain, ["n1", "gone"]), calcs }));
+      expect(() =>
+        guideToMarkdown(g, {
+          entityName: (r) =>
+            r.kind === "passiveNode" && r.id === "gone" ? undefined : `Name of ${r.id}`,
+          statValue: resolvers.statValue,
+        }),
+      ).toThrow(/1 reference\(s\) could not be resolved: passiveNode:gone$/);
+      expect(() =>
+        guideToMarkdown(g, {
+          entityName: resolvers.entityName,
+          statValue: (r) => (r.calcId === "alt-b" ? undefined : 1),
+        }),
+      ).toThrow(/calc:alt-b\/CombinedDPS/);
+    });
+
+    it("leaves a guide without the field byte for byte as before", () => {
+      const md = guideToMarkdown(
+        withStages(
+          stage("a"),
+          stage("b", { respecSkipped: "evaluation_budget" }),
+          stage("c", { respecs: ["n1"] }),
+        ),
+        { entityName: (r) => `Name of ${r.id}`, statValue: () => 7 },
+      );
+      expect(md).toBe(
+        "# Name of g guide\n\nClass Name of c, Name of a. Revision 0, data release poe2-1.0.0+r1, PoB 0.23.1.\n\n## Summary\n\nP\n\nScales with cold.\n\n### Strengths\n\n- Fast\n\n### Weaknesses\n\n- Fragile\n\n## How it works\n\nIt works.\n\n## Progression\n\n### Stage a (levels 1–10)\n\n**Respec:** none.\n\n- Go\n\n**Dangers**\n\n- Careful\n\n### Stage b (levels 1–10)\n\n**Respec:** none, this stage only adds points to the previous tree. Respec check could not be calculated for this stage (the evaluation budget ran out).\n\n- Go\n\n**Dangers**\n\n- Careful\n\n### Stage c (levels 1–10)\n\n**Respec:** refund 1 point, cost not measured.\n\n- Go\n\n**Dangers**\n\n- Careful\n\n## Gear\n\n## Playstyle\n\na\n\nb\n\nc\n\nd\n\n## Atlas\n\ne\n",
+      );
+    });
+  });
 });

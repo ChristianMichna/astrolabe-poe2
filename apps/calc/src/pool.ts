@@ -59,6 +59,8 @@ export type PoolEvent =
       waitMs: number;
       /** Worker CPU milliseconds in the fast chunks, per phase (compare with the wall time). */
       workerCpu: { loadMs: number; patchMs: number; calcMs: number; restoreMs: number };
+      /** Fast-path patches whose nodes PoB allocated as one path instead of node by node. */
+      pathsAtOnce: number;
       /** False when the batch failed as a whole (the numbers are then partial). */
       ok: boolean;
     };
@@ -69,6 +71,7 @@ interface ChunkTiming {
   fallbackMs: number;
   waitMs: number;
   workerCpu: { loadMs: number; patchMs: number; calcMs: number; restoreMs: number };
+  pathsAtOnce: number;
 }
 
 const TemplateResult = z.object({ payload: z.string().min(1) });
@@ -94,6 +97,8 @@ const EvalTreeResult = z.object({
       patchMs: z.number(),
       calcMs: z.number(),
       restoreMs: z.number(),
+      /** Patches whose nodes PoB allocated as one path (one tree rebuild instead of one per node). */
+      pathsAtOnce: z.number().int().nonnegative().optional(),
     })
     .optional(),
 });
@@ -441,6 +446,7 @@ export class CalcPool {
       fallbackMs: 0,
       waitMs: 0,
       workerCpu: { loadMs: 0, patchMs: 0, calcMs: 0, restoreMs: 0 },
+      pathsAtOnce: 0,
     };
     let ok = false;
     const results = new Array<CalcResultOf<"calc.evalBatch">["results"][number]>(
@@ -506,6 +512,7 @@ export class CalcPool {
         fallbackMs: timing.fallbackMs,
         waitMs: timing.waitMs,
         workerCpu: timing.workerCpu,
+        pathsAtOnce: timing.pathsAtOnce,
         ok,
       });
     }
@@ -752,6 +759,7 @@ export class CalcPool {
         for (const phase of ["loadMs", "patchMs", "calcMs", "restoreMs"] as const) {
           timing.workerCpu[phase] += parsed.data.timing[phase];
         }
+        timing.pathsAtOnce += parsed.data.timing.pathsAtOnce ?? 0;
       }
     } catch (error) {
       timing.chunkMs += Date.now() - workerStart;
@@ -830,8 +838,19 @@ export class CalcPool {
   ): Promise<CalcResultOf<"calc.evalBatch">["results"][number]> {
     let handle: BuildHandle | undefined;
     try {
-      handle = (await this.request("build.applyPatch", { handle: p.handle, ops: candidate.ops }))
-        .handle;
+      const patched = await this.request("build.applyPatch", {
+        handle: p.handle,
+        ops: candidate.ops,
+      });
+      handle = patched.handle;
+      if (patched.warnings.length > 0) {
+        // numbers of another state than the asked one are no answer (same rule as the fast path)
+        throw new CalcServiceError(
+          "calc_failed",
+          "Path of Building did not apply the patch as planned",
+          patched.warnings.join("; "),
+        );
+      }
       const result = await this.request("calc.stats", {
         handle,
         profile: p.profile,

@@ -143,6 +143,60 @@ export type StageGuide = z.infer<typeof StageGuide>;
 export const RespecSkipReason = z.enum(["evaluation_failed", "evaluation_budget"]);
 export type RespecSkipReason = z.infer<typeof RespecSkipReason>;
 
+/**
+ * Why a stage did not respec although its free re-pick was measured (S6, since 0.40.0), one entry
+ * per rule part that blocked it: the gain on the rule's metric stays below the stage kind's
+ * threshold (`gain_below_threshold`), the objective's total is not better (`score_not_better`),
+ * the re-pick misses a floor the nested tree meets (`adds_floor_violation`) or it would refund
+ * more points than allowed (`refund_too_large`). These are the checks the optimiser makes after
+ * measuring the re-pick; a switched-off or used-up rule measures none, so it has no reason here.
+ */
+export const RespecDeclineReason = z.enum([
+  "gain_below_threshold",
+  "score_not_better",
+  "adds_floor_violation",
+  "refund_too_large",
+]);
+export type RespecDeclineReason = z.infer<typeof RespecDeclineReason>;
+
+/**
+ * A respec the stage considered and the rule turned down (since 0.40.0): the stage stays nested.
+ * Holds no free number: the re-picked tree is measured by PoB (`alternative.calcs`, profiles of
+ * the stage's `calcs`), so text and UI compare `{ calcId, stat: metric }` of both; `gain` is the
+ * relative gain on `metric` (re-pick / nested - 1), derived from one calculation of each (checked
+ * by `ProgressionStage`, which knows the stage's calcs).
+ */
+export const RespecDeclined = z
+  .object({
+    reasons: z.array(RespecDeclineReason).min(1),
+    /** PoB output name the gain is measured on (the rule's metric from config). */
+    metric: z.string().min(1),
+    /** Nodes of the previous stage the re-pick would have given up; the player keeps them. */
+    refunds: z.array(PassiveNodeId).min(1),
+    alternative: z.object({ calcs: z.record(CalcProfileId, CalcOutcome) }),
+    gain: MeasuredRatio,
+  })
+  .superRefine((d, ctx) => {
+    if (new Set(d.reasons).size !== d.reasons.length) {
+      ctx.addIssue({ code: "custom", path: ["reasons"], message: "reasons must be unique" });
+    }
+    if (new Set(d.refunds).size !== d.refunds.length) {
+      ctx.addIssue({ code: "custom", path: ["refunds"], message: "refunds must be unique" });
+    }
+    if (Object.keys(d.alternative.calcs).length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["alternative", "calcs"],
+        message: "the re-picked tree needs at least one calculation",
+      });
+    }
+  });
+
+/** Ids of the calcs that succeeded. */
+const okCalcIds = (calcs: Record<string, CalcOutcome>): Set<string> =>
+  new Set(Object.values(calcs).flatMap((c) => (c.status === "ok" ? [c.calcId] : [])));
+export type RespecDeclined = z.infer<typeof RespecDeclined>;
+
 export const ProgressionStage = z
   .object({
     key,
@@ -161,6 +215,8 @@ export const ProgressionStage = z
     respecCost: MeasuredPrice.optional(),
     /** Set when the stage may respec but its respec check could not be calculated (since 0.35.0). */
     respecSkipped: RespecSkipReason.optional(),
+    /** Set when the stage measured a respec and the rule turned it down (since 0.40.0). */
+    respecDeclined: RespecDeclined.optional(),
     tasks: z.array(RichText).min(1),
     dangers: z.array(RichText).default([]),
     rationale: z.array(Rationale).default([]),
@@ -171,6 +227,56 @@ export const ProgressionStage = z
   .refine((s) => s.levelRange[0] <= s.levelRange[1], {
     message: "levelRange must be ascending",
     path: ["levelRange"],
+  })
+  .superRefine((s, ctx) => {
+    const declined = s.respecDeclined;
+    if (declined === undefined) return;
+    if (s.respecSkipped !== undefined || s.respecs.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["respecDeclined"],
+        message: "a declined respec excludes respecs and a skipped respec check in the same stage",
+      });
+    }
+    // The re-pick is measured with profiles the stage itself is measured with.
+    for (const profile of Object.keys(declined.alternative.calcs)) {
+      if (!(profile in s.calcs)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["respecDeclined", "alternative", "calcs", profile],
+          message: "the re-pick is measured only with profiles of the stage's calcs",
+        });
+      }
+    }
+    if (declined.gain.status === "ok") {
+      const inputs = declined.gain.source.inputs.flatMap((i) =>
+        i.kind === "pob" ? [i.calcId] : [],
+      );
+      const nestedIds = okCalcIds(s.calcs);
+      const alternativeIds = okCalcIds(declined.alternative.calcs);
+      const nested = inputs.filter((id) => nestedIds.has(id));
+      const alternative = inputs.filter((id) => alternativeIds.has(id));
+      const distinct = nested.some((n) => alternative.some((a) => a !== n));
+      if (!distinct) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["respecDeclined", "gain", "source", "inputs"],
+          message:
+            "the gain is derived from a PoB calculation of the stage and a different one of the re-pick",
+        });
+      }
+    }
+    // The nested stage keeps what the re-pick would have refunded.
+    const allocated = new Set<string>(s.state.tree.allocated.map((n) => n.nodeId));
+    declined.refunds.forEach((id, i) => {
+      if (!allocated.has(id)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["respecDeclined", "refunds", i],
+          message: "a refund the stage declined must still be allocated in the stage",
+        });
+      }
+    });
   });
 export type ProgressionStage = z.infer<typeof ProgressionStage>;
 

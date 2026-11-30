@@ -187,7 +187,8 @@ werden, eine Warnung mit Grund, und er bleibt ohne `point` (nie `0,0`).
 - `warnings`: Daten, die PoB nicht eindeutig hergibt, sichtbar statt geraten:
   Basis-Implicits ohne genau einen passenden Mod (z. B. „Grants Skill"-Zeilen),
   Baum-Verbindungen zu fehlenden Knoten, Startknoten unbekannter Klassen,
-  Unique-Zeilen mit nicht vorhandenen Varianten, Aufstiege ohne Knoten.
+  Unique-Zeilen mit nicht vorhandenen Varianten, Aufstiege ohne Knoten,
+  Gem-Stufen mit einem Stat-Set, das PoB nicht als Text rendern kann.
 - `unresolved`: offene Stat-Zeilen von Passiven mit Grund (zusätzlich tragen Passive,
   Mods und Uniques `unresolved` selbst, seit contracts 0.8.0).
 - `hiddenStatGroups`: Mods mit Stats, deren Beschreibung keinen Text erzeugt.
@@ -198,6 +199,18 @@ werden, eine Warnung mit Grund, und er bleibt ohne `point` (nie `0,0`).
 
 Gem-Stufen enthalten unter `stats` nur Stat-IDs mit wörtlichen Werten aus dem
 ersten Stat-Set von PoB plus dessen konstante Stats.
+
+Seit contracts 0.42.0 trägt eine Gem `description` (Text des Haupteffekts in PoB)
+und jede Stufe `statSetTexts`: für jedes Stat-Set des Haupteffekts das Label und
+die Zeilen, die PoB wie in seinem eigenen Gem-Tooltip rendert
+(`calcLib.buildSkillInstanceStats` + `data.describeStats`, Qualität 0; PoB bleibt
+ungepatcht). Texte mit Zeilenumbruch werden in einzelne Zeilen geteilt. Kann PoB
+ein Set einer Stufe nicht rendern, steht eine Warnung in `findings.json` und die
+Stufe bekommt gar keine Texte (die Hover-Karte sagt dann, dass Texte fehlen),
+nie einen Teil. Weitere Effekte einer Gem und Werte wie Krit-Chance oder
+Schadensmultiplikator aus PoBs Tooltip sind nicht enthalten. Größe bei PoB 0.23.1:
+rund 3,4 MB Text im Katalog. Neue oder geänderte Texte zählen bei der Patch-Prüfung
+nicht als Änderung (`PRESENTATION_ONLY_FIELDS`), geänderte Stats schon.
 
 Stand PoB 0.23.1: 0 Fehler, 479 Warnungen, rund 2,5 s. Offene Stat-Zeilen:
 
@@ -319,6 +332,21 @@ Pflichttabelle, fehlende Spalte, falsche `_index`-Folge, Werkzeugfehler,
 Zeitüberschreitung) bricht ab. Stand Patch 0.5.5.10: `Omens` fehlt, die
 Omen-Basen stehen in `AchievementOmenTypes`.
 
+## Spielmechaniken (Keywords, F-11)
+
+Christian hat am 29.11.2026 erlaubt, die Tabelle `KeywordPopups` (nur `Id`, `Term`, `Definition`)
+in CI zu lesen (`config/data-pipeline/game-data.json`, `required: false`). `catalog --game-data`
+macht daraus den Shard `keyword` (`src/normalize/keywords.ts`, contracts 0.44.0):
+
+- Zeilen ohne Id, Begriff oder Erklärung fallen mit Befund weg.
+- Die Erklärung wird Klartext: Die Markierung des Spiels (`[Id|Form]`, `[Id]`) wird zur gezeigten
+  Form (`parseKeywordMarkup` aus den Verträgen).
+- `forms` sind der Begriff und jede Form, mit der die Erklärungen und die Beschreibungen in
+  `CurrencyItems` den Begriff markieren. PoBs Texte haben die Markierung verloren; über diese
+  Formen findet der Server die Begriffe in den Karten wieder.
+- Eine Markierung, deren Id weder Id noch Begriff eines Keywords ist, steht als Befund in
+  `findings.json`, nie geraten. Ohne die Tabelle gibt es keine Keywords und einen Befund.
+
 ## Rechtliches
 
 PoB ist MIT-lizenziert; die Spieldaten darin sind © Grinding Gear Games. Der
@@ -421,8 +449,12 @@ PNGs plus `index.json` (Name → Datei, `failed` mit Grund). Nur in CI; braucht 
 (`magick`). Der Werkzeuglauf bricht beim ersten nicht umwandelbaren Bild ab, deshalb wird ein
 fehlschlagender Lauf halbiert, bis die einzelnen Dateien feststehen. Mehr als
 `itemArt.maxFailedShare` (`game-data.json`) ohne Bild lässt den Schritt scheitern.
-`catalog --item-art <dir>` setzt `BaseItem.icon` (`assets/items/<datei>`) und kopiert die Bilder
-ins Release; ohne Bild bleibt das Feld leer und `findings.json` nennt es.
+Gems (Shard `gems`, Katalog-ID = PoBs `gameId` = `BaseItemTypes.Id`) bekommen ihr Inventarbild
+über dieselbe Zeile der Basis-Item-Tabelle; der Index führt sie unter `gems` (ID → Datei), ältere
+Indizes ohne `gems` lesen sich als „keine Gem-Bilder“.
+`catalog --item-art <dir>` setzt `BaseItem.icon`, `UniqueItem.icon` und `Gem.icon`
+(`assets/items/<datei>`) und kopiert die Bilder ins Release; ohne Bild bleibt das Feld leer und
+`findings.json` nennt es.
 
 ## Mechanik-Index (ADR-0008, F-26)
 

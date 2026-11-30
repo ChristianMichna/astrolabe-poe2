@@ -53,6 +53,8 @@ import { loadReleaseForRevalidation } from "./tools/revalidate.js";
 export type PobPool = CalcRequester & BaseBuildSource & { close(): Promise<void> };
 
 /** The part of a stored guide the sweep reads before deciding whether a check is needed. */
+/** The revision of a stored guide; a stored patch check of another revision is made again. */
+const GuideRevision = z.object({ metadata: z.object({ revision: z.int().nonnegative() }) });
 const BuiltWith = z.object({ metadata: z.object({ dataReleaseId: z.string() }) });
 /** The part of a stored guide that says which Path of Building measured it. */
 const MeasuredWith = z.object({
@@ -252,6 +254,7 @@ async function startWithStores(
         ascendancyPoints: s3AscendancyPoints(stages, catalog, options.logger),
       },
       ...(stages.minion === undefined ? {} : { minion: stages.minion }),
+      ...(stages.priorities === undefined ? {} : { priorities: stages.priorities }),
       ...(stages.s5 === undefined
         ? {}
         : {
@@ -357,6 +360,8 @@ async function startWithStores(
       : createGuideRevalidate({
           findGuide: (id) => store.findGuide(id),
           releasesDir: options.releasesDir,
+          // the release the server runs with counts as installed even outside the releases folder
+          otherReleaseDirs: { [catalog.dataReleaseId]: options.catalogDir },
           now: () => new Date(),
           logger: options.logger,
         });
@@ -404,6 +409,10 @@ async function startWithStores(
           builtWith: (id) => {
             const parsed = BuiltWith.safeParse(store.findGuide(id));
             return parsed.success ? parsed.data.metadata.dataReleaseId : undefined;
+          },
+          revisionOf: (id) => {
+            const parsed = GuideRevision.safeParse(store.findGuide(id));
+            return parsed.success ? parsed.data.metadata.revision : undefined;
           },
           save: (guideId, to, outcome, at, r) => store.savePatchCheck(guideId, to, outcome, at, r),
           remove: (guideId, to) => store.deletePatchCheck(guideId, to),
@@ -692,6 +701,16 @@ async function loadStageConfig(path: string): Promise<StageConfig> {
       s9.research = JSON.parse(await readFile(researchPath, "utf8"));
     } catch (error) {
       throw new Error(`Cannot read research settings ${researchPath}`, { cause: error });
+    }
+  }
+  // The target build sliders are a file of their own too (the web form reads the same file).
+  const top = raw as { prioritiesFile?: unknown; priorities?: unknown } | null;
+  if (top !== null && typeof top.prioritiesFile === "string") {
+    const prioritiesPath = join(dirname(path), top.prioritiesFile);
+    try {
+      top.priorities = JSON.parse(await readFile(prioritiesPath, "utf8"));
+    } catch (error) {
+      throw new Error(`Cannot read priority sliders ${prioritiesPath}`, { cause: error });
     }
   }
   const parsed = StageConfig.safeParse(raw);

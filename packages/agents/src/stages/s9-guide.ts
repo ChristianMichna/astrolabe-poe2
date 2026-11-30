@@ -34,6 +34,13 @@ export type S9Section = (typeof S9_SECTIONS)[number];
 
 export const sectionKey = (s: S9Section): string => `S9.${s}`;
 
+/**
+ * Whether a stage key names one written guide section. A section returned by a gate is redone on
+ * its own: the other sections stay (the critic reads the whole guide again), as with a comment.
+ */
+export const isGuideSectionKey = (key: string): boolean =>
+  S9_SECTIONS.some((s) => sectionKey(s) === key);
+
 /** Summary part Claude writes; class, ascendancy, skill and budget range come from the plans. */
 export const SummaryDraft = GuideSummary.omit({
   classId: true,

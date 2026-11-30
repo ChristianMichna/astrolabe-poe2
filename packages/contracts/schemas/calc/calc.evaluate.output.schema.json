@@ -1,0 +1,317 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "findings": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "gate": {
+                "type": "string",
+                "enum": [
+                  "schema",
+                  "G1",
+                  "G2",
+                  "G3",
+                  "G4",
+                  "G5",
+                  "G6",
+                  "G7",
+                  "G8"
+                ]
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "path": {
+                "type": "string",
+                "format": "starts_with",
+                "pattern": "^\\/.*"
+              },
+              "entity": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "baseItem",
+                      "mod",
+                      "uniqueItem",
+                      "gem",
+                      "passiveNode",
+                      "passiveGroup",
+                      "characterClass",
+                      "ascendancy",
+                      "craftingAction",
+                      "statTranslation",
+                      "keyword"
+                    ],
+                    "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "returnTo": {
+                "type": "string",
+                "pattern": "^S(?:[0-9]|1[01])(?:\\.[a-z][a-z0-9-]*)?$"
+              },
+              "calcId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Id of a single PoB calculation"
+              }
+            },
+            "required": [
+              "gate",
+              "severity",
+              "code",
+              "message"
+            ]
+          }
+        }
+      },
+      "required": [
+        "status",
+        "findings"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "calculated"
+        },
+        "results": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "profile": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                    "description": "Calc profile id from config/calc-profiles/"
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "ok"
+                  },
+                  "calcId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "Id of a single PoB calculation"
+                  },
+                  "engine": {
+                    "type": "string",
+                    "enum": [
+                      "pob",
+                      "fake"
+                    ]
+                  },
+                  "pobVersion": {
+                    "type": "string",
+                    "pattern": "^v?\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$",
+                    "description": "Path of Building PoE2 release tag"
+                  },
+                  "dataReleaseId": {
+                    "type": "string",
+                    "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+                    "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
+                  },
+                  "stats": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unsupportedMods": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unsupportedModSources": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "line": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sources": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "item"
+                                  },
+                                  "slot": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "slot"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "passive"
+                                  },
+                                  "nodeId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 512,
+                                    "description": "Passive skill id – internal game id from the data release"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "nodeId"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "line",
+                        "sources"
+                      ]
+                    }
+                  },
+                  "unsupportedModsFrom": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "line": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "from": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "line",
+                        "from"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "profile",
+                  "status",
+                  "calcId",
+                  "engine",
+                  "pobVersion",
+                  "dataReleaseId",
+                  "stats",
+                  "warnings",
+                  "unsupportedMods"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "profile": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                    "description": "Calc profile id from config/calc-profiles/"
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "failed"
+                  },
+                  "error": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "message": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ]
+                  }
+                },
+                "required": [
+                  "profile",
+                  "status",
+                  "error"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "status",
+        "results"
+      ]
+    }
+  ]
+}

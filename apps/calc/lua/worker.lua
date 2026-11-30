@@ -409,6 +409,64 @@ end
 
 local MOD_LINE_LISTS = { "buffModLines", "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
 
+-- PoB's ModParser (jewelOtherFuncs, "Time-Lost Jewels") reads "<Small|Notable> Passive Skills
+-- in Radius also grant <mod>" as a jewel function (a JewelFunc mod): the line itself parses, so
+-- PoB does not mark it red (no modLine.extra). The function parses <mod> only when it runs on a
+-- passive in radius and silently adds nothing when that fails. PoB's own key, matched
+-- lower-cased like its jewel function keys.
+local RADIUS_GRANT_PATTERN = "^%w+ passive skills in radius also grant .*$"
+
+-- The stand-in passives PoB itself runs radius jewel functions on to cache their mods
+-- (CalcSetup.lua, refreshJewelStatCache): a small passive, an attribute passive, a notable.
+local RADIUS_STAND_IN_NODES = {
+	{ type = "Normal" },
+	{ type = "Normal", isAttribute = true },
+	{ type = "Notable" },
+}
+
+-- The mods PoB parsed for a mod line: its item parser's list, otherwise PoB's parser on the line
+-- with the range applied as Item.lua's parser does.
+local function parsedModsOf(modLine)
+	if type(modLine.modList) == "table" then
+		return modLine.modList
+	end
+	local line = itemLib.applyRange(modLine.line:gsub("\n", " "), 1, nil, modLine.corruptedRange)
+	local list, extra = modLib.parseMod(line)
+	return (not extra and list) or {}
+end
+
+-- True when a radius "also grant" line adds no mod on any stand-in passive: PoB drops it.
+local function radiusGrantDropped(modLine)
+	for _, mod in ipairs(parsedModsOf(modLine)) do
+		if mod.name == "JewelFunc" and type(mod.value) == "table" and type(mod.value.func) == "function" then
+			for _, node in ipairs(RADIUS_STAND_IN_NODES) do
+				local out = new("ModList")
+				mod.value.func(node, out, { modSource = "Astrolabe:radius-check" })
+				if #out > 0 then
+					return false
+				end
+			end
+		end
+	end
+	-- No jewel function, or none that adds a mod: PoB applies nothing in radius.
+	return true
+end
+
+-- True when PoB does not (or only partly) calculate an item's mod line: PoB marks it itself
+-- (modLine.extra), or it is a radius "also grant" line whose jewel function adds nothing.
+local function modLineUnsupported(item, modLine)
+	if item.CheckModLineVariant and not item:CheckModLineVariant(modLine) then
+		return false
+	end
+	if modLine.extra then
+		return true
+	end
+	if type(modLine.line) ~= "string" or not modLine.line:gsub("\n", " "):lower():match(RADIUS_GRANT_PATTERN) then
+		return false
+	end
+	return radiusGrantDropped(modLine)
+end
+
 -- Lines PoB does not (or only partly) calculate: the sorted lines, and the
 -- same lines each with every item slot or passive that carries them.
 local function collectUnsupported()
@@ -460,7 +518,7 @@ local function collectUnsupported()
 		if applied then
 			for _, listName in ipairs(MOD_LINE_LISTS) do
 				for _, modLine in ipairs(item[listName] or {}) do
-					if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
+					if modLineUnsupported(item, modLine) then
 						add(modLine.line, { kind = "item", slot = tostring(slotName) })
 					end
 				end
@@ -742,6 +800,116 @@ patchOps.setAscendancy = function(op)
 	fail("invalid_params", "Ascendancy does not belong to the build's class", tostring(op.ascendancyId))
 end
 
+-- Several nodes in the shared tree that are exactly PoB's own path to the last of them get one
+-- AllocNode call for that node instead of one per node. AllocNode marks every node of the path
+-- the way it marks a single node (allocation mode, attribute choice) and then rebuilds all paths
+-- of the tree; one node after the other ends in the same state with one rebuild per node, which
+-- is what made patches of many nodes slow. Anything that AllocNode treats differently for a
+-- target than for a node on its path (multiple choice options, intuitive-leap-like nodes, a path
+-- that starts in a weapon set) keeps the one-by-one way. Returns false when it did nothing.
+-- What a patch may change in the tree. A deallocateNodes op also drops what hangs only on the
+-- removed nodes (PoB's DeallocNode, see the README), so other passives may go missing; but a
+-- passive the patch allocates must end allocated, and no passive may come in that the patch does
+-- not name: AllocNode gives a node that does not hang on the tree a path of its own, and a later
+-- deallocation can drop a node an earlier op allocated. `nil` when the patch changes class or
+-- ascendancy (PoB then drops passives on purpose; setClass reports that itself).
+local TREE_INTENT_SKIP = { setClass = true, setAscendancy = true }
+
+local function allocatedPassives()
+	local set = {}
+	for id, node in pairs(build.spec.allocNodes) do
+		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and not (node.isGrantedPassive and node.isFreeAllocate) then
+			set[tostring(id)] = true
+		end
+	end
+	return set
+end
+
+local function intendedPassives(before, ops)
+	local may, must = {}, {}
+	for id in pairs(before) do
+		may[id] = true
+	end
+	for _, op in ipairs(ops) do
+		if TREE_INTENT_SKIP[op.op] then
+			return nil
+		elseif op.op == "deallocateNodes" then
+			for _, id in ipairs(op.nodeIds or {}) do
+				may[tostring(id)] = nil
+				must[tostring(id)] = nil
+			end
+		elseif op.op == "allocateNodes" then
+			for _, id in ipairs(op.nodeIds or {}) do
+				may[tostring(id)] = true
+				must[tostring(id)] = true
+			end
+		end
+	end
+	return { may = may, must = must }
+end
+
+-- Adds a warning when PoB's tree after the patch is not one the patch asked for (see above).
+local function checkTreeIntent(intended, warnings)
+	if not intended then
+		return
+	end
+	local actual = allocatedPassives()
+	local extra, missing = {}, {}
+	for id in pairs(actual) do
+		if not intended.may[id] then
+			extra[#extra + 1] = id
+		end
+	end
+	for id in pairs(intended.must) do
+		if not actual[id] then
+			missing[#missing + 1] = id
+		end
+	end
+	if #extra == 0 and #missing == 0 then
+		return
+	end
+	table.sort(extra)
+	table.sort(missing)
+	warnings[#warnings + 1] = "Path of Building's passive tree differs from the patch: allocated without being asked [" .. table.concat(extra, ",") .. "], asked for but not allocated [" .. table.concat(missing, ",") .. "]"
+end
+
+local pathsAllocatedAtOnce = 0 -- measurement only (calc.evalTree timing)
+
+local function allocatePathAtOnce(spec, nodeIds)
+	if #nodeIds < 2 or spec.allocMode ~= 0 then
+		return false
+	end
+	local last = build.spec.nodes[tonumber(nodeIds[#nodeIds])]
+	if not last or last.alloc or type(last.path) ~= "table" or #last.path ~= #nodeIds then
+		return false
+	end
+	if last.pathRoot and (last.pathRoot.allocMode or 0) ~= 0 then
+		return false
+	end
+	local wanted = {}
+	for _, id in ipairs(nodeIds) do
+		local node = build.spec.nodes[tonumber(id)]
+		if not node or node.alloc or wanted[node] then
+			return false
+		end
+		wanted[node] = true
+	end
+	for _, node in ipairs(last.path) do
+		if not wanted[node] or node.isMultipleChoiceOption or #node.intuitiveLeapLikesAffecting > 0 then
+			return false
+		end
+	end
+	spec:AllocNode(last)
+	for node in pairs(wanted) do
+		if not node.alloc or (node.allocMode or 0) ~= 0 then
+			-- PoB did not take the path as planned: the patch state is unknown, stop here.
+			fail("calc_failed", "Path of Building did not allocate the path as planned", tostring(node.id))
+		end
+	end
+	pathsAllocatedAtOnce = pathsAllocatedAtOnce + 1
+	return true
+end
+
 patchOps.allocateNodes = function(op, warnings)
 	local spec = build.spec
 	-- PoB knows the weapon sets 1 and 2 (PassiveSpec allocMode); 0 is the shared tree.
@@ -749,7 +917,28 @@ patchOps.allocateNodes = function(op, warnings)
 		fail("invalid_params", "Path of Building only knows weapon sets 1 and 2", tostring(op.weaponSet))
 	end
 	spec.allocMode = op.weaponSet or 0
-	for _, id in ipairs(op.nodeIds) do
+	if allocatePathAtOnce(spec, op.nodeIds) then
+		return
+	end
+	-- In the shared tree the nodes are taken in an order PoB can allocate one by one: the next one
+	-- is the first in the list that sits next to the tree (PoB's path to it is the node itself).
+	-- A node taken too early would get a path of PoB's own, i.e. passives nobody asked for.
+	local pending = {}
+	for i, id in ipairs(op.nodeIds) do
+		pending[i] = id
+	end
+	while #pending > 0 do
+		local pick = 1
+		if spec.allocMode == 0 then
+			for i, candidate in ipairs(pending) do
+				local n = nodeById(candidate)
+				if n.alloc or (type(n.path) == "table" and #n.path <= 1) then
+					pick = i
+					break
+				end
+			end
+		end
+		local id = table.remove(pending, pick)
 		local node = nodeById(id)
 		if node.alloc then
 			-- Already allocated: PoB keeps the node as it is (keystones, ascendancy
@@ -868,6 +1057,7 @@ methods["build.applyPatch"] = function(params)
 	-- marked as the stored state.
 	current = nil
 	local warnings = {}
+	local intended = intendedPassives(allocatedPassives(), params.ops)
 	for i, op in ipairs(params.ops) do
 		local where = "op " .. i .. " (" .. tostring(op.op) .. ")"
 		local apply = patchOps[op.op]
@@ -883,6 +1073,7 @@ methods["build.applyPatch"] = function(params)
 			error(err, 0)
 		end
 	end
+	checkTreeIntent(intended, warnings)
 	build.buildFlag = true
 	runCallback("OnFrame")
 	local prompt = takePrompt()
@@ -978,7 +1169,7 @@ local function unsupportedItemLines(item)
 	local out = {}
 	for _, listName in ipairs(MOD_LINE_LISTS) do
 		for _, modLine in ipairs(item[listName] or {}) do
-			if modLine.extra and (not item.CheckModLineVariant or item:CheckModLineVariant(modLine)) then
+			if modLineUnsupported(item, modLine) then
 				out[#out + 1] = modLine.line
 			end
 		end
@@ -1036,7 +1227,7 @@ itemCandidate.mod = function(candidate, slotName)
 	end
 	-- A line PoB does not calculate, or one whose variant tag does not apply to the item, would
 	-- give a delta of zero; it fails instead.
-	if added.extra or not item:CheckModLineVariant(added) then
+	if not item:CheckModLineVariant(added) or modLineUnsupported(item, added) then
 		fail("calc_failed", "Path of Building does not calculate this mod line", tostring(added.line))
 	end
 	return { itemText = item:BuildRaw(), unsupportedLines = setmetatable({}, { __jsontype = "array" }) }
@@ -1272,7 +1463,8 @@ methods["calc.evalTree"] = function(params)
 	end
 	-- CPU seconds of this worker per phase (os.clock): with the wall time the supervisor measures,
 	-- the difference says whether a slow search is slow calculation or a starved worker.
-	local timing = { loadMs = 0, patchMs = 0, calcMs = 0, restoreMs = 0 }
+	local timing = { loadMs = 0, patchMs = 0, calcMs = 0, restoreMs = 0, pathsAtOnce = 0 }
+	local pathsBefore = pathsAllocatedAtOnce
 	local function timed(field, fn, ...)
 		local started = os.clock()
 		local ok, first, second = pcall(fn, ...)
@@ -1286,6 +1478,7 @@ methods["calc.evalTree"] = function(params)
 	local loaded = current
 	local baseStats = collectStats({})
 	local snapshot = snapshotSpec(build.spec)
+	local baseTree = allocatedPassives()
 	local function recalc()
 		build.buildFlag = true
 		runCallback("OnFrame")
@@ -1319,6 +1512,7 @@ methods["calc.evalTree"] = function(params)
 		local ok, err = pcall(function()
 			dirty = true
 			local warnings = {}
+			local intended = intendedPassives(baseTree, candidate.ops)
 			for j, op in ipairs(candidate.ops) do
 				local where = "op " .. j .. " (" .. tostring(op.op) .. ")"
 				local applied, applyErr = pcall(timed, "patchMs", patchOps[op.op], op, warnings)
@@ -1327,6 +1521,11 @@ methods["calc.evalTree"] = function(params)
 					applyErr.detail = where .. (applyErr.detail and ": " .. applyErr.detail or "")
 					error(applyErr, 0)
 				end
+			end
+			checkTreeIntent(intended, warnings)
+			if #warnings > 0 then
+				-- Numbers of another state than the asked one are no answer (like confirm on the full path).
+				fail("calc_failed", "Path of Building did not apply the patch as planned", table.concat(warnings, "; "))
 			end
 			timed("calcMs", recalc)
 			local stats = collectStats({})
@@ -1360,6 +1559,7 @@ methods["calc.evalTree"] = function(params)
 		drifted = true
 		ensureLoaded(params.handle, profile, params.mainSkill, params.overrides)
 	end
+	timing.pathsAtOnce = pathsAllocatedAtOnce - pathsBefore
 	return { results = setmetatable(results, { __jsontype = "array" }), drifted = drifted, timing = timing }
 end
 
