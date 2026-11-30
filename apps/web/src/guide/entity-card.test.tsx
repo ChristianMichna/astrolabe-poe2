@@ -4,7 +4,6 @@ import { GuideView } from "@astrolabe/contracts/guide";
 import { publishedGuide } from "../fixtures/guide-fixture";
 import { mentionCard } from "./entity-card";
 import { EntityMention } from "./EntityMention";
-import { ENTITY_CARDS } from "./entity-cards-config";
 import { propertyViews, requirementViews, unshownPropertyCount } from "./item-properties";
 import { RichTextView } from "./RichTextView";
 import { toItemView } from "./gear-item";
@@ -168,7 +167,6 @@ describe("mention cards", () => {
           { label: "Dex", value: "20" },
         ],
         art: "/api/release-assets/assets/items/Fixture_Gem.png",
-        artCredit: ENTITY_CARDS.artCredit,
       },
     });
     expect(card?.kind === "entity" && card.entity.note).toMatch(/no texts/);

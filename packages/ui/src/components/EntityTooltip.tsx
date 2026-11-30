@@ -181,7 +181,9 @@ export function EntityTooltip({ entity, className }: EntityTooltipProps) {
         {entity.art && entity.artCredit ? (
           <span className="ef-item__credit">{entity.artCredit}</span>
         ) : null}
-        <ProvenanceBadge provenance={entity.provenance} />
+        {entity.provenance.kind === "gamedata" ? null : (
+          <ProvenanceBadge provenance={entity.provenance} />
+        )}
       </footer>
     </article>
   );

@@ -10,7 +10,14 @@ export interface NavSection {
   readonly label: string;
 }
 
-export function GuideNav({ sections: given }: { sections: readonly NavSection[] }) {
+export function GuideNav({
+  sections: given,
+  versions = [],
+}: {
+  sections: readonly NavSection[];
+  /** Small print at the bottom of the rail: what the page was made with (app, PoB, game data). */
+  versions?: readonly { label: string; value: string }[];
+}) {
   // Callers build the list on every render; the observer only needs to change when the ids do.
   const key = given.map((s) => `${s.id}:${s.label}`).join("|");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for the content of `given`
@@ -64,6 +71,15 @@ export function GuideNav({ sections: given }: { sections: readonly NavSection[] 
           </li>
         ))}
       </ol>
+      {versions.length === 0 ? null : (
+        <dl className="guide-nav__versions" aria-label="Versions">
+          {versions.map((v) => (
+            <div key={v.label}>
+              <dt>{v.label}</dt> <dd>{v.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </nav>
   );
 }
