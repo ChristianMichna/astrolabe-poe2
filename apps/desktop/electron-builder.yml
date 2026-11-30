@@ -29,8 +29,10 @@ extraResources:
       - "!spec/**"
       - "!runtime-win32.zip"
       - "!**/*.zst"
-      # ... except the node icon sheets of the passive tree (about 4 MB), which the tree view cuts its pictures from.
+      # ... except the node icon sheets of the passive tree, which the tree view cuts its pictures from,
+      # and the group background sheets, which hold the node frames (about 7 MB over all tree versions).
       - "src/TreeData/*/skills_*_BC1.dds.zst"
+      - "src/TreeData/*/group-background_*.dds.zst"
       - "!**/*.png"
       - "!**/*.jpg"
   - { from: ../calc/lua, to: calc-lua }

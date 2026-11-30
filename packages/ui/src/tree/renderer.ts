@@ -1,13 +1,15 @@
 // WebGL renderer of the passive tree (PixiJS). Imperative on purpose: React
 // owns the controls and overlays, this class owns the canvas, the camera and
-// hit testing. Colours come from the --ef-tree-* design tokens; shapes are
-// Astrolabe's own (no game art).
+// hit testing. Colours come from the --ef-tree-* design tokens. With the icon sheet the nodes
+// carry the original icons and frames from Path of Building's tree data, sized and dimmed the way
+// Path of Building draws them; without it they are Astrolabe's own shapes.
 // The desktop app forbids 'unsafe-eval' in its CSP; this module replaces the
 // shader code generation that needs it, so the policy stays strict.
 import "pixi.js/unsafe-eval";
 import { Application, Container, Graphics, Rectangle, Sprite, Texture, ImageSource } from "pixi.js";
 import type { PassiveTreeView, TreeEdgeView, TreeNodeShape, TreeNodeView } from "./tree-model";
 import { implicitStarts, splitEdges } from "./tree-edges";
+import { artSizeOf, type ArtSize } from "./tree-art";
 
 export interface TreeHighlight {
   readonly allocated: ReadonlySet<string>;
@@ -27,6 +29,13 @@ export interface TreeCamera {
   readonly y: number;
 }
 
+/** Cells of one node frame per allocation state. */
+export interface TreeFrameCells {
+  readonly unallocated: number;
+  readonly canAllocate: number;
+  readonly allocated: number;
+}
+
 /**
  * Node pictures: one image with square cells in rows (the server's icon atlas). The window loads
  * it; the renderer only cuts cells. Nodes without an entry are drawn without a picture.
@@ -39,11 +48,15 @@ export interface TreeIconSheet {
   readonly columns: number;
   /** Node id to cell index (row-major, from 0). */
   readonly icons: Readonly<Record<string, number>>;
+  /** Distinct node frames; absent or empty = icons without frames. */
+  readonly frameSets?: readonly TreeFrameCells[];
+  /** Node id to its index in `frameSets`. */
+  readonly frames?: Readonly<Record<string, number>>;
 }
 
 export interface TreeRendererOptions {
   readonly view: PassiveTreeView;
-  /** Pictures for notables, keystones, ascendancy and class starts; without them the plain shapes show. */
+  /** Icons and frames of the nodes; without them the plain shapes show. */
   readonly iconSheet?: TreeIconSheet;
   /** Draw the engraved bezel ring around the whole tree. */
   readonly bezel?: boolean;
@@ -66,23 +79,39 @@ const NODE_SIZE: Readonly<Record<TreeNodeShape, { r: number; minPx: number }>> =
   decoration: { r: 64, minPx: 0 },
 };
 
-/** Shapes that carry a picture when the sheet has one. */
-const ICON_SHAPES: ReadonlySet<TreeNodeShape> = new Set([
-  "notable",
-  "keystone",
-  "jewelSocket",
-  "ascendancyStart",
-  "classStart",
-]);
-/** Picture size relative to the node radius, and its brightness while not allocated. */
-const ICON_FIT = { diameter: 1.7, classStartDiameter: 1.2, idleAlpha: 0.62, idleTint: 0xa8a8a8 };
+/** Icon size of a class start relative to its rosette. */
+const CLASS_START_ICON = 1.2;
+/**
+ * Brightness of an icon that is not allocated: Path of Building draws it at half brightness
+ * (PassiveTreeView.lua, LessLuminance, v0.23.1); frames show their own unallocated art.
+ */
+const IDLE_ICON_TINT = 0x808080;
+/** Size of overlay rings (new, refunded) around a framed node relative to an unframed one. */
+const FRAMED_RING_SCALE = 0.72;
 
-const ICON_MIN_PX: Readonly<Partial<Record<TreeNodeShape, number>>> = {
+/** Smallest frame radius in screen pixels, so framed nodes stay visible when zoomed out. */
+const ART_MIN_PX: Readonly<Partial<Record<TreeNodeShape, number>>> = {
+  small: 1.4,
+  attribute: 1.4,
   notable: 4.5,
   keystone: 6,
   jewelSocket: 4,
-  ascendancyStart: 5,
+  ascendancyStart: 4,
+  classStart: 6,
 };
+
+interface FrameTextures {
+  readonly unallocated: Texture;
+  readonly canAllocate: Texture;
+  readonly allocated: Texture;
+}
+
+/** The sprites of one node; `size` is absent for class starts (sized from their rosette). */
+interface NodeArt {
+  readonly size: ArtSize | undefined;
+  readonly icon: Sprite | undefined;
+  readonly frame: { readonly sprite: Sprite; readonly textures: FrameTextures } | undefined;
+}
 
 const EDGE_WIDTH = { allocated: 11, allocatedMinPx: 2.2, glow: 3.4 };
 const ZOOM = { min: 0.012, max: 1.6, step: 1.25, wheel: 0.0016 };
@@ -143,7 +172,8 @@ export class TreeRenderer {
   private readonly activeEdges = new Graphics();
   private readonly nodes = new Graphics();
   private readonly iconLayer = new Container();
-  private readonly icons = new Map<string, Sprite>();
+  private readonly frameLayer = new Container();
+  private readonly art = new Map<string, NodeArt>();
   private iconSource: ImageSource | undefined;
   private readonly iconTextures: Texture[] = [];
   private readonly overlay = new Graphics();
@@ -179,6 +209,7 @@ export class TreeRenderer {
       this.activeEdges,
       this.nodes,
       this.iconLayer,
+      this.frameLayer,
       this.overlay,
       this.focusLayer,
     );
@@ -232,7 +263,10 @@ export class TreeRenderer {
     }
   }
 
-  /** One sprite per node that has a picture; cells are cut from one shared texture. */
+  /**
+   * Sprites per node that has art: its icon and its frame. Cells are cut from one shared texture,
+   * so all of them draw in few batches.
+   */
   private buildIcons(): void {
     const sheet = this.options.iconSheet;
     if (sheet === undefined) return;
@@ -243,9 +277,7 @@ export class TreeRenderer {
     });
     this.iconSource = source;
     const cells = new Map<number, Texture>();
-    for (const n of this.options.view.nodes.values()) {
-      const cell = sheet.icons[n.id];
-      if (cell === undefined || !ICON_SHAPES.has(n.shape)) continue;
+    const cellTexture = (cell: number): Texture => {
       let texture = cells.get(cell);
       if (texture === undefined) {
         texture = new Texture({
@@ -260,39 +292,94 @@ export class TreeRenderer {
         cells.set(cell, texture);
         this.iconTextures.push(texture);
       }
-      const sprite = new Sprite(texture);
-      sprite.anchor.set(0.5);
-      this.icons.set(n.id, sprite);
-      this.iconLayer.addChild(sprite);
+      return texture;
+    };
+    const sprite = (texture: Texture, layer: Container): Sprite => {
+      const made = new Sprite(texture);
+      made.anchor.set(0.5);
+      layer.addChild(made);
+      return made;
+    };
+    for (const n of this.options.view.nodes.values()) {
+      if (n.shape === "decoration") continue;
+      const size = artSizeOf(n);
+      if (size === undefined && n.shape !== "classStart") continue;
+      const iconCell = sheet.icons[n.id];
+      const showsIcon = size === undefined || size.icon > 0;
+      const icon =
+        iconCell !== undefined && showsIcon
+          ? sprite(cellTexture(iconCell), this.iconLayer)
+          : undefined;
+      const setIndex = size === undefined ? undefined : sheet.frames?.[n.id];
+      const set = setIndex === undefined ? undefined : sheet.frameSets?.[setIndex];
+      const frame =
+        set === undefined
+          ? undefined
+          : (() => {
+              const textures: FrameTextures = {
+                unallocated: cellTexture(set.unallocated),
+                canAllocate: cellTexture(set.canAllocate),
+                allocated: cellTexture(set.allocated),
+              };
+              return { sprite: sprite(textures.unallocated, this.frameLayer), textures };
+            })();
+      if (icon === undefined && frame === undefined) continue;
+      this.art.set(n.id, { size, icon, frame });
     }
   }
 
   private hasIcon(n: TreeNodeView): boolean {
-    return this.icons.has(n.id);
+    return this.art.has(n.id);
   }
 
-  /** Position and size follow the zoom (radius has a pixel minimum); drawn with the static layer. */
+  /** The node shows its original frame; drawn rings would cover it. */
+  private framed(n: TreeNodeView): boolean {
+    return this.art.get(n.id)?.frame !== undefined;
+  }
+
+  /** Overlay rings sit closer to a framed node: its frame already reaches out to its neighbours. */
+  private ringScale(n: TreeNodeView): number {
+    return this.framed(n) ? FRAMED_RING_SCALE : 1;
+  }
+
+  /** Position and size follow the zoom (the frame has a pixel minimum); drawn with the static layer. */
   private layoutIcons(): void {
-    for (const [id, sprite] of this.icons) {
+    for (const [id, art] of this.art) {
       const n = this.options.view.nodes.get(id);
       if (n === undefined) continue;
-      const size =
-        this.radius(n) *
-        (n.shape === "classStart" ? ICON_FIT.classStartDiameter : ICON_FIT.diameter);
-      sprite.position.set(n.x, n.y);
-      sprite.width = size;
-      sprite.height = size;
+      const radius = this.radius(n);
+      if (art.size === undefined) {
+        // class start: the icon sits inside the rosette
+        art.icon?.position.set(n.x, n.y);
+        art.icon?.setSize(radius * CLASS_START_ICON);
+        continue;
+      }
+      // the frame radius after the pixel minimum; the icon keeps its share of it
+      const k = radius / art.size.frame;
+      if (art.icon !== undefined) {
+        art.icon.position.set(n.x, n.y);
+        art.icon.setSize(2 * art.size.icon * k);
+      }
+      if (art.frame !== undefined) {
+        art.frame.sprite.position.set(n.x, n.y);
+        art.frame.sprite.setSize(2 * radius);
+      }
     }
     this.tintIcons();
   }
 
-  /** Brightness follows allocation. */
+  /** Allocated nodes show bright icons and the allocated frame, the others dimmed icons. */
   private tintIcons(): void {
     const h = this.highlight;
-    for (const [id, sprite] of this.icons) {
-      const on = h.allocated.has(id) || h.added.has(id);
-      sprite.alpha = on ? 1 : ICON_FIT.idleAlpha;
-      sprite.tint = on ? 0xffffff : ICON_FIT.idleTint;
+    const starts = implicitStarts(this.options.view, h);
+    for (const [id, art] of this.art) {
+      const on = h.allocated.has(id) || h.added.has(id) || starts.includes(id);
+      if (art.icon !== undefined) art.icon.tint = on ? 0xffffff : IDLE_ICON_TINT;
+      if (art.frame !== undefined) {
+        art.frame.sprite.texture = on
+          ? art.frame.textures.allocated
+          : art.frame.textures.unallocated;
+      }
     }
   }
 
@@ -443,7 +530,7 @@ export class TreeRenderer {
       for (let j = gy - cells; j <= gy + cells; j++) {
         for (const n of this.grid.get(`${i}:${j}`) ?? []) {
           const d = Math.hypot(n.x - x, n.y - y);
-          const r = Math.max(NODE_SIZE[n.shape].r, reach);
+          const r = Math.max(this.baseRadius(n), reach);
           if (d <= r && d < bestDist) {
             best = n;
             bestDist = d;
@@ -522,11 +609,16 @@ export class TreeRenderer {
     return n / this.camera.scale;
   }
 
+  /** Radius in tree units before the pixel minimum: the frame's where the node has art. */
+  private baseRadius(n: TreeNodeView): number {
+    return this.art.get(n.id)?.size?.frame ?? NODE_SIZE[n.shape].r;
+  }
+
   private radius(n: TreeNodeView): number {
     const size = NODE_SIZE[n.shape];
     // Nodes with a picture stay big enough to be recognised when the tree is zoomed out.
-    const minPx = this.hasIcon(n) ? Math.max(size.minPx, ICON_MIN_PX[n.shape] ?? 0) : size.minPx;
-    return Math.max(size.r, this.px(minPx));
+    const minPx = this.hasIcon(n) ? Math.max(size.minPx, ART_MIN_PX[n.shape] ?? 0) : size.minPx;
+    return Math.max(this.baseRadius(n), this.px(minPx));
   }
 
   private path(g: Graphics, e: TreeEdgeView): void {
@@ -606,25 +698,27 @@ export class TreeRenderer {
     const byShape = (shape: TreeNodeShape) =>
       [...this.options.view.nodes.values()].filter((n) => n.shape === shape);
 
-    for (const n of byShape("small")) g.circle(n.x, n.y, this.radius(n));
+    // Nodes with art show their icon and frame; the shapes below draw only the others.
+    const plain = (shape: TreeNodeShape) => byShape(shape).filter((n) => !this.hasIcon(n));
+    const unframed = (shape: TreeNodeShape) => byShape(shape).filter((n) => !this.framed(n));
+    for (const n of plain("small")) g.circle(n.x, n.y, this.radius(n));
     g.fill({ color: c.node });
-    for (const n of byShape("attribute")) {
+    for (const n of plain("attribute")) {
       const r = this.radius(n);
       g.poly([n.x, n.y - r, n.x + r, n.y, n.x, n.y + r, n.x - r, n.y]);
     }
     g.fill({ color: c.node });
 
     const ring = Math.max(5, this.px(1));
-    // A picture replaces the fill and the centre dot; the ring stays as the frame.
-    const plain = (shape: TreeNodeShape) => byShape(shape).filter((n) => !this.hasIcon(n));
+    // An icon without a frame keeps the drawn ring as its frame.
     for (const n of plain("notable")) g.circle(n.x, n.y, this.radius(n));
     g.fill({ color: c.notable, alpha: 0.25 });
-    for (const n of byShape("notable")) g.circle(n.x, n.y, this.radius(n));
+    for (const n of unframed("notable")) g.circle(n.x, n.y, this.radius(n));
     g.stroke({ width: ring * 1.4, color: c.notable });
     for (const n of plain("notable")) g.circle(n.x, n.y, this.radius(n) * 0.42);
     g.fill({ color: c.notable });
 
-    for (const n of byShape("jewelSocket")) {
+    for (const n of unframed("jewelSocket")) {
       const r = this.radius(n);
       g.circle(n.x, n.y, r);
       g.moveTo(n.x - r * 1.3, n.y).lineTo(n.x + r * 1.3, n.y);
@@ -637,10 +731,10 @@ export class TreeRenderer {
       g.poly(polygon(n.x, n.y, r * 0.92, 8, 0.45));
     }
     g.fill({ color: c.keystone, alpha: 0.85 });
-    for (const n of byShape("keystone")) g.circle(n.x, n.y, this.radius(n) * 1.15);
+    for (const n of unframed("keystone")) g.circle(n.x, n.y, this.radius(n) * 1.15);
     g.stroke({ width: ring * 1.2, color: c.keystone });
 
-    for (const n of byShape("ascendancyStart")) {
+    for (const n of unframed("ascendancyStart")) {
       const r = this.radius(n);
       g.circle(n.x, n.y, r);
       g.poly(polygon(n.x, n.y, r * 0.6, 2, 0.5));
@@ -688,7 +782,7 @@ export class TreeRenderer {
     const ring = Math.max(6, this.px(1.2));
 
     // glow under new points
-    for (const n of added) o.circle(n.x, n.y, this.radius(n) * 2.2);
+    for (const n of added) o.circle(n.x, n.y, this.radius(n) * 2.2 * this.ringScale(n));
     o.fill({ color: c.added, alpha: 0.14 });
     for (const n of allocated) {
       if (h.added.has(n.id) || this.hasIcon(n)) continue;
@@ -698,22 +792,27 @@ export class TreeRenderer {
     for (const n of added) if (!this.hasIcon(n)) this.shapePath(o, n, 1);
     o.fill({ color: c.added });
     for (const n of allocated) {
+      if (this.framed(n)) continue; // the allocated frame shows it
       if (n.shape === "notable" || n.shape === "keystone" || n.shape === "jewelSocket")
         o.circle(n.x, n.y, this.radius(n) * 1.45);
     }
     o.stroke({ width: ring, color: c.allocated, alpha: 0.8 });
     // New points with a picture get a ring in the "new" colour instead of the filled shape.
     for (const n of added) {
-      if (!this.hasIcon(n)) continue;
+      if (!this.hasIcon(n) || this.framed(n)) continue;
       // two rings: new points differ by shape as well as by colour
-      o.circle(n.x, n.y, this.radius(n) * 1.45).circle(n.x, n.y, this.radius(n) * 1.75);
+      const r = this.radius(n);
+      o.circle(n.x, n.y, r * 1.45).circle(n.x, n.y, r * 1.75);
     }
     o.stroke({ width: ring * 1.2, color: c.added });
+    // A framed new point keeps its frame in view: one thin ring just outside it.
+    for (const n of added) if (this.framed(n)) o.circle(n.x, n.y, this.radius(n) * 1.1);
+    o.stroke({ width: ring * 0.8, color: c.added });
     this.tintIcons();
 
     // refunded: amber ring struck through
     for (const n of nodes(h.refunded)) {
-      const r = this.radius(n) * 1.5;
+      const r = this.radius(n) * 1.5 * this.ringScale(n);
       o.circle(n.x, n.y, r);
       o.moveTo(n.x - r * 0.7, n.y + r * 0.7).lineTo(n.x + r * 0.7, n.y - r * 0.7);
     }

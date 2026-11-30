@@ -89,5 +89,12 @@ export async function loadTreeIconSheet(signal?: AbortSignal): Promise<TreeIconS
       502,
     );
   }
-  return { image, cell: atlas.cell, columns: atlas.columns, icons: atlas.icons };
+  return {
+    image,
+    cell: atlas.cell,
+    columns: atlas.columns,
+    icons: atlas.icons,
+    frameSets: atlas.frameSets,
+    frames: atlas.frames,
+  };
 }

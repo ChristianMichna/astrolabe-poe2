@@ -63,10 +63,16 @@ und Abständen (Präfix `--ef-`). Komponenten und App-CSS nutzen nur
 
 `PassiveTree` zeigt den Tree als Messinstrument: PixiJS (WebGL) zeichnet
 Knoten, Verbindungen, die Orbit-Ringe jeder Gruppe als Gravur und einen
-gradierten Lünettenring um den ganzen Tree. Eigene Knotenformen, keine
-Spielgrafik: Punkt (klein), Raute (Attribut), Doppelring (Notable), Stern
-im Ring (Keystone), Fadenkreuz (Jewel-Sockel), Skalenring (Klassenstart),
-gravierte Rosette (reine Bildknoten, `decoration`).
+gradierten Lünettenring um den ganzen Tree. Mit dem Symbol-Atlas des Servers
+(`TreeIconSheet`, Original-Grafiken freigegeben von Christian, 28.11.2026) tragen alle Knoten ihr Original-Symbol und ihren
+Original-Rahmen wie in Path of Building: Größen nach PoB (`tree/tree-art.ts`),
+nicht zugewiesene Symbole halb so hell, der Rahmen wechselt bei Zuweisung auf
+seine „allocated“-Variante; neue Punkte einer Stufe bekommen zusätzlich einen
+dünnen Ring in der Farbe „new“. Alle Symbole und Rahmen sind Sprites aus einer
+Textur. Ohne Atlas zeichnet der Renderer eigene Formen: Punkt (klein), Raute
+(Attribut), Doppelring (Notable), Stern im Ring (Keystone), Fadenkreuz
+(Jewel-Sockel), Skalenring (Klassenstart); reine Bildknoten (`decoration`)
+sind immer eine gravierte Rosette.
 
 Der Renderer zeichnet auf Anforderung (ein Frame nach jeder Änderung von
 Kamera, Hervorhebung oder Fokus), nicht in einer Dauerschleife: der Tree ist
@@ -112,6 +118,6 @@ Alle Schriften stehen unter der SIL Open Font License 1.1 und werden über
 ## Offen
 
 - Helles Thema (laut Plan zusätzlich)
-- Passive Tree: Waffenset-Umschalter, Jewel-Radien, Sprite-Icons (F-03)
+- Passive Tree: Waffenset-Umschalter, Jewel-Radien (F-03), Hintergrundgrafiken der Gruppen und Verbindungstexturen wie in PoB
 - Crafting-Flow (React Flow), Gem-Setup, Stat-Kurven
 - Abbildung `Sourced<T>` → `ProvenanceView`, sobald `packages/contracts` da ist
