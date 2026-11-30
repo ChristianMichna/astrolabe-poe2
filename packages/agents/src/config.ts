@@ -55,6 +55,30 @@ export const StageConfig = z
         }),
       )
       .min(1),
+    /**
+     * The "+N to any Attribute" passives: the release's node kind and the pattern of their stat
+     * line (the first capture group is the points the node grants). S5 and S6 give each such node
+     * the attribute the build is short of (`attribute-choice.ts`). Absent: nodes keep Path of
+     * Building's default (Strength).
+     */
+    attributeNodes: z
+      .object({
+        kind: z.string().min(1),
+        grantPattern: z
+          .string()
+          .min(1)
+          .refine(
+            (p) => {
+              try {
+                return new RegExp(`${p}|`).exec("")?.length === 2;
+              } catch {
+                return false;
+              }
+            },
+            { message: "must be a valid regular expression with exactly one capture group" },
+          ),
+      })
+      .optional(),
     s1: z.object({
       /** Upper bound per list a profile may contain (keeps tasks small). */
       maxListItems: z.int().positive(),

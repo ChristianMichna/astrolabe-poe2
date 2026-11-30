@@ -10,9 +10,11 @@ import {
   RespecDeclined,
   RespecSkipReason,
   RichText,
+  type NodeAttribute,
   type SkillProfile,
 } from "@astrolabe/contracts/build";
 import { CalcProfileId, PassiveNodeId, type JsonValue } from "@astrolabe/contracts/common";
+import { chooseAttributes, choicesOf, type AttributeChoiceConfig } from "../attribute-choice.js";
 import type { StageConfig } from "../config.js";
 import type { ProgressionStageTree } from "../ports.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext, type PlanStep } from "../pipeline.js";
@@ -67,6 +69,7 @@ export function stagesJob(
   profile: SkillProfile,
   chosen: ArchetypeCandidate,
   target: TargetBuild,
+  attributeChoice?: AttributeChoiceConfig,
 ): PlanStep {
   const progression = ctx.progression;
   if (progression === undefined) {
@@ -98,7 +101,16 @@ export function stagesJob(
         })),
         ...(runCtx.progress === undefined ? {} : { onProgress: () => runCtx.progress?.() }),
       });
-      return JSON.parse(JSON.stringify(result)) as JsonValue;
+      if (attributeChoice === undefined) return JSON.parse(JSON.stringify(result)) as JsonValue;
+      // Stage after stage: a node keeps the attribute an earlier stage gave it (F-08).
+      const stages: ProgressionStageTree[] = [];
+      let carried = new Map<PassiveNodeId, NodeAttribute>();
+      for (const stage of result) {
+        const chosenAttributes = await chooseAttributes(ctx, attributeChoice, stage, carried);
+        stages.push({ ...stage, ...chosenAttributes });
+        carried = choicesOf(chosenAttributes.state);
+      }
+      return JSON.parse(JSON.stringify(stages)) as JsonValue;
     },
   };
 }

@@ -17,6 +17,7 @@ import { defineTask, type AnyTaskSpec, type PipelineContext, type PlanStep } fro
 import { S5_GEMS, S5_STEER } from "../prompts.js";
 import { requestContext } from "./context.js";
 import { rejectedFindings } from "./s2-candidates.js";
+import { chooseAttributes, type AttributeChoiceConfig } from "../attribute-choice.js";
 import { S3_KEY } from "./s3-evaluate.js";
 import { noEffectFindings, supportContributions } from "./support-contribution.js";
 
@@ -386,6 +387,7 @@ export function treeJob(
   evaluation: ArchetypeEvaluation,
   setup: GemSetupSubmission,
   steer?: TreeSteer,
+  attributeChoice?: AttributeChoiceConfig,
 ): PlanStep {
   const target = ctx.target;
   if (target === undefined) {
@@ -422,7 +424,13 @@ export function treeJob(
               },
             }),
       });
-      return JSON.parse(JSON.stringify(result)) as JsonValue;
+      // The tree search counts every attribute passive as Strength; the choice follows from
+      // what the measured tree is short of (F-08).
+      const chosenAttributes =
+        attributeChoice === undefined
+          ? result
+          : await chooseAttributes(ctx, attributeChoice, result);
+      return JSON.parse(JSON.stringify(chosenAttributes)) as JsonValue;
     },
   };
 }

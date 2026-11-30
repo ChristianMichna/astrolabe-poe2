@@ -10,6 +10,11 @@
     { "id": "dex", "have": "Dex", "need": "ReqDex" },
     { "id": "int", "have": "Int", "need": "ReqInt" }
   ],
+  "attributeNodes": {
+    "$comment": "Passives that grant a points of any one attribute: node kind of the release and the pattern of the stat line (first group = points). S5/S6 choose the attribute per node.",
+    "kind": "attribute",
+    "grantPattern": "^\\+(\\d+) to any Attribute$"
+  },
   "minion": {
     "$comment": "Builds whose main skill is a gem of one of these kinds (gem kind of the data release) measure their damage with PoB's minion outputs (the player's own DPS is 0 for them). The names on the left are the stats named in the objectives and in s10.stats.dps; each is replaced by the one on the right. Replaced for the tree searches (S3, S5, S6), the gear objective (S7) and the damage gate (G5).",
     "skillKinds": ["Minion"],

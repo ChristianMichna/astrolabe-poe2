@@ -1,3 +1,4 @@
+import type { AttributeChoiceConfig } from "./attribute-choice.js";
 import { z } from "zod";
 import { type ArchetypeCandidate, SkillProfile } from "@astrolabe/contracts/build";
 import type { JsonValue } from "@astrolabe/contracts/common";
@@ -291,12 +292,18 @@ function planTarget(
     steer = steerParsed.data;
   }
   const tree = ctx.result(S5_TREE_KEY);
-  if (tree === undefined) return treeJob(ctx, s5, profile, chosen, evaluation, setup, steer);
+  if (tree === undefined)
+    return treeJob(ctx, s5, profile, chosen, evaluation, setup, steer, attributeChoiceOf(config));
   const targetResult = ctx.result(S5_TARGET_KEY);
   if (targetResult === undefined) {
     return targetStep(chosen, tree as { state: unknown; calcs: unknown }, setup, steer);
   }
   return planProgression(ctx, config, profile, chosen, targetResult);
+}
+
+/** What the attribute choice of S5 and S6 reads from the stage config. */
+function attributeChoiceOf(config: StageConfig): AttributeChoiceConfig {
+  return { attributes: config.attributes, attributeNodes: config.attributeNodes };
 }
 
 /** S6: stage ordering (PoB job), texts (Claude), then the validated plan. */
@@ -334,7 +341,8 @@ function planProgression(
     };
   }
   const stored = ctx.result(S6_STAGES_KEY);
-  if (stored === undefined) return stagesJob(ctx, s6, profile, chosen, target.data);
+  if (stored === undefined)
+    return stagesJob(ctx, s6, profile, chosen, target.data, attributeChoiceOf(config));
   const storedTrees = StoredStages.safeParse(stored);
   if (!storedTrees.success) {
     return {
