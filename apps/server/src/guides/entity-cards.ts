@@ -4,11 +4,12 @@ import {
   CharacterClass,
   CraftingAction,
   Gem,
+  Keyword,
   Mod,
   PassiveNode,
 } from "@astrolabe/contracts/catalog";
 import type { EntityKind } from "@astrolabe/contracts/common";
-import type { GuideEntityCard, PublishedGuide } from "@astrolabe/contracts/guide";
+import type { GuideEntityCard, GuideItemCard, PublishedGuide } from "@astrolabe/contracts/guide";
 import { ItemSpec } from "@astrolabe/contracts/build";
 import type { CatalogPort } from "../ports/catalog.js";
 import { itemCard, plainBaseCard } from "./guide-view.js";
@@ -138,6 +139,7 @@ function gemCard(gem: Gem, planned: number | undefined): GuideEntityCard {
 
 /** Kinds that always have a card when the catalog has the entity. */
 const CARD_KINDS: ReadonlySet<EntityKind> = new Set([
+  "keyword",
   "baseItem",
   "uniqueItem",
   "gem",
@@ -260,9 +262,67 @@ function buildCard(
       const cls = entityOf(catalog, kind, id, CharacterClass);
       return cls && { kind: "characterClass", name: cls.name };
     }
+    case "keyword": {
+      const keyword = entityOf(catalog, kind, id, Keyword);
+      return keyword && { kind: "keyword", name: keyword.name, definition: keyword.definition };
+    }
     default:
       return undefined;
   }
+}
+
+/** The texts of an item card that the game writes: its modifier lines. */
+export function itemCardTexts(item: GuideItemCard): string[] {
+  return [...item.implicits, ...item.explicits].flatMap((l) =>
+    l.text === undefined ? [] : [l.text],
+  );
+}
+
+/** The texts of a card in which a keyword can stand (effects, descriptions, definitions). */
+export function cardTexts(card: GuideEntityCard): string[] {
+  switch (card.kind) {
+    case "item":
+      return itemCardTexts(card.item);
+    case "gem":
+      return [
+        ...(card.description === undefined ? [] : [card.description]),
+        ...card.statSets.flatMap((s) => s.lines),
+      ];
+    case "passiveNode":
+    case "mod":
+      return card.lines;
+    case "keyword":
+      return [card.definition];
+    default:
+      return [];
+  }
+}
+
+/**
+ * The form → keyword id map of the release: every form of every keyword. A form two keywords
+ * share links to neither (it is never guessed which one is meant); a keyword the catalog cannot
+ * read is listed in `unresolved`.
+ */
+export function releaseKeywordForms(
+  catalog: CatalogPort,
+  unresolved: Set<string>,
+): Record<string, string> {
+  const forms = new Map<string, string>();
+  const shared = new Set<string>();
+  for (const entry of catalog.list("keyword")) {
+    const keyword = Keyword.safeParse(entry.entity);
+    if (!keyword.success) {
+      unresolved.add(`keyword:${entry.id}`);
+      continue;
+    }
+    for (const form of keyword.data.forms) {
+      const owner = forms.get(form);
+      if (owner === undefined) forms.set(form, keyword.data.id);
+      else if (owner !== keyword.data.id) shared.add(form);
+    }
+  }
+  for (const form of shared) forms.delete(form);
+  return Object.fromEntries(forms);
 }
 
 /**

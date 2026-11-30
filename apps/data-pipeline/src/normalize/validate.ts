@@ -4,6 +4,7 @@ import {
   CraftingAction,
   CharacterClass,
   Gem,
+  Keyword,
   Mod,
   PassiveGroup,
   PassiveNode,
@@ -24,6 +25,7 @@ const SCHEMAS: Record<keyof CatalogEntities, z.ZodType> = {
   characterClass: CharacterClass,
   ascendancy: Ascendancy,
   statTranslation: StatTranslation,
+  keyword: Keyword,
 };
 
 export interface ValidationResult {

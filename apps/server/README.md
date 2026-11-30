@@ -400,7 +400,7 @@ automatisch nach einem Patch.
   unbekannt, ohne Run-Store 400; ein gespeicherter Guide, der den Vertrag verletzt, ist 500
   `stored_data_invalid` mit „is not a valid guide“, siehe Fehlercodes der Export-Routen unten).
 - `GET /api/guides/:guideId/view` liefert `GuideView` der Verträge: den Guide, die Anzeigenamen
-  aller Katalog-Referenzen (`names`, Schlüssel `<kind>:<id>`, gesammelt mit `collectGuideRefs`), deren Hover-Karten (`entities`, `src/guides/entity-cards.ts`; dazu seit contracts 0.43.0 Namen und Karten der Knoten jeder genannten Aszendenz über `linkedRefs`, eine Ebene tief, damit die App sie als Unterkarte öffnen kann; ein Knoten, den der Katalog nicht kennt oder nicht beschreiben kann, steht in `unresolved`), die
+  aller Katalog-Referenzen (`names`, Schlüssel `<kind>:<id>`, gesammelt mit `collectGuideRefs`), deren Hover-Karten (`entities`, `src/guides/entity-cards.ts`; dazu seit contracts 0.43.0 Namen und Karten der Knoten jeder genannten Aszendenz über `linkedRefs`, eine Ebene tief, damit die App sie als Unterkarte öffnen kann; ein Knoten, den der Katalog nicht kennt oder nicht beschreiben kann, steht in `unresolved`; seit contracts 0.44.0 auch die Karten der Spielmechaniken (`keyword:<id>`), deren Formen in den Texten der Karten, des Gears und der Erklärungen selbst stehen, mit `keywordForms`; eine Form, die zwei Keywords teilen, verweist auf keins), die
   gespeicherten Rechenergebnisse aller `calcId` im Guide (`results`) und was nicht aufgelöst
   werden konnte (`unresolved`). Nichts wird ersetzt oder geschätzt; nur Mods haben im Katalog
   keinen Namen, ihr Text (Zeilen mit „; " verbunden) dient als Name, und ein leerer Text bleibt

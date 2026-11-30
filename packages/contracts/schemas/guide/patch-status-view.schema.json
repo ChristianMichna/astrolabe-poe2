@@ -126,7 +126,8 @@
                                     "characterClass",
                                     "ascendancy",
                                     "craftingAction",
-                                    "statTranslation"
+                                    "statTranslation",
+                                    "keyword"
                                   ],
                                   "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                 },
@@ -205,7 +206,8 @@
                                       "characterClass",
                                       "ascendancy",
                                       "craftingAction",
-                                      "statTranslation"
+                                      "statTranslation",
+                                      "keyword"
                                     ],
                                     "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
                                   },

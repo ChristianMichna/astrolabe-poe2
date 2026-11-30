@@ -18,6 +18,7 @@ import {
   type NormalizeSummary,
 } from "./catalog.ts";
 import { currencyBaseItems } from "./currency.ts";
+import { keywordEntities } from "./keywords.ts";
 import { currencyActions } from "./currency-actions.ts";
 import { essenceActions } from "./essence.ts";
 import { applyGameIds } from "./game-ids.ts";
@@ -138,6 +139,17 @@ export async function buildCatalog(
       kind: "currency",
       id: "all",
       message: "no game data given, currency items are left out",
+    });
+  }
+  if (extra.gameDataDir !== undefined) {
+    const kw = await keywordEntities(extra.gameDataDir);
+    norm.entities.keyword.push(...(kw.keywords as unknown as typeof norm.entities.keyword));
+    currencyFindings.push(...kw.findings);
+  } else {
+    currencyFindings.push({
+      kind: "keyword",
+      id: "all",
+      message: "no game data given, cards explain no game mechanics",
     });
   }
   const itemArtFindings: Finding[] = [];

@@ -11,6 +11,7 @@ import {
   StatId,
   StatTranslationId,
   UniqueItemId,
+  KeywordId,
 } from "../common/ids.js";
 import { GameVersion } from "../common/version.js";
 import { JsonValue } from "../common/json.js";
@@ -322,6 +323,20 @@ export const Ascendancy = z.object({
     .optional(),
 });
 export type Ascendancy = z.infer<typeof Ascendancy>;
+
+/**
+ * A game mechanic the game explains in a popup (e.g. an ailment), from its keyword table. The
+ * game's texts mark such a word with the keyword's id and the form they show (`[Id|Form]`);
+ * Path of Building's texts lose that markup, so `forms` lists every form the release's marked
+ * texts use for it, plus the name. `definition` is plain text (markup resolved to the shown form).
+ */
+export const Keyword = z.object({
+  id: KeywordId,
+  name,
+  definition: z.string().min(1),
+  forms: z.array(z.string().min(1)).min(1),
+});
+export type Keyword = z.infer<typeof Keyword>;
 
 /**
  * Declarative crafting rule ("adds a random mod from pool P, weighted").

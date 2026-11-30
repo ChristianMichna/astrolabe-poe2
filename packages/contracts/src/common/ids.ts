@@ -44,6 +44,9 @@ export type StatId = z.infer<typeof StatId>;
 export const StatTranslationId = catalogId("StatTranslationId", "Stat translation id");
 export type StatTranslationId = z.infer<typeof StatTranslationId>;
 
+export const KeywordId = catalogId("KeywordId", "Keyword id (the game's keyword popup id)");
+export type KeywordId = z.infer<typeof KeywordId>;
+
 /**
  * Open classification ids (item class, mod generation type, gem kind, node
  * kind, tag …). They are data, not enums: a patch may add new values without a
@@ -68,6 +71,7 @@ export const EntityKind = z
     "ascendancy",
     "craftingAction",
     "statTranslation",
+    "keyword",
   ])
   .describe("Kind of catalog entity (Astrolabe's own grouping, not a game concept)");
 export type EntityKind = z.infer<typeof EntityKind>;
