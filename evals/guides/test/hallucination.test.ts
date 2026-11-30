@@ -91,24 +91,31 @@ describe.each(GUIDES)("hallucinations in the %s guide", (name) => {
     },
   );
 
-  it("fails for a real id of the wrong kind (a base item named as a unique, a mod as a gem …)", async () => {
-    const byKind = new Map<EntityKind, string>();
-    for (const s of sites) if (!byKind.has(s.ref.kind)) byKind.set(s.ref.kind, s.ref.id);
-    const swaps = oneSitePerShape(sites).flatMap((site) => {
-      const other = KINDS.find(
-        (k) =>
-          k !== site.ref.kind &&
-          byKind.has(k) &&
-          catalog.get({ kind: site.ref.kind, id: byKind.get(k) ?? "" } as EntityRef) === undefined,
-      );
-      return other === undefined ? [] : [{ site, id: byKind.get(other) ?? "" }];
-    });
+  // One case per swapped site, like the invented ids above: a single test over every site of a
+  // detailed guide takes longer than the default test timeout.
+  const byKind = new Map<EntityKind, string>();
+  for (const s of sites) if (!byKind.has(s.ref.kind)) byKind.set(s.ref.kind, s.ref.id);
+  const swaps = oneSitePerShape(sites).flatMap((site) => {
+    const other = KINDS.find(
+      (k) =>
+        k !== site.ref.kind &&
+        byKind.has(k) &&
+        catalog.get({ kind: site.ref.kind, id: byKind.get(k) ?? "" } as EntityRef) === undefined,
+    );
+    return other === undefined ? [] : [{ site, id: byKind.get(other) ?? "" }];
+  });
+
+  it("has real ids of the wrong kind to try (a base item named as a unique, a mod as a gem …)", () => {
     expect(swaps.length).toBeGreaterThan(3);
-    for (const { site, id } of swaps) {
+  });
+
+  it.each(swaps.map((w) => [`${w.site.ref.kind} at ${w.site.path}`, w] as const))(
+    "fails for a real id of the wrong kind as the %s",
+    async (_label, { site, id }) => {
       const errors = await g1Errors(withIdAt(guide, site.path, id), catalog);
       expect(errors.map((f) => f.path)).toEqual([site.path]);
-    }
-  });
+    },
+  );
 });
 
 describe("entities removed by a later data release", () => {
