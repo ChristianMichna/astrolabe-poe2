@@ -178,6 +178,13 @@ export function PowerCurve({ view, selected }: { view: GuideView; selected?: str
   const charts = GUIDE_STATS.stats
     .filter((s) => s.emphasis === true)
     .flatMap((s) => {
+      // The same rule as the stage numbers: a minion build reports the minions' damage, and the
+      // player's own damage (0) is not a curve worth drawing.
+      if (
+        s.hideWhenReported !== undefined &&
+        seriesOf(s.hideWhenReported, stages, view) !== undefined
+      )
+        return [];
       const series = seriesOf(s.stat, stages, view);
       return series === undefined ? [] : [{ s, series }];
     });
