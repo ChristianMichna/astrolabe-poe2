@@ -28,7 +28,8 @@ export interface EntityTooltipView {
   readonly tags?: readonly string[];
   readonly properties?: readonly ItemPropertyView[];
   readonly requirements?: readonly ItemRequirementView[];
-  readonly description?: string;
+  /** Text or React nodes, e.g. a `HoverCard` on a game mechanic the text names (sub-card). */
+  readonly description?: ReactNode;
   /**
    * Effect lines (stats, modifier text) in the order the catalog gives them. A line may be a
    * node, e.g. a name that opens its own card from a pinned card.
@@ -47,7 +48,7 @@ export interface EntityTooltipView {
 /** A group of effect lines with an optional caption. */
 export interface EntityLineGroupView {
   readonly label?: string;
-  readonly lines: readonly string[];
+  readonly lines: readonly ReactNode[];
 }
 
 export interface EntityTooltipProps {

@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Fragment } from "react";
 import type { Rarity } from "../theme/tokens";
 import { RARITY_LABELS } from "../theme/tokens";
@@ -13,6 +13,11 @@ export type ModKind = "prefix" | "suffix" | "implicit" | "enchant" | "rune" | "d
 export interface ItemModView {
   readonly id: string;
   readonly text: string;
+  /**
+   * Shown instead of `text` where set: the same words with React nodes in them, e.g. a
+   * `HoverCard` on a game mechanic the line names (sub-card).
+   */
+  readonly content?: ReactNode;
   readonly kind: ModKind;
   /** Mod tier as given by the catalog (1 = best). */
   readonly tier?: number;
@@ -259,7 +264,7 @@ function ModList({
             .filter(Boolean)
             .join(" ")}
         >
-          <span className="ef-item__mod-text">{mod.text}</span>
+          <span className="ef-item__mod-text">{mod.content ?? mod.text}</span>
           {showTiers && (mod.kind === "prefix" || mod.kind === "suffix") ? (
             <span className="ef-item__mod-meta" title={MOD_KIND_LABEL[mod.kind]}>
               <span aria-hidden="true">{MOD_KIND_SHORT[mod.kind]}</span>
