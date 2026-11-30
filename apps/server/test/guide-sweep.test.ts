@@ -405,6 +405,23 @@ describe("GuideSweeper re-measurement after a Path of Building update (F-19)", (
     IDS = ALL;
   });
 
+  it("warns, with the cause, about a re-measurement error that is not catalog-only mode", async () => {
+    IDS = [ID.a];
+    const logger = createMemoryLogger();
+    const s = withRemeasure({
+      store: new RunStore(":memory:", logger),
+      logger,
+      run: () => Promise.reject(new ForgeError("no_measurements", "Nothing stored to compare.")),
+    });
+    await s.run();
+    expect(s.view().guides[0]?.remeasure).toMatchObject({ kind: "error", code: "no_measurements" });
+    expect(
+      logger.entries.some(
+        (e) => e.level === "warn" && e.message === "a guide could not be re-measured",
+      ),
+    ).toBe(true);
+  });
+
   it("records failures with what was attempted and repeats them only when that changes", async () => {
     IDS = [ID.a, ID.b, ID.c];
     const logger = createMemoryLogger();

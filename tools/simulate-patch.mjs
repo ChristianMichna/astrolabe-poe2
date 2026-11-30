@@ -8,8 +8,8 @@
 //   node tools/simulate-patch.mjs <catalogDir> <outDir> --game-version 1.0.0.1 --pob-version 0.23.1 \
 //     [--revision 1] [--remove gem:<id> ...] [--touch mod:<id> ...]
 //
-// --remove drops one entity; --touch changes one field of one entity (a numeric field is
-// raised by one, otherwise "description" text gets a suffix), which reads as `changed`.
+// --remove drops one entity; --touch raises the first top-level number of one entity by one
+// (an entity without one is an error), which reads as `changed`.
 // Shard hashes and counts are recomputed, `previousReleaseId` is set; `assets` is linked,
 // not copied. Run `astrolabe-data catalog-diff <catalogDir> <outDir>` afterwards to write
 // the diff, exactly as the real pipeline does.
@@ -83,8 +83,10 @@ for (const entry of [...manifest.shards, ...manifest.indexes]) {
     if (!hit) continue;
     done.add(hit.join(":"));
     const numeric = Object.keys(e).find((k) => typeof e[k] === "number" && k !== "schemaVersion");
-    if (numeric) e[numeric] += 1;
-    else e.description = `${e.description ?? ""} (changed by the rehearsal)`;
+    // Only a field the patch check counts reads as `changed` (a description or picture does not).
+    if (!numeric)
+      throw new Error(`${hit.join(":")} has no top-level number to change; pick another entity`);
+    e[numeric] += 1;
   }
   const next = `${JSON.stringify(shard)}\n`;
   writeFileSync(join(out, entry.path), next);
