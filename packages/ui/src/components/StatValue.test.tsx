@@ -108,3 +108,33 @@ describe("provenanceLabel", () => {
     );
   });
 });
+
+describe("StatGrid compact", () => {
+  const pob = { kind: "pob", pobVersion: "0.0.0-test", calcProfile: "test-profile" } as const;
+  const ready = (value: number, stale = false) =>
+    ({ status: "ready", value, provenance: pob, ...(stale ? { stale: true } : {}) }) as const;
+
+  it("shows each source and the outdated note once, not on every readout", () => {
+    const states = [ready(1, true), ready(2, true), ready(3, true)] as const;
+    const { container } = render(
+      <StatGrid compact states={states}>
+        <StatValue label="A" state={ready(1, true)} />
+        <StatValue label="B" state={ready(2, true)} />
+        <StatValue label="C" state={ready(3, true)} />
+      </StatGrid>,
+    );
+    expect(screen.getAllByText("PoB 0.0.0-test · test-profile")).toHaveLength(1);
+    expect(screen.getAllByText("Outdated after patch")).toHaveLength(1);
+    // the readouts keep their source as a tooltip
+    expect(container.querySelectorAll("dl > [title]")).toHaveLength(3);
+  });
+
+  it("still shows an error on the readout it belongs to", () => {
+    render(
+      <StatGrid compact states={[{ status: "error", message: "Worker crashed" }]}>
+        <StatValue label="Life" state={{ status: "error", message: "Worker crashed" }} />
+      </StatGrid>,
+    );
+    expect(screen.getByText("Worker crashed")).toBeTruthy();
+  });
+});

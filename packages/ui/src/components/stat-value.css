@@ -161,3 +161,45 @@
     animation: none;
   }
 }
+
+/*
+ * Compact readouts (a stage's numbers): small tiles, the source once under the grid instead of
+ * on every tile.
+ */
+.ef-stat-grid--compact {
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+}
+
+.ef-stat-grid--compact .ef-stat {
+  gap: var(--ef-space-1);
+  padding: var(--ef-space-2) var(--ef-space-3) var(--ef-space-3);
+}
+
+.ef-stat-grid--compact .ef-stat::before {
+  top: var(--ef-space-2);
+}
+
+.ef-stat-grid--compact .ef-stat--emphasis {
+  grid-column: auto;
+}
+
+.ef-stat-grid--compact .ef-stat__number {
+  font-size: var(--ef-text-xl);
+}
+
+.ef-stat-grid--compact .ef-stat--emphasis .ef-stat__number {
+  font-size: var(--ef-text-xl);
+  letter-spacing: 0.02em;
+}
+
+.ef-stat-grid--compact .ef-stat__status-text {
+  font-size: var(--ef-text-md);
+}
+
+.ef-stat-block__sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-space-1) var(--ef-space-3);
+  margin: var(--ef-space-2) 0 0;
+}

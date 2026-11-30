@@ -17,7 +17,7 @@ export type { CalloutProps, CalloutTone } from "./components/Callout";
 export { ProvenanceBadge } from "./components/Provenance";
 export type { ProvenanceBadgeProps } from "./components/Provenance";
 export { StatValue, StatGrid } from "./components/StatValue";
-export type { StatValueProps } from "./components/StatValue";
+export type { StatGridProps, StatValueProps } from "./components/StatValue";
 export { Ledger, GuideNotes } from "./components/Ledger";
 export type { LedgerRow } from "./components/Ledger";
 export { ItemTooltip } from "./components/ItemTooltip";
