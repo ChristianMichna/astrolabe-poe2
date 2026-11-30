@@ -7,6 +7,7 @@ import type {
   CalcParams,
   CalcResult,
   CalcResultOf,
+  PobImportView,
 } from "@astrolabe/contracts/calc";
 import type { ConfigOverrides } from "@astrolabe/contracts/calc";
 import type { CalcId, CalcProfileId } from "@astrolabe/contracts/common";
@@ -162,6 +163,41 @@ export class PobCalc implements CalcPort {
       });
       return { code: exported.payload, calcId: now.calcId };
     });
+  }
+
+  /**
+   * A build the player pasted as Path of Building code (F-06): loaded as PoB reads it and
+   * calculated for each profile. A code PoB cannot load throws (`build_load_failed` with PoB's
+   * reason); a profile PoB cannot calculate is listed as failed, never as zeros.
+   */
+  async importCode(code: string, profiles: readonly CalcProfileId[]): Promise<PobImportView> {
+    if (this.closed) throw new Error("PobCalc is closed");
+    const meta = await this.options.pool.request("meta.version", {});
+    const loaded = await this.options.pool.request("build.load", { format: "code", payload: code });
+    try {
+      const calculated: PobImportView["profiles"] = [];
+      for (const profile of profiles) {
+        try {
+          const result = await this.options.pool.request("calc.stats", {
+            handle: loaded.handle,
+            profile,
+          });
+          calculated.push({ profile, outcome: { status: "ok", result } });
+        } catch (error) {
+          const failed = this.failure(error);
+          if (failed.status !== "failed") throw new Error("unexpected outcome", { cause: error });
+          calculated.push({ profile, outcome: failed });
+        }
+      }
+      return {
+        pobVersion: meta.pobVersion,
+        dataReleaseId: meta.dataReleaseId,
+        loadWarnings: loaded.warnings,
+        profiles: calculated,
+      };
+    } finally {
+      await this.release(loaded.handle);
+    }
   }
 
   /** Frees the cached base handles; call when the server shuts down. */

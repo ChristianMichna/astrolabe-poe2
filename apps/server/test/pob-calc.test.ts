@@ -38,6 +38,14 @@ function fakePool(
           return answer({ handle: `h${++handles}`, warnings: [] });
         case "build.applyPatch":
           return answer({ handle: `h${++handles}`, warnings: options.patchWarnings ?? [] });
+        case "meta.version":
+          return answer({
+            protocolVersion: 1,
+            pobVersion: PobVersion.parse("v0.0.1-test"),
+            gameVersion: "0.0",
+            dataReleaseId: RELEASE,
+            dataHash: Sha256.parse("b".repeat(64)),
+          });
         case "build.release":
           return answer({});
         case "build.export":
@@ -227,6 +235,44 @@ describe("PobCalc", () => {
       format: "code",
       profile: "mapping",
       mainSkill: "Group",
+    });
+  });
+
+  describe("importCode", () => {
+    it("loads the pasted code, calculates each profile and releases the handle", async () => {
+      const { pool, calls } = fakePool();
+      const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+      const view = await calc.importCode("fixture-code", ["default", "uber"]);
+      expect(view.pobVersion).toBe("v0.0.1-test");
+      expect(view.dataReleaseId).toBe(RELEASE);
+      expect(view.profiles.map((p) => [p.profile, p.outcome.status])).toEqual([
+        ["default", "ok"],
+        ["uber", "ok"],
+      ]);
+      const load = calls.find((c) => c.method === "build.load");
+      expect(load?.params).toEqual({ format: "code", payload: "fixture-code" });
+      expect(calls.at(-1)?.method).toBe("build.release");
+    });
+
+    it("lists a profile PoB cannot calculate as failed and still releases the handle", async () => {
+      const { pool, calls } = fakePool({ failStats: true });
+      const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+      const view = await calc.importCode("fixture-code", ["default"]);
+      expect(view.profiles).toEqual([
+        {
+          profile: "default",
+          outcome: { status: "failed", error: { code: "calc_failed", message: "boom" } },
+        },
+      ]);
+      expect(calls.at(-1)?.method).toBe("build.release");
+    });
+
+    it("throws when PoB cannot load the code", async () => {
+      const { pool } = fakePool({ failFirstLoad: true });
+      const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+      await expect(calc.importCode("bad", ["default"])).rejects.toMatchObject({
+        kind: "build_load_failed",
+      });
     });
   });
 });

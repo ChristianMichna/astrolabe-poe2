@@ -330,4 +330,24 @@ describe("local HTTP server", () => {
     });
     expect(badLimit.statusCode).toBe(400);
   });
+
+  it("imports a pasted PoB code and says plainly when it cannot", async () => {
+    const hostAuth = { ...auth, host: new URL(base).host };
+    // The shared test server has no PoB engine: the route says so instead of inventing numbers.
+    const none = await app.inject({
+      method: "POST",
+      url: "/api/pob/import",
+      headers: hostAuth,
+      payload: { code: "fixture-code" },
+    });
+    expect(none.statusCode).toBe(409);
+    expect(none.json<{ error: { code: string } }>().error.code).toBe("calc_unavailable");
+    const empty = await app.inject({
+      method: "POST",
+      url: "/api/pob/import",
+      headers: hostAuth,
+      payload: { code: "  " },
+    });
+    expect(empty.statusCode).toBe(400);
+  });
 });
