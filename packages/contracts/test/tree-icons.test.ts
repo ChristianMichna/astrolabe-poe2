@@ -40,4 +40,26 @@ describe("TreeIconAtlas", () => {
     expect(bad({ missing: ["789", "789"] }).success).toBe(false);
     expect(bad({ missing: ["123"] }).success).toBe(false);
   });
+  it("defaults frames to none, so an index without them still reads", () => {
+    const parsed = TreeIconAtlas.parse(atlas);
+    expect(parsed.frameSets).toEqual([]);
+    expect(parsed.frames).toEqual({});
+  });
+  it("accepts frames that point at cells and sets inside the picture", () => {
+    const parsed = TreeIconAtlas.parse({
+      ...atlas,
+      frameSets: [{ unallocated: 1, canAllocate: 2, allocated: 3 }],
+      frames: { "123": 0, "789": 0 },
+    });
+    expect(Object.values(parsed.frames)).toEqual([0, 0]);
+  });
+  it("rejects a frame cell outside the picture and an unknown frame set", () => {
+    const frameSets = [{ unallocated: 1, canAllocate: 2, allocated: 3 }];
+    expect(
+      bad({ frameSets: [{ unallocated: 1, canAllocate: 8, allocated: 3 }], frames: {} }).success,
+    ).toBe(false);
+    expect(bad({ frameSets, frames: { "123": 1 } }).success).toBe(false);
+    expect(bad({ frameSets, frames: { "123": -1 } }).success).toBe(false);
+    expect(bad({ frameSets: [{ unallocated: 1, allocated: 3 }] }).success).toBe(false);
+  });
 });

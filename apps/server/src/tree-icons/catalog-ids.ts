@@ -20,5 +20,6 @@ export function withCatalogIds(index: PobIconIndex, catalog: CatalogPort): TreeI
     else icons[node.data.id] = cell;
   }
   const { cell, columns, width, height } = index;
-  return { cell, columns, width, height, icons, missing };
+  // Frames come with the frame-aware atlas (contracts 0.47.0); until then none are listed.
+  return { cell, columns, width, height, icons, missing, frameSets: [], frames: {} };
 }
