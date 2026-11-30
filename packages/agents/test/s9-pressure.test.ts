@@ -54,11 +54,18 @@ describe("pressure points", () => {
     ]);
   });
 
-  it("leaves out resistances and spirit of a measurement without gear, but keeps attributes", () => {
+  it("leaves out resistances, spirit and mana of a measurement without gear, but keeps attributes", () => {
     expect(
       pressurePoints(
         id,
-        { MissingFireResist: 40, SpiritUnreserved: -5, Str: 1, ReqStr: 9 },
+        {
+          MissingFireResist: 40,
+          SpiritUnreserved: -5,
+          ManaPerSecondCost: 9,
+          ManaRegenRecovery: 1,
+          Str: 1,
+          ReqStr: 9,
+        },
         cfg,
         false,
       ).map((p) => p.kind),

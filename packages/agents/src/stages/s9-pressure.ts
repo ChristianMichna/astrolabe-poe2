@@ -26,8 +26,8 @@ export const PressureEntry = z.object({
   scope: z.enum(["stage", "gearTier"]),
   /**
    * False for progression stages: S6 measures them on the passive tree without gear, so their
-   * points say what the tree alone gives (gear must make up the rest). Resistances and spirit are
-   * left out there: without gear they are always missing, which says nothing about the build.
+   * points say what the tree alone gives (gear must make up the rest). Resistances, spirit and mana
+   * are left out there: without gear they are always missing, which says nothing about the build.
    */
   withGear: z.boolean(),
   points: z.array(PressurePoint),
@@ -77,7 +77,7 @@ export function pressurePoints(
     if (missing !== undefined && missing > 0)
       points.push({ kind: "resistance", status: "short", calcId, have: stat });
   }
-  if (cfg.mana !== undefined) {
+  if (withGear && cfg.mana !== undefined) {
     const cost = num(cfg.mana.cost);
     const regen = num(cfg.mana.regen);
     if (cost !== undefined && regen !== undefined && cost > 0 && cost > regen)
