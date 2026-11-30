@@ -63,14 +63,28 @@ function rank(hit: Indexed, needle: string): number {
   return 3;
 }
 
-const byLabel = (a: Indexed, b: Indexed): number =>
-  (a.hit.label ?? "").localeCompare(b.hit.label ?? "", "en") || a.hit.id.localeCompare(b.hit.id);
+/** Name order; entries without a label (nothing to show) come last, never first. */
+const byLabel = (a: Indexed, b: Indexed): number => {
+  const [x, y] = [a.hit.label, b.hit.label];
+  if (x === undefined || y === undefined) {
+    return x === y ? a.hit.id.localeCompare(b.hit.id) : x === undefined ? 1 : -1;
+  }
+  return x.localeCompare(y, "en") || a.hit.id.localeCompare(b.hit.id);
+};
 
 /** Search and cards of one catalog; the catalog of a release does not change, so the index is kept. */
 export class CatalogBrowser {
   private readonly index = new Map<EntityKind, Indexed[]>();
 
-  constructor(private readonly catalog: CatalogPort) {}
+  /**
+   * @param onUnresolved called with the references a card needed but the catalog could not read
+   *   (the card is still shown without them), so a broken catalog does not pass unseen.
+   */
+  constructor(
+    private readonly catalog: CatalogPort,
+    private readonly onUnresolved: (entry: string, unresolved: readonly string[]) => void = () =>
+      undefined,
+  ) {}
 
   private entries(kind: EntityKind): Indexed[] {
     let entries = this.index.get(kind);
@@ -143,6 +157,7 @@ export class CatalogBrowser {
       const linkedCard = entityCard(this.catalog, ref.kind, ref.id, context);
       if (linkedCard !== undefined) linked[key] = linkedCard;
     }
+    if (unresolved.size > 0) this.onUnresolved(`${kind}:${id}`, [...unresolved]);
     return { dataReleaseId: this.catalog.dataReleaseId, kind, id, card, linked };
   }
 }

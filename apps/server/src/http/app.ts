@@ -214,7 +214,9 @@ export function createApp(options: AppOptions): FastifyInstance {
       : { catalogOnly: true, catalogOnlyReason: options.catalogOnlyReason }),
   }));
 
-  const catalogBrowser = new CatalogBrowser(options.catalog);
+  const catalogBrowser = new CatalogBrowser(options.catalog, (entry, unresolved) =>
+    logger.warn("catalog entry shown without unreadable references", { entry, unresolved }),
+  );
 
   app.get("/api/catalog/search", async (request) =>
     CatalogBrowseList.parse(catalogBrowser.search(CatalogBrowseQuery.parse(request.query))),

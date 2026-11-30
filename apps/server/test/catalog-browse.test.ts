@@ -50,6 +50,15 @@ const entries: CatalogEntry[] = [
       ascendancyIds: ["FixAsc"],
     },
   },
+  { kind: "gem", id: "FixRankA", name: "Zz Wildfire", entity: gem("FixRankA", "Zz Wildfire") },
+  { kind: "gem", id: "FixRankB", name: "Fire", entity: gem("FixRankB", "Fire") },
+  { kind: "gem", id: "FixRankC", name: "Fireball", entity: gem("FixRankC", "Fireball") },
+  {
+    kind: "gem",
+    id: "FixRankD",
+    name: "Aa Only Text",
+    entity: { ...gem("FixRankD", "Aa Only Text"), description: "Burns with fire" },
+  },
   // Readable by the catalog, but not as a gem: its card cannot be built.
   { kind: "gem", id: "FixBroken", name: "Fixture Broken", entity: { id: "FixBroken" } },
 ];
@@ -97,14 +106,17 @@ const catalog = {
   hasStat: () => false,
 } as unknown as CatalogPort;
 
-const browser = new CatalogBrowser(catalog);
+const unresolvedSeen: { entry: string; unresolved: readonly string[] }[] = [];
+const browser = new CatalogBrowser(catalog, (entry, unresolved) =>
+  unresolvedSeen.push({ entry, unresolved }),
+);
 const query = (q: Partial<{ q: string; kind: EntityKind; limit: number }> = {}) =>
   browser.search({ limit: 50, ...q });
 
 describe("catalog browser search", () => {
   it("counts the kinds the release has and leaves out the others", () => {
     expect(browser.kinds()).toEqual([
-      { kind: "gem", count: 4 },
+      { kind: "gem", count: 8 },
       { kind: "passiveNode", count: 2 },
       { kind: "mod", count: 2 },
       { kind: "ascendancy", count: 1 },
@@ -115,18 +127,26 @@ describe("catalog browser search", () => {
   it("lists a kind in name order", () => {
     const list = query({ kind: "gem" });
     expect(list.hits.map((h) => h.label)).toEqual([
+      "Aa Only Text",
+      "Fire",
+      "Fireball",
       "Fixture Alpha",
       "Fixture Beta",
       "Fixture Broken",
       "Gamma Fixture",
+      "Zz Wildfire",
     ]);
     expect(list.truncated).toBe(false);
     expect(list.dataReleaseId).toBe("poe2-9.8.7+r1");
   });
 
-  it("ranks the name that starts with the text before one that contains it", () => {
-    const hits = query({ q: "fixture", kind: "gem" }).hits.map((h) => h.label);
-    expect(hits).toEqual(["Fixture Alpha", "Fixture Beta", "Fixture Broken", "Gamma Fixture"]);
+  it("ranks the exact name, then a name that starts with the text, then one that contains it, then text", () => {
+    // In plain name order the text-only hit "Aa Only Text" would come first.
+    const hits = query({ q: "fire", kind: "gem" }).hits.map((h) => h.label);
+    expect(hits).toEqual(["Fire", "Fireball", "Zz Wildfire", "Aa Only Text"]);
+  });
+
+  it("finds one entity by a part of its name", () => {
     expect(query({ q: "gamma", kind: "gem" }).hits.map((h) => h.id)).toEqual(["FixGemC"]);
   });
 
@@ -137,8 +157,10 @@ describe("catalog browser search", () => {
   });
 
   it("leaves the label away for an entity the release has no text for, never the id", () => {
-    const bare = query({ kind: "mod" }).hits.find((h) => h.id === "FixModBare");
-    expect(bare).toEqual({ kind: "mod", id: "FixModBare" });
+    const hits = query({ kind: "mod" }).hits;
+    expect(hits.find((h) => h.id === "FixModBare")).toEqual({ kind: "mod", id: "FixModBare" });
+    // Entries without a label come after the labelled ones.
+    expect(hits.map((h) => h.id)).toEqual(["FixModText", "FixModBare"]);
   });
 
   it("says when more entities match than it lists", () => {
@@ -163,6 +185,25 @@ describe("catalog browser entries", () => {
     const entry = browser.entry("ascendancy", "FixAsc");
     expect(entry?.card).toMatchObject({ kind: "ascendancy", name: "Fixture Ascendancy" });
     expect(Object.keys(entry?.linked ?? {})).toEqual(["passiveNode:FixNodeA"]);
+  });
+
+  it("reports a reference the catalog cannot read instead of dropping it unseen", () => {
+    unresolvedSeen.length = 0;
+    // The ascendancy names a node the catalog does not have.
+    const asc = entries.find((e) => e.id === "FixAsc");
+    const original = asc?.entity;
+    if (asc !== undefined) {
+      asc.entity = { ...(original as object), nodeIds: ["FixNodeA", "FixNodeGone"] };
+    }
+    try {
+      const entry = browser.entry("ascendancy", "FixAsc");
+      expect(entry?.card).toMatchObject({ kind: "ascendancy" });
+      expect(unresolvedSeen).toEqual([
+        { entry: "ascendancy:FixAsc", unresolved: ["passiveNode:FixNodeGone"] },
+      ]);
+    } finally {
+      if (asc !== undefined) asc.entity = original;
+    }
   });
 
   it("answers undefined for an entity the catalog does not have", () => {

@@ -311,6 +311,18 @@ describe("local HTTP server", () => {
       headers: hostAuth,
     });
     expect(badKind.statusCode).toBe(400);
+    const badSearchKind = await app.inject({
+      method: "GET",
+      url: "/api/catalog/search?kind=weapon",
+      headers: hostAuth,
+    });
+    expect(badSearchKind.statusCode).toBe(400);
+    const tooMany = await app.inject({
+      method: "GET",
+      url: "/api/catalog/search?limit=101",
+      headers: hostAuth,
+    });
+    expect(tooMany.statusCode).toBe(400);
     const badLimit = await app.inject({
       method: "GET",
       url: "/api/catalog/search?limit=0",
