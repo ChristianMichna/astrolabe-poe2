@@ -18,6 +18,7 @@ import { S5_GEMS, S5_STEER } from "../prompts.js";
 import { requestContext } from "./context.js";
 import { rejectedFindings } from "./s2-candidates.js";
 import { S3_KEY } from "./s3-evaluate.js";
+import { noEffectFindings, supportContributions } from "./support-contribution.js";
 
 export const S5_GEMS_KEY = "S5.gems";
 export const S5_STEER_KEY = "S5.steer";
@@ -231,7 +232,16 @@ export function gemTask(
           });
         }
       }
-      return findings;
+      if (findings.length > 0 || s5.supportCheck === undefined) return findings;
+      // Every support must do something the engine measures; a dead slot goes back by name.
+      const state = targetStart(evaluation.skeleton, s, s5);
+      const contributions = await supportContributions(
+        checkCtx.calc,
+        state,
+        s5.calcProfiles,
+        s5.supportCheck,
+      );
+      return noEffectFindings(contributions, state);
     },
   });
 }

@@ -52,7 +52,12 @@
       "floorsFromMetrics": {}
     },
     "unsupportedMods": "avoid",
-    "unsupportedMaxRounds": 4
+    "unsupportedMaxRounds": 4,
+    "supportCheck": {
+      "$comment": "A support must change at least one of these PoB stats by more than minRelativeChange (share of the larger value) in some profile when it is removed; S9 hands the same with/without pairs of the endgame build to the writers.",
+      "metrics": ["CombinedDPS", "MinionCombinedDPS", "TotalEHP", "MinionTotalEHP"],
+      "minRelativeChange": 0.001
+    }
   },
   "s6": {
     "$comment": "Calc profiles and tree objective of the progression, same as the skeleton's until the product owner sets other ones. The stage table (acts, level bands, passive points) is derived from the data release; a `stages` list here would override it.",

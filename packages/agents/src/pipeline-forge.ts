@@ -57,6 +57,7 @@ import {
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
 import { S9_PRESSURE_KEY, pressureStep } from "./stages/s9-pressure.js";
+import { S9_SUPPORTS_KEY, gearedEndgame, supportsStep } from "./stages/support-contribution.js";
 import { judgedSections, qualityKey, qualityTask } from "./stages/s10-quality.js";
 import { S9_SECTIONS, sectionKey, sectionTask } from "./stages/s9-guide.js";
 import { S8_PLAN_KEY, craftPlanJob, craftSlotsOf, craftTask } from "./stages/s8-craft.js";
@@ -510,6 +511,14 @@ function planGuide(
     gear: gear.data,
   });
   if (pressure !== undefined) return pressure;
+  // Then what each support of the endgame build adds, measured with and without it.
+  const supports = supportsStep(
+    config.s5?.supportCheck,
+    config.s5?.calcProfiles,
+    ctx.result(S9_SUPPORTS_KEY),
+    gearedEndgame(target.state, gear.data),
+  );
+  if (supports !== undefined) return supports;
   if (open !== undefined) {
     const plans = {
       progression: JSON.parse(JSON.stringify(progression.data)) as JsonValue,
