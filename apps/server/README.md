@@ -420,7 +420,8 @@ automatisch nach einem Patch.
   gespeicherte Revision, die den Vertrag verletzt, ist 500 `stored_data_invalid`.
 - `GET /api/guides/:guideId/file` liefert den Guide als `GuideFile` (Guide und die gespeicherten
   PoB-Ergebnisse, auf die seine Zahlen verweisen), zum Weitergeben. Fehlt ein gültiges Ergebnis,
-  endet der Export mit einem Fehler, der die `calcId`s nennt (nie eine Datei mit fehlenden Zahlen).
+  endet der Export mit 500 `stored_data_invalid`, die Meldung nennt die `calcId`s (nie eine Datei
+  mit fehlenden Zahlen).
   Unbekannter Guide 404; ein gespeicherter Guide, der den Vertrag verletzt, ist 500
   `stored_data_invalid`.
   `POST /api/guides/import` (Body bis 32 MB) liest so eine Datei ein: Format und Vertrag werden
