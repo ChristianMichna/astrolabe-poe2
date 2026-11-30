@@ -118,6 +118,110 @@ function StepNode({ step, view }: { step: CraftStep; view: GuideView }) {
   );
 }
 
+/**
+ * The plan of one item for the detail card of its gear slot: the numbers of the whole plan, then
+ * the steps in one line each (action, goal, its own numbers). The full flow with tips and
+ * pitfalls stays in the crafting section below.
+ */
+export function CraftingPlanMini({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
+  const base = nameOf(view, { kind: "baseItem", id: plan.start.baseItemId });
+  const missing = missingReasons(plan);
+  return (
+    <div className="craft-mini">
+      <p className="craft-mini__start">
+        <strong>Base: </strong>
+        {base ?? plan.start.baseItemId}, item level {plan.start.itemLevel}
+      </p>
+      <StatGrid>
+        {tinyChance(plan) ? null : (
+          <Cell
+            label="Chance of the whole plan (%)"
+            format="decimal1"
+            state={planState(plan.successChance, 100)}
+          />
+        )}
+        <Cell
+          label="Expected attempts"
+          format="decimal1"
+          state={planState(plan.expectedAttempts)}
+        />
+        <Cell
+          label={`Expected total · ${priceLabel(plan.expectedTotal, view)}`}
+          format="decimal1"
+          state={priceState(plan.expectedTotal)}
+        />
+      </StatGrid>
+      {tinyChance(plan) ? (
+        <p>Chance of the whole plan: below 0.1% per attempt (measured).</p>
+      ) : null}
+      {missing.length === 0 ? null : (
+        <details className="craft-mini__missing">
+          <summary>Numbers not available ({missing.length})</summary>
+          <ul>
+            {missing.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <ol className="craft-mini__steps">
+        {[...plan.steps]
+          .sort((a, b) => a.order - b.order)
+          .map((step) => (
+            <li key={`${step.order}-${step.actionIds.join("+")}`}>
+              <div className="craft-mini__head">
+                <strong>
+                  {step.actionIds.map((id, i) => (
+                    <Fragment key={`${i}-${id}`}>
+                      {i > 0 ? " + " : null}
+                      <EntityMention view={view} entity={{ kind: "craftingAction", id }} />
+                    </Fragment>
+                  ))}
+                </strong>
+                <span className="craft-mini__fail">{failText(step.onFail, view)}</span>
+              </div>
+              <p>
+                <RichTextView text={step.goal} view={view} />
+              </p>
+              <StatGrid>
+                <Cell
+                  label="Step check passed (%)"
+                  format="decimal1"
+                  state={measuredState(step.successChance, 100)}
+                />
+                <Cell
+                  label="Expected attempts"
+                  format="decimal1"
+                  state={measuredState(step.expectedAttempts)}
+                />
+                <Cell
+                  label={priceLabel(step.expectedCost, view)}
+                  format="decimal1"
+                  state={priceState(step.expectedCost)}
+                />
+              </StatGrid>
+            </li>
+          ))}
+      </ol>
+      {plan.guide === undefined ? null : (
+        <>
+          <p>
+            <RichTextView text={plan.guide.overview} view={view} />
+          </p>
+          <Bullets title="Tips" items={plan.guide.tips} view={view} />
+          <Bullets title="Pitfalls" items={plan.guide.pitfalls} view={view} />
+        </>
+      )}
+      {plan.fallback === undefined ? null : (
+        <p className="guide-next">
+          <strong>If it does not work out: </strong>
+          <RichTextView text={plan.fallback} view={view} />
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Plan({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
   const base = nameOf(view, { kind: "baseItem", id: plan.start.baseItemId });
   return (

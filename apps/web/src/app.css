@@ -190,6 +190,10 @@ a.nav__link:hover {
   color: var(--ef-color-text-faint);
 }
 
+.footer a {
+  color: var(--ef-color-verdigris);
+}
+
 .page {
   display: flex;
   flex-direction: column;
@@ -858,10 +862,6 @@ code {
   gap: var(--ef-space-4);
 }
 
-.gear-slot h3 {
-  margin-bottom: var(--ef-space-2);
-}
-
 .craft-flow {
   list-style: none;
   margin: 0 0 var(--ef-space-4);
@@ -945,10 +945,6 @@ code {
 
 .guide-blocks p {
   margin: 0.25rem 0 0;
-}
-
-.gear-slot__notes {
-  margin: var(--ef-space-3, 0.75rem) 0;
 }
 
 .gear-slot__notes h4 {
@@ -1304,11 +1300,13 @@ code {
 }
 
 /* Gear paper doll: framed cells in the arrangement of config/web/gear-layout.json */
+.gear-tier,
 .gear-doll {
-  --gear-gap: var(--ef-space-2);
-  --gear-cell-max: 7rem;
-  --gear-icon-max: 4.5rem;
-  margin-bottom: var(--ef-space-5);
+  /* About the size of the equipment grid of a build site: 1x1 cells of ~60 px at 1920, growing with rem. */
+  --gear-gap: var(--ef-space-1);
+  --gear-cell-max: 3.75rem;
+  --gear-icon-max: 2.5rem;
+  margin-bottom: var(--ef-space-3);
   container-type: inline-size;
 }
 
@@ -1329,7 +1327,7 @@ code {
   grid-auto-columns: var(--gear-cell);
   grid-auto-rows: var(--gear-cell);
   margin-top: var(--ef-space-4);
-  padding-top: var(--ef-space-4);
+  padding-top: var(--ef-space-3);
   border-top: var(--ef-hairline) solid var(--ef-color-line);
 }
 
@@ -1360,6 +1358,7 @@ code {
   justify-content: space-between;
   min-width: 0;
   padding: var(--ef-space-1);
+  font: inherit;
   text-align: left;
   color: var(--ef-color-text);
   border: var(--ef-hairline) solid color-mix(in srgb, var(--gear-color) 55%, transparent);
@@ -1403,27 +1402,32 @@ code {
 /* The item's own image: fills the cell, keeps its proportions, sits behind the labels. */
 .gear-cell__art {
   position: absolute;
-  inset: var(--ef-space-4) var(--ef-space-1) var(--ef-space-5);
+  inset: var(--ef-space-3) var(--ef-space-1) var(--ef-space-4);
   width: calc(100% - 2 * var(--ef-space-1));
-  height: calc(100% - var(--ef-space-4) - var(--ef-space-5));
+  height: calc(100% - var(--ef-space-3) - var(--ef-space-4));
   object-fit: contain;
   pointer-events: none;
 }
 
-.gear-doll__credit {
-  margin: var(--ef-space-3) 0 0;
-  text-align: center;
-  font-family: var(--ef-font-mono);
-  font-size: var(--ef-text-3xs);
-  letter-spacing: var(--ef-tracking-caps);
-  text-transform: uppercase;
-  color: var(--ef-color-text-faint);
+/* A 1x1 cell is the item alone: name and slot are in the hover card and the accessible name. */
+.gear-cell[data-size="small"] .gear-cell__art {
+  inset: var(--ef-space-1);
+  width: calc(100% - 2 * var(--ef-space-1));
+  height: calc(100% - 2 * var(--ef-space-1));
 }
 
 .gear-cell[data-size="small"] .gear-cell__icon {
-  width: 38%;
-  top: var(--ef-space-5);
-  transform: translateX(-50%);
+  width: 60%;
+  transform: translate(-50%, -50%);
+}
+
+.gear-cell[data-size="small"] :is(.gear-cell__slot, .gear-cell__name) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .gear-cell[data-rarity="empty"] .gear-cell__icon {
@@ -1451,8 +1455,8 @@ code {
 .gear-cell__name {
   -webkit-line-clamp: 2;
   font-family: var(--ef-font-display);
-  font-size: var(--ef-text-xs);
-  line-height: 1.2;
+  font-size: var(--ef-text-2xs, var(--ef-text-xs));
+  line-height: 1.15;
   color: var(--gear-color);
   overflow-wrap: anywhere;
   text-shadow: 0 1px 2px var(--ef-color-inset);
@@ -1581,12 +1585,6 @@ code {
 }
 
 /* Source line under the passive tree (the node icons are Grinding Gear Games' artwork). */
-.tree-credit {
-  margin: var(--ef-space-2) 0 0;
-  color: var(--ef-color-text-faint);
-  font-size: var(--ef-text-xs);
-}
-
 .revision-diff__stats {
   width: 100%;
   border-collapse: collapse;
@@ -1746,26 +1744,165 @@ code {
   background: var(--ef-color-surface-2);
 }
 
-/* Gear: paper doll and the picked slot side by side once there is room. */
+/* Gear: the compact doll and the detail card of the picked slot side by side once there is room. */
 .gear-tier {
   display: grid;
-  gap: var(--ef-space-5);
+  gap: var(--ef-space-4);
   align-items: start;
 }
 
-@media (width >= 1600px) {
+@media (width >= 1100px) {
   .gear-tier {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-columns:
+      calc(var(--gear-cols) * var(--gear-cell-max) + (var(--gear-cols) - 1) * var(--gear-gap))
+      minmax(0, 1fr);
   }
 
   .gear-tier .gear-doll {
     margin-bottom: 0;
+    position: sticky;
+    top: calc(var(--guide-stage-bar, 4.5rem) + var(--ef-space-4));
   }
 }
 
-.gear-tier__description,
-.gear-tier .gear-slot__notes {
+.gear-tier__description {
   max-width: var(--ef-measure);
+  margin: 0;
+}
+
+/* The detail card of a slot: item card beside its notes, the crafting plan under both. */
+.gear-slot {
+  min-width: 0;
+  padding: var(--ef-space-3) var(--ef-space-4);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  background: var(--ef-color-surface-2);
+}
+
+.gear-slot h3 {
+  margin: 0 0 var(--ef-space-2);
+}
+
+.gear-slot__main {
+  display: grid;
+  gap: var(--ef-space-3) var(--ef-space-5);
+  align-items: start;
+}
+
+@media (width >= 1500px) {
+  .gear-slot__main {
+    grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  }
+}
+
+.gear-slot__notes {
+  margin: 0;
+  max-width: var(--ef-measure);
+}
+
+.gear-slot__notes > p {
+  margin: 0 0 var(--ef-space-2);
+}
+
+.gear-slot__notes ol {
+  margin: 0 0 var(--ef-space-2);
+  padding-left: var(--ef-space-5);
+}
+
+.gear-slot details {
+  margin-top: var(--ef-space-3);
+  padding-top: var(--ef-space-2);
+  border-top: var(--ef-hairline) solid var(--ef-color-line);
+}
+
+.gear-slot summary {
+  cursor: pointer;
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--ef-tracking-caps);
+  color: var(--ef-color-verdigris);
+}
+
+.gear-slot__alts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-3);
+  margin-top: var(--ef-space-2);
+}
+
+/* The crafting plan inside a slot card: one line of text and one row of numbers per step. */
+.craft-mini {
+  display: grid;
+  gap: var(--ef-space-2);
+  margin-top: var(--ef-space-2);
+}
+
+.craft-mini p {
+  margin: 0;
+}
+
+.craft-mini__missing {
+  color: var(--ef-color-text-faint);
+  font-size: var(--ef-text-xs);
+}
+
+.gear-slot .craft-mini__missing {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.craft-mini__missing ul {
+  margin: var(--ef-space-1) 0 0;
+  padding-left: var(--ef-space-5);
+}
+
+.craft-mini .ef-stat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 16rem));
+}
+
+.craft-mini .ef-stat {
+  gap: var(--ef-space-1);
+  padding: var(--ef-space-2) var(--ef-space-3);
+}
+
+.craft-mini .ef-stat__number {
+  font-size: var(--ef-text-lg);
+}
+
+.craft-mini__steps {
+  display: grid;
+  gap: var(--ef-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: craft-mini;
+}
+
+.craft-mini__steps > li {
+  counter-increment: craft-mini;
+  display: grid;
+  gap: var(--ef-space-1);
+  padding-left: var(--ef-space-4);
+  border-left: 2px solid var(--ef-color-verdigris-dim);
+}
+
+.craft-mini__head::before {
+  content: counter(craft-mini) ". ";
+  font-family: var(--ef-font-mono);
+  color: var(--ef-color-verdigris);
+}
+
+.craft-mini__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ef-space-1) var(--ef-space-3);
+}
+
+.craft-mini__fail {
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-faint);
 }
 
 /* "What to improve next" of a tier: numbered entries, each a ledger of measured numbers. */

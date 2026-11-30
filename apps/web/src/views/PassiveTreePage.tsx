@@ -180,11 +180,6 @@ export function PassiveTreePage() {
           allocationSource="Allocation: sample fixture"
         />
       ) : null}
-      {state.status === "ready" && icons.status === "ready" ? (
-        <p className="tree-credit">
-          Node icons © Grinding Gear Games, taken from Path of Building&apos;s data.
-        </p>
-      ) : null}
     </div>
   );
 }

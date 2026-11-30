@@ -431,11 +431,11 @@ describe("guide page", () => {
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
     expect(await screen.findByText("Step 1")).toBeTruthy();
-    expect(screen.getByText("25.0")).toBeTruthy();
+    expect(screen.getAllByText("25.0").length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/Derived · crafting\.chance v1; market Fixture/).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByText(/On failure: go to step 1/)).toBeTruthy();
+    expect(screen.getAllByText(/On failure: go to step 1/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/uncalibrated/i).length).toBeGreaterThan(0);
   });
 
@@ -466,9 +466,9 @@ describe("guide page", () => {
     vi.stubGlobal("fetch", () => json({ ...view, guide: withPlan }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
-    expect(await screen.findByText("Chance of the whole plan (%)")).toBeTruthy();
-    expect(screen.getByText("1.5")).toBeTruthy();
-    expect(screen.getByText("65.0")).toBeTruthy();
+    expect((await screen.findAllByText("Chance of the whole plan (%)")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("1.5").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("65.0").length).toBeGreaterThan(0);
     cleanup();
 
     const older = {
@@ -495,7 +495,7 @@ describe("guide page", () => {
     };
     vi.stubGlobal("fetch", () => json({ ...view, guide: tiny }));
     render(<App />);
-    expect(await screen.findByText(/below 0\.1% per attempt/)).toBeTruthy();
+    expect((await screen.findAllByText(/below 0\.1% per attempt/)).length).toBeGreaterThan(0);
     expect(screen.queryByText("Chance of the whole plan (%)")).toBeNull();
   });
 
@@ -514,7 +514,7 @@ describe("guide page", () => {
     vi.stubGlobal("fetch", () => json({ ...view, guide }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
-    expect(await screen.findByText(/Price lookup failed\./)).toBeTruthy();
+    expect((await screen.findAllByText(/Price lookup failed\./)).length).toBeGreaterThan(0);
   });
 
   it("says when the tree data cannot be loaded", async () => {
