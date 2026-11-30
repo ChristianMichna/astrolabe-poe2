@@ -18,6 +18,7 @@ import { S9_DETAIL } from "../prompts.js";
 import { partFindings } from "../quality/rubric.js";
 import { requestContext } from "./context.js";
 import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
+import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
 import { slotSlug } from "./s8-craft.js";
 import { citableCalcs, walkSection } from "./s9-guide.js";
 
@@ -176,6 +177,9 @@ export function detailTask(
                   scope: "stage",
                 }),
               }),
+          ...(config.s5?.supportCheck === undefined
+            ? {}
+            : { supports: supportsContext(ctx.result(S9_SUPPORTS_KEY)) }),
           previousStage:
             previous === undefined
               ? null

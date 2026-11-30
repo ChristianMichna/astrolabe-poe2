@@ -18,7 +18,7 @@
       "id": "why-and-what",
       "title": "Every instruction with its reason and its specifics",
       "appliesTo": ["S9.*", "S6.notes", "S10.quality-*"],
-      "text": "An instruction without its reason and its specifics is incomplete. 'Use <Skill> from the first pack on' must say which supports it runs with, what each support changes for this skill, why it is used that early and what it replaces. Every gem, support, passive and item recommendation names the effect it has on this build (by catalog entity), the alternative a veteran would expect and why this guide does not take it, and the measured effect by calculation reference wherever one exists. Prefer one precise, reasoned paragraph over several vague sentences."
+      "text": "An instruction without its reason and its specifics is incomplete. 'Use <Skill> from the first pack on' must say which supports it runs with, what each support changes for this skill, why it is used that early and what it replaces. Every gem, support, passive and item recommendation names the effect it has on this build (by catalog entity), the alternative a veteran would expect and why this guide does not take it, and the measured effect by calculation reference wherever one exists. When the context has a field `supports`, it lists every support of the endgame build with the calculation of the build with it and without it, per profile, and the tracked stats it changes: cite both calculations for what the support adds, say plainly when it only changes defence stats (for example the minions' survivability) and what that buys. Prefer one precise, reasoned paragraph over several vague sentences."
     },
     {
       "id": "build-pitfalls",

@@ -18,6 +18,7 @@ import { S5_GEMS, S5_STEER } from "../prompts.js";
 import { requestContext } from "./context.js";
 import { rejectedFindings } from "./s2-candidates.js";
 import { S3_KEY } from "./s3-evaluate.js";
+import { noEffectFindings, supportContributions } from "./support-contribution.js";
 
 export const S5_GEMS_KEY = "S5.gems";
 export const S5_STEER_KEY = "S5.steer";
@@ -216,10 +217,8 @@ export function gemTask(
       );
       findings.push(...gemLevelFindings(checkCtx, s.skills, s5.level, config.maxGemLevel));
       if (findings.length > 0) return findings;
-      const outcomes = await checkCtx.calc.calculate({
-        state: targetStart(evaluation.skeleton, s, s5),
-        profiles: s5.calcProfiles,
-      });
+      const state = targetStart(evaluation.skeleton, s, s5);
+      const outcomes = await checkCtx.calc.calculate({ state, profiles: s5.calcProfiles });
       for (const [profile, outcome] of Object.entries(outcomes)) {
         if (outcome.status === "failed") {
           findings.push({
@@ -231,7 +230,17 @@ export function gemTask(
           });
         }
       }
-      return findings;
+      if (findings.length > 0 || s5.supportCheck === undefined) return findings;
+      // Every support must do something the engine measures; a dead slot goes back by name.
+      // Measured like the setup itself: on the empty tree without gear (see README).
+      const contributions = await supportContributions(
+        checkCtx.calc,
+        state,
+        s5.calcProfiles,
+        s5.supportCheck,
+        outcomes,
+      );
+      return noEffectFindings(contributions, state, s5.supportCheck.roles);
     },
   });
 }

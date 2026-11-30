@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GuideSpec, specRubricGaps } from "./guide-spec.js";
 import { ResearchConfig } from "./research-config.js";
 import { QualityRubric } from "./quality/rubric.js";
-import { BudgetTierId, PriorityConfig } from "@astrolabe/contracts/build";
+import { BudgetTierId, PriorityConfig, SkillSetup } from "@astrolabe/contracts/build";
 import { CalcProfileId } from "@astrolabe/contracts/common";
 import { CRITIC_ISSUE_KINDS } from "./critic-kinds.js";
 
@@ -119,6 +119,25 @@ export const StageConfig = z
          * which is already refined). Absent = the optimizer's full `maxRefineRounds`.
          */
         warmRefineRounds: z.number().int().nonnegative().optional(),
+        /**
+         * Support check: every support of the S5 setup is measured once without it; one that
+         * changes none of `metrics` by more than `minRelativeChange` (a share of the larger value)
+         * in any profile goes back (support_no_effect). S9 measures the endgame build the same way
+         * and hands the pairs to the writers. Metrics and share are quality bars of the developers.
+         * Absent: no check, no measurement.
+         */
+        supportCheck: z
+          .object({
+            metrics: z.array(z.string().min(1)).min(1),
+            minRelativeChange: z.number().nonnegative(),
+            /**
+             * Skill roles whose supports must show an effect: a utility or movement skill does not
+             * move damage or defence stats, so its supports are measured for the writers but
+             * never sent back.
+             */
+            roles: z.array(SkillSetup.shape.role).min(1),
+          })
+          .optional(),
       })
       .optional(),
     /**

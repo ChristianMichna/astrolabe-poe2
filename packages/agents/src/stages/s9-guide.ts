@@ -20,6 +20,7 @@ import { S9_SECTION, S9_SECTION_FOCUS } from "../prompts.js";
 import { partFindings } from "../quality/rubric.js";
 import { requestContext } from "./context.js";
 import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
+import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
 import { researchContext } from "./s9-research.js";
 
 /** The sections Claude writes, in the order of the guide; the rest of the document is assembled by the app. */
@@ -313,6 +314,9 @@ export function sectionTask(
       ...(config.s9?.pressure === undefined
         ? {}
         : { pressure: pressureContext(ctx.result(S9_PRESSURE_KEY)) }),
+      ...(config.s5?.supportCheck === undefined
+        ? {}
+        : { supports: supportsContext(ctx.result(S9_SUPPORTS_KEY)) }),
       written,
     },
     schema: sectionSchemas[section],

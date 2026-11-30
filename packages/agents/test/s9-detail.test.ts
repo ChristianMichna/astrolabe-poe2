@@ -185,6 +185,25 @@ describe("S9 detail pass", () => {
     expect(contextOf(tierDetailKey("starter"), config)).not.toHaveProperty("pressure");
   });
 
+  it("gives stage writers the support measurement, and no field without the setting", () => {
+    const report = { status: "measured", metrics: ["Dps"], supports: [] };
+    const withCheck = {
+      ...config,
+      s5: { supportCheck: { metrics: ["Dps"], minRelativeChange: 0, roles: ["main"] } },
+    } as unknown as StageConfig;
+    const contextOf = (cfg: StageConfig) => {
+      const item = detailItems(plans).find((i) => i.key === stageDetailKey("s-one"));
+      if (item === undefined) throw new Error("stage item missing");
+      return (
+        detailTask(ctx({ "S9.supports": report }), cfg, item, { plans, target }) as never as {
+          context: Record<string, unknown>;
+        }
+      ).context;
+    };
+    expect(contextOf(withCheck).supports).toEqual(report);
+    expect(contextOf(config)).not.toHaveProperty("supports");
+  });
+
   it("merges stored detail prose into the plans, and leaves them alone when the pass is off", () => {
     const results = {
       [stageDetailKey("s-one")]: { intro: text("one") },
