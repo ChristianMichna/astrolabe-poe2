@@ -211,8 +211,8 @@ describe("local HTTP server", () => {
     );
     expect(telemetry.stages.map((s) => s.stage)).toContain("S2");
     expect(telemetry.gates.map((g) => g.gate)).toContain("schema");
-    expect(telemetry.traffic.toClaudeChars).toBeGreaterThan(0);
-    expect(telemetry.traffic.fromClaudeChars).toBeGreaterThan(0);
+    expect(telemetry.traffic?.toClaudeChars).toBeGreaterThan(0);
+    expect(telemetry.traffic?.fromClaudeChars).toBeGreaterThan(0);
     const list = (await (await fetch(`${base}/api/telemetry/runs`, { headers: auth })).json()) as {
       runs: { runId: string }[];
     };

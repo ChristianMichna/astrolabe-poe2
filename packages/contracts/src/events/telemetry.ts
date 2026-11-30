@@ -44,8 +44,8 @@ export const StageTelemetry = z.object({
   clientMs: Ms,
   /** Time the server needed to check the answers (schema, catalog, numbers, engine). */
   checkMs: Ms,
-  /** Time between tasks the server spent on its own work (jobs). */
-  gapMs: Ms,
+  /** Time the stage's background jobs ran (tree search, pricing), from the run's job events. */
+  jobMs: Ms,
   /** Attempts that never got an answer (handed back, redone, failed). */
   abandonedMs: Ms,
   /** Attempts with a missing part; the sums above are lower bounds then. */
@@ -78,13 +78,21 @@ export const JobTelemetry = z.object({
   label: z.string().min(1),
   /** Starts of the job, restarts after an interruption included. */
   starts: Count,
-  /** Time from each start to its end, summed; an unfinished start counts up to the last event. */
+  /**
+   * Time from each start to its end, summed. A job that is running now counts up to now; a start
+   * that never ended (the app was closed) counts up to the last event before the restart, so the
+   * time the app was off is not in it.
+   */
   totalMs: Ms,
   state: z.enum(["running", "resuming", "finished", "failed", "cancelled"]),
 });
 export type JobTelemetry = z.infer<typeof JobTelemetry>;
 
-/** Calls into the calculation engine made for this run, as the engine port saw them. */
+/**
+ * Calls through the engine port for answers and checks (`CalcPort.calculate`). Searches of the
+ * optimizer, item-power screens and synergy measurements go to Path of Building directly; they
+ * show as job time and pool batches, not here, so this is a lower bound of the engine's work.
+ */
 export const CalcTelemetry = z.object({
   calls: Count,
   ms: Ms,
@@ -136,11 +144,17 @@ export const RunTelemetry = z.object({
   gates: z.array(GateTelemetry),
   /** Gate findings beyond the list above. */
   gatesOmitted: Count,
+  /** Server work between tasks, jobs included (the stages' `jobMs` are the part with a job). */
+  serverGapMs: Ms,
   jobs: z.array(JobTelemetry),
-  calc: CalcTelemetry,
+  /** Absent when no call was recorded (older runs, nothing calculated yet). */
+  calc: CalcTelemetry.optional(),
   /** Absent when no job ran (or the engine is not Path of Building). */
   pool: PoolTelemetry.optional(),
-  traffic: TrafficTelemetry,
+  /** Absent when nothing was recorded (older runs). */
+  traffic: TrafficTelemetry.optional(),
+  /** Samples this installation could not store since the server started; the figures miss them. */
+  samplesLost: Count,
 });
 export type RunTelemetry = z.infer<typeof RunTelemetry>;
 

@@ -35,59 +35,73 @@ export type TelemetrySample =
 /** How many entries each list of a summary keeps (the rest is counted, not listed). */
 export const TELEMETRY_LIST_LIMITS = { slowestTasks: 10, gates: 40, calcTasks: 12 } as const;
 
+/** The last pipeline stage the contract names (S0–S11). */
+const MAX_STAGE = 11;
+
 const at = (iso: string): number => Date.parse(iso);
 
 /** "S9.gear" → "S9"; undefined for anything that is not a stage task. */
 export function stageOf(task: string): StageTelemetry["stage"] | undefined {
   const match = /^S(\d+)(?:\.|$)/.exec(task);
-  return match?.[1] === undefined ? undefined : (`S${match[1]}` as StageTelemetry["stage"]);
+  const number = match?.[1] === undefined ? undefined : Number(match[1]);
+  return number === undefined || number > MAX_STAGE
+    ? undefined
+    : (`S${number}` as StageTelemetry["stage"]);
 }
 
-interface Window {
+export interface JobWindow {
   from: number;
   to: number;
+  jobKey: string;
 }
 
-/** Jobs of the run from its `job.state` events; an unfinished start counts up to `now`. */
-function summarizeJobs(
+/**
+ * Jobs of a run from its `job.state` events. A start that ended counts to its end event. A start
+ * that never ended is closed by the restart at the last event before it (the time the app was off
+ * is not job time); the job that runs now (`runningKey`) counts up to `now`, any other open start
+ * up to the run's last event.
+ */
+export function summarizeJobs(
   events: readonly RunEvent[],
   now: number,
-): { jobs: JobTelemetry[]; windows: Window[] } {
+  runningKey?: string,
+): { jobs: JobTelemetry[]; windows: JobWindow[] } {
   const byKey = new Map<string, JobTelemetry & { openFrom?: number }>();
-  const windows: Window[] = [];
+  const windows: JobWindow[] = [];
+  const close = (entry: JobTelemetry & { openFrom?: number }, to: number): void => {
+    if (entry.openFrom === undefined) return;
+    const end = Math.max(entry.openFrom, to);
+    entry.totalMs += end - entry.openFrom;
+    windows.push({ from: entry.openFrom, to: end, jobKey: entry.jobKey });
+    delete entry.openFrom;
+  };
+  let previous: number | undefined;
   for (const event of events) {
-    if (event.type !== "job.state") continue;
     const when = at(event.at);
-    const entry =
-      byKey.get(event.jobKey) ??
-      ({
-        jobKey: event.jobKey,
-        label: event.label,
-        starts: 0,
-        totalMs: 0,
-        state: event.state,
-      } satisfies JobTelemetry);
-    byKey.set(event.jobKey, entry);
-    entry.state = event.state;
-    if (event.state === "running" || event.state === "resuming") {
-      // An interrupted start never got its end event; the restart closes it.
-      if (entry.openFrom !== undefined) {
-        entry.totalMs += when - entry.openFrom;
-        windows.push({ from: entry.openFrom, to: when });
+    if (event.type === "job.state") {
+      const entry =
+        byKey.get(event.jobKey) ??
+        ({
+          jobKey: event.jobKey,
+          label: event.label,
+          starts: 0,
+          totalMs: 0,
+          state: event.state,
+        } satisfies JobTelemetry);
+      byKey.set(event.jobKey, entry);
+      entry.state = event.state;
+      if (event.state === "running" || event.state === "resuming") {
+        close(entry, previous ?? when);
+        entry.starts += 1;
+        entry.openFrom = when;
+      } else {
+        close(entry, when);
       }
-      entry.starts += 1;
-      entry.openFrom = when;
-    } else if (entry.openFrom !== undefined) {
-      entry.totalMs += when - entry.openFrom;
-      windows.push({ from: entry.openFrom, to: when });
-      delete entry.openFrom;
     }
+    previous = when;
   }
-  for (const entry of byKey.values()) {
-    if (entry.openFrom === undefined) continue;
-    entry.totalMs += Math.max(0, now - entry.openFrom);
-    windows.push({ from: entry.openFrom, to: now });
-  }
+  const last = previous ?? now;
+  for (const entry of byKey.values()) close(entry, entry.jobKey === runningKey ? now : last);
   const jobs = [...byKey.values()].map((job): JobTelemetry => ({
     jobKey: job.jobKey,
     label: job.label,
@@ -100,6 +114,7 @@ function summarizeJobs(
 
 function summarizeStages(
   timing: ReturnType<typeof summarizeRunTiming>,
+  windows: readonly JobWindow[],
 ): Pick<RunTelemetry, "stages" | "slowestTasks"> {
   const stages = new Map<string, StageTelemetry>();
   const tasks = new Map<string, TaskTelemetry>();
@@ -117,7 +132,7 @@ function summarizeStages(
         rejected: 0,
         clientMs: 0,
         checkMs: 0,
-        gapMs: 0,
+        jobMs: 0,
         abandonedMs: 0,
         unmeasured: 0,
       };
@@ -126,7 +141,6 @@ function summarizeStages(
       entry.rejected += rejected;
       entry.clientMs += t.clientMs ?? 0;
       entry.checkMs += t.checkMs ?? 0;
-      entry.gapMs += t.gapBeforeMs ?? 0;
       entry.abandonedMs += t.abandonedMs ?? 0;
       entry.unmeasured += unmeasured ? 1 : 0;
       stages.set(stage, entry);
@@ -143,6 +157,24 @@ function summarizeStages(
     task.clientMs += t.clientMs ?? 0;
     task.checkMs += t.checkMs ?? 0;
     tasks.set(t.task, task);
+  }
+  // Job time belongs to the stage of the job's key (a stage without a Claude task still shows up).
+  for (const w of windows) {
+    const stage = stageOf(w.jobKey);
+    if (stage === undefined) continue;
+    const entry = stages.get(stage) ?? {
+      stage,
+      attempts: 0,
+      accepted: 0,
+      rejected: 0,
+      clientMs: 0,
+      checkMs: 0,
+      jobMs: 0,
+      abandonedMs: 0,
+      unmeasured: 0,
+    };
+    entry.jobMs += w.to - w.from;
+    stages.set(stage, entry);
   }
   const slowestTasks = [...tasks.values()]
     .sort((a, b) => b.clientMs + b.checkMs - (a.clientMs + a.checkMs))
@@ -183,6 +215,7 @@ function summarizeGates(events: readonly RunEvent[]): {
 }
 
 function summarizeCalc(samples: readonly TelemetrySample[]): RunTelemetry["calc"] {
+  if (!samples.some((s) => s.kind === "calc")) return undefined;
   const byTask = new Map<
     string,
     { task: string; calls: number; ms: number; failedProfiles: number }
@@ -212,6 +245,7 @@ function summarizeCalc(samples: readonly TelemetrySample[]): RunTelemetry["calc"
 }
 
 function summarizeTraffic(samples: readonly TelemetrySample[]): RunTelemetry["traffic"] {
+  if (!samples.some((s) => s.kind === "traffic")) return undefined;
   const byStage = new Map<
     string,
     { stage: StageTelemetry["stage"]; toClaudeChars: number; fromClaudeChars: number }
@@ -275,39 +309,46 @@ export interface TelemetryInput {
   events: readonly RunEvent[];
   /** Samples of this run. */
   samples: readonly TelemetrySample[];
-  /** Pool batches that finished inside the run's job windows are picked from these. */
-  poolSamples: readonly { at: string; batch: PoolBatchSample }[];
-  /** Whether other runs worked while this run's jobs ran. */
+  /** Pool batches that finished inside the given job windows (ISO times). */
+  poolBatches: (windows: readonly { from: string; to: string }[]) => readonly {
+    at: string;
+    batch: PoolBatchSample;
+  }[];
+  /** Whether another run's job ran inside one of the windows (the pool is shared). */
   overlappingRuns: (windows: readonly { from: string; to: string }[]) => boolean;
+  /** The job that runs for this run right now, if any. */
+  runningJobKey?: string;
+  /** Samples this installation could not store since the server started. */
+  samplesLost: number;
   now: Date;
 }
 
 /** Where the time of a run went, from its events and the samples recorded while it ran. */
 export function summarizeRunTelemetry(input: TelemetryInput): RunTelemetry {
   const timing = summarizeRunTiming(input.runId, input.events);
-  const { jobs, windows } = summarizeJobs(input.events, input.now.getTime());
-  const inWindow = input.poolSamples.filter((p) =>
-    windows.some((w) => at(p.at) >= w.from && at(p.at) <= w.to),
+  const { jobs, windows } = summarizeJobs(input.events, input.now.getTime(), input.runningJobKey);
+  const iso = windows.map((w) => ({
+    from: new Date(w.from).toISOString(),
+    to: new Date(w.to).toISOString(),
+  }));
+  const batches = iso.length === 0 ? [] : input.poolBatches(iso);
+  const pool = summarizePool(
+    batches.map((p) => p.batch),
+    batches.length > 0 && input.overlappingRuns(iso),
   );
-  const iso = (ms: number): string => new Date(ms).toISOString();
-  const overlapping =
-    inWindow.length > 0 &&
-    input.overlappingRuns(windows.map((w) => ({ from: iso(w.from), to: iso(w.to) })));
+  const calc = summarizeCalc(input.samples);
+  const traffic = summarizeTraffic(input.samples);
   return {
     runId: input.runId as RunTelemetry["runId"],
     ...(timing.wallMs === undefined ? {} : { wallMs: timing.wallMs }),
     userMs: timing.userMs,
-    ...summarizeStages(timing),
+    ...summarizeStages(timing, windows),
     ...summarizeGates(input.events),
+    serverGapMs: timing.gapMs,
     jobs,
-    calc: summarizeCalc(input.samples),
-    ...(() => {
-      const pool = summarizePool(
-        inWindow.map((p) => p.batch),
-        overlapping,
-      );
-      return pool === undefined ? {} : { pool };
-    })(),
-    traffic: summarizeTraffic(input.samples),
+    ...(calc === undefined ? {} : { calc }),
+    ...(pool === undefined ? {} : { pool }),
+    ...(traffic === undefined ? {} : { traffic }),
+    samplesLost: input.samplesLost,
   };
 }

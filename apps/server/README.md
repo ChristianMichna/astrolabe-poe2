@@ -93,14 +93,15 @@ App unter „Performance" (Seite „Plan with Claude") gezeigt; „Copy diagnost
 letzten drei Läufe als Text. Nichts verlässt den Rechner.
 
 - **Aus den Events** (`engine/run-timing.ts`, `engine/run-telemetry.ts`): Zeit je Stufe
-  (Claude-Antwort, Server-Prüfung, Server-Arbeit zwischen Aufgaben), Rückläufer je Aufgabe,
+  (Claude-Antwort, Server-Prüfung, Job-Zeit der Stufe; Server-Arbeit zwischen Aufgaben auf Lauf-Ebene), Rückläufer je Aufgabe,
   Gate und Code, Jobs (Dauer, Neustarts). Keine zusätzliche Buchführung.
-- **Als Stichproben** (SQLite-Tabelle `telemetry`, `telemetry.ts`): jeder Aufruf der
-  Rechen-Engine für einen Lauf (Dauer, Profile, fehlgeschlagene Profile, je Aufgabe oder Job),
+- **Als Stichproben** (SQLite-Tabelle `telemetry`, `telemetry.ts`): jeder Aufruf von
+  `CalcPort.calculate` für einen Lauf (Antworten und Prüfungen; Optimierer-Suchen, Item-Power und
+  Synergie-Messungen laufen an ihm vorbei und stehen als Job-Zeit und Pool-Batches da; Dauer, Profile, fehlgeschlagene Profile, je Aufgabe oder Job),
   Zeichen zwischen Server und Claude je Aufgabe, und die `batch-timed`-Batches des PoB-Pools
   (`workerCpu` je Phase). Pool-Batches gehören keinem Lauf; sie werden dem Lauf zugerechnet,
   wenn sie in einem seiner Job-Fenster endeten, und markiert, wenn andere Läufe gleichzeitig
-  arbeiteten (`overlappingRuns`). Pool-Batches älter als `POOL_SAMPLE_RETENTION_DAYS` (30)
+  arbeiteten (`overlappingRuns`). Stichproben werden gebündelt (höchstens im Sekundentakt) geschrieben; Pool-Batches älter als `POOL_SAMPLE_RETENTION_DAYS` (30)
   werden beim Start gelöscht, Stichproben eines Laufs bleiben mit dem Lauf.
 - **Token sind nicht messbar**: das Modell läuft im Claude des Spielers und meldet nichts
   zurück. Gezählt werden Zeichen (`traffic`), die zeigen, welche Aufgaben schwer sind.

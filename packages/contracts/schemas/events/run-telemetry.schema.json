@@ -47,7 +47,7 @@
             "type": "number",
             "minimum": 0
           },
-          "gapMs": {
+          "jobMs": {
             "type": "number",
             "minimum": 0
           },
@@ -68,7 +68,7 @@
           "rejected",
           "clientMs",
           "checkMs",
-          "gapMs",
+          "jobMs",
           "abandonedMs",
           "unmeasured"
         ]
@@ -156,6 +156,10 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
+    },
+    "serverGapMs": {
+      "type": "number",
+      "minimum": 0
     },
     "jobs": {
       "type": "array",
@@ -370,6 +374,11 @@
         "fromClaudeChars",
         "byStage"
       ]
+    },
+    "samplesLost": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
     }
   },
   "required": [
@@ -379,8 +388,8 @@
     "slowestTasks",
     "gates",
     "gatesOmitted",
+    "serverGapMs",
     "jobs",
-    "calc",
-    "traffic"
+    "samplesLost"
   ]
 }

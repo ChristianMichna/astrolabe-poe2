@@ -104,7 +104,13 @@ export function TelemetryTables({ t }: { t: RunTelemetry }) {
       <p className="telemetry__total">
         {t.wallMs === undefined ? "Duration not measured yet" : `Total ${formatDuration(t.wallMs)}`}
         {" · "}waiting for you {formatDuration(t.userMs)}
+        {" · "}server work between tasks {formatDuration(t.serverGapMs)}
       </p>
+      {t.samplesLost > 0 ? (
+        <Callout tone="warning" title="Some measurements are missing">
+          {t.samplesLost} measurements could not be stored, so the figures below miss them.
+        </Callout>
+      ) : null}
       <h4>Stages</h4>
       <table className="telemetry__table">
         <thead>
@@ -114,7 +120,7 @@ export function TelemetryTables({ t }: { t: RunTelemetry }) {
             <th>Sent back</th>
             <th>Claude</th>
             <th>Checks</th>
-            <th>Astrolabe</th>
+            <th>Jobs</th>
           </tr>
         </thead>
         <tbody>
@@ -125,7 +131,7 @@ export function TelemetryTables({ t }: { t: RunTelemetry }) {
               <td>{s.rejected}</td>
               <td>{formatDuration(s.clientMs)}</td>
               <td>{formatDuration(s.checkMs)}</td>
-              <td>{formatDuration(s.gapMs)}</td>
+              <td>{formatDuration(s.jobMs)}</td>
             </tr>
           ))}
         </tbody>
@@ -204,15 +210,16 @@ export function TelemetryTables({ t }: { t: RunTelemetry }) {
       <h4>Path of Building</h4>
       <ul className="telemetry__list">
         <li>
-          {COUNT.format(t.calc.calls)} calculations for answers and checks,{" "}
-          {formatDuration(t.calc.ms)} in total
-          {t.calc.failedProfiles > 0 ? `, ${t.calc.failedProfiles} failed` : ""}
+          {t.calc === undefined
+            ? "Calculations for answers and checks: not measured"
+            : `${COUNT.format(t.calc.calls)} calculations for answers and checks, ${formatDuration(t.calc.ms)} in total${t.calc.failedProfiles > 0 ? `, ${t.calc.failedProfiles} failed` : ""}`}
         </li>
         {t.pool ? (
           <li>
             {COUNT.format(t.pool.batches)} search batches with {COUNT.format(t.pool.candidates)}{" "}
-            candidates ({COUNT.format(t.pool.slowCandidates)} on the slow path). Worker time: patch{" "}
-            {formatDuration(t.pool.workerCpu.patchMs)}, calc{" "}
+            candidates ({COUNT.format(t.pool.slowCandidates)} on the slow path
+            {t.pool.failedBatches > 0 ? `, ${t.pool.failedBatches} batches failed` : ""}). Worker
+            time: patch {formatDuration(t.pool.workerCpu.patchMs)}, calc{" "}
             {formatDuration(t.pool.workerCpu.calcMs)}, load{" "}
             {formatDuration(t.pool.workerCpu.loadMs)}, restore{" "}
             {formatDuration(t.pool.workerCpu.restoreMs)}
@@ -222,9 +229,10 @@ export function TelemetryTables({ t }: { t: RunTelemetry }) {
       </ul>
       <h4>Traffic with Claude</h4>
       <p className="telemetry__note">
-        {COUNT.format(t.traffic.toClaudeChars)} characters sent to Claude,{" "}
-        {COUNT.format(t.traffic.fromClaudeChars)} received. Tokens cannot be measured here: the
-        model runs in your Claude app.
+        {t.traffic === undefined
+          ? "Not measured. "
+          : `${COUNT.format(t.traffic.toClaudeChars)} characters sent to Claude, ${COUNT.format(t.traffic.fromClaudeChars)} received. `}
+        Tokens cannot be measured here: the model runs in your Claude app.
       </p>
     </>
   );

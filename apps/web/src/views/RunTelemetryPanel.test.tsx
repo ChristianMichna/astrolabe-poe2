@@ -14,6 +14,8 @@ const telemetry: RunTelemetry = {
   runId: RUN as RunTelemetry["runId"],
   wallMs: 3_600_000,
   userMs: 60_000,
+  serverGapMs: 600_000,
+  samplesLost: 0,
   stages: [
     {
       stage: "S5",
@@ -22,7 +24,7 @@ const telemetry: RunTelemetry = {
       rejected: 1,
       clientMs: 120_000,
       checkMs: 8_000,
-      gapMs: 600_000,
+      jobMs: 600_000,
       abandonedMs: 0,
       unmeasured: 1,
     },

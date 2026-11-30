@@ -15,18 +15,23 @@ const count = new Intl.NumberFormat("en-US");
 export function renderRunTelemetry(run: RunTelemetryListItem, t: RunTelemetry): string {
   const lines = [
     `Run ${run.runId} (${run.phase}), started ${run.createdAt}`,
-    `  wall ${t.wallMs === undefined ? "not measured" : formatDuration(t.wallMs)}, waiting for the player ${formatDuration(t.userMs)}`,
+    `  wall ${t.wallMs === undefined ? "not measured" : formatDuration(t.wallMs)}, waiting for the player ${formatDuration(t.userMs)}, server work between tasks ${formatDuration(t.serverGapMs)}`,
   ];
+  if (t.samplesLost > 0) {
+    lines.push(`  WARNING: ${t.samplesLost} measurement(s) could not be stored; figures miss them`);
+  }
   for (const s of t.stages) {
     lines.push(
-      `  ${s.stage}: ${s.attempts} attempts (${s.rejected} sent back), Claude ${formatDuration(s.clientMs)}, checks ${formatDuration(s.checkMs)}, server ${formatDuration(s.gapMs)}${s.unmeasured > 0 ? `, ${s.unmeasured} unmeasured (lower bound)` : ""}`,
+      `  ${s.stage}: ${s.attempts} attempts (${s.rejected} sent back), Claude ${formatDuration(s.clientMs)}, checks ${formatDuration(s.checkMs)}, jobs ${formatDuration(s.jobMs)}${s.unmeasured > 0 ? `, ${s.unmeasured} unmeasured (lower bound)` : ""}`,
     );
   }
   for (const j of t.jobs) {
     lines.push(`  job ${j.jobKey}: ${formatDuration(j.totalMs)}, ${j.starts} start(s), ${j.state}`);
   }
   lines.push(
-    `  calc: ${t.calc.calls} calls, ${formatDuration(t.calc.ms)}, ${t.calc.failedProfiles} failed profile(s)`,
+    t.calc === undefined
+      ? "  calc: not measured"
+      : `  calc (answers and checks): ${t.calc.calls} calls, ${formatDuration(t.calc.ms)}, ${t.calc.failedProfiles} failed profile(s)`,
   );
   if (t.pool !== undefined) {
     const p = t.pool;
@@ -39,7 +44,9 @@ export function renderRunTelemetry(run: RunTelemetryListItem, t: RunTelemetry): 
   }
   if (t.gates.length > 8 || t.gatesOmitted > 0) lines.push("  (more gate findings in the app)");
   lines.push(
-    `  traffic: ${count.format(t.traffic.toClaudeChars)} characters to Claude, ${count.format(t.traffic.fromClaudeChars)} back (tokens are not measurable)`,
+    t.traffic === undefined
+      ? "  traffic: not measured"
+      : `  traffic: ${count.format(t.traffic.toClaudeChars)} characters to Claude, ${count.format(t.traffic.fromClaudeChars)} back (tokens are not measurable)`,
   );
   return lines.join("\n");
 }

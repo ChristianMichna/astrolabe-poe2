@@ -10,13 +10,20 @@ export interface TelemetryStore {
   addTelemetry(samples: readonly TelemetrySample[]): void;
 }
 
+/** Samples are written together at most this often, so a busy search does not wait for the disk on every batch. */
+export const TELEMETRY_FLUSH_MS = 1000;
+
 /**
- * Records measurements of runs on this computer. Measuring must never break a run: a sample that
- * cannot be stored is counted and reported in the log (`lost`), not thrown and not replaced.
+ * Records measurements of runs on this computer. Measuring must never break a run: samples are
+ * collected and written together; a sample that cannot be stored is counted in `lost` (the
+ * summary shows it) and reported in the log, not thrown and not replaced. A summary reads the
+ * store after `flush()`, so it never misses what was recorded just before.
  */
 export class TelemetryRecorder {
   /** Samples that could not be stored since the server started. */
   lost = 0;
+  private pending: TelemetrySample[] = [];
+  private timer: NodeJS.Timeout | undefined;
 
   constructor(
     private readonly store: TelemetryStore,
@@ -44,16 +51,29 @@ export class TelemetryRecorder {
     this.add({ kind: "pool", at: this.now().toISOString(), batch });
   }
 
-  private add(sample: TelemetrySample): void {
+  /** Writes what is waiting. Never throws. */
+  flush(): void {
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    const batch = this.pending;
+    this.pending = [];
+    if (batch.length === 0) return;
     try {
-      this.store.addTelemetry([sample]);
+      this.store.addTelemetry(batch);
     } catch (error) {
-      this.lost += 1;
+      const before = this.lost;
+      this.lost += batch.length;
       // The first loss is worth a line; a full disk would otherwise flood the log.
-      if (this.lost === 1 || this.lost % 100 === 0) {
-        this.logger?.warn("telemetry sample lost", { lost: this.lost, error });
+      if (before === 0 || Math.floor(before / 100) !== Math.floor(this.lost / 100)) {
+        this.logger?.warn("telemetry samples lost", { lost: this.lost, error });
       }
     }
+  }
+
+  private add(sample: TelemetrySample): void {
+    this.pending.push(sample);
+    // `unref`: a pending flush must not keep the app from closing.
+    this.timer ??= setTimeout(() => this.flush(), TELEMETRY_FLUSH_MS).unref();
   }
 }
 

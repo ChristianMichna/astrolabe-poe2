@@ -659,7 +659,15 @@ export function createApp(options: AppOptions): FastifyInstance {
   app.get("/api/telemetry/report", async (_request, reply) => {
     const parts: string[] = [];
     for (const run of engine.recentRuns(TELEMETRY_REPORT_RUNS)) {
-      parts.push(renderRunTelemetry(run, await engine.telemetry(run.runId)));
+      try {
+        parts.push(renderRunTelemetry(run, await engine.telemetry(run.runId)));
+      } catch (error) {
+        // A damaged run must not hide the others: the report is for broken states.
+        logger.error("telemetry of a run could not be summarised", { runId: run.runId, error });
+        parts.push(
+          `Run ${run.runId} (${run.phase}): telemetry unavailable (${error instanceof Error ? error.message : "unknown error"})`,
+        );
+      }
     }
     return reply
       .type("text/plain; charset=utf-8")
