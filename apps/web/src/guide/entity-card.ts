@@ -45,15 +45,12 @@ export function mentionCard(
       return { kind: "item", item: toItemView(card.item, key, view.catalogReleaseId) };
     case "gem": {
       const statSets = card.statSets.filter((set) => set.lines.length > 0);
-      // Whatever the release cannot describe is said on the card, never left out silently.
+      // A gem without any texts just shows no stats section (Christian, 30.11.); a list that
+      // shows only part of the gem's stats still says so, so it never reads as complete.
       const stats =
-        card.untranslated > 0
-          ? statSets.length === 0
-            ? "This data release has no texts for the gem's stats."
-            : "Some of the gem's stats have no text in this data release."
-          : statSets.length === 0 && card.description === undefined
-            ? "This data release has no texts for this gem."
-            : undefined;
+        card.untranslated > 0 && statSets.length > 0
+          ? "Some of the gem's stats have no text in this data release."
+          : undefined;
       return {
         kind: "entity",
         entity: {

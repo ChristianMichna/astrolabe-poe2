@@ -174,7 +174,7 @@ describe("item properties", () => {
 });
 
 describe("mention cards", () => {
-  it("shows a gem at the guide's level with its requirements and says what has no text", () => {
+  it("shows a gem at the guide's level with its requirements and no note when it has no texts", () => {
     const card = mentionCard(view, { kind: "gem", id: "Fixture/Gems/Main" });
     expect(card).toMatchObject({
       kind: "entity",
@@ -191,7 +191,7 @@ describe("mention cards", () => {
         artCredit: ENTITY_CARDS.artCredit,
       },
     });
-    expect(card?.kind === "entity" && card.entity.note).toMatch(/no texts/);
+    expect(card?.kind === "entity" ? card.entity.note : "not an entity").toBeUndefined();
   });
 
   it("shows a gem's stat sets as captioned groups and its description", () => {
