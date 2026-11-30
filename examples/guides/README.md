@@ -9,7 +9,11 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
   (eigene Plan-Stücke je Stufe, Endgame zusätzlich gegen das Calc-Profil `uber`), Crafting-Pläne je Stufe,
   Stufentexte mit Begründung und Rechenverweis, Qualitätsurteile des unabhängigen Critics (alle Zahlen aus PoB).
 - `boneshatter.json`: Boneshatter-Build (Warrior, Titan) auf derselben Daten-Release r19, ebenso erzeugt.
-- Beide Dateien tragen die `guideId` der früheren Beispiel-Guides; die App ersetzt damit die alten Fassungen,
+- `ice-nova.json` (Ice Nova, Sorceress) und `skeletal-storm-mage.json` (Skeletal Storm Mage, Witch):
+  die tiefen Guides der Veteranen-Runde auf Daten-Release poe2-0.5.5.10+r15 (Stand 30.11.2026), mit gemessenen Support-Ersatzfällen,
+  Unique-gegen-Rare-Vergleichen, Mana-Bilanz und Uber-Messung; Lauf, Critic und Qualitätsurteile komplett grün. Sie liegen noch auf r15
+  und werden von der App nach der Patch-Prüfung mit dem laufenden Katalog gezeigt (siehe Hinweis „Older game data“ unten).
+- Die Dateien `boneshatter.json` und `lightning-arrow.json` tragen die `guideId` der früheren Beispiel-Guides; die App ersetzt damit die alten Fassungen,
   statt einen zweiten Guide danebenzulegen.
 - Jede Datei ist ein echter Guide mit den gespeicherten PoB-Ergebnissen, auf die seine Zahlen
   verweisen; nichts davon ist geschätzt oder von Hand gesetzt.
