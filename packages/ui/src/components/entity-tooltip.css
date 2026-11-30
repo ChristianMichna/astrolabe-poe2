@@ -40,6 +40,8 @@
 
 .ef-entity__description {
   color: var(--ef-color-text);
+  /* game texts separate their paragraphs with line breaks */
+  white-space: pre-line;
 }
 
 .ef-entity__line {
