@@ -441,7 +441,17 @@ describe("GuideSweeper re-measurement after a Path of Building update (F-19)", (
     expect(JSON.stringify(view[1])).not.toContain("/secret");
     expect(view[2]).toMatchObject({ kind: "status", status: { verdict: "failed" } });
     expect(logger.entries.some((e) => e.message === "guide re-measurement failed")).toBe(true);
-    expect(logger.entries.some((e) => e.message === "a guide could not be re-measured")).toBe(true);
+    // catalog-only is a known state: one info line, no warning with a stack
+    expect(
+      logger.entries.some(
+        (e) =>
+          e.level === "info" &&
+          e.message === "a guide waits for a matching Path of Building to be re-measured",
+      ),
+    ).toBe(true);
+    expect(logger.entries.some((e) => e.message === "a guide could not be re-measured")).toBe(
+      false,
+    );
     // the same attempt is not repeated on every start
     await s.run();
     expect(calls).toEqual([ID.a, ID.b, ID.c]);
