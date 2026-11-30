@@ -1,0 +1,39 @@
+{
+  "id": "faq-pitfalls-good",
+  "kind": "quality",
+  "description": "FAQ answers that name build-specific pitfalls with stage, symptom and remedy.",
+  "section": "faq",
+  "content": [
+    {
+      "question": [
+        {
+          "type": "text",
+          "text": "<SupportC> turns off after a level-up in the second act."
+        }
+      ],
+      "answer": [
+        {
+          "type": "text",
+          "text": "Its <Attribute> requirement grows with the gem level, and the tree has no <Attribute> nodes until <NotableB>. Keep <SupportC> one level lower, or wear an <Attribute> line on gloves or boots until <NotableB> is in."
+        }
+      ]
+    },
+    {
+      "question": [
+        {
+          "type": "text",
+          "text": "Mana runs dry in long fights before <KeyPassive>."
+        }
+      ],
+      "answer": [
+        {
+          "type": "text",
+          "text": "<MainSkill> costs more per use than the class regenerates until <KeyPassive>; take <NotableA> before more damage nodes and keep the mana flask on the key next to <MainSkill>."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "build-pitfalls": true
+  }
+}

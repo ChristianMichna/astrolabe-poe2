@@ -1,0 +1,63 @@
+{
+  "id": "stage-veteran-basics",
+  "kind": "quality",
+  "description": "A stage that only repeats general game knowledge.",
+  "section": "progression",
+  "content": [
+    {
+      "key": "act-1",
+      "label": "Act one",
+      "skills": [],
+      "tasks": [],
+      "dangers": [],
+      "rationale": [],
+      "guide": {
+        "intro": [
+          {
+            "type": "text",
+            "text": "Start <MainSkill> as soon as you reach the first enemies, so that the supports work on the pack from the first strike."
+          }
+        ],
+        "treeNotes": [
+          [
+            {
+              "type": "text",
+              "text": "Take the passive nodes in the order of the progression table; the stage tables name the nodes and what each one does, so the build keeps working while you level."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Add the supports at the stage that names them and not earlier: the measurement of every stage assumes exactly the setup of that stage."
+            }
+          ]
+        ],
+        "checklist": [
+          [
+            {
+              "type": "text",
+              "text": "Resistances are capped for this act."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "All supports of this stage are linked."
+            }
+          ]
+        ],
+        "gearNotes": [
+          [
+            {
+              "type": "text",
+              "text": "Wear the best armour pieces that drop."
+            }
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "stage-veteran": false
+  }
+}

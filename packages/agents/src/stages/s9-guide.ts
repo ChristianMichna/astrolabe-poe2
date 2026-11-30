@@ -19,6 +19,7 @@ import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.
 import { S9_SECTION, S9_SECTION_FOCUS } from "../prompts.js";
 import { partFindings } from "../quality/rubric.js";
 import { requestContext } from "./context.js";
+import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
 import { researchContext } from "./s9-research.js";
 
 /** The sections Claude writes, in the order of the guide; the rest of the document is assembled by the app. */
@@ -309,6 +310,9 @@ export function sectionTask(
       calcs: citableCalcs(inputs.target),
       ...inputs.plans,
       ...(research === undefined ? {} : { research }),
+      ...(config.s9?.pressure === undefined
+        ? {}
+        : { pressure: pressureContext(ctx.result(S9_PRESSURE_KEY)) }),
       written,
     },
     schema: sectionSchemas[section],

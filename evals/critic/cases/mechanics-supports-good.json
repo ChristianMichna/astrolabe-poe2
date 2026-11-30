@@ -1,0 +1,42 @@
+{
+  "id": "mechanics-supports-good",
+  "kind": "quality",
+  "description": "Gem setups with each support's effect, the rejected alternative and a measured reason.",
+  "section": "mechanics",
+  "content": {
+    "explanation": [
+      {
+        "type": "text",
+        "text": "<SupportA> turns <MainSkill>'s <Property> into <Effect>, which matters because the build relies on <Mechanic>. <SupportB> was compared with <ExpectedSupport>, which most players would pick, and kept because <MainSkill> already has <Stat> from <KeyPassive>, so <ExpectedSupport> adds little; the measured setup is <CalcRef>."
+      }
+    ],
+    "interactions": [
+      [
+        {
+          "type": "text",
+          "text": "<SupportA> with <MainSkill>: <Effect> on every hit, the condition <KeyPassive> needs."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "<SupportC> with <SecondarySkill>: shortens its <Property> so it is ready for every rare."
+        }
+      ]
+    ],
+    "gemSetups": [
+      {
+        "gem": "<MainSkill>",
+        "notes": [
+          {
+            "type": "text",
+            "text": "<SupportA> for <Effect>; <SupportB> instead of <ExpectedSupport> because <reason>; <SupportC> last, since it only pays off once <KeyPassive> is allocated."
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "mechanics-gem-why": true
+  }
+}

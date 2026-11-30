@@ -1,0 +1,49 @@
+{
+  "id": "playstyle-veteran-bad",
+  "kind": "quality",
+  "description": "A playstyle made of general advice.",
+  "section": "playstyle",
+  "content": {
+    "rotation": [
+      {
+        "type": "text",
+        "text": "Use your main skill on packs and your other skills when needed."
+      }
+    ],
+    "rotationSteps": [
+      {
+        "title": "Attack",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Use your main skill."
+          }
+        ]
+      },
+      {
+        "title": "Dodge",
+        "detail": [
+          {
+            "type": "text",
+            "text": "Dodge the big attacks and keep your flasks up."
+          }
+        ]
+      }
+    ],
+    "mapping": [
+      {
+        "type": "text",
+        "text": "Stay mobile and keep moving through the map."
+      }
+    ],
+    "bossing": [
+      {
+        "type": "text",
+        "text": "Learn the boss attacks and stay alive."
+      }
+    ]
+  },
+  "expected": {
+    "playstyle-veteran": false
+  }
+}
