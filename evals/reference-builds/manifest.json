@@ -25,12 +25,22 @@
     },
     {
       "name": "skeletal-storm",
-      "guideId": "4218bd6e-b64e-4783-99dd-3d4a6485df45",
-      "skillIdea": "Skeletal Storm Mage witch that summons skeletons to clear packs for mapping",
+      "guideId": "8e072505-6fb5-4f11-bb6b-6fc3cffd76f7",
+      "skillIdea": "Skeletal Storm Mage witch that commands an army of skeleton mages to clear maps and kill bosses, scaling into a high-budget endgame version",
       "dataReleaseId": "poe2-0.5.5.10+r15",
       "pobVersion": "0.23.1",
       "stages": 6,
-      "calcResults": 14,
+      "calcResults": 53,
+      "unresolved": 0
+    },
+    {
+      "name": "ice-nova",
+      "guideId": "d444014e-3a3b-4bdd-9234-517688d70a08",
+      "skillIdea": "Ice Nova sorceress that freezes and shatters packs for fast mapping, scaling into a high-budget endgame version",
+      "dataReleaseId": "poe2-0.5.5.10+r15",
+      "pobVersion": "0.23.1",
+      "stages": 6,
+      "calcResults": 60,
       "unresolved": 0
     }
   ]

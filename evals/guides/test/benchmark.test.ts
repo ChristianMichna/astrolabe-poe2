@@ -16,6 +16,10 @@ const budgetTiers = (
 ).s7.tiers.map((t) => t.id);
 const reference = (name: string): unknown =>
   (readJson(`../../reference-builds/${name}.view.json`) as { guide: unknown }).guide;
+// The first, thin Skeletal Storm guide, kept as the low end of the quality share after the
+// reference build was replaced by the detailed guide.
+const thinReference = (): unknown =>
+  (readJson("../fixtures/thin-guide.view.json") as { guide: unknown }).guide;
 
 describe("benchmark suite", () => {
   it("names only ids of its release, known profiles and configured budget tiers", () => {
@@ -177,7 +181,7 @@ describe("metrics of a stored run", () => {
   });
 
   it("tells a thin guide from a detailed one", () => {
-    const thin = measureRun(storedRun({ draft: reference("skeletal-storm") }), suite, rubric);
+    const thin = measureRun(storedRun({ draft: thinReference() }), suite, rubric);
     expect(thin.quality?.share).toBeLessThan(0.5);
   });
 
@@ -262,7 +266,7 @@ describe("report and comparison", () => {
 
   it("fails on lower quality, and does not compare quality across rubric versions", () => {
     // The thin guide under the case of the detailed one, so both reports hold the same key.
-    const thinGuide = reference("skeletal-storm") as { summary: Record<string, unknown> };
+    const thinGuide = thinReference() as { summary: Record<string, unknown> };
     const thin = reportOf({
       draft: { ...thinGuide, summary: { ...thinGuide.summary, classId: FIRST.classId } },
     });
