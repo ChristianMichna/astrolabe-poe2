@@ -91,6 +91,16 @@ describe("params validation", () => {
     ).toBe(false);
   });
 
+  it("accepts a setAttribute op and rejects an unknown attribute", () => {
+    expect(
+      PatchOp.safeParse({ op: "setAttribute", nodeId: "fixture_node_1", attribute: "int" }).success,
+    ).toBe(true);
+    expect(
+      PatchOp.safeParse({ op: "setAttribute", nodeId: "fixture_node_1", attribute: "luck" })
+        .success,
+    ).toBe(false);
+  });
+
   it("rejects oversized build payloads", () => {
     const r = CalcMethods["build.load"].params.safeParse({
       format: "code",
