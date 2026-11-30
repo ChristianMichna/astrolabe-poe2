@@ -1322,6 +1322,11 @@ code {
   container-type: inline-size;
 }
 
+/* Positioned so it can take a z-index (sticky beside the detail card from 1100 px on). */
+.gear-doll {
+  position: relative;
+}
+
 .gear-doll__body,
 .gear-doll__extras {
   /* square cells that shrink with the panel: the configured columns, never larger than --gear-cell-max */
@@ -1517,6 +1522,20 @@ code {
   .gear-cell:not([data-dismissed]):hover .gear-cell__hover,
   .gear-cell:not([data-dismissed]):focus-within .gear-cell__hover {
     display: block;
+  }
+
+  /*
+   * The doll is a stacking context of its own (sticky beside the detail card), so a hover card
+   * would stay under the picked slot's card, which comes later in the page. While a cell that has
+   * a hover card is hovered or keyboard-focused, the whole doll rises to the hover-card layer: the
+   * hovered card is always on top. The picked cell has no card and keeps the focus after a click,
+   * so it never raises the doll (it would cover the sticky bars while the page scrolls).
+   */
+  .gear-doll:has(
+    .gear-cell:not([data-dismissed], [data-selected]):hover,
+    .gear-cell:not([data-dismissed], [data-selected]) .gear-cell__frame:focus-visible
+  ) {
+    z-index: var(--ef-z-hovercard);
   }
 }
 
