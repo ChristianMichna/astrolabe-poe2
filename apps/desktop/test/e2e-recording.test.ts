@@ -191,6 +191,75 @@ describe("buildRecording calc profiles", () => {
   });
 });
 
+describe("calc references of the gem task", () => {
+  const run = (cited: string): RunLike => ({
+    request: { dataReleaseId: "r" },
+    phase: "done",
+    results: {
+      "S5.target": {
+        type: "S5.target",
+        by: "server",
+        at: "1",
+        value: {
+          calcs: {
+            mapping: { status: "ok", calcId: "calc-a" },
+            pinnacle: { status: "ok", calcId: "calc-b" },
+          },
+        },
+      },
+      "S5.gems": {
+        type: "S5.gems",
+        by: "claude",
+        at: "2",
+        value: { ref: { calcId: cited, stat: "CombinedDPS" } },
+      },
+    },
+    interventions: [],
+  });
+
+  it("reads the target's measurements from its calcs", () => {
+    const recording = buildRecording(run("calc-b"));
+    expect(recording.calcProfiles).toEqual({ "calc-b": "pinnacle" });
+    expect(recording.calcProfilesAssumed).toBeUndefined();
+  });
+
+  it("gives a measurement the run does not hold the primary profile, and says so", () => {
+    const recording = buildRecording(run("calc-own"));
+    expect(recording.calcProfiles).toEqual({ "calc-own": "mapping" });
+    expect(recording.calcProfilesAssumed).toEqual(["calc-own"]);
+  });
+
+  it("moves such a reference to the skeleton measurement the gem task offers", () => {
+    const context = {
+      skeletonEvaluation: {
+        calcs: {
+          mapping: { status: "ok", calcId: "calc-skel" },
+          pinnacle: { status: "failed", error: { code: "x", message: "y" } },
+        },
+      },
+    };
+    const out = rebindCalcRefs({ ref: { calcId: "calc-own" } }, context, {
+      "calc-own": "mapping",
+    });
+    expect(out).toEqual({ ref: { calcId: "calc-skel" } });
+  });
+});
+
+describe("offered measurements in a nested context", () => {
+  it("takes the task's own list first, then a stage's or skeleton's", () => {
+    const context = {
+      stage: { calcs: { mapping: { status: "ok", calcId: "calc-stage" } } },
+      calcs: [{ profile: "mapping", calcId: "calc-top" }],
+    };
+    expect(rebindCalcRefs({ calcId: "calc-old" }, context, { "calc-old": "mapping" })).toEqual({
+      calcId: "calc-top",
+    });
+    expect(
+      rebindCalcRefs({ calcId: "calc-old" }, { stage: context.stage }, { "calc-old": "mapping" }),
+    ).toEqual({ calcId: "calc-stage" });
+  });
+});
+
 describe("retargetRecording", () => {
   const recorded: Recording = {
     format: "astrolabe-run-recording",

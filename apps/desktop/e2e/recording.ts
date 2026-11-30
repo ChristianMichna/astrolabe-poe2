@@ -22,6 +22,12 @@ export interface Recording {
   readonly answers: readonly RecordedAnswer[];
   /** Calc profile each calc id cited by an answer was measured with (see `rebindCalcRefs`). */
   readonly calcProfiles?: Readonly<Record<string, string>>;
+  /**
+   * Cited calc ids whose profile the run does not record (the planner measured them itself with
+   * calc_evaluate); they carry the primary profile of the target build, so a replay moves them to
+   * the measurement the task offers for it.
+   */
+  readonly calcProfilesAssumed?: readonly string[];
   /** What the player did in the app (variant choice, answers to questions, ...), in order. */
   readonly interventions: readonly Record<string, unknown>[];
 }
@@ -49,39 +55,83 @@ export function buildRecording(run: RunLike): Recording {
     .map((entry) => entry.intervention)
     // pausing is not part of a decision transcript
     .filter((i) => i["kind"] !== "pause" && i["kind"] !== "resume");
-  const calcProfiles = citedCalcProfiles(run, answers);
+  const { profiles: calcProfiles, assumed } = citedCalcProfiles(run, answers);
   return {
     format: RECORDING_FORMAT,
     version: 1,
     request: run.request,
     answers,
     calcProfiles,
+    ...(assumed.length === 0 ? {} : { calcProfilesAssumed: assumed }),
     interventions,
   };
 }
 
-/** Profile of every calc id the answers cite, read from the run's target build (S5.target). */
+/** Calc ids with their profile in a run result: `calcs: { profile: { calcId } }` or `[{ profile, calcId }]`. */
+function collectProfiles(value: unknown, into: Map<string, string>): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectProfiles(item, into);
+    return;
+  }
+  if (typeof value !== "object" || value === null) return;
+  const record = value as Record<string, unknown>;
+  if (typeof record["profile"] === "string" && typeof record["calcId"] === "string") {
+    into.set(record["calcId"], record["profile"]);
+  }
+  for (const [key, item] of Object.entries(record)) {
+    if (key === "calcs" && typeof item === "object" && item !== null && !Array.isArray(item)) {
+      for (const [profile, outcome] of Object.entries(item)) {
+        const id = (outcome as { calcId?: unknown } | null)?.calcId;
+        if (typeof id === "string") into.set(id, profile);
+      }
+    }
+    collectProfiles(item, into);
+  }
+}
+
+/**
+ * Profile of every calc id the answers cite, read from what the app measured in the run (the
+ * `calcs` of its own results: skeletons, target build, stages, gear). An answer may also cite a
+ * measurement the planner took itself with calc_evaluate (not part of the run), whose profile is
+ * unknown: it gets the target build's first profile and is listed in `assumed`.
+ */
 function citedCalcProfiles(
   run: RunLike,
   answers: readonly RecordedAnswer[],
-): Record<string, string> {
-  const target = run.results["S5.target"]?.value;
+): { profiles: Record<string, string>; assumed: string[] } {
   const byId = new Map<string, string>();
-  if (typeof target === "object" && target !== null) {
-    for (const [profile, outcome] of Object.entries(target)) {
-      const id = (outcome as { calcId?: unknown } | null)?.calcId;
-      if (typeof id === "string") byId.set(id, profile);
-    }
+  for (const result of Object.values(run.results)) {
+    if (result.by !== "claude") collectProfiles(result.value, byId);
   }
-  const out: Record<string, string> = {};
+  // The target build names its measurements as `calcs`, in older runs as the value itself.
+  const targetValue = run.results["S5.target"]?.value;
+  const targetCalcs =
+    typeof targetValue === "object" && targetValue !== null
+      ? ((targetValue as { calcs?: unknown }).calcs ?? targetValue)
+      : undefined;
+  const targetProfiles =
+    typeof targetCalcs === "object" && targetCalcs !== null && !Array.isArray(targetCalcs)
+      ? Object.entries(targetCalcs).flatMap(([profile, outcome]) => {
+          const id = (outcome as { calcId?: unknown } | null)?.calcId;
+          if (typeof id === "string") byId.set(id, profile);
+          return typeof id === "string" ? [profile] : [];
+        })
+      : [];
+  const primary = targetProfiles[0];
+  const profiles: Record<string, string> = {};
+  const assumed: string[] = [];
   for (const id of calcIdsIn(answers.map((a) => a.value))) {
     const profile = byId.get(id);
-    if (profile === undefined) {
-      throw new Error(`an answer cites ${id}, which is not a measurement of the target build`);
+    if (profile !== undefined) {
+      profiles[id] = profile;
+    } else if (primary !== undefined) {
+      profiles[id] = primary;
+      assumed.push(id);
+    } else {
+      throw new Error(`an answer cites ${id}, but the run has no measurement of the target build`);
     }
-    out[id] = profile;
   }
-  return out;
+  return { profiles, assumed };
 }
 
 const RELEASE_ID = /^poe2-(\d+(?:\.\d+){1,3})\+r(\d+)$/;
@@ -159,6 +209,43 @@ function replaceCalcIds(value: unknown, map: ReadonlyMap<string, string>): unkno
 }
 
 /**
+ * The measurements a task offers per calc profile: `calcs` anywhere in its context, as
+ * `[{ profile, calcId }]` or `{ profile: { status, calcId } }`. The first one found for a profile
+ * wins, so the task's own top-level list comes before nested ones (a stage, a skeleton).
+ */
+function offeredCalcs(context: unknown): Map<string, string> {
+  const offered = new Map<string, string>();
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    if (typeof value !== "object" || value === null) return;
+    for (const [key, item] of Object.entries(value)) {
+      if (key === "calcs" && Array.isArray(item)) {
+        for (const entry of item as { profile?: unknown; calcId?: unknown }[]) {
+          if (
+            typeof entry.profile === "string" &&
+            typeof entry.calcId === "string" &&
+            !offered.has(entry.profile)
+          ) {
+            offered.set(entry.profile, entry.calcId);
+          }
+        }
+      } else if (key === "calcs" && typeof item === "object" && item !== null) {
+        for (const [profile, outcome] of Object.entries(item)) {
+          const id = (outcome as { calcId?: unknown } | null)?.calcId;
+          if (typeof id === "string" && !offered.has(profile)) offered.set(profile, id);
+        }
+      }
+    }
+    for (const item of Object.values(value)) visit(item);
+  };
+  visit(context);
+  return offered;
+}
+
+/**
  * A calc id names one measurement of one build, so it differs in every run (the tree search and
  * the item choice give another build). A recorded answer that cites measurements is therefore
  * rebound: the recording says which calc profile each recorded id was measured with
@@ -172,14 +259,7 @@ export function rebindCalcRefs(
 ): unknown {
   const recorded = calcIdsIn(value);
   if (recorded.length === 0) return value;
-  const offered = new Map<string, string>();
-  if (Array.isArray(context?.["calcs"])) {
-    for (const entry of context["calcs"] as { profile?: unknown; calcId?: unknown }[]) {
-      if (typeof entry.profile === "string" && typeof entry.calcId === "string") {
-        offered.set(entry.profile, entry.calcId);
-      }
-    }
-  }
+  const offered = offeredCalcs(context);
   const map = new Map<string, string>();
   for (const id of recorded) {
     const profile = calcProfiles[id];
