@@ -24,6 +24,7 @@ on:
       - "config/agents/**"
       - "config/crafting/**"
       - "config/economy/**"
+      - "config/review/**"
       - "config/synergy/**"
       # the example guides the installer ships as example-guides/ (electron-builder.yml)
       - "examples/guides/**"
@@ -47,6 +48,7 @@ on:
       - "config/agents/**"
       - "config/crafting/**"
       - "config/economy/**"
+      - "config/review/**"
       - "config/synergy/**"
       # the example guides the installer ships as example-guides/ (electron-builder.yml)
       - "examples/guides/**"

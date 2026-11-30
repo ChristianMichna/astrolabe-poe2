@@ -25,6 +25,8 @@ export interface AppDirs {
   readonly craftConfigPath: string;
   /** Tolerances for measuring stored guides again after a Path of Building update (`config/calc/remeasure.json`). */
   readonly remeasureConfigPath: string;
+  /** Weights, guards and limits of the upgrade paths in the Build Review (`config/review/upgrades.json`). */
+  readonly reviewConfigPath: string;
   /** Synergy candidate search settings (`config/synergy/candidates.json`). */
   readonly synergyConfigPath: string;
   /** Thresholds of the S7 synergy measurement (`config/synergy/discovery.json`). */
@@ -76,6 +78,7 @@ export function resolveAppDirs(opts: {
     optimizerConfigPath: join(root, "config", "optimizer", "tree.json"),
     craftConfigPath: join(root, "config", "crafting", "sim.json"),
     remeasureConfigPath: join(root, "config", "calc", "remeasure.json"),
+    reviewConfigPath: join(root, "config", "review", "upgrades.json"),
     synergyConfigPath: join(root, "config", "synergy", "candidates.json"),
     synergyDiscoveryConfigPath: join(root, "config", "synergy", "discovery.json"),
     economyConfigPath: join(root, "config", "economy", "economy.json"),

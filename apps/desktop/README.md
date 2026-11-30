@@ -165,6 +165,8 @@ mit. Die App fragt nie den Spielserver.
 
 **Synergie-Kandidaten** (F-26, ADR-0008): Der Installer bringt `config/synergy` mit; `AppDirs.synergyConfigPath` zeigt auf `config/synergy/candidates.json`, und `startServices` reicht den Pfad als `synergyConfigPath` an den Server. Damit liefert `synergy_lookup` in der App Kandidaten aus `packages/synergy`, sofern das Daten-Release einen Mechanik-Index hat. Ist die Datei unlesbar oder ungültig, startet der Server nicht und die App zeigt den Fehler.
 
+**Upgrade-Pfade im Build-Review** (F-18): Der Installer bringt `config/review` mit; `AppDirs.reviewConfigPath` zeigt auf `config/review/upgrades.json`, `startServices` reicht den Pfad als `reviewConfigPath` an den Server. Damit bietet die Import-Seite „Find upgrades“ an. Ist die Datei unlesbar oder ungültig, startet der Server nicht und die App zeigt den Fehler.
+
 **Neu messen nach einem PoB-Update** (F-19): `AppDirs.remeasureConfigPath` zeigt auf `config/calc/remeasure.json` (liegt mit `config/calc` im Installer), `startServices` reicht den Pfad als `remeasureConfigPath` an den Server. Damit misst die Patch-Prüfung gespeicherte Guides neu, wenn nur Path of Building gewechselt hat, und markiert Abweichungen über der Toleranz als veraltet. Ist die Datei unlesbar oder ungültig, startet der Server nicht und die App zeigt den Fehler.
 
 **Synergie-Messung in S7** (F-26): `AppDirs.synergyDiscoveryConfigPath` zeigt auf `config/synergy/discovery.json`, `startServices` reicht ihn als `synergyDiscoveryConfigPath` an den Server. Damit misst S7 die Synergie-Kandidaten des Zielbuilds mit PoB; ohne die Option meldet S7, dass keine Synergie-Bibliothek geladen ist. Ist die Datei unlesbar oder ungültig, startet der Server nicht.
