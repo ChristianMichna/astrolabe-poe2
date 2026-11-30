@@ -1,0 +1,39 @@
+{
+  "id": "faq-pitfalls-bad",
+  "kind": "quality",
+  "description": "FAQ answers with generic warnings only.",
+  "section": "faq",
+  "content": [
+    {
+      "question": [
+        {
+          "type": "text",
+          "text": "I keep dying."
+        }
+      ],
+      "answer": [
+        {
+          "type": "text",
+          "text": "Make sure your resistances are capped and you have enough life. Dodge the big attacks."
+        }
+      ]
+    },
+    {
+      "question": [
+        {
+          "type": "text",
+          "text": "I cannot equip a gem."
+        }
+      ],
+      "answer": [
+        {
+          "type": "text",
+          "text": "Get more attributes from gear or the tree."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "build-pitfalls": false
+  }
+}

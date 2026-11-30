@@ -20,7 +20,7 @@ Critic nähert es an durch:
    (`INDEPENDENT_REVIEW` in `packages/agents/src/prompts.ts`).
 2. **Referenzsammlung:** `reference-patterns.md`, Aufbau- und Schreibmuster
    von Maxroll und weiteren Guides in eigenen Worten, ohne Spielfakten.
-3. **Kalibrierte Rubrik:** `config/agents/guide-rubric.json` (`guide-rubric-2`)
+3. **Kalibrierte Rubrik:** `config/agents/guide-rubric.json` (`guide-rubric-3`)
    mit Gut/Schlecht-Beispielen je Frage; die Beispiele gehen mit jeder
    Prüfaufgabe an das Modell.
 4. **Layout-Durchgang:** `layout-checklist.md` auf Screenshots bei 1920, 2560
@@ -38,6 +38,7 @@ Critic nähert es an durch:
 | Mengen in Worten ohne PoB-Messung | `S10.critic` (`unbacked-quantity`); Ziffern fängt weiter der Zahlen-Linter |
 | Generische Texte | `S10.critic` (`generic`), Fragen `summary-specific`, `stage-specific`, `playstyle-specific`, `atlas-build-specific` |
 | Endgame- und Aspirational-Tiefe | Fragen `gear-upgrade-path`, `gear-aspirational`, `atlas-build-specific`; Spec-Eintrag `endgame-first` |
+| Veteranen-Tiefe: keine Grundlagen, Warum und Konkretes, Nischenprobleme | Fragen `stage-veteran`, `mechanics-gem-why`, `build-pitfalls`, `playstyle-veteran`; Spec-Einträge `audience`, `why-and-what`, `build-pitfalls` |
 | Layout und Bedienung | `layout-checklist.md` (nur Entwicklung, nicht im Lauf) |
 
 Die Problemart steht im G8-Befund vor der Meldung, z. B.

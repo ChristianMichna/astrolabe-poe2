@@ -1,12 +1,37 @@
 {
-  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026); counts live in guide-rubric.json, never here.",
-  "version": "guide-spec-2",
+  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here.",
+  "version": "guide-spec-3",
   "items": [
     {
       "id": "depth",
       "title": "Depth of a good community guide",
       "appliesTo": ["S9.*", "S10.quality-*"],
-      "text": "The guide is held to the level of detail of the best community build guides: it explains, in order, what to do, when and why, so a player can follow it without outside research. A statement that would fit any build (for example 'get resistances', 'use good gear') is not enough; say which, where it comes from and what it replaces."
+      "text": "The guide is held to the level of detail of the best community build guides: every section explains what to do, when and why for this build, deep enough that a veteran can play it without outside research. A statement that would fit any build (for example 'get resistances', 'use good gear') is not enough; say which, where it comes from, what it replaces and why."
+    },
+    {
+      "id": "audience",
+      "title": "Written for veterans",
+      "appliesTo": ["S9.*", "S6.notes", "S10.quality-*"],
+      "text": "The readers are veterans with many years of Path of Exile experience who want to know how to play this one build: what to equip, what to allocate and what is unusual about it. They already know the general game: how passive trees, supports, resistances, flasks, charms, crafting currencies and waystones work. Never explain general mechanics and never give advice that holds for every build, such as taking the nodes in the order of the table, adding supports when the stage names them, capping resistances, using flasks or upgrading gear when you can. Spend every sentence on what is specific to this build: what it does differently from similar builds, why each choice beat the obvious alternative, and where the build is fragile."
+    },
+    {
+      "id": "why-and-what",
+      "title": "Every instruction with its reason and its specifics",
+      "appliesTo": ["S9.*", "S6.notes", "S10.quality-*"],
+      "text": "An instruction without its reason and its specifics is incomplete. 'Use <Skill> from the first pack on' must say which supports it runs with, what each support changes for this skill, why it is used that early and what it replaces. Every gem, support, passive and item recommendation names the effect it has on this build (by catalog entity), the alternative a veteran would expect and why this guide does not take it, and the measured effect by calculation reference wherever one exists. Prefer one precise, reasoned paragraph over several vague sentences."
+    },
+    {
+      "id": "build-pitfalls",
+      "title": "Niche problems of this build and how to solve them",
+      "appliesTo": [
+        "S9.summary",
+        "S9.mechanics",
+        "S9.stage-*",
+        "S9.slot-*",
+        "S9.faq",
+        "S10.quality-*"
+      ],
+      "text": "Find and explain the niche problems of this exact build that even an experienced player runs into, the things a good guide warns about before they hurt: an attribute requirement of a gem or item that the tree and gear barely meet in some stage, spirit or mana that runs short, a resistance or defence gap at a given stage, two items or gems that conflict, a mechanic the calculation does not show. Look for them in the calculation results of every stage (attributes against requirements, spirit, mana, resistances, defences). For each one say when it appears, how the player notices it and how to alleviate it: which node, item line, gem level or swap fixes it and what that costs."
     },
     {
       "id": "endgame-first",
@@ -58,7 +83,8 @@
         "mechanics-defences",
         "mechanics-gem-setups",
         "mechanics-reasons",
-        "mechanics-catalog"
+        "mechanics-catalog",
+        "mechanics-gem-why"
       ]
     },
     {
@@ -74,7 +100,8 @@
         "playstyle-tips",
         "playstyle-mistakes",
         "playstyle-followable",
-        "playstyle-specific"
+        "playstyle-specific",
+        "playstyle-veteran"
       ]
     },
     {
@@ -102,7 +129,7 @@
       "title": "Troubleshooting",
       "appliesTo": ["S9.faq"],
       "text": "Answer real problems of this build with steps the player can take.",
-      "rubric": ["faq-count", "faq-answer-words", "faq-actionable"]
+      "rubric": ["faq-count", "faq-answer-words", "faq-actionable", "build-pitfalls"]
     },
     {
       "id": "stage",
@@ -115,7 +142,8 @@
         "stage-checklist",
         "stage-gear-notes",
         "stage-concrete",
-        "stage-specific"
+        "stage-specific",
+        "stage-veteran"
       ]
     },
     {

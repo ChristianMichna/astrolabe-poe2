@@ -1,0 +1,42 @@
+{
+  "id": "mechanics-supports-bad",
+  "kind": "quality",
+  "description": "Gem setups that only list supports.",
+  "section": "mechanics",
+  "content": {
+    "explanation": [
+      {
+        "type": "text",
+        "text": "The main skill uses five supports that increase its damage and a second skill for utility. Link them as soon as you can."
+      }
+    ],
+    "interactions": [
+      [
+        {
+          "type": "text",
+          "text": "The supports make the main skill stronger."
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "The curse makes enemies take more damage."
+        }
+      ]
+    ],
+    "gemSetups": [
+      {
+        "gem": "<MainSkill>",
+        "notes": [
+          {
+            "type": "text",
+            "text": "Use <SupportA>, <SupportB>, <SupportC>, <SupportD> and <SupportE>."
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "mechanics-gem-why": false
+  }
+}

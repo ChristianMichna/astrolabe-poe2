@@ -1,7 +1,7 @@
 # Referenzmuster guter Build-Guides
 
 Stand: 28.11.2026. Grundlage des Guide-Critics (`docs/guide-critic/README.md`)
-und der Rubrik `config/agents/guide-rubric.json` (Version `guide-rubric-2`).
+und der Rubrik `config/agents/guide-rubric.json` (Version `guide-rubric-3`).
 
 **Was hier steht:** Aufbau- und Schreibmuster starker Community-Guides, in
 eigenen Worten zusammengefasst. **Was hier nicht steht:** kein kopierter Text,
@@ -65,6 +65,26 @@ Gelesen am 28.11.2026:
   den Signalen des Kampfs.
 - **FAQ nach Symptomen** („ich sterbe an …", „zu langsam") mit Schritten.
 - **Ehrliche Schwächen**, die an Inhalte oder Situationen gebunden sind.
+
+## 2a. Zielgruppe: Veteranen (Christian, 29.11.2026)
+
+Astrolabe schreibt für Spieler mit vielen Jahren PoE-Erfahrung. Sie wollen
+wissen, wie man genau diesen Build spielt, nicht wie das Spiel funktioniert.
+
+- **Keine Grundlagen:** Sätze wie „Knoten in der Reihenfolge der Tabelle
+  nehmen", „Supports erst in der Stufe verlinken, die sie nennt" oder
+  „Resistenzen cappen" gelten für jeden Build und sind für Veteranen wertlos.
+- **Warum und Konkretes:** „Nutze <Skill> ab dem ersten Pack" ist erst
+  vollständig mit den Supports, dem, was jeder davon an <Skill> ändert, dem
+  Grund für den Zeitpunkt, der naheliegenden Alternative und dem gemessenen
+  Effekt.
+- **Nischenprobleme:** knappe Attribute in einer Stufe, Spirit oder Mana,
+  Abwehrlücken, Konflikte zwischen Items oder Gems, Mechaniken, die PoB nicht
+  zeigt, jeweils mit Zeitpunkt, Symptom und Abhilfe.
+
+Spec-Einträge `audience`, `why-and-what`, `build-pitfalls` (`guide-spec-3`),
+Rubrikfragen `stage-veteran`, `mechanics-gem-why`, `build-pitfalls`,
+`playstyle-veteran` (`guide-rubric-3`).
 
 ## 3. Was schwache Guides falsch machen
 
