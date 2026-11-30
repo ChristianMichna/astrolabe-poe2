@@ -179,6 +179,51 @@ describe("S10 gates", () => {
     ]);
   });
 
+  it("points into the items of the next upgrades list, with the slots that change along", () => {
+    const tier = draft().gear.tiers[0];
+    const withNext = draft({
+      gear: {
+        tiers: [
+          {
+            ...tier,
+            nextUpgrades: {
+              status: "ok",
+              calcProfile: "mapping",
+              metrics: ["CombinedDPS"],
+              entries: [
+                {
+                  slot: "Weapon 1",
+                  candidate: {
+                    kind: "item",
+                    fromTier: "mid",
+                    item: {
+                      kind: "crafted",
+                      baseItemId: "NB",
+                      mods: [{ modId: "NM" }],
+                      socketables: [],
+                    },
+                    with: [
+                      { slot: "Weapon 2", item: { kind: "unique", uniqueId: "NU" } },
+                      { slot: "Ring 2" },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const at = draftEntities(withNext)
+      .filter((e) => e.path.includes("/nextUpgrades/"))
+      .map((e) => [e.path, e.ref.id]);
+    expect(at).toEqual([
+      ["/gear/tiers/0/nextUpgrades/entries/0/candidate/item/baseItemId", "NB"],
+      ["/gear/tiers/0/nextUpgrades/entries/0/candidate/item/mods/0/modId", "NM"],
+      ["/gear/tiers/0/nextUpgrades/entries/0/candidate/with/0/item/uniqueId", "NU"],
+    ]);
+  });
+
   it("covers research findings and the catalog sources of measured values", () => {
     const withResearch = draft({
       research: [

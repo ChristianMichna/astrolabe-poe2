@@ -443,6 +443,22 @@ export function draftEntities(draft: GuideDraft): Found[] {
       }
     }),
   );
+  // The "what to improve next" list (S7) names items of other tiers; G1 checks them where they
+  // stand too, so a guide changed after S7 cannot carry an unknown id there.
+  draft.gear.tiers.forEach((t, i) => {
+    if (t.nextUpgrades?.status !== "ok") return;
+    t.nextUpgrades.entries.forEach((e, k) => {
+      const base = `/gear/tiers/${i}/nextUpgrades/entries/${k}/candidate`;
+      const items = [
+        { at: "/item", item: e.candidate.item },
+        ...e.candidate.with.map((w, m) => ({ at: `/with/${m}/item`, item: w.item })),
+      ];
+      for (const { at, item } of items) {
+        if (item === undefined) continue;
+        for (const x of itemEntities(item)) out.push({ path: `${base}${at}${x.path}`, ref: x.ref });
+      }
+    });
+  });
   draft.crafting.forEach((c, i) => {
     const base = `/crafting/${i}`;
     out.push(
