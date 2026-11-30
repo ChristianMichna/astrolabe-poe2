@@ -11,8 +11,10 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
 - `boneshatter.json`: Boneshatter-Build (Warrior, Titan) auf derselben Daten-Release r19, ebenso erzeugt.
 - `ice-nova.json` (Ice Nova, Sorceress) und `skeletal-storm-mage.json` (Skeletal Storm Mage, Witch):
   die tiefen Guides der Veteranen-Runde auf Daten-Release poe2-0.5.5.10+r15 (Stand 30.11.2026), mit gemessenen Support-Ersatzfällen,
-  Unique-gegen-Rare-Vergleichen, Mana-Bilanz und Uber-Messung; Lauf, Critic und Qualitätsurteile komplett grün. Sie liegen noch auf r15
-  und werden von der App nach der Patch-Prüfung mit dem laufenden Katalog gezeigt (siehe Hinweis „Older game data“ unten).
+  Unique-gegen-Rare-Vergleichen, Mana-Bilanz und Uber-Messung; Lauf, Critic und Qualitätsurteile komplett grün. Sie liegen noch auf r15:
+  Der Installer bringt nur das neueste Release mit. Die App lädt die Releases r16 bis r18 beim ersten Daten-Sync nach (Netz nötig, einige
+  Minuten) und prüft die Guides dann gegen r19. Gemessen (30.11.2026, Kette r15 bis r19): beide Urteile „unaffected“. Bis dahin oder offline
+  stehen beide unter „Earlier versions and older game data“, danach in der Hauptliste mit Namen und Baum.
 - Die Dateien `boneshatter.json` und `lightning-arrow.json` tragen die `guideId` der früheren Beispiel-Guides; die App ersetzt damit die alten Fassungen,
   statt einen zweiten Guide danebenzulegen.
 - Jede Datei ist ein echter Guide mit den gespeicherten PoB-Ergebnissen, auf die seine Zahlen
