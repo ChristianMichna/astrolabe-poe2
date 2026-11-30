@@ -171,6 +171,24 @@ describe("CalcPool with the fake worker", () => {
     );
   });
 
+  it("applies setAttribute to attribute passives only and keeps the state deterministic", async () => {
+    const { pool } = await fakePool();
+    const { handle } = await pool.request("build.load", { format: "xml", payload: XML });
+    const op = (nodeId: string) =>
+      ({ op: "setAttribute", nodeId: PassiveNodeId.parse(nodeId), attribute: "int" }) as const;
+    const a = await pool.request("build.applyPatch", { handle, ops: [op("fake_attribute_1")] });
+    const b = await pool.request("build.applyPatch", { handle, ops: [op("fake_attribute_1")] });
+    const sa = await pool.request("calc.stats", { handle: a.handle, profile: "as-saved" });
+    const sb = await pool.request("calc.stats", { handle: b.handle, profile: "as-saved" });
+    expect(sa.inputHash).toBe(sb.inputHash);
+    const base = await pool.request("calc.stats", { handle, profile: "as-saved" });
+    expect(sa.inputHash).not.toBe(base.inputHash);
+    await expectKind(
+      pool.request("build.applyPatch", { handle, ops: [op("fake_plain_1")] }),
+      "invalid_params",
+    );
+  });
+
   it("passes overrides on to the base and candidate calculations", async () => {
     const { pool } = await fakePool({}, { size: 2 });
     const { handle } = await pool.request("build.load", { format: "xml", payload: XML });

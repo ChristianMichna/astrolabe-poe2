@@ -44,6 +44,23 @@ die das Ziel-Level erlaubt (höchstens `maxGemLevel`), sonst `G3`
 (`gemLevelFindings`). Attribut-Anforderungen prüft S5 nicht (gemessen wird auf
 leerem Baum ohne Gear); Tree und Gear erfüllen sie später, G3 prüft jede Stufe.
 
+Attribut-Wahl (F-08, `attribute-choice.ts`): Die Baumsuche zählt jedes „+N to any
+Attribute“-Passive als Stärke (PoBs Standard), ein Intelligenz-Build bliebe in den
+Kampagnenstufen dauerhaft unter `ReqInt` (G3 `attribute_requirement_unmet`). Deshalb
+setzen die Jobs `S5.tree` und `S6.stages` nach der Suche `AllocatedNode.attribute`
+(contracts 0.45.0) ohne KI: PoB misst den unveränderten Zustand, jeder Knoten ohne
+Wahl (größte Punktzahl zuerst) geht an das Attribut mit dem größten offenen Defizit
+(`Req…` minus Summe, die Knoten ohne Wahl zuvor aus der Stärke herausgerechnet);
+ist nichts mehr offen, an das mit der höchsten Anforderung; gibt es keine
+Anforderung, bleibt der Knoten ohne Wahl. Danach rechnet PoB den Zustand in allen
+Profilen neu, so dass Stufenrechnungen, Gates und Exporte die Wahl sehen. Spätere
+Stufen behalten die Wahl der Stufe davor. Welche Knoten Attribut-Passives sind und
+wie viel sie geben, steht im Katalog (Knotenart und Statzeile, Muster in
+`attributeNodes` von `config/agents/stages.json`), nie als Konstante im Code.
+Gespeicherte Ergebnisse ohne Wahl bleiben gültig, ohne den Block `attributeNodes`
+bleibt es beim Standard. Die Zielstufe (S5) und die Endstufe von S6 werden je für
+sich gewählt; sie können sich im Einzelfall unterscheiden.
+
 S3-Grenzen: Das Skelett trägt nur die Platzhalter-Waffe, und eine unvollständige
 Optimierung wird nur geloggt.
 

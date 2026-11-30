@@ -58,6 +58,18 @@ const handlers = {
     if (p.ops.some((o) => o.op === "setLevel" && o.level > 100)) {
       return rpcError(id, "invalid_params", "Level above maximum", "op 1 (setLevel)");
     }
+    // like PoB: an attribute choice is only valid for an attribute passive (fixture id prefix)
+    const badAttribute = p.ops.findIndex(
+      (o) => o.op === "setAttribute" && !String(o.nodeId).startsWith("fake_attribute"),
+    );
+    if (badAttribute >= 0) {
+      return rpcError(
+        id,
+        "invalid_params",
+        "Passive node is not an attribute passive",
+        `op ${badAttribute + 1} (setAttribute)`,
+      );
+    }
     const handle = `w${next++}`;
     states.set(handle, `${xml}<!--${JSON.stringify(p.ops)}-->`);
     return { handle, warnings: [] };

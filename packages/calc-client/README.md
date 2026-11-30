@@ -24,6 +24,10 @@ const { handle } = await pool.request("build.applyPatch", { handle: base, ops })
   kürzesten Pfad, dabei können Zwischenknoten entstehen, die nicht in `to`
   stehen. Wer den Baum exakt prüfen will, exportiert den neuen Zustand
   (`build.export`) und gleicht ihn mit `to` ab.
+- Attribut-Wahl (`AllocatedNode.attribute`, contracts 0.45.0): nach den
+  Passive-Ops folgt je Knoten mit geänderter Wahl eine `setAttribute`-Op. Ohne
+  Wahl gilt PoBs Standard (`str`); nach einer Neu-Vergabe werden alle Wahlen
+  abseits des Standards erneut gesetzt. Zustände ohne das Feld erzeugen keine Op.
 - `SkillSetup.role` und `weaponSet` für Skills: `role` trägt keine Op (ändert
   sich nur sie, entsteht keine Op); `weaponSet` an Skills kennt PoB nicht und
   scheitert mit `PatchPlanError`.

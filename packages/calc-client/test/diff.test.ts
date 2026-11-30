@@ -34,6 +34,49 @@ describe("diffBuildState", () => {
     expect(diffBuildState(base, structuredClone(base))).toEqual([]);
   });
 
+  it("plans attribute choices after the allocations and only where they differ", () => {
+    const withChoice = (attribute?: "int"): BuildState =>
+      edit({
+        tree: {
+          allocated: [
+            { nodeId: "1", ...(attribute ? { attribute } : {}) },
+            { nodeId: "2" },
+            { nodeId: "3", weaponSet: 1 },
+            { nodeId: "4", attribute: "int" },
+          ],
+          ascendancy: ["9"],
+        },
+      });
+    // new node with a choice: allocate, then set it; "2" has none and is not mentioned
+    expect(diffBuildState(base, withChoice())).toEqual([
+      { op: "allocateNodes", nodeIds: ["4"] },
+      { op: "setAttribute", nodeId: "4", attribute: "int" },
+    ]);
+    // same states again: nothing; a changed choice on a kept node: one op
+    expect(diffBuildState(withChoice(), withChoice())).toEqual([]);
+    expect(diffBuildState(withChoice(), withChoice("int"))).toEqual([
+      { op: "setAttribute", nodeId: "1", attribute: "int" },
+    ]);
+    // a choice taken back goes to the default explicitly
+    expect(diffBuildState(withChoice("int"), withChoice())).toEqual([
+      { op: "setAttribute", nodeId: "1", attribute: "str" },
+    ]);
+    // states without any choice (stored before 0.45.0) give no attribute ops
+    expect(diffBuildState(base, edit({ level: 51 }))).toEqual([{ op: "setLevel", level: 51 }]);
+  });
+
+  it("sets every choice off the default again after a resync", () => {
+    const chosen = edit({
+      tree: {
+        allocated: [{ nodeId: "1", attribute: "dex" }, { nodeId: "2" }],
+        ascendancy: ["9"],
+      },
+    });
+    const ops = diffBuildState(chosen, edit({ ...chosen, classId: "other-class" }));
+    expect(ops).toContainEqual({ op: "setAttribute", nodeId: "1", attribute: "dex" });
+    expect(ops.some((o) => o.op === "setAttribute" && o.nodeId === "2")).toBe(false);
+  });
+
   it("plans level, class and ascendancy changes first", () => {
     const ops = diffBuildState(
       base,

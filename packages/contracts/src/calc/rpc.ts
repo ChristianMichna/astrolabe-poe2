@@ -8,6 +8,7 @@ import {
   PobVersion,
   Sha256,
 } from "../common/version.js";
+import { NodeAttribute } from "../build/state.js";
 import { CalcResult, StatMap, UnsupportedMod } from "./result.js";
 
 /*
@@ -59,6 +60,12 @@ export const PatchOp = z.discriminatedUnion("op", [
     op: z.literal("allocateNodes"),
     nodeIds: z.array(PassiveNodeId).min(1),
     weaponSet: WeaponSet.optional(),
+  }),
+  z.object({
+    op: z.literal("setAttribute"),
+    /** An allocated attribute passive ("+5 to any Attribute"); the worker refuses any other node. */
+    nodeId: PassiveNodeId,
+    attribute: NodeAttribute,
   }),
   z.object({ op: z.literal("deallocateNodes"), nodeIds: z.array(PassiveNodeId).min(1) }),
   z.object({

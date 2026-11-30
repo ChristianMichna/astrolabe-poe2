@@ -2,6 +2,7 @@ import { PatchOp } from "@astrolabe/contracts";
 import type {
   BuildState,
   EquippedItem,
+  NodeAttribute,
   ItemSpec,
   PassiveNodeId,
   SkillSetup,
@@ -87,6 +88,37 @@ function treeOps(from: BuildState, to: BuildState, resync: boolean): PatchOp[] {
         ? { op: "allocateNodes", nodeIds }
         : { op: "allocateNodes", nodeIds, weaponSet: set },
     );
+  }
+  ops.push(...attributeOps(from, to, full));
+  return ops;
+}
+
+/**
+ * The attribute a node of a state counts as: its choice, else Path of Building's default for a
+ * newly allocated attribute passive (Strength).
+ */
+const DEFAULT_ATTRIBUTE: NodeAttribute = "str";
+
+/**
+ * `setAttribute` ops for the attribute choices of `to`, after the allocation ops. A node that the
+ * allocation ops (re)allocate starts at the default; a node that stays allocated keeps its earlier
+ * choice. Without a resync only differences from the old state are patched. With one, the worker
+ * leaves still allocated nodes alone while deallocation resets the choice of what hung on the
+ * removed nodes, so every choice off the default is set again (setting the same choice is a no-op
+ * in PoB) and so is every node that had one and now wants the default.
+ */
+function attributeOps(from: BuildState, to: BuildState, resync: boolean): PatchOp[] {
+  const before = new Map(
+    from.tree.allocated.map((n) => [n.nodeId, n.attribute ?? DEFAULT_ATTRIBUTE] as const),
+  );
+  const ops: PatchOp[] = [];
+  for (const n of to.tree.allocated) {
+    const wanted = n.attribute ?? DEFAULT_ATTRIBUTE;
+    const had = before.get(n.nodeId) ?? DEFAULT_ATTRIBUTE;
+    const needed = resync
+      ? wanted !== DEFAULT_ATTRIBUTE || had !== DEFAULT_ATTRIBUTE
+      : wanted !== had;
+    if (needed) ops.push({ op: "setAttribute", nodeId: n.nodeId, attribute: wanted });
   }
   return ops;
 }

@@ -20,9 +20,18 @@ import {
 /** Weapon set index as used by PoB and the .build format; meaning and range are checked by PoB. */
 export const WeaponSet = z.int().nonnegative();
 
+/** The three attributes a "+5 to any Attribute" passive can be set to (ids as in `config/agents/stages.json`). */
+export const NodeAttribute = z.enum(["str", "dex", "int"]);
+export type NodeAttribute = z.infer<typeof NodeAttribute>;
+
 export const AllocatedNode = z.object({
   nodeId: PassiveNodeId,
   weaponSet: WeaponSet.default(0),
+  /**
+   * The choice of an attribute passive ("+5 to any Attribute"); ignored for other nodes. Absent =
+   * Path of Building's default for a newly allocated attribute node (Strength).
+   */
+  attribute: NodeAttribute.optional(),
 });
 export type AllocatedNode = z.infer<typeof AllocatedNode>;
 

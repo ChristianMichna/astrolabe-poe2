@@ -101,6 +101,34 @@
             "properties": {
               "op": {
                 "type": "string",
+                "const": "setAttribute"
+              },
+              "nodeId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "description": "Passive skill id – internal game id from the data release"
+              },
+              "attribute": {
+                "type": "string",
+                "enum": [
+                  "str",
+                  "dex",
+                  "int"
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "nodeId",
+              "attribute"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
                 "const": "deallocateNodes"
               },
               "nodeIds": {
