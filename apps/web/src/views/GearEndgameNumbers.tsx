@@ -24,6 +24,10 @@ export function GearEndgameNumbers({ tier, view }: { tier: Tier; view: GuideView
       {GUIDE_STATS.endgameGearProfiles.map((extra) => {
         const outcome = tier.calcs[extra.profile];
         const m: Measurement | undefined = outcome?.status === "ok" ? { outcome } : undefined;
+        const shown =
+          m === undefined
+            ? []
+            : shownStats(m, view).map((s) => ({ ...s, state: statState(s.stat, m, view) }));
         return (
           <Panel
             key={extra.profile}
@@ -41,13 +45,13 @@ export function GearEndgameNumbers({ tier, view }: { tier: Tier; view: GuideView
               </p>
             ) : null}
             {m === undefined ? null : (
-              <StatGrid compact states={shownStats(m, view).map((s) => statState(s.stat, m, view))}>
-                {shownStats(m, view).map((s) => (
+              <StatGrid compact states={shown.map((s) => s.state)}>
+                {shown.map((s) => (
                   <StatValue
                     key={s.stat}
                     label={s.label}
                     {...(s.emphasis === true ? { emphasis: true } : {})}
-                    state={statState(s.stat, m, view)}
+                    state={s.state}
                   />
                 ))}
               </StatGrid>
