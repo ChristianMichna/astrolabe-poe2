@@ -198,16 +198,11 @@ describe("ImportUpgrades", () => {
         ? Promise.reject(new TypeError("Failed to fetch"))
         : json({ jobId: "job-1", status: "done", view });
     });
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      render(<ImportUpgrades code="fixture-code" />);
-      fireEvent.click(screen.getByRole("button", { name: "Find upgrades" }));
-      expect(await screen.findByRole("region", { name: "Upgrade path" })).toBeTruthy();
-      expect(asked).toBe(2);
-      expect(screen.queryByText("The upgrade review failed")).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    render(<ImportUpgrades code="fixture-code" pollIntervalMs={1} />);
+    fireEvent.click(screen.getByRole("button", { name: "Find upgrades" }));
+    expect(await screen.findByRole("region", { name: "Upgrade path" })).toBeTruthy();
+    expect(asked).toBe(2);
+    expect(screen.queryByText("The upgrade review failed")).toBeNull();
   });
 
   it("says why a review failed and offers to try again", async () => {

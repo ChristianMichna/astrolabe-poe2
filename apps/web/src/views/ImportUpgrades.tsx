@@ -73,18 +73,25 @@ function passing(error: unknown): boolean {
 }
 
 /** The state of a running review; a few passing failures in a row are waited out. */
-async function stateOf(jobId: string, signal: AbortSignal): Promise<PobUpgradeJob> {
+async function stateOf(jobId: string, signal: AbortSignal, pollMs: number): Promise<PobUpgradeJob> {
   for (let failures = 0; ; failures += 1) {
     try {
       return await upgradeReviewState(jobId, signal);
     } catch (error) {
       if (signal.aborted || !passing(error) || failures + 1 >= MAX_POLL_FAILURES) throw error;
-      await wait(POLL_INTERVAL_MS, signal);
+      await wait(pollMs, signal);
     }
   }
 }
 
-export function ImportUpgrades({ code }: { code: string }) {
+export function ImportUpgrades({
+  code,
+  pollIntervalMs = POLL_INTERVAL_MS,
+}: {
+  code: string;
+  /** How often to ask for the state of a running review (tests make it short). */
+  pollIntervalMs?: number;
+}) {
   const [review, setReview] = useState<Review>({ status: "idle" });
   const latest = useRef<AbortController | undefined>(undefined);
   // Leaving the page stops asking; the server's review ends with the next one started.
@@ -109,8 +116,8 @@ export function ImportUpgrades({ code }: { code: string }) {
       let job = await startUpgradeReview(code, signal);
       while (job.status === "running") {
         if (!signal.aborted) setReview({ status: "running", job });
-        await wait(POLL_INTERVAL_MS, signal);
-        job = await stateOf(job.jobId, signal);
+        await wait(pollIntervalMs, signal);
+        job = await stateOf(job.jobId, signal, pollIntervalMs);
       }
       if (signal.aborted) return;
       setReview(
