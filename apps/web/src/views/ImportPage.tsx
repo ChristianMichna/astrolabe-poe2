@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CalcResult, PobImportView } from "@astrolabe/contracts/calc";
 import { Button, Callout, Panel, StatGrid, StatValue } from "@astrolabe/ui";
 import { importPobCode } from "../api/pob-import";
@@ -42,6 +42,8 @@ function ImportForm() {
   const [imported, setImported] = useState<Imported>({ status: "idle" });
   // Only the newest request may set the answer.
   const latest = useRef<AbortController | undefined>(undefined);
+  // Leaving the page ends the request instead of leaving the calculation unanswered.
+  useEffect(() => () => latest.current?.abort(), []);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -77,7 +79,13 @@ function ImportForm() {
           spellCheck={false}
           autoComplete="off"
           placeholder="Paste the code from Path of Building's Import/Export tab"
-          onChange={(event) => setCode(event.target.value)}
+          aria-invalid={imported.status === "error"}
+          aria-describedby={imported.status === "error" ? "import-error" : undefined}
+          onChange={(event) => {
+            setCode(event.target.value);
+            // A result belongs to the code it was calculated from.
+            if (imported.status === "ready") setImported({ status: "idle" });
+          }}
         />
         <div>
           <Button type="submit" disabled={code.trim() === "" || imported.status === "running"}>
@@ -85,13 +93,20 @@ function ImportForm() {
           </Button>
         </div>
       </form>
-      <div role="status" aria-live="polite">
-        {imported.status === "error" ? (
-          <Callout tone="danger" title="This build could not be imported">
+      <p className="catalog__note" role="status">
+        {imported.status === "running"
+          ? "Calculating the build …"
+          : imported.status === "ready"
+            ? "The build is calculated."
+            : ""}
+      </p>
+      {imported.status === "error" ? (
+        <div id="import-error">
+          <Callout live tone="danger" title="This build could not be imported">
             {imported.message}
           </Callout>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {imported.status === "ready" ? <ImportedBuild view={imported.view} /> : null}
     </>
   );
@@ -107,8 +122,8 @@ function ImportedBuild({ view }: { view: PobImportView }) {
       {view.loadWarnings.length === 0 ? null : (
         <Callout tone="warning" title="Path of Building noticed problems while loading the build">
           <ul className="import-result__list">
-            {view.loadWarnings.map((w) => (
-              <li key={w}>{w}</li>
+            {view.loadWarnings.map((w, i) => (
+              <li key={`${i}:${w}`}>{w}</li>
             ))}
           </ul>
         </Callout>
@@ -146,8 +161,8 @@ function ProfileNumbers({ profile, result }: { profile: string; result: CalcResu
       {result.warnings.length === 0 ? null : (
         <Callout tone="warning" title="Notices from Path of Building">
           <ul className="import-result__list">
-            {result.warnings.map((w) => (
-              <li key={w}>{w}</li>
+            {result.warnings.map((w, i) => (
+              <li key={`${i}:${w}`}>{w}</li>
             ))}
           </ul>
         </Callout>
@@ -156,8 +171,8 @@ function ProfileNumbers({ profile, result }: { profile: string; result: CalcResu
         <Callout tone="info" title="Lines the numbers leave out">
           Path of Building does not calculate these lines, so the numbers above ignore them.
           <ul className="import-result__list">
-            {result.unsupportedMods.map((line) => (
-              <li key={line}>{line}</li>
+            {result.unsupportedMods.map((line, i) => (
+              <li key={`${i}:${line}`}>{line}</li>
             ))}
           </ul>
         </Callout>

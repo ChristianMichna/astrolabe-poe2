@@ -98,6 +98,36 @@ describe("import page", () => {
     expect(screen.getByText("Profile pinnacle could not be calculated")).toBeTruthy();
     expect(screen.getByText("Fixture calc failure")).toBeTruthy();
     expect(screen.getByText(/Path of Building v0.0.1-test · game data poe2-0.0\+r1/)).toBeTruthy();
+    // The engine's numbers are shown with their value.
+    expect(screen.getAllByText(/1,234/).length).toBeGreaterThan(0);
+  });
+
+  it("drops the result when the code is changed", async () => {
+    vi.stubGlobal("fetch", () => json(view));
+    render(<ImportPage />);
+    await paste("fixture-code");
+    await waitFor(() => expect(screen.getByText("Numbers · mapping")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Path of Building code"), {
+      target: { value: "another-code" },
+    });
+    expect(screen.queryByText("Numbers · mapping")).toBeNull();
+  });
+
+  it("says a missing number is uncalibrated, never 0", async () => {
+    const missing = {
+      ...view,
+      profiles: [
+        {
+          profile: "mapping",
+          outcome: { status: "ok", result: result("mapping", { stats: {} }) },
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", () => json(missing));
+    render(<ImportPage />);
+    await paste("fixture-code");
+    await waitFor(() => expect(screen.getByText("Numbers · mapping")).toBeTruthy());
+    expect(screen.getAllByText(/uncalibrated/i).length).toBeGreaterThan(0);
   });
 
   it("shows PoB's reason when it cannot load the code", async () => {
