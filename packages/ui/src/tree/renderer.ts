@@ -1,3 +1,4 @@
+import type { BackdropRect } from "@astrolabe/contracts/guide";
 // WebGL renderer of the passive tree (PixiJS). Imperative on purpose: React
 // owns the controls and overlays, this class owns the canvas, the camera and
 // hit testing. Colours come from the --ef-tree-* design tokens. With the icon sheet the nodes
@@ -77,13 +78,8 @@ export interface TreeIconSheet {
   readonly frames?: Readonly<Record<string, number>>;
 }
 
-/** A rectangle of the backdrop picture in pixels. */
-export interface TreeBackdropRect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
+/** A rectangle of the backdrop picture in pixels (as the contract's `BackdropRect`). */
+export type TreeBackdropRect = Readonly<BackdropRect>;
 
 /** One connector picture with its repeat length and drawn thickness in tree units. */
 export interface TreeConnectorPicture {
@@ -555,6 +551,7 @@ export class TreeRenderer {
     if (this.destroyed) return;
     this.destroyed = true;
     this.resizeObserver.disconnect();
+    this.clearConnectors();
     this.app.destroy({ removeView: true }, { children: true });
     // The sprites are gone; free the cell textures and the GPU copy of the sheet. The sheet's image
     // stays open: the window owns it and other canvases may still draw from it.
@@ -1016,7 +1013,7 @@ export class TreeRenderer {
     const art = this.options.backdrop;
     if (art === undefined) return;
     const { view } = this.options;
-    for (const child of this.connectorLayer.removeChildren()) child.destroy({ children: true });
+    this.clearConnectors();
     const lit = new Set([...kept, ...fresh, ...refunded]);
     const groups: { edges: readonly TreeEdgeView[]; state: ConnectorState; tint?: string }[] = [
       { edges: view.edges.filter((e) => !e.classStart && !lit.has(e)), state: "normal" },
@@ -1052,6 +1049,17 @@ export class TreeRenderer {
         if (tint !== undefined) mesh.tint = tint;
         this.connectorLayer.addChild(mesh);
       }
+    }
+  }
+
+  /**
+   * Removes the connector meshes with their geometry: a mesh does not free its geometry when it is
+   * destroyed, and every redraw builds new ones.
+   */
+  private clearConnectors(): void {
+    for (const child of this.connectorLayer.removeChildren()) {
+      if (child instanceof Mesh) child.geometry.destroy();
+      child.destroy({ children: true });
     }
   }
 

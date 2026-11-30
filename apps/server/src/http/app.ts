@@ -373,7 +373,14 @@ export function createApp(options: AppOptions): FastifyInstance {
         // what is missing is not drawn; the rest is
         logger.warn("tree backdrop pictures missing", { pictures: built.index.missing });
       }
-      backdropIndex ??= TreeBackdrop.parse(withCatalogBackdrop(built, options.catalog));
+      if (backdropIndex === undefined) {
+        const { backdrop, unmatched } = withCatalogBackdrop(built, options.catalog);
+        if (unmatched.nodes.length > 0 || unmatched.ascendancies.length > 0) {
+          // PoB knows them, the catalog of the running release does not: they are not drawn
+          logger.warn("tree backdrop entries without a catalog entity", { ...unmatched });
+        }
+        backdropIndex = TreeBackdrop.parse(backdrop);
+      }
     } catch (error) {
       return backdropFailed(reply, error, "passive tree backdrop");
     }

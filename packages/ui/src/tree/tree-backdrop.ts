@@ -1,3 +1,4 @@
+import type { TreeConnectorArt } from "@astrolabe/contracts/guide";
 import type { TreeArc, TreeEdgeView, TreeNodeView } from "./tree-model";
 
 /*
@@ -6,7 +7,8 @@ import type { TreeArc, TreeEdgeView, TreeNodeView } from "./tree-model";
  * v0.23.1). Pure functions, so the renderer stays thin and this stays testable without WebGL.
  */
 
-export type ConnectorState = "normal" | "intermediate" | "active";
+/** The states a connection is drawn in, as the contract names its pictures. */
+export type ConnectorState = keyof TreeConnectorArt;
 
 /** The looks a connection can take; names as the backdrop index gives them. */
 export interface ConnectorLooks {
@@ -98,8 +100,10 @@ export class StripBuilder {
   }
 
   /**
-   * An arc: the same picture bent along the orbit, in steps of at most `ARC_STEP` radians. Path
-   * of Building maps quarter-circle pictures instead; they are this strip bent.
+   * An arc: the straight connector picture bent along the orbit, in steps of at most `ARC_STEP`
+   * radians. Path of Building draws arcs with pictures of their own per orbit (`<Look>Orbit<n>`,
+   * up to about 1333 px square); bending the strip comes close at a fraction of the memory
+   * (ADR-0009).
    */
   arc(arc: TreeArc): void {
     let sweep = arc.end - arc.start;

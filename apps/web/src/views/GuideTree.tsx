@@ -32,7 +32,7 @@ interface LoadedTreeData {
   readonly data: PassiveTreeData;
   /** Absent when the pictures could not be loaded; `iconsProblem` says why. */
   readonly iconSheet?: TreeIconSheet;
-  /** Connections and background; absent when they could not be loaded (`iconsProblem` says why). */
+  /** Connections and background; absent when they could not be loaded (`backdropProblem` says why). */
   readonly backdrop?: LoadedTreeBackdrop;
   readonly iconsProblem?: string;
   readonly backdropProblem?: string;
@@ -43,7 +43,8 @@ const problemOf = (error: unknown, fallback: string) =>
 
 /**
  * The tree comes first; its pictures are an extra whose failure is shown, not hidden. The node
- * pictures and the backdrop load side by side; when both fail, the icons' problem is shown.
+ * pictures and the backdrop load side by side. When both fail (as outside the desktop app), one
+ * notice says so: the icons' problem, whose "plain shapes" covers the plain lines too.
  */
 async function loadTreeWithArt(signal: AbortSignal, ascendancyId: string): Promise<LoadedTreeData> {
   const data = await loadPassiveTree(signal);

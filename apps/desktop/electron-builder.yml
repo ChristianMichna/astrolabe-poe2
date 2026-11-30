@@ -33,7 +33,7 @@ extraResources:
       # ... except the passive tree art the tree view draws (ADR-0009): node icon sheets, group
       # background sheets (node frames), the class and ascendancy backgrounds, the background tile,
       # the glow under notables and the connection pictures. afterPack (scripts/prune-tree-art.mjs)
-      # drops these again for every tree version but the newest, which leaves about 60 MB.
+      # drops these again for every tree version but the newest, which leaves about 62 MB.
       - "src/TreeData/*/skills_*_BC1.dds.zst"
       - "src/TreeData/*/group-background_*.dds.zst"
       - "src/TreeData/*/ascendancy-background_*.dds.zst"

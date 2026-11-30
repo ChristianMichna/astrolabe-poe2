@@ -64,27 +64,55 @@ export function pobAscendancyNames(
   return names;
 }
 
+/** Entries of PoB's backdrop index that no catalog entity matched (they are not drawn). */
+export interface UnmatchedBackdrop {
+  /** PoB node ids with an effect picture or a look of their own. */
+  readonly nodes: readonly string[];
+  /** PoB ascendancy names with a portrait place. */
+  readonly ascendancies: readonly string[];
+}
+
 /**
  * Re-keys the backdrop index from PoB's node ids and ascendancy names to catalog ids: node effects
- * and node looks through `pobNodeId`, ascendancies as `pobAscendancyNames` matches them.
+ * and node looks through `pobNodeId`, ascendancies as `pobAscendancyNames` matches them. What no
+ * catalog entity matches is returned as `unmatched`, so the caller can report it.
  */
-export function withCatalogBackdrop(built: BuiltBackdrop, catalog: CatalogPort): TreeBackdrop {
+export function withCatalogBackdrop(
+  built: BuiltBackdrop,
+  catalog: CatalogPort,
+): { backdrop: TreeBackdrop; unmatched: UnmatchedBackdrop } {
   const { index } = built;
   const nodeEffects: Record<string, number> = {};
   const nodeConnectors: Record<string, string> = {};
+  const matchedNodes = new Set<string>();
   for (const entry of catalog.list("passiveNode")) {
     const node = PassiveNode.safeParse(entry.entity);
     if (!node.success || node.data.pobNodeId === undefined) continue;
     const pobId = String(node.data.pobNodeId);
-    const effect = index.nodeEffects[pobId];
+    const effect = Object.hasOwn(index.nodeEffects, pobId) ? index.nodeEffects[pobId] : undefined;
     if (effect !== undefined) nodeEffects[node.data.id] = effect;
-    const look = index.nodeConnectors[pobId];
+    const look = Object.hasOwn(index.nodeConnectors, pobId)
+      ? index.nodeConnectors[pobId]
+      : undefined;
     if (look !== undefined) nodeConnectors[node.data.id] = look;
+    if (effect !== undefined || look !== undefined) matchedNodes.add(pobId);
   }
   const ascendancies: Record<string, { x: number; y: number; size: number }> = {};
+  const matchedAscendancies = new Set<string>();
   for (const [id, name] of pobAscendancyNames(built, catalog)) {
-    const place = index.ascendancies[name];
-    if (place !== undefined) ascendancies[id] = place;
+    const place = Object.hasOwn(index.ascendancies, name) ? index.ascendancies[name] : undefined;
+    if (place === undefined) continue;
+    ascendancies[id] = place;
+    matchedAscendancies.add(name);
   }
-  return { ...index, nodeEffects, nodeConnectors, ascendancies };
+  const nodes = [
+    ...new Set([...Object.keys(index.nodeEffects), ...Object.keys(index.nodeConnectors)]),
+  ].filter((id) => !matchedNodes.has(id));
+  return {
+    backdrop: { ...index, nodeEffects, nodeConnectors, ascendancies },
+    unmatched: {
+      nodes,
+      ascendancies: Object.keys(index.ascendancies).filter((n) => !matchedAscendancies.has(n)),
+    },
+  };
 }

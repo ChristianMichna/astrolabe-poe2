@@ -566,6 +566,8 @@ describe("guide page", () => {
     render(<App />);
     expect(await screen.findByText(/Node pictures are not available/)).toBeTruthy();
     expect(screen.getByText(/No sheets here\./)).toBeTruthy();
+    // the backdrop failed too; the one notice covers both
+    expect(screen.queryByText(/Tree connections and background are not available/)).toBeNull();
   });
 
   it("does not draw a tree of another release than the guide was read with", async () => {

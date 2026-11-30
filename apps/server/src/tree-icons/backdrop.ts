@@ -50,6 +50,12 @@ const LIMITS: SheetLimits = {
 /** Connector pictures are small PNG files (about 1435 x 29 pixels). */
 const MAX_CONNECTOR_BYTES = 4 * 1024 * 1024;
 const CONNECTOR_ART_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * File names the tree data may name (sheets, connector pictures): a plain name in the tree data
+ * folder, no path. Anything else is treated as not there.
+ */
+const TREE_FILE_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/;
+const isTreeFile = (name: string) => TREE_FILE_NAME.test(name) && !name.includes("..");
 
 const Size = z.object({ width: z.number().positive(), height: z.number().positive() });
 const Background = Size.extend({ image: z.string().min(1), x: z.number(), y: z.number() });
@@ -144,7 +150,8 @@ function locate(
   name: string,
 ): { sheet: string; slice: number } | undefined {
   for (const [sheet, coords] of Object.entries(tree.ddsCoords)) {
-    const slice = coords[name];
+    if (!isTreeFile(sheet)) continue;
+    const slice = Object.hasOwn(coords, name) ? coords[name] : undefined;
     if (slice !== undefined) return { sheet, slice };
   }
   return undefined;
@@ -283,8 +290,8 @@ export async function buildBackdrop(treeDir: string): Promise<BuiltBackdrop> {
     const files: Partial<Record<ConnectorState, string>> = {};
     for (const [state, suffix] of Object.entries(CONNECTOR_STATES) as [ConnectorState, string][]) {
       const asset = `${look}LineConnector${suffix}`;
-      const file = tree.assets[asset]?.[0];
-      if (file === undefined) {
+      const file = Object.hasOwn(tree.assets, asset) ? tree.assets[asset]?.[0] : undefined;
+      if (file === undefined || !isTreeFile(file)) {
         missing.add(asset);
         continue;
       }
@@ -381,6 +388,7 @@ async function readHead(path: string): Promise<Uint8Array> {
 
 /** A connector picture as it lies in the tree data folder, checked to be a PNG of bounded size. */
 export async function readConnector(treeDir: string, file: string): Promise<Buffer> {
+  if (!isTreeFile(file)) throw new Error(`${file} is not a file name of the tree data`);
   const bytes = await readFile(join(treeDir, file));
   if (bytes.length > MAX_CONNECTOR_BYTES) throw new Error(`${file} is larger than expected`);
   pngSize(bytes, file);

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateSync, zstdCompressSync } from "node:zlib";
@@ -296,15 +296,53 @@ function catalogWithAscendancy(): MemoryCatalog {
   return new MemoryCatalog(RELEASE, [...shards.filter((s) => s.kind !== "passiveNode"), nodes]);
 }
 
+describe("file names from the tree data", () => {
+  it("only reads plain file names of the tree data folder", async () => {
+    const { dir } = await treeFolder();
+    const file = join(dir, "tree.json");
+    const tree = JSON.parse(await readFile(file, "utf8")) as {
+      ddsCoords: Record<string, Record<string, number>>;
+      assets: Record<string, string[]>;
+    };
+    tree.ddsCoords["../art_16_16_BC7.dds.zst"] = { Sneaky: 1 };
+    tree.assets.LookCLineConnectorNormal = ["../LookC_line0.png"];
+    await writeFile(file, JSON.stringify(tree));
+    await expect(buildPortrait(dir, "Sneaky")).rejects.toThrow(/no picture Sneaky/);
+    await expect(readConnector(dir, "../tree.json")).rejects.toThrow(/not a file name/);
+    const built = await buildBackdrop(dir);
+    expect(built.index.missing).toContain("LookCLineConnectorNormal");
+  });
+});
+
 describe("withCatalogBackdrop", () => {
   it("re-keys effects, looks and ascendancies by catalog id", async () => {
     const built = await buildBackdrop((await treeFolder()).dir);
     const catalog = catalogWithAscendancy() as CatalogPort;
-    const backdrop = TreeBackdrop.parse(withCatalogBackdrop(built, catalog));
+    const { backdrop: raw, unmatched } = withCatalogBackdrop(built, catalog);
+    const backdrop = TreeBackdrop.parse(raw);
+    expect(unmatched).toEqual({ nodes: [], ascendancies: [] });
     expect(backdrop.nodeEffects).toEqual({ "Cat/Ten": 0, "Cat/Eleven": 1 });
     expect(backdrop.nodeConnectors).toEqual({ "Cat/Eleven": "LookC" });
     expect(backdrop.ascendancies).toEqual({ "Asc/One": { x: 900, y: -40, size: 300 } });
     expect(pobAscendancyNames(built, catalog).get("FixAscA1")).toBeUndefined();
+  });
+
+  it("returns what the catalog does not know instead of dropping it silently", async () => {
+    const built = await buildBackdrop((await treeFolder()).dir);
+    const { backdrop, unmatched } = withCatalogBackdrop(
+      built,
+      new MemoryCatalog(RELEASE, []) as CatalogPort,
+    );
+    expect(backdrop.nodeEffects).toEqual({});
+    expect(backdrop.ascendancies).toEqual({});
+    const pobNodes = new Set([
+      ...Object.keys(built.index.nodeEffects),
+      ...Object.keys(built.index.nodeConnectors),
+    ]);
+    expect(new Set(unmatched.nodes)).toEqual(pobNodes);
+    expect(unmatched.nodes.length).toBeGreaterThan(0);
+    expect(unmatched.ascendancies).toEqual(Object.keys(built.index.ascendancies));
+    expect(unmatched.ascendancies.length).toBeGreaterThan(0);
   });
 });
 
