@@ -16,17 +16,26 @@ import { CalcNone, catalogOnlyReason, pobMismatch } from "./calc/calc-none.js";
 import { ClassBaseBuilds, type BaseBuildSource } from "./calc/base-builds.js";
 import { PersistedCalc } from "./calc/persisted-calc.js";
 import { PobCalc, type CalcRequester } from "./calc/pob-calc.js";
+import type { ItemTextRenderer } from "@astrolabe/calc-client";
 import { createItemRenderer } from "./calc/item-text.js";
 import { fakeItemPower, ItemPowerService } from "./calc/item-power.js";
 import { PobSkeleton } from "./calc/skeleton.js";
 import { importExampleGuides } from "./guides/example-guides.js";
-import { createCraft, createEconomy, type EconomySettings } from "./tools/craft-economy.js";
+import {
+  createCraft,
+  createEconomy,
+  type EconomySettings,
+  type PriceSource,
+} from "./tools/craft-economy.js";
 import type { CalcPort } from "./ports/calc.js";
 import type { CatalogPort } from "./ports/catalog.js";
 import { loadCatalogRelease } from "./catalog/memory-catalog.js";
 import { loadForgeConfig } from "./config/forge-config.js";
 import { ForgeEngine } from "./engine/forge-engine.js";
-import { createApp, LOOPBACK_HOST } from "./http/app.js";
+import { createApp, LOOPBACK_HOST, type AppOptions } from "./http/app.js";
+import { loadUpgradeReviewConfig } from "./review/upgrade-config.js";
+import { reviewUpgrades } from "./review/upgrades.js";
+import { UpgradeReviewJobs } from "./review/upgrade-jobs.js";
 import type { Logger } from "./logger.js";
 import { createPocPipeline } from "./pipelines/poc-pipeline.js";
 import { createGuideRevalidate } from "./tools/guide-revalidate.js";
@@ -98,6 +107,11 @@ export interface StartOptions {
    * another Path of Building version (F-19). Not used with calc-fake.
    */
   remeasureConfigPath?: string;
+  /**
+   * config/review/upgrades.json: settings of the build review's upgrade paths (F-18,
+   * POST /api/pob/upgrades). Not used with calc-fake; without it the route says it is not configured.
+   */
+  reviewConfigPath?: string;
   /** Directory with unpacked data releases (one folder per release id); enables guide_revalidate. */
   releasesDir?: string;
   /** The PathOfBuilding-PoE2 folder (holds `src/`); its passive tree sheets give the node icons (`/api/tree/icons.*`). */
@@ -208,6 +222,7 @@ async function startWithStores(
   let pobCalc: PobCalc | undefined;
   let skeleton: PobSkeleton | undefined;
   let itemPower: ItemPowerService | undefined;
+  let review: { pool: PobPool; renderItem: ItemTextRenderer } | undefined;
   // Catalog-only mode: no engine, or the installed PoB does not fit the data release.
   let catalogOnly: string | undefined;
   if (options.calc === "none") {
@@ -238,6 +253,7 @@ async function startWithStores(
     if (options.calc === "none") throw new Error("catalog-only mode always has a reason");
     const { pool, optimizerConfigPath } = options.calc;
     const renderItem = createItemRenderer(catalog);
+    review = { pool, renderItem };
     const pob = new PobCalc({
       pool,
       bases: new ClassBaseBuilds(pool),
@@ -442,8 +458,10 @@ async function startWithStores(
           now: () => new Date(),
           logger: options.logger,
         });
+  const reviewSetup = await upgradeReviewOf(options, review, catalog, economy);
   const app = createApp({
     assetsDir: options.catalogDir,
+    ...reviewSetup,
     ...(pobCalc === undefined
       ? {}
       : {
@@ -775,4 +793,35 @@ export function s3AscendancyPoints(
     );
   }
   return points;
+}
+
+/**
+ * The build review's upgrade paths (F-18) when PoB runs and config/review/upgrades.json is given;
+ * otherwise the reason the route gives.
+ */
+async function upgradeReviewOf(
+  options: StartOptions,
+  review: { pool: PobPool; renderItem: ItemTextRenderer } | undefined,
+  catalog: CatalogPort,
+  economy: PriceSource | undefined,
+): Promise<Pick<AppOptions, "upgradeReviews" | "reviewUnavailableReason">> {
+  if (review === undefined) return {};
+  if (options.reviewConfigPath === undefined) {
+    return { reviewUnavailableReason: "Upgrade paths are not configured (no review config)." };
+  }
+  const config = await loadUpgradeReviewConfig(options.reviewConfigPath);
+  const deps = {
+    calc: review.pool,
+    catalog,
+    renderItem: review.renderItem,
+    price: economy?.price,
+    config,
+    logger: options.logger,
+  };
+  return {
+    upgradeReviews: new UpgradeReviewJobs(
+      (code, run) => reviewUpgrades(deps, code, run),
+      options.logger,
+    ),
+  };
 }

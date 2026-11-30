@@ -1,0 +1,19 @@
+{
+  "$comment": "DEFAULT settings of the build review's upgrade paths (F-18, POST /api/pob/upgrades), editable by the product owner. Candidates are the unique items of the data release that fit one of its gear slots and have a market price; each is valued in its slot with calc.itemPower against the pasted build (calcProfile), the best maxMeasured are calculated in full, and the path applies up to maxPathSteps of them one after the other. weights: relative gain per PoB output, as s7.objective in config/agents/stages.json. guards: PoB outputs whose value marks a weakness (above-zero: e.g. MissingFireResist, resistance still missing to the cap; below-zero: SpiritUnreserved, more spirit reserved than the build has), the same stats as config/web/import-review.json; an item that opens one is ranked after the clean upgrades and never put on the path. maxCandidates caps the screen; the rest is counted as not checked. Measured 30.11.2026 (PoB 0.23.1, release r19, a player build with 23 items, 3 workers): about 300 candidates in about 5 minutes, about 1 s per candidate and worker each for patch and calculation. screenChunk: candidates per calc.itemPower request, i.e. how often the progress moves and how soon a newer review cancels this one; a multiple of the worker count keeps every worker busy. minPriceAmount (in the price book's display currency) and minConfidence: DEFAULT, uncalibrated, like s7.nextUpgrades; a cheaper or more thinly traded price gives no gain per cost.",
+  "calcProfile": "mapping",
+  "weights": { "CombinedDPS": 1, "TotalEHP": 0.4 },
+  "guards": [
+    { "stat": "MissingFireResist", "when": "above-zero" },
+    { "stat": "MissingColdResist", "when": "above-zero" },
+    { "stat": "MissingLightningResist", "when": "above-zero" },
+    { "stat": "SpiritUnreserved", "when": "below-zero" }
+  ],
+  "$commentVariant": "currentVariantName: the variant label Path of Building gives the version of a unique that drops in the current game version (PoB's own data, e.g. legacy versions are labelled by the patch they predate). A unique with variants is measured as that variant, priced with the market price of the unique (the provider's variant lines stay unmapped, see packages/economy); a unique whose variants have no such label (e.g. a choice of rolls) is counted as not checked.",
+  "currentVariantName": "Current",
+  "maxCandidates": 800,
+  "screenChunk": 16,
+  "maxMeasured": 8,
+  "maxPathSteps": 5,
+  "minPriceAmount": 0.1,
+  "minConfidence": "medium"
+}
