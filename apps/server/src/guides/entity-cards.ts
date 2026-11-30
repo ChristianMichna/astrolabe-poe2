@@ -67,9 +67,14 @@ export function cardContext(
       }
     }
   }
-  // Read the crafting actions only when a base item card asks for them.
+  const actionOfItem = actionOfItemIn(catalog);
+  return { gemLevels: guideGemLevels(guide), uniqueVariants, actionOfItem, unresolved };
+}
+
+/** The crafting action whose item a base item is; the actions are read when a card first asks. */
+function actionOfItemIn(catalog: CatalogPort): (baseItemId: string) => string | undefined {
   let actionsByItem: Map<string, string> | undefined;
-  const actionOfItem = (baseItemId: string): string | undefined => {
+  return (baseItemId) => {
     if (actionsByItem === undefined) {
       actionsByItem = new Map();
       for (const entry of catalog.list("craftingAction")) {
@@ -80,7 +85,19 @@ export function cardContext(
     }
     return actionsByItem.get(baseItemId);
   };
-  return { gemLevels: guideGemLevels(guide), uniqueVariants, actionOfItem, unresolved };
+}
+
+/**
+ * The context of cards that belong to no guide (the catalog browser): no planned gem levels (a
+ * gem shows its first level) and no unique variants.
+ */
+export function plainCardContext(catalog: CatalogPort, unresolved: Set<string>): CardContext {
+  return {
+    gemLevels: new Map(),
+    uniqueVariants: new Map(),
+    actionOfItem: actionOfItemIn(catalog),
+    unresolved,
+  };
 }
 
 /**
@@ -137,8 +154,8 @@ function gemCard(gem: Gem, planned: number | undefined): GuideEntityCard {
   };
 }
 
-/** Kinds that always have a card when the catalog has the entity. */
-const CARD_KINDS: ReadonlySet<EntityKind> = new Set([
+/** Kinds that always have a card when the catalog has the entity, in the order the app lists them. */
+export const CARD_KIND_LIST: readonly EntityKind[] = [
   "keyword",
   "baseItem",
   "uniqueItem",
@@ -148,7 +165,8 @@ const CARD_KINDS: ReadonlySet<EntityKind> = new Set([
   "ascendancy",
   "craftingAction",
   "characterClass",
-]);
+];
+const CARD_KINDS: ReadonlySet<EntityKind> = new Set(CARD_KIND_LIST);
 
 /**
  * The hover card of one entity, or undefined for a kind without cards. When the catalog has the
