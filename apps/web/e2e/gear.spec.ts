@@ -103,7 +103,8 @@ test("a slot with a release image shows it, without a credit line; the others ke
     page.locator(".gear-cell", { hasText: "Belt" }).first().locator("svg.gear-cell__icon"),
   ).toBeVisible();
   await expect(page.locator(".gear-doll__credit")).toHaveCount(0);
-  await expect(page.getByText("Graphics © Grinding Gear Games")).toHaveCount(0);
+  // The footer credits the graphics once; the gear itself carries no credit text.
+  await expect(page.locator(".gear-tier").getByText("Graphics ©")).toHaveCount(0);
 });
 
 test("a release image that cannot be loaded leaves the slot icon", async ({ page }) => {
