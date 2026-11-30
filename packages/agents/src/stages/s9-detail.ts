@@ -170,7 +170,12 @@ export function detailTask(
           },
           ...(config.s9?.pressure === undefined
             ? {}
-            : { pressure: pressureContext(ctx.result(S9_PRESSURE_KEY), stage.key) }),
+            : {
+                pressure: pressureContext(ctx.result(S9_PRESSURE_KEY), {
+                  key: stage.key,
+                  scope: "stage",
+                }),
+              }),
           previousStage:
             previous === undefined
               ? null
@@ -201,7 +206,12 @@ export function detailTask(
           tier: item.tier,
           ...(config.s9?.pressure === undefined
             ? {}
-            : { pressure: pressureContext(ctx.result(S9_PRESSURE_KEY), item.tier) }),
+            : {
+                pressure: pressureContext(ctx.result(S9_PRESSURE_KEY), {
+                  key: item.tier,
+                  scope: "gearTier",
+                }),
+              }),
           slots: tier?.slots.map((s) => ({
             slot: s.slot,
             priority: s.priority,

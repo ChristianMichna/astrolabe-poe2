@@ -429,7 +429,8 @@ export const StageConfig = z
          */
         pressure: z
           .object({
-            calcProfile: z.string().min(1),
+            /** One of the profiles S6 and S7 both calculate; checked against them below. */
+            calcProfile: CalcProfileId,
             attributes: z
               .array(z.object({ have: z.string().min(1), need: z.string().min(1) }))
               .min(1),
@@ -495,6 +496,21 @@ export const StageConfig = z
     {
       message: "s10.requiredCalcProfiles must be profiles S6 calculates (s6.calcProfiles)",
       path: ["s10", "requiredCalcProfiles"],
+    },
+  )
+  .refine(
+    (c) => {
+      const profile = c.s9?.pressure?.calcProfile;
+      if (profile === undefined) return true;
+      return (
+        (c.s6 === undefined || c.s6.calcProfiles.includes(profile)) &&
+        (c.s7 === undefined || c.s7.calcProfiles.includes(profile))
+      );
+    },
+    {
+      message:
+        "s9.pressure.calcProfile must be a profile S6 and S7 calculate (s6.calcProfiles, s7.calcProfiles)",
+      path: ["s9", "pressure", "calcProfile"],
     },
   );
 export type StageConfig = z.infer<typeof StageConfig>;

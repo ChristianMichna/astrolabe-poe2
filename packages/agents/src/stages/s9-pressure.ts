@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type CalcOutcome, type GearPlan, type ProgressionPlan } from "@astrolabe/contracts/build";
-import { CalcId, type CalcProfileId, type JsonValue } from "@astrolabe/contracts/common";
+import { CalcId, type JsonValue } from "@astrolabe/contracts/common";
 import type { StageConfig } from "../config.js";
 import type { PipelineContext, PlanStep } from "../pipeline.js";
 
@@ -26,8 +26,8 @@ export const PressureEntry = z.object({
   scope: z.enum(["stage", "gearTier"]),
   /**
    * False for progression stages: S6 measures them on the passive tree without gear, so their
-   * points say what the tree alone gives (gear must make up the rest); resistances are left out
-   * there because without gear they are always missing.
+   * points say what the tree alone gives (gear must make up the rest). Resistances and spirit are
+   * left out there: without gear they are always missing, which says nothing about the build.
    */
   withGear: z.boolean(),
   points: z.array(PressurePoint),
@@ -69,7 +69,7 @@ export function pressurePoints(
     else if (margin <= cfg.attributeTightMargin)
       points.push({ kind: "attribute", status: "tight", calcId, have: a.have, need: a.need });
   }
-  const spirit = num(cfg.spiritFree);
+  const spirit = withGear ? num(cfg.spiritFree) : undefined;
   if (spirit !== undefined && spirit < 0)
     points.push({ kind: "spirit", status: "short", calcId, have: cfg.spiritFree });
   for (const stat of withGear ? cfg.resistMissing : []) {
@@ -108,7 +108,7 @@ export function pressureJob(
     type: "S9.pressure",
     label: "reading where each stage is short of attributes, spirit, resistances or mana",
     run: async (ctx: PipelineContext): Promise<JsonValue> => {
-      const profile = cfg.calcProfile as CalcProfileId;
+      const profile = cfg.calcProfile;
       const entry = async (
         key: string,
         scope: PressureEntry["scope"],
@@ -145,7 +145,7 @@ export function pressureJob(
           key,
           scope,
           withGear,
-          points: pressurePoints(outcome.calcId, result.stats as Stats, cfg, withGear),
+          points: pressurePoints(outcome.calcId, result.stats, cfg, withGear),
         };
       };
       const entries: PressureEntry[] = [];
@@ -158,14 +158,38 @@ export function pressureJob(
   };
 }
 
-/** The stored report for the writers; an unreadable or missing one says so instead of an empty list. */
-export function pressureContext(stored: JsonValue | undefined, key?: string): JsonValue {
+/**
+ * The pressure step of S9: the scan when it is configured and has no stored result yet, else
+ * nothing. planGuide asks for it before the first research or writer task, so every writer sees
+ * the report, and a stored result (or a run without the setting) skips it.
+ */
+export function pressureStep(
+  cfg: PressureConfig | undefined,
+  stored: JsonValue | undefined,
+  plans: { progression: ProgressionPlan; gear: GearPlan },
+): PlanStep | undefined {
+  if (cfg === undefined || stored !== undefined) return undefined;
+  return pressureJob(cfg, plans);
+}
+
+/**
+ * The stored report for the writers; an unreadable or missing one says so instead of an empty list.
+ * With `only`, just the entry of that stage or gear tier: a stage key and a tier id can be equal
+ * (both may be `endgame`), so the scope is part of the filter.
+ */
+export function pressureContext(
+  stored: JsonValue | undefined,
+  only?: { key: string; scope: PressureEntry["scope"] },
+): JsonValue {
   const parsed = PressureReport.safeParse(stored);
   if (!parsed.success)
     return { status: "unavailable", reason: "the pressure scan has no readable result" };
-  if (parsed.data.status === "unavailable" || key === undefined)
+  if (parsed.data.status === "unavailable" || only === undefined)
     return JSON.parse(JSON.stringify(parsed.data)) as JsonValue;
   return JSON.parse(
-    JSON.stringify({ ...parsed.data, entries: parsed.data.entries.filter((e) => e.key === key) }),
+    JSON.stringify({
+      ...parsed.data,
+      entries: parsed.data.entries.filter((e) => e.key === only.key && e.scope === only.scope),
+    }),
   ) as JsonValue;
 }

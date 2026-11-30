@@ -56,7 +56,7 @@ import {
   validateStep,
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
-import { S9_PRESSURE_KEY, pressureJob } from "./stages/s9-pressure.js";
+import { S9_PRESSURE_KEY, pressureStep } from "./stages/s9-pressure.js";
 import { judgedSections, qualityKey, qualityTask } from "./stages/s10-quality.js";
 import { S9_SECTIONS, sectionKey, sectionTask } from "./stages/s9-guide.js";
 import { S8_PLAN_KEY, craftPlanJob, craftSlotsOf, craftTask } from "./stages/s8-craft.js";
@@ -505,10 +505,11 @@ function planGuide(
     };
   }
   // Before the first writer: where the stages and gear tiers are short of what they need.
-  const pressure = config.s9?.pressure;
-  if (pressure !== undefined && ctx.result(S9_PRESSURE_KEY) === undefined) {
-    return pressureJob(pressure, { progression: progression.data, gear: gear.data });
-  }
+  const pressure = pressureStep(config.s9?.pressure, ctx.result(S9_PRESSURE_KEY), {
+    progression: progression.data,
+    gear: gear.data,
+  });
+  if (pressure !== undefined) return pressure;
   if (open !== undefined) {
     const plans = {
       progression: JSON.parse(JSON.stringify(progression.data)) as JsonValue,

@@ -4,6 +4,7 @@ import {
   pressureContext,
   pressureJob,
   pressurePoints,
+  pressureStep,
   PressureReport,
 } from "../src/stages/s9-pressure.js";
 
@@ -53,8 +54,22 @@ describe("pressure points", () => {
     ]);
   });
 
-  it("leaves out resistances of a measurement without gear", () => {
-    expect(pressurePoints(id, { MissingFireResist: 40 }, cfg, false)).toEqual([]);
+  it("leaves out resistances and spirit of a measurement without gear, but keeps attributes", () => {
+    expect(
+      pressurePoints(
+        id,
+        { MissingFireResist: 40, SpiritUnreserved: -5, Str: 1, ReqStr: 9 },
+        cfg,
+        false,
+      ).map((p) => p.kind),
+    ).toEqual(["attribute"]);
+  });
+
+  it("counts a margin equal to the configured one as tight and one above it as fine", () => {
+    expect(pressurePoints(id, { Int: 35, ReqInt: 30 }, cfg)).toEqual([
+      { kind: "attribute", status: "tight", calcId: id, have: "Int", need: "ReqInt" },
+    ]);
+    expect(pressurePoints(id, { Int: 36, ReqInt: 30 }, cfg)).toEqual([]);
   });
 
   it("skips stats PoB did not report instead of reading them as zero", () => {
@@ -108,9 +123,34 @@ describe("pressure job", () => {
         { key: "act-2", scope: "stage", withGear: false, points: [] },
       ],
     };
-    expect(pressureContext(report as never, "act-2")).toMatchObject({
+    expect(pressureContext(report as never, { key: "act-2", scope: "stage" })).toMatchObject({
       entries: [{ key: "act-2" }],
     });
     expect(pressureContext(undefined)).toMatchObject({ status: "unavailable" });
+  });
+
+  it("tells a stage from a gear tier with the same key", () => {
+    const report = {
+      status: "measured",
+      calcProfile: "mapping",
+      entries: [
+        { key: "endgame", scope: "stage", withGear: false, points: [] },
+        { key: "endgame", scope: "gearTier", withGear: true, points: [] },
+      ],
+    };
+    expect(pressureContext(report as never, { key: "endgame", scope: "stage" })).toEqual({
+      ...report,
+      entries: [report.entries[0]],
+    });
+    expect(pressureContext(report as never, { key: "endgame", scope: "gearTier" })).toEqual({
+      ...report,
+      entries: [report.entries[1]],
+    });
+  });
+
+  it("schedules the scan once when configured and never without the setting", () => {
+    expect(pressureStep(cfg, undefined, plans)).toMatchObject({ kind: "job", key: "S9.pressure" });
+    expect(pressureStep(cfg, { status: "unavailable", reason: "x" }, plans)).toBeUndefined();
+    expect(pressureStep(undefined, undefined, plans)).toBeUndefined();
   });
 });
