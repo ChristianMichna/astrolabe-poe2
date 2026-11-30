@@ -38,11 +38,11 @@ function pricedRef(item: ItemSpec): PricedItemRef | undefined {
 
 type Acquisition = GearChoice["slots"][number]["acquisition"];
 
-/** Why a rare item has no price: the reason follows how the player gets the item. */
+/** Why a non-unique item (rare, magic or normal: gear, flasks, charms) has no price: the reason follows how the player gets the item. */
 function uncalibratedRareReason(acquisition: Acquisition): string {
   return acquisition === "craft"
     ? "The cost of this item comes from its crafting plan; the price of the base and the currency is not calibrated yet."
-    : "A rare item has no entry in the price book, so what it costs to buy or find is not calibrated yet.";
+    : "This item has no entry in the price book, so what it costs to buy or find is not calibrated yet.";
 }
 
 const refKey = (r: PricedItemRef): string => `${r.kind}:${r.id}`;

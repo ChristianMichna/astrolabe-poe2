@@ -17,139 +17,139 @@
       "id": "guide-lightning-arrow-act-1-mapping",
       "source": "evals/golden/builds/guide-lightning-arrow-act-1-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-1 of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-d2faf2b91e13ddcd292766766c5e9af5d87bfcdb of the guide."
+      "note": "stage act-1 of the r15 version of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-d2faf2b91e13ddcd292766766c5e9af5d87bfcdb of the r15 guide."
     },
     {
       "id": "guide-lightning-arrow-act-2-mapping",
       "source": "evals/golden/builds/guide-lightning-arrow-act-2-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-2 of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-d14bec043365ffab5e7d7536721e637647afc225 of the guide."
+      "note": "stage act-2 of the r15 version of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-d14bec043365ffab5e7d7536721e637647afc225 of the r15 guide."
     },
     {
       "id": "guide-lightning-arrow-act-3-mapping",
       "source": "evals/golden/builds/guide-lightning-arrow-act-3-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-3 of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-817e388fa026285a475164841a3cda5ed5b282e9 of the guide."
+      "note": "stage act-3 of the r15 version of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-817e388fa026285a475164841a3cda5ed5b282e9 of the r15 guide."
     },
     {
       "id": "guide-lightning-arrow-act-4-mapping",
       "source": "evals/golden/builds/guide-lightning-arrow-act-4-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-4 of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-db6293eb477a39806ecfba6b75b80e458ecf9cfc of the guide."
+      "note": "stage act-4 of the r15 version of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-db6293eb477a39806ecfba6b75b80e458ecf9cfc of the r15 guide."
     },
     {
       "id": "guide-lightning-arrow-act-5-mapping",
       "source": "evals/golden/builds/guide-lightning-arrow-act-5-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-5 of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-eb6fccf0c0caaea13f13b43a1a79479932cb9168 of the guide."
+      "note": "stage act-5 of the r15 version of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-eb6fccf0c0caaea13f13b43a1a79479932cb9168 of the r15 guide."
     },
     {
       "id": "guide-lightning-arrow-endgame-mapping",
       "source": "evals/golden/builds/guide-lightning-arrow-endgame-mapping.xml",
       "origin": "headless-export",
-      "note": "stage endgame of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-9bffdb9e91835013aed1454d51b8b1d7fcb2885c of the guide."
+      "note": "stage endgame of the r15 version of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-9bffdb9e91835013aed1454d51b8b1d7fcb2885c of the r15 guide."
     },
     {
       "id": "guide-lightning-arrow-endgame-pinnacle",
       "source": "evals/golden/builds/guide-lightning-arrow-endgame-pinnacle.xml",
       "origin": "headless-export",
-      "note": "stage endgame of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15), calc profile pinnacle (Config tab: enemyIsBoss=Pinnacle), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-43fe1ee265b72a15d13b04c814ced452a0b18854 of the guide."
+      "note": "stage endgame of the r15 version of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile pinnacle (Config tab: enemyIsBoss=Pinnacle), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-43fe1ee265b72a15d13b04c814ced452a0b18854 of the r15 guide."
     },
     {
       "id": "guide-lightning-arrow-gear-start-mapping",
       "source": "evals/golden/builds/guide-lightning-arrow-gear-start-mapping.xml",
       "origin": "headless-export",
-      "note": "gear tier start of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15), base state evals/golden/sources/lightning-arrow.target.json, calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-7518eccf3c394a945dae773b5d7cafbb71e4776f of the guide."
+      "note": "gear tier start of the r15 version of guide examples/guides/lightning-arrow.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), base state evals/golden/sources/lightning-arrow.target.json, calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-7518eccf3c394a945dae773b5d7cafbb71e4776f of the r15 guide."
     },
     {
       "id": "guide-boneshatter-act-1-mapping",
       "source": "evals/golden/builds/guide-boneshatter-act-1-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-1 of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-70a472d6ca03cb1646b920a4a4384922d95e11a9 of the guide."
+      "note": "stage act-1 of the r15 version of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-70a472d6ca03cb1646b920a4a4384922d95e11a9 of the r15 guide."
     },
     {
       "id": "guide-boneshatter-act-2-mapping",
       "source": "evals/golden/builds/guide-boneshatter-act-2-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-2 of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-df2f5b0b87974967727b870bfcc4fa9a03c146b9 of the guide."
+      "note": "stage act-2 of the r15 version of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-df2f5b0b87974967727b870bfcc4fa9a03c146b9 of the r15 guide."
     },
     {
       "id": "guide-boneshatter-act-3-mapping",
       "source": "evals/golden/builds/guide-boneshatter-act-3-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-3 of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-877bae0e5eab2bda7697e99a50e9980de9010559 of the guide."
+      "note": "stage act-3 of the r15 version of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-877bae0e5eab2bda7697e99a50e9980de9010559 of the r15 guide."
     },
     {
       "id": "guide-boneshatter-act-4-mapping",
       "source": "evals/golden/builds/guide-boneshatter-act-4-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-4 of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-2461eccf23b61de737833fa14596001d020cba25 of the guide."
+      "note": "stage act-4 of the r15 version of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-2461eccf23b61de737833fa14596001d020cba25 of the r15 guide."
     },
     {
       "id": "guide-boneshatter-act-5-mapping",
       "source": "evals/golden/builds/guide-boneshatter-act-5-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-5 of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-1f388e34388481873593c0193ffc145c9b29626e of the guide."
+      "note": "stage act-5 of the r15 version of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-1f388e34388481873593c0193ffc145c9b29626e of the r15 guide."
     },
     {
       "id": "guide-boneshatter-endgame-mapping",
       "source": "evals/golden/builds/guide-boneshatter-endgame-mapping.xml",
       "origin": "headless-export",
-      "note": "stage endgame of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-b493268bc0044c2d348e18fbcd162e526dec0ed6 of the guide."
+      "note": "stage endgame of the r15 version of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-b493268bc0044c2d348e18fbcd162e526dec0ed6 of the r15 guide."
     },
     {
       "id": "guide-boneshatter-endgame-pinnacle",
       "source": "evals/golden/builds/guide-boneshatter-endgame-pinnacle.xml",
       "origin": "headless-export",
-      "note": "stage endgame of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15), calc profile pinnacle (Config tab: enemyIsBoss=Pinnacle), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-d452456a945b3852e0d6fed3ac3eb1814fe4339c of the guide."
+      "note": "stage endgame of the r15 version of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), calc profile pinnacle (Config tab: enemyIsBoss=Pinnacle), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-d452456a945b3852e0d6fed3ac3eb1814fe4339c of the r15 guide."
     },
     {
       "id": "guide-boneshatter-gear-start-mapping",
       "source": "evals/golden/builds/guide-boneshatter-gear-start-mapping.xml",
       "origin": "headless-export",
-      "note": "gear tier start of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15), base state evals/golden/sources/boneshatter.target.json, calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-7dc412db08aef3e64bda8f5a76fdcc9e322ce97f of the guide."
+      "note": "gear tier start of the r15 version of guide examples/guides/boneshatter.json (data release poe2-0.5.5.10+r15; the example guide was regenerated on r19 in #359, this build stays frozen as regression corpus), base state evals/golden/sources/boneshatter.target.json, calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-7dc412db08aef3e64bda8f5a76fdcc9e322ce97f of the r15 guide."
     },
     {
       "id": "guide-skeletal-storm-act-1-mapping",
       "source": "evals/golden/builds/guide-skeletal-storm-act-1-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-1 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-f7314f60bd97f8ca1f663d8983ef8fa72b18dc3b of the guide."
+      "note": "stage act-1 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-f7314f60bd97f8ca1f663d8983ef8fa72b18dc3b of the r15 guide."
     },
     {
       "id": "guide-skeletal-storm-act-2-mapping",
       "source": "evals/golden/builds/guide-skeletal-storm-act-2-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-2 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-d61985a4e18baed6768e2e489eb9e9dba1cc4ec0 of the guide."
+      "note": "stage act-2 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-d61985a4e18baed6768e2e489eb9e9dba1cc4ec0 of the r15 guide."
     },
     {
       "id": "guide-skeletal-storm-act-3-mapping",
       "source": "evals/golden/builds/guide-skeletal-storm-act-3-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-3 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-0db248f3fb6d7bd0f994728fd3872835d299ca0d of the guide."
+      "note": "stage act-3 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-0db248f3fb6d7bd0f994728fd3872835d299ca0d of the r15 guide."
     },
     {
       "id": "guide-skeletal-storm-act-4-mapping",
       "source": "evals/golden/builds/guide-skeletal-storm-act-4-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-4 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-542b96c1be50ca824650633305f24b83a9fdac3c of the guide."
+      "note": "stage act-4 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-542b96c1be50ca824650633305f24b83a9fdac3c of the r15 guide."
     },
     {
       "id": "guide-skeletal-storm-act-5-mapping",
       "source": "evals/golden/builds/guide-skeletal-storm-act-5-mapping.xml",
       "origin": "headless-export",
-      "note": "stage act-5 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-afa3651ec35566294d9723d6b9de64d50b84051d of the guide."
+      "note": "stage act-5 of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-afa3651ec35566294d9723d6b9de64d50b84051d of the r15 guide."
     },
     {
       "id": "guide-skeletal-storm-endgame-mapping",
       "source": "evals/golden/builds/guide-skeletal-storm-endgame-mapping.xml",
       "origin": "headless-export",
-      "note": "stage endgame of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-a2f9a30eb417075d487d4057d7d2f01c09a72358 of the guide."
+      "note": "stage endgame of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile mapping (Config tab: enemyIsBoss=None), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-a2f9a30eb417075d487d4057d7d2f01c09a72358 of the r15 guide."
     },
     {
       "id": "guide-skeletal-storm-endgame-pinnacle",
       "source": "evals/golden/builds/guide-skeletal-storm-endgame-pinnacle.xml",
       "origin": "headless-export",
-      "note": "stage endgame of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile pinnacle (Config tab: enemyIsBoss=Pinnacle), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-a1ae40d96cde31e886721f7ce745fe23a7262220 of the guide."
+      "note": "stage endgame of guide evals/reference-builds/skeletal-storm.view.json (data release poe2-0.5.5.10+r15), calc profile pinnacle (Config tab: enemyIsBoss=Pinnacle), exported by headless PoB 0.23.1 (commit 7d6f530cbdab20389ff8bc6ba97a37ac27f74e41) via tools/make-golden-builds.mjs; matches calc-a1ae40d96cde31e886721f7ce745fe23a7262220 of the r15 guide."
     }
   ]
 }
