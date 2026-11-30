@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PassiveGroup, PassiveNode } from "../catalog/entities.js";
-import { PassiveNodeId } from "../common/ids.js";
+import { AscendancyId, PassiveNodeId } from "../common/ids.js";
 import { DataReleaseId } from "../common/version.js";
 
 /**
@@ -118,3 +118,114 @@ export const TreeIconAtlas = z
   });
 
 export type TreeIconAtlas = z.infer<typeof TreeIconAtlas>;
+
+/** A rectangle of the backdrop picture, in pixels from its top left corner. */
+export const BackdropRect = z.object({
+  x: z.number().int().nonnegative(),
+  y: z.number().int().nonnegative(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type BackdropRect = z.infer<typeof BackdropRect>;
+
+/** A length in tree units (the unit of node positions). */
+const TreeLength = z.number().positive();
+
+/**
+ * One connector picture: a straight strip that is repeated along a connection and bent along an
+ * arc. `length` is the distance in tree units after which it repeats, `width` the thickness of the
+ * drawn connection. The picture is GET /api/tree/backdrop/connector/<art>/<state>.png.
+ */
+export const TreeConnectorImage = z.object({ length: TreeLength, width: TreeLength });
+export type TreeConnectorImage = z.infer<typeof TreeConnectorImage>;
+
+/** The connector pictures of one look, per state of the connection. */
+export const TreeConnectorArt = z.object({
+  /** Neither end allocated. */
+  normal: TreeConnectorImage,
+  /** On a path that is being allocated. */
+  intermediate: TreeConnectorImage,
+  /** Both ends allocated. */
+  active: TreeConnectorImage,
+});
+export type TreeConnectorArt = z.infer<typeof TreeConnectorArt>;
+
+/** Name of a connector look; it is part of the picture's URL. */
+const ConnectorArtName = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
+/**
+ * What the engine draws behind and between the nodes of the passive tree (server:
+ * GET /api/tree/backdrop.json, since 0.48.0): the picture GET /api/tree/backdrop.png with the
+ * background tile, the ring around the tree's centre and the node effects; the connector pictures
+ * (one URL each, see TreeConnectorImage); and per ascendancy the place of its portrait (the
+ * picture is GET /api/tree/backdrop/ascendancy/<ascendancyId>.png). Like the icon atlas it is
+ * built from the engine's tree data at run time and is not part of the data release. Sizes in
+ * tree units are half extents, as the engine draws them.
+ */
+export const TreeBackdrop = z
+  .object({
+    /** Size of the backdrop picture in pixels. */
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    /** The background pattern; repeated across the view in screen space. */
+    tile: BackdropRect,
+    /** The tree's centre: the ascendancy portrait, a lit ring that points to the class start, and the ring. */
+    centre: z.object({
+      x: z.number(),
+      y: z.number(),
+      /** Half extent of the portrait drawn in the centre. */
+      portraitSize: TreeLength,
+      ring: BackdropRect,
+      ringSize: TreeLength,
+      litRing: BackdropRect,
+      litRingSize: TreeLength,
+    }),
+    /** Pictures drawn under nodes (the glow of notables, the art of group centres). */
+    effects: z.array(BackdropRect),
+    /** Catalog node id to its index in `effects`. */
+    nodeEffects: z.record(PassiveNodeId, z.number().int().nonnegative()),
+    connectors: z.record(ConnectorArtName, TreeConnectorArt),
+    /** The look of connections in the main tree and in an ascendancy. */
+    defaultConnector: ConnectorArtName,
+    ascendancyConnector: ConnectorArtName,
+    /** Nodes with a look of their own; it applies to every connection of the node. */
+    nodeConnectors: z.record(PassiveNodeId, ConnectorArtName),
+    /** Ascendancy id to the centre and half extent of its portrait in its part of the tree. */
+    ascendancies: z.record(
+      AscendancyId,
+      z.object({ x: z.number(), y: z.number(), size: TreeLength }),
+    ),
+    /** Names of pictures the engine's tree data refers to but its files lack; they are not drawn. */
+    missing: z.array(z.string().min(1)),
+  })
+  .superRefine((backdrop, ctx) => {
+    const inside = (rect: BackdropRect, path: (string | number)[]) => {
+      if (rect.x + rect.width > backdrop.width || rect.y + rect.height > backdrop.height) {
+        ctx.addIssue({ code: "custom", path, message: "rectangle is outside the picture" });
+      }
+    };
+    inside(backdrop.tile, ["tile"]);
+    inside(backdrop.centre.ring, ["centre", "ring"]);
+    inside(backdrop.centre.litRing, ["centre", "litRing"]);
+    backdrop.effects.forEach((rect, at) => inside(rect, ["effects", at]));
+    for (const [id, index] of Object.entries(backdrop.nodeEffects)) {
+      if (index >= backdrop.effects.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["nodeEffects", id],
+          message: `effect ${index} does not exist (${backdrop.effects.length} effects)`,
+        });
+      }
+    }
+    const known = (name: string, path: (string | number)[]) => {
+      if (!(name in backdrop.connectors)) {
+        ctx.addIssue({ code: "custom", path, message: `connector look ${name} does not exist` });
+      }
+    };
+    known(backdrop.defaultConnector, ["defaultConnector"]);
+    known(backdrop.ascendancyConnector, ["ascendancyConnector"]);
+    for (const [id, name] of Object.entries(backdrop.nodeConnectors)) {
+      known(name, ["nodeConnectors", id]);
+    }
+  });
+export type TreeBackdrop = z.infer<typeof TreeBackdrop>;
