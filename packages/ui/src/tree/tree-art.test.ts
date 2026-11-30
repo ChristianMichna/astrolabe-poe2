@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { artSizeOf, type ArtSize } from "./tree-art";
+import { GROUPS, sampleTree } from "./fixtures.test-util";
+import { IDLE_ICON_TINT, artLook, artSizeOf, litNodes, type ArtSize } from "./tree-art";
+import { buildTreeView } from "./tree-model";
 import type { TreeNodeShape, TreeNodeView } from "./tree-model";
 
 /** The size of a shape that must have art. */
@@ -43,5 +45,37 @@ describe("artSizeOf", () => {
     expect(sized("ascendancyStart").icon).toBe(0);
     expect(artSizeOf(view("classStart"))).toBeUndefined();
     expect(artSizeOf(view("decoration"))).toBeUndefined();
+  });
+});
+
+describe("litNodes and artLook", () => {
+  const none = new Set<string>();
+  const main = () => buildTreeView(sampleTree(), GROUPS, { include: (n) => !n.ascendancyId });
+
+  it("lights allocated and new points, and dims the rest like Path of Building", () => {
+    const lit = litNodes(main(), {
+      allocated: new Set(["a"]),
+      added: new Set(["b"]),
+      refunded: new Set(["n"]),
+    });
+    expect([...lit].filter((id) => id !== "S").sort()).toEqual(["a", "b"]);
+    expect(artLook(lit.has("a"))).toEqual({ tint: 0xffffff, frame: "allocated" });
+    expect(artLook(lit.has("n"))).toEqual({ tint: IDLE_ICON_TINT, frame: "unallocated" });
+  });
+
+  it("lights the class start once a point next to it is taken, not before", () => {
+    expect(litNodes(main(), { allocated: none, added: none, refunded: none }).has("S")).toBe(false);
+    expect(
+      litNodes(main(), { allocated: none, added: new Set(["a"]), refunded: none }).has("S"),
+    ).toBe(true);
+  });
+
+  it("lights an ascendancy start that no build lists once its neighbour is allocated", () => {
+    const inset = buildTreeView(sampleTree(), GROUPS, {
+      include: (n) => n.ascendancyId === "Fake1",
+    });
+    expect(litNodes(inset, { allocated: new Set(["x2"]), added: none, refunded: none })).toEqual(
+      new Set(["x1", "x2"]),
+    );
   });
 });

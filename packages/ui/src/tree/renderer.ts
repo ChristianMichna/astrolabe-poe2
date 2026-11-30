@@ -9,7 +9,7 @@ import "pixi.js/unsafe-eval";
 import { Application, Container, Graphics, Rectangle, Sprite, Texture, ImageSource } from "pixi.js";
 import type { PassiveTreeView, TreeEdgeView, TreeNodeShape, TreeNodeView } from "./tree-model";
 import { implicitStarts, splitEdges } from "./tree-edges";
-import { artSizeOf, type ArtSize } from "./tree-art";
+import { artLook, artSizeOf, litNodes, type ArtSize } from "./tree-art";
 
 export interface TreeHighlight {
   readonly allocated: ReadonlySet<string>;
@@ -81,11 +81,6 @@ const NODE_SIZE: Readonly<Record<TreeNodeShape, { r: number; minPx: number }>> =
 
 /** Icon size of a class start relative to its rosette. */
 const CLASS_START_ICON = 1.2;
-/**
- * Brightness of an icon that is not allocated: Path of Building draws it at half brightness
- * (PassiveTreeView.lua, LessLuminance, v0.23.1); frames show their own unallocated art.
- */
-const IDLE_ICON_TINT = 0x808080;
 /** Size of overlay rings (new, refunded) around a framed node relative to an unframed one. */
 const FRAMED_RING_SCALE = 0.72;
 
@@ -370,16 +365,11 @@ export class TreeRenderer {
 
   /** Allocated nodes show bright icons and the allocated frame, the others dimmed icons. */
   private tintIcons(): void {
-    const h = this.highlight;
-    const starts = implicitStarts(this.options.view, h);
+    const lit = litNodes(this.options.view, this.highlight);
     for (const [id, art] of this.art) {
-      const on = h.allocated.has(id) || h.added.has(id) || starts.includes(id);
-      if (art.icon !== undefined) art.icon.tint = on ? 0xffffff : IDLE_ICON_TINT;
-      if (art.frame !== undefined) {
-        art.frame.sprite.texture = on
-          ? art.frame.textures.allocated
-          : art.frame.textures.unallocated;
-      }
+      const look = artLook(lit.has(id));
+      if (art.icon !== undefined) art.icon.tint = look.tint;
+      if (art.frame !== undefined) art.frame.sprite.texture = art.frame.textures[look.frame];
     }
   }
 
@@ -792,7 +782,8 @@ export class TreeRenderer {
     for (const n of added) if (!this.hasIcon(n)) this.shapePath(o, n, 1);
     o.fill({ color: c.added });
     for (const n of allocated) {
-      if (this.framed(n)) continue; // the allocated frame shows it
+      // the allocated frame shows it (an ascendancy start keeps one frame, as in Path of Building)
+      if (this.framed(n)) continue;
       if (n.shape === "notable" || n.shape === "keystone" || n.shape === "jewelSocket")
         o.circle(n.x, n.y, this.radius(n) * 1.45);
     }

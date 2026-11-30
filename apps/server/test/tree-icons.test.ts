@@ -201,6 +201,56 @@ describe("buildIconAtlas", () => {
     expect(alphaAt(index.icons["1"] ?? -1, 0, 0)).toBe(0); // round mask
   });
 
+  it("finds later slices behind mip levels whose size is not a multiple of 4", async () => {
+    // 12x12 BC7 slices with 3 mips (12, 6, 3): 9 + 4 + 1 blocks, not 9 + 1 + 0 (rounded down)
+    const blocksPerSlice = 9 + 4 + 1;
+    const header = Buffer.alloc(148);
+    header.write("DDS ", 0, "latin1");
+    header.writeUInt32LE(12, 12);
+    header.writeUInt32LE(12, 16);
+    header.writeUInt32LE(3, 28);
+    header.write("DX10", 84, "latin1");
+    header.writeUInt32LE(98, 128);
+    header.writeUInt32LE(2, 140);
+    // the top level in colour `r`, the smaller levels black: a slice read from the wrong offset
+    // starts with black blocks
+    const slice = (r: number) =>
+      Array.from({ length: blocksPerSlice }, (_, block) =>
+        solidBc7Block(block < 9 ? r : 0, 0, 0, 127),
+      ).flat();
+    const root = await treeFolder();
+    const dir = await findTreeDataDir(root);
+    const frames = "group-background_12_12_BC7.dds.zst";
+    await writeFile(
+      join(dir, frames),
+      zstdCompressSync(Buffer.concat([header, Buffer.from([...slice(10), ...slice(100)])])),
+    );
+    await writeFile(
+      join(dir, "tree.json"),
+      JSON.stringify({
+        nodes: { "1": { icon: "a.dds" } },
+        ddsCoords: {
+          "skills_8_8_BC1.dds.zst": { "a.dds": 1 },
+          [frames]: { first: 1, second: 2 },
+        },
+        nodeOverlay: { Normal: { alloc: "second", path: "first", unalloc: "first" } },
+      }),
+    );
+    const { index, png } = await buildIconAtlas(dir);
+    const { inflateSync } = await import("node:zlib");
+    const rows = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+    // a pixel in the top left block of the slice
+    const redAt = (cell: number) => {
+      const left = (cell % index.columns) * index.cell;
+      const top = Math.floor(cell / index.columns) * index.cell;
+      const at = index.cell / 8;
+      return rows[(top + at) * (index.width * 4 + 1) + 1 + (left + at) * 4];
+    };
+    const set = index.frameSets[index.frames["1"] ?? -1];
+    expect(redAt(set?.unallocated ?? -1)).toBe(20); // slice 1: 7-bit 10 -> 20
+    expect(redAt(set?.allocated ?? -1)).toBe(200); // slice 2: 7-bit 100 -> 200
+  });
+
   it("refuses a sheet whose header claims absurd sizes", async () => {
     const root = await treeFolder();
     const dir = await findTreeDataDir(root);

@@ -1,0 +1,49 @@
+# ADR-0009: Original-Grafiken des Passive Trees aus den Baumdaten von Path of Building
+
+- Status: **angenommen** (Christian, 2026-11-28: Original-Grafiken auch für die Tree-Knoten, die
+  GGG-Devs hätten nichts dagegen; 2026-11-30: „ich hätte übrigens auch gerne die icons für die
+  kleinen passives etc auf dem passive skill tree drauf genau wie in path of building auch.")
+- Datum: 2026-11-30 (hält die Entscheidungen vom 28.11. und 30.11. fest)
+- Ergänzt: ADR-0007 (dort ausdrücklich ausgenommen: Tree-Icons), ADR-0004 (lokal, Installer)
+- Feature: F-12
+
+## Kontext
+
+Der Passive Tree zeichnete zuerst eigene Formen. Christian wollte zur Orientierung die
+Original-Symbole (28.11., umgesetzt in #206/#208 für Notables, Keystones, Ascendancy- und
+Klassenstarts), am 30.11. dann alle Knoten wie in Path of Building: auch kleine Passives und
+Attribute, mit den Rahmen je Zustand.
+
+Path of Building (MIT) liefert die Baumdaten mit: `src/TreeData/<Version>/tree.json` und die
+Textur-Sheets (`skills_*_BC1.dds.zst` für Symbole, `group-background_*.dds.zst` für Rahmen, BC7).
+Die Grafiken darin sind Spielgrafiken von GGG.
+
+## Entscheidung
+
+- Der lokale Server baut beim ersten Aufruf einen Atlas (ein PNG und ein Index nach
+  `TreeIconAtlas`, contracts 0.47.0) aus den Sheets des mitgelieferten PoB, nur im Speicher. Im
+  Repository und im Daten-Release liegen keine Tree-Grafiken.
+- Welcher Knoten welches Symbol und welchen Rahmen bekommt und wie groß beides ist, folgt den
+  Zeichenregeln von PoB (gepinnte Version, Quelle in den Code-Kommentaren); nicht zugewiesene
+  Symbole sind wie in PoB halb so hell.
+- Der Installer packt nur diese Sheets aus dem PoB-Ordner (zusammen ca. 22 MB über alle
+  Baumversionen); der Installer-Job prüft das.
+- Credit einmal: „Node icons © Grinding Gear Games" unter dem Baum und auf der Credits-Seite
+  (Symbole und Rahmen), nicht je Symbol. Keine Logos, kein Anschein offizieller Herkunft.
+- Fehlt ein Sheet oder ein Rahmen, zeigt das Fenster einen Hinweis bzw. der Server loggt eine
+  Warnung; kein Ersatzbild.
+
+## Verworfene Alternativen
+
+- Eigene Symbole: von Christian abgelehnt (zu wenig Orientierung).
+- Extraktion aus den Spieldateien in CI (wie ADR-0007): unnötig, PoB liefert die Sheets schon
+  aus; ein zweiter Weg wäre doppelte Pflege.
+- Vorgefertigter Atlas im Repository: wäre an eine Baumversion gebunden (nicht patch-agnostisch)
+  und brächte Spielgrafik ins Repository.
+
+## Folgen
+
+- Ein PoB-Update mit neuen Baumdaten bringt neue Symbole und Rahmen ohne Code-Änderung.
+- Verbindungstexturen, Gruppen- und Meisterschafts-Hintergründe von PoB sind nicht Teil davon;
+  die Kanten bleiben eigene Linien.
+- Die Freigabe durch GGG ist wie bei ADR-0007 mündlich über Christian.

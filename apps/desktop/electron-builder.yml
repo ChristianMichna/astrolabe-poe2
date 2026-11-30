@@ -30,7 +30,8 @@ extraResources:
       - "!runtime-win32.zip"
       - "!**/*.zst"
       # ... except the node icon sheets of the passive tree, which the tree view cuts its pictures from,
-      # and the group background sheets, which hold the node frames (about 7 MB over all tree versions).
+      # and the group background sheets, which hold the node frames (together about 22 MB over all tree
+      # versions, ADR-0009).
       - "src/TreeData/*/skills_*_BC1.dds.zst"
       - "src/TreeData/*/group-background_*.dds.zst"
       - "!**/*.png"

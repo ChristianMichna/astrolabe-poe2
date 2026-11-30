@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { Callout, Panel, PassiveTree, buildTimeline, buildTreeView } from "@astrolabe/ui";
 import type { GuideView, PassiveTreeData } from "@astrolabe/contracts/guide";
 import type { TreeIconSheet } from "@astrolabe/ui";
 import { loadPassiveTree, loadTreeIconSheet } from "../api/guides";
 import { useLoaded } from "../api/use-loaded";
+import { useReleasedImage } from "./use-released-image";
 import { nameOf } from "../guide/RichTextView";
 import { treeStageInputs } from "../guide/tree-stages";
 import { SectionComments } from "./SectionComments";
@@ -52,21 +53,7 @@ function TreeBody({
   onStageChange,
 }: { view: GuideView } & LoadedTreeData & StageProps) {
   // The window owns the picture; it is released when the tree goes away or another one arrives.
-  // React's development mode runs every effect's cleanup once right after mounting and then the
-  // effect again; closing at once would leave the canvas a closed (black) picture. The cleanup
-  // therefore waits a tick and closes only if no effect has taken the same picture again.
-  const shownImage = useRef<TreeIconSheet["image"] | undefined>(undefined);
-  useEffect(() => {
-    const image = iconSheet?.image;
-    shownImage.current = image;
-    return () => {
-      shownImage.current = undefined;
-      setTimeout(() => {
-        if (shownImage.current === image) return;
-        if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
-      }, 0);
-    };
-  }, [iconSheet]);
+  useReleasedImage(iconSheet?.image);
   const { guide } = view;
   const ascendancyId = guide.summary.ascendancyId;
   const prepared = useMemo(() => {

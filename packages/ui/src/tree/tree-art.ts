@@ -1,4 +1,5 @@
-import type { TreeNodeView } from "./tree-model";
+import type { PassiveTreeView, TreeNodeView } from "./tree-model";
+import { implicitStarts, type EdgeHighlight } from "./tree-edges";
 
 /**
  * Half extents in tree units of a node's icon and frame, as Path of Building draws them
@@ -27,4 +28,32 @@ export function artSizeOf(n: TreeNodeView): ArtSize | undefined {
     default:
       return undefined;
   }
+}
+
+/**
+ * Brightness of an icon that is not allocated: Path of Building draws it at half brightness
+ * (PassiveTreeView.lua, LessLuminance, v0.23.1); frames show their own unallocated art.
+ */
+export const IDLE_ICON_TINT = 0x808080;
+const LIT_ICON_TINT = 0xffffff;
+
+/**
+ * Nodes whose art shows as allocated: allocated and new points, ascendancy starts next to an
+ * allocation (see `implicitStarts`) and a class start once a point next to it is allocated.
+ */
+export function litNodes(view: PassiveTreeView, h: EdgeHighlight): ReadonlySet<string> {
+  const lit = new Set<string>([...h.allocated, ...h.added, ...implicitStarts(view, h)]);
+  for (const n of view.nodes.values()) {
+    if (n.shape !== "classStart") continue;
+    const neighbours = view.neighbours.get(n.id) ?? [];
+    if (neighbours.some((id) => h.allocated.has(id) || h.added.has(id))) lit.add(n.id);
+  }
+  return lit;
+}
+
+/** Icon tint and frame state of a node's art. */
+export function artLook(lit: boolean): { tint: number; frame: "allocated" | "unallocated" } {
+  return lit
+    ? { tint: LIT_ICON_TINT, frame: "allocated" }
+    : { tint: IDLE_ICON_TINT, frame: "unallocated" };
 }
