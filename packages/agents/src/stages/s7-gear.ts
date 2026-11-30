@@ -156,6 +156,33 @@ export function itemEntities(item: ItemSpec): { path: string; ref: EntityRef }[]
   ];
 }
 
+/**
+ * True when a tier wears exactly the items of the tier before it, slot for slot. A higher budget
+ * tier that changes nothing is a planning error: the guide would show the same gear twice.
+ */
+export function sameGearAsPrevious(
+  current: GearChoice,
+  earlier: readonly { tier: string; gear: JsonValue }[],
+): string | undefined {
+  const previous = earlier.at(-1);
+  if (previous === undefined) return undefined;
+  const parsed = GearChoice.safeParse(previous.gear);
+  // An unreadable earlier tier cannot be compared; S7.plan reports it as unreadable later.
+  if (!parsed.success) return undefined;
+  // Mod order inside an item does not change the item.
+  const item = (t: ItemSpec): ItemSpec =>
+    t.kind === "unique"
+      ? t
+      : { ...t, mods: [...t.mods].sort((a, b) => a.modId.localeCompare(b.modId)) };
+  const key = (c: GearChoice) =>
+    JSON.stringify(
+      [...c.slots]
+        .map((x) => [x.slot, item(x.target)] as const)
+        .sort((a, b) => a[0].localeCompare(b[0])),
+    );
+  return key(parsed.data) === key(current) ? previous.tier : undefined;
+}
+
 /** The endgame build wearing the chosen items; everything else as the target has it. */
 export function geared(target: BuildState, choice: GearChoice): BuildState {
   return {
@@ -301,6 +328,16 @@ export function gearTask(
               path: `/slots/${i}/acquisition`,
             });
           }
+        });
+      }
+      const repeated = sameGearAsPrevious(c, earlier);
+      if (repeated !== undefined) {
+        findings.push({
+          gate: "schema",
+          severity: "error",
+          code: "tier_unchanged",
+          message: `Every slot repeats the ${repeated} tier. A higher budget tier must upgrade at least one slot: a better base, higher mod tiers, an extra line or a unique.`,
+          path: "/slots",
         });
       }
       findings.push(
