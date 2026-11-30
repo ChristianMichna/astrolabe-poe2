@@ -219,7 +219,7 @@ export class PobCalc implements CalcPort {
     const code =
       error instanceof PatchPlanError
         ? "patch_plan"
-        : typeof kind === "string"
+        : typeof kind === "string" && kind.length > 0
           ? kind
           : "calc_failed";
     this.options.logger.error("calculation failed", { code, error });

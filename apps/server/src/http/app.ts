@@ -616,8 +616,9 @@ export function createApp(options: AppOptions): FastifyInstance {
       else missing.push(calcId);
     }
     if (missing.length > 0) {
-      throw new ForgeError(
-        "invalid_request",
+      // The guide names results the server itself stored; missing or damaged ones are the
+      // server's data problem, not a bad request (same code as /markdown).
+      throw storedDataError(
         `Guide ${guideId} cannot be exported: no valid stored result for ${missing.join(", ")}.`,
       );
     }

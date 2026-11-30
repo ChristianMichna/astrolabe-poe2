@@ -17,7 +17,12 @@ const wanted = BuildState.parse({ ...base, level: 20 });
 
 /** Records calls; answers like the pool would. Values are test placeholders, not game data. */
 function fakePool(
-  options: { failStats?: boolean; patchWarnings?: string[]; failFirstLoad?: boolean } = {},
+  options: {
+    failStats?: boolean;
+    failKind?: string;
+    patchWarnings?: string[];
+    failFirstLoad?: boolean;
+  } = {},
 ) {
   const calls: { method: string; params: unknown }[] = [];
   let handles = 0;
@@ -38,7 +43,8 @@ function fakePool(
         case "build.export":
           return answer({ payload: `code-of-${(params as { handle: string }).handle}` });
         case "calc.stats": {
-          if (options.failStats) throw Object.assign(new Error("boom"), { kind: "calc_failed" });
+          if (options.failStats)
+            throw Object.assign(new Error("boom"), { kind: options.failKind ?? "calc_failed" });
           const result: CalcResult = {
             calcId: CalcId.parse(`calc-${(params as { handle: string }).handle}`),
             pobVersion: PobVersion.parse("v0.0.1-test"),
@@ -104,6 +110,16 @@ describe("PobCalc", () => {
 
   it("reports failures as failed outcomes with the cause, never as values", async () => {
     const { pool } = fakePool({ failStats: true });
+    const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+    const out = await calc.calculate({ state: wanted, profiles: ["as-saved"] });
+    expect(out["as-saved"]).toEqual({
+      status: "failed",
+      error: { code: "calc_failed", message: "boom" },
+    });
+  });
+
+  it("falls back to calc_failed when the worker error has an empty kind", async () => {
+    const { pool } = fakePool({ failStats: true, failKind: "" });
     const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
     const out = await calc.calculate({ state: wanted, profiles: ["as-saved"] });
     expect(out["as-saved"]).toEqual({
