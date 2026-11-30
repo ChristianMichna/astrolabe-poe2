@@ -1,12 +1,12 @@
 {
-  "$comment": "Weakness checks of the build review on the import page (F-18). Each check looks at Path of Building output stats of one calculation result: `above-zero` fires when any listed stat is greater than 0 (MissingXResist is PoB's resistance still missing to the cap), `below-zero` when any is smaller than 0 (SpiritUnreserved below 0 means more spirit reserved than the build has). A stat the result does not report is never a finding and never 0; it is listed as not reported. The checks only compare against 0, so no game value is stated here. Texts are the app's own wording.",
+  "$comment": "Weakness checks of the build review on the import page (F-18). Each check looks at Path of Building output stats of one calculation result: `above-zero` fires when any listed stat is greater than 0 (MissingXResist is PoB's resistance still missing to the cap), `below-zero` when any is smaller than 0 (SpiritUnreserved below 0 means more spirit reserved than the build has). A stat the result does not report is never a finding and never 0; the page lists it as not checked. The stat names are those of config/agents/stages.json (s10.stats: resistMissing, spiritFree), PoB output names from pob_bridge/lua/runner.lua. The checks only compare against 0, so no game value is stated here. Texts are the app's own wording.",
   "checks": [
     {
       "id": "resistance-missing",
       "when": "above-zero",
       "tone": "warning",
       "title": "Resistances are below their cap",
-      "text": "These resistances are still short of the cap, so the build takes more elemental damage than it has to.",
+      "text": "These resistances are still short of the cap, which weakens the build's defence.",
       "stats": [
         { "stat": "MissingFireResist", "label": "Fire resistance missing" },
         { "stat": "MissingColdResist", "label": "Cold resistance missing" },
@@ -18,7 +18,7 @@
       "when": "below-zero",
       "tone": "danger",
       "title": "More spirit is reserved than the build has",
-      "text": "Not every reservation can be active at once. Drop a reserving skill or raise the spirit.",
+      "text": "The reservations do not all fit. Drop one of them or raise the spirit.",
       "stats": [{ "stat": "SpiritUnreserved", "label": "Spirit left" }]
     },
     {
@@ -26,7 +26,7 @@
       "when": "above-zero",
       "tone": "info",
       "title": "Spirit is left over",
-      "text": "Unreserved spirit is idle. A further reserving skill or aura may fit.",
+      "text": "Unreserved spirit is idle. A further spirit-reserving skill may fit.",
       "stats": [{ "stat": "SpiritUnreserved", "label": "Spirit left" }]
     }
   ]

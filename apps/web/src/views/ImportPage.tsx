@@ -185,10 +185,15 @@ function ProfileNumbers({ profile, result }: { profile: string; result: CalcResu
 
 /** What the numbers say is weak (config/web/import-review.json), each with the engine's value. */
 function ReviewFindings({ result }: { result: CalcResult }) {
-  const { findings } = reviewResult(result);
-  if (findings.length === 0) return null;
+  const { findings, unreported } = reviewResult(result);
+  if (findings.length === 0 && unreported.length === 0) return null;
   return (
     <>
+      {unreported.length === 0 ? null : (
+        <Callout tone="info" title="The review could not check everything">
+          Path of Building did not report: {unreported.join(", ")}.
+        </Callout>
+      )}
       {findings.map(({ check, stats }) => {
         const shown = stats.map((s) => ({ ...s, state: resultStatState(s.stat, result) }));
         return (

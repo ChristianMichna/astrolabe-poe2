@@ -132,6 +132,9 @@ describe("import page", () => {
     await paste("fixture-code");
     await waitFor(() => expect(screen.getByText("Numbers · mapping")).toBeTruthy());
     expect(screen.getAllByText(/uncalibrated/i).length).toBeGreaterThan(0);
+    // Silence is not "fine": the review says what it could not check.
+    expect(screen.getByText("The review could not check everything")).toBeTruthy();
+    expect(screen.getByText(/did not report: .*Spirit left/)).toBeTruthy();
   });
 
   it("shows PoB's reason when it cannot load the code", async () => {

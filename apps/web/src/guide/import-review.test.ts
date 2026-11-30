@@ -38,6 +38,6 @@ describe("reviewResult", () => {
   it("does not turn a stat PoB did not report into a finding", () => {
     const { findings, unreported } = reviewResult(result({}));
     expect(findings).toEqual([]);
-    expect(unreported).toContain("SpiritUnreserved");
+    expect(unreported).toContain("Spirit left");
   });
 });

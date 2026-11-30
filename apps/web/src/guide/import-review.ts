@@ -34,15 +34,16 @@ export interface ReviewFinding {
  */
 export function reviewResult(result: CalcResult): {
   readonly findings: readonly ReviewFinding[];
+  /** Labels of the checked stats the result does not contain, so nobody reads silence as "fine". */
   readonly unreported: readonly string[];
 } {
   const findings: ReviewFinding[] = [];
   const unreported = new Set<string>();
   for (const check of IMPORT_REVIEW.checks) {
-    const hit = check.stats.filter(({ stat }) => {
+    const hit = check.stats.filter(({ stat, label }) => {
       const value = result.stats[stat];
       if (value === undefined) {
-        unreported.add(stat);
+        unreported.add(label);
         return false;
       }
       return check.when === "above-zero" ? value > 0 : value < 0;
