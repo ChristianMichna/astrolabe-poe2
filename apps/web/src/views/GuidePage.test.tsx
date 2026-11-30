@@ -432,11 +432,12 @@ describe("guide page", () => {
     render(<App />);
     expect(await screen.findByText("Step 1")).toBeTruthy();
     expect(screen.getAllByText("25.0").length).toBeGreaterThan(0);
+    // The source of a number is its tooltip, not text on the page.
     expect(
-      screen.getAllByText(/Derived · crafting\.chance v1; market Fixture/).length,
-    ).toBeGreaterThan(0);
+      document.querySelector('[title*="Derived · crafting.chance v1; market Fixture"]'),
+    ).not.toBeNull();
     expect(screen.getAllByText(/On failure: go to step 1/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/uncalibrated/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Some numbers are not available/).length).toBeGreaterThan(0);
   });
 
   it("shows the chance of the whole plan, and says so for a guide that has none", async () => {
@@ -466,7 +467,7 @@ describe("guide page", () => {
     vi.stubGlobal("fetch", () => json({ ...view, guide: withPlan }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
-    expect((await screen.findAllByText("Chance of the whole plan (%)")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Chance")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("1.5").length).toBeGreaterThan(0);
     expect(screen.getAllByText("65.0").length).toBeGreaterThan(0);
     cleanup();
@@ -477,11 +478,13 @@ describe("guide page", () => {
     };
     vi.stubGlobal("fetch", () => json({ ...view, guide: older }));
     render(<App />);
+    expect((await screen.findAllByText(/Some numbers are not available/)).length).toBeGreaterThan(
+      0,
+    );
     expect(
-      (await screen.findAllByText(/written before the chance of the whole plan was measured/))
-        .length,
-    ).toBeGreaterThan(0);
-    expect(screen.queryByText("Chance of the whole plan (%)")).toBeNull();
+      document.querySelector('[title*="written before the chance of the whole plan was measured"]'),
+    ).not.toBeNull();
+    expect(screen.queryByText("Chance")).toBeNull();
     cleanup();
 
     const tiny = {
@@ -496,7 +499,7 @@ describe("guide page", () => {
     vi.stubGlobal("fetch", () => json({ ...view, guide: tiny }));
     render(<App />);
     expect((await screen.findAllByText(/below 0\.1% per attempt/)).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Chance of the whole plan (%)")).toBeNull();
+    expect(screen.queryByText("Chance")).toBeNull();
   });
 
   it("shows a failed crafting number as an error, not as 0", async () => {

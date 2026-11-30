@@ -1841,33 +1841,30 @@ code {
   margin: 0;
 }
 
-.craft-mini__missing {
-  color: var(--ef-color-text-faint);
-  font-size: var(--ef-text-xs);
-}
-
-.gear-slot .craft-mini__missing {
+/* Numbers of a plan in running text; the source of each is its tooltip. */
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-1) var(--ef-space-4);
   margin: 0;
-  padding: 0;
-  border: 0;
+  font-size: var(--ef-text-sm);
+  color: var(--ef-color-text-muted);
 }
 
-.craft-mini__missing ul {
-  margin: var(--ef-space-1) 0 0;
-  padding-left: var(--ef-space-5);
+.figure__value {
+  font-family: var(--ef-font-mono);
+  font-weight: 500;
+  color: var(--ef-color-text-strong);
 }
 
-.craft-mini .ef-stat-grid {
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 16rem));
+.figure--error {
+  color: var(--ef-color-danger-bright);
 }
 
-.craft-mini .ef-stat {
-  gap: var(--ef-space-1);
-  padding: var(--ef-space-2) var(--ef-space-3);
-}
-
-.craft-mini .ef-stat__number {
-  font-size: var(--ef-text-lg);
+.craft-missing {
+  margin: 0;
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-faint);
 }
 
 .craft-mini__steps {
