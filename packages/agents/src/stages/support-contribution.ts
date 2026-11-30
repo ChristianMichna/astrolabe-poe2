@@ -129,14 +129,18 @@ export async function supportContributions(
 
 /**
  * A support that changes none of the configured metrics in any measured profile does nothing the
- * engine can see: it goes back. Unmeasured profiles never count as "no change".
+ * engine can see: it goes back. Only skills with one of the configured roles are held to this (a
+ * utility skill moves no tracked stat); unmeasured profiles never count as "no change".
  */
 export function noEffectFindings(
   contributions: readonly SupportContribution[],
   state: BuildState,
+  roles: SupportCheckConfig["roles"],
 ): Finding[] {
   const findings: Finding[] = [];
   for (const c of contributions) {
+    const role = state.skills.find((s) => s.key === c.skill)?.role;
+    if (role === undefined || !roles.includes(role)) continue;
     const measured = c.profiles.filter((p) => p.status === "measured");
     if (measured.length === 0 || measured.length < c.profiles.length) continue;
     if (measured.some((p) => p.changed.length > 0)) continue;

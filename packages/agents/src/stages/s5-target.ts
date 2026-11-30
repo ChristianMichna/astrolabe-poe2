@@ -241,7 +241,7 @@ export function gemTask(
         s5.calcProfiles,
         s5.supportCheck,
       );
-      return noEffectFindings(contributions, state);
+      return noEffectFindings(contributions, state, s5.supportCheck.roles);
     },
   });
 }

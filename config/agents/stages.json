@@ -54,9 +54,10 @@
     "unsupportedMods": "avoid",
     "unsupportedMaxRounds": 4,
     "supportCheck": {
-      "$comment": "A support must change at least one of these PoB stats by more than minRelativeChange (share of the larger value) in some profile when it is removed; S9 hands the same with/without pairs of the endgame build to the writers.",
+      "$comment": "A support of a skill with one of `roles` must change at least one of these PoB stats by more than minRelativeChange (share of the larger value) in some profile when it is removed; S9 hands the same with/without pairs of the endgame build to the writers.",
       "metrics": ["CombinedDPS", "MinionCombinedDPS", "TotalEHP", "MinionTotalEHP"],
-      "minRelativeChange": 0.001
+      "minRelativeChange": 0.001,
+      "roles": ["main", "secondary", "minion"]
     }
   },
   "s6": {

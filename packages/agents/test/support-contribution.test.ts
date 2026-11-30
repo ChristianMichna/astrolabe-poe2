@@ -12,7 +12,7 @@ import {
   SupportReport,
 } from "../src/stages/support-contribution.js";
 
-const cfg = { metrics: ["Dps", "Ehp"], minRelativeChange: 0.01 };
+const cfg = { metrics: ["Dps", "Ehp"], minRelativeChange: 0.01, roles: ["main" as const] };
 const gem = (id: string) => ({ gemId: id, level: 1, quality: 0 });
 const state = {
   skills: [
@@ -77,7 +77,7 @@ describe("support contribution", () => {
 
   it("sends back only a support that changes nothing in every measured profile", async () => {
     const out = await supportContributions(fakeCalc(), state, ["map"] as never, cfg);
-    expect(noEffectFindings(out, state)).toEqual([
+    expect(noEffectFindings(out, state, cfg.roles)).toEqual([
       expect.objectContaining({
         code: "support_no_effect",
         path: "/skills/0/supports/1/gemId",
@@ -86,13 +86,22 @@ describe("support contribution", () => {
     ]);
   });
 
+  it("measures but never sends back supports of skills outside the checked roles", async () => {
+    const utility = {
+      skills: [{ key: "wall", role: "utility", gem: gem("Wall"), supports: [gem("Dead")] }],
+    } as never as BuildState;
+    const out = await supportContributions(fakeCalc(), utility, ["map"] as never, cfg);
+    expect(out).toHaveLength(1);
+    expect(noEffectFindings(out, utility, cfg.roles)).toEqual([]);
+  });
+
   it("never reads a failed calculation as no change", async () => {
     const out = await supportContributions(fakeCalc("boss"), state, ["map", "boss"] as never, cfg);
     expect(out[1]?.profiles.find((p) => p.profile === "boss")).toMatchObject({
       status: "unmeasured",
     });
     // The dead support is unmeasured in one profile, so it is not sent back on a guess.
-    expect(noEffectFindings(out, state)).toEqual([]);
+    expect(noEffectFindings(out, state, cfg.roles)).toEqual([]);
   });
 
   it("dresses the endgame build in the highest gear tier", () => {

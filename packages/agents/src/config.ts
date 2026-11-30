@@ -130,6 +130,14 @@ export const StageConfig = z
           .object({
             metrics: z.array(z.string().min(1)).min(1),
             minRelativeChange: z.number().nonnegative(),
+            /**
+             * Skill roles whose supports must show an effect: a utility or movement skill does not
+             * move damage or defence stats, so its supports are measured for the writers but
+             * never sent back.
+             */
+            roles: z
+              .array(z.enum(["main", "secondary", "buff", "movement", "utility", "minion"]))
+              .min(1),
           })
           .optional(),
       })
