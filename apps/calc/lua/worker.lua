@@ -960,6 +960,40 @@ patchOps.allocateNodes = function(op, warnings)
 	spec.allocMode = 0
 end
 
+-- The option names of an attribute passive ("+5 to any Attribute") in the tree data, which is also
+-- how PoB saves the choice (PassiveSpec:Save, AttributeOverride). The option index is looked up by
+-- name in the node's own options, never assumed.
+local ATTRIBUTE_OPTION_NAMES = { str = "Strength", dex = "Dexterity", int = "Intelligence" }
+
+-- Sets the attribute of an allocated attribute passive. A node without a setAttribute op keeps
+-- what AllocNode gave it (PoB's default, Strength). The spec is rebuilt afterwards, so the node
+-- carries the chosen option's stats (PassiveSpec:BuildAllDependsAndPaths applies hashOverrides).
+patchOps.setAttribute = function(op)
+	local name = ATTRIBUTE_OPTION_NAMES[op.attribute]
+	if not name then
+		fail("invalid_params", "Unknown attribute", tostring(op.attribute))
+	end
+	local node = nodeById(op.nodeId)
+	if not node.isAttribute then
+		fail("invalid_params", "Passive node is not an attribute passive", tostring(op.nodeId))
+	end
+	if not node.alloc then
+		fail("invalid_params", "Attribute passive is not allocated", tostring(op.nodeId))
+	end
+	local index
+	for i, option in ipairs(node.options or {}) do
+		if option.name == name then
+			index = i
+			break
+		end
+	end
+	if not index then
+		fail("invalid_params", "Attribute passive has no option " .. name, tostring(op.nodeId))
+	end
+	build.spec:SwitchAttributeNode(node.id, index)
+	build.spec:BuildAllDependsAndPaths()
+end
+
 patchOps.deallocateNodes = function(op)
 	for _, id in ipairs(op.nodeIds) do
 		local node = nodeById(id)

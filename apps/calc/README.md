@@ -233,6 +233,7 @@ Detail), und es entsteht kein halber Zustand.
 | `setAscendancy` | `PassiveSpec:SelectAscendClass` | `internalId` der Ascendancy (`ascendancy.id`) |
 | `allocateNodes` | `PassiveSpec:AllocNode` mit PoBs Pfadsuche; optional `weaponSet` (PoBs `allocMode`, 0 = gemeinsam, 1 oder 2). Nicht erreichbar = Fehler; schon vergebene Knoten bleiben unverändert (Warnung bei anderem Set) | Knoten-ID (`passiveNode.id`) |
 | `deallocateNodes` | `PassiveSpec:DeallocNode`, inklusive abhängiger Knoten | Knoten-ID |
+| `setAttribute` | wählt bei einem vergebenen Attribut-Passive („+5 to any Attribute“) `str`, `dex` oder `int`: `PassiveSpec:SwitchAttributeNode` mit dem Index der Option, der über ihren Namen (`Strength`, `Dexterity`, `Intelligence` in den Baumdaten) gefunden wird, danach baut der Worker den Baum neu auf. Ein Knoten ohne diese Op behält PoBs Standard (Stärke); die Wahl geht beim Abwählen des Knotens verloren (PoB) und steht im gespeicherten XML (`AttributeOverride`). Kein Attribut-Passive oder nicht vergeben = `invalid_params` | Knoten-ID |
 | `setSkill` | ersetzt oder ergänzt die Skill-Gruppe mit dem Label `groupKey` (mehrdeutiges Label = `invalid_params`, Gruppen ohne Label heißen nach ihrem Skill-Namen, den PoB als `displayLabel` setzt); aktive Gem plus Supports, geprüft gegen PoBs Gem-Daten. `weaponSet` kennt PoB für Gruppen nicht, er wird abgelehnt | Gem-Metadata-ID (`gem.id`) |
 | `removeSkill` | entfernt die Gruppe mit dem Label `groupKey` | – |
 | `setItem` | liest den Item-Text mit PoBs Item-Parser, prüft den Slot, rüstet aus | PoB-Slotname |
@@ -389,6 +390,7 @@ pnpm --filter @astrolabe/calc test
   Codes, Export, Fehlerarten, Warteschlange über mehrere Worker, Absturz mit
   Neustart, Timeout, Protokollfehler, Recycling, Fehlstart, Versionskonflikt.
   Läuft überall ohne PoB.
+- `test/attribute.pob.test.ts`: `setAttribute` gegen das echte PoB (Int steigt, Str sinkt, Wahl übersteht Export und Neuladen); die Knoten stammen aus dem `AttributeOverride` eines Golden Builds.
 - `test/patch.pob.test.ts`: `build.applyPatch` gegen das echte PoB; alle IDs,
   Slots und Item-Texte stammen aus den Golden-Build-Dateien.
 - `test/item-power.pob.test.ts`: `calc.itemPower` gegen das echte PoB, ebenso
