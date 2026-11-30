@@ -13,10 +13,13 @@ export interface NavSection {
 export function GuideNav({
   sections: given,
   versions = [],
+  versionsTitle,
 }: {
   sections: readonly NavSection[];
   /** Small print at the bottom of the rail: what the page was made with (app, PoB, game data). */
   versions?: readonly { label: string; value: string }[];
+  /** Shown on hover: what the short entries stand for (e.g. the full data release id). */
+  versionsTitle?: string;
 }) {
   // Callers build the list on every render; the observer only needs to change when the ids do.
   const key = given.map((s) => `${s.id}:${s.label}`).join("|");
@@ -72,7 +75,7 @@ export function GuideNav({
         ))}
       </ol>
       {versions.length === 0 ? null : (
-        <dl className="guide-nav__versions" aria-label="Versions">
+        <dl className="guide-nav__versions" aria-label="Versions" title={versionsTitle}>
           {versions.map((v) => (
             <div key={v.label}>
               <dt>{v.label}</dt> <dd>{v.value}</dd>
