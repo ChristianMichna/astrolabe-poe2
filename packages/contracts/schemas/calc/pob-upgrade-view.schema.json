@@ -207,6 +207,10 @@
             "type": "string",
             "minLength": 1
           },
+          "variant": {
+            "type": "string",
+            "minLength": 1
+          },
           "deltas": {
             "oneOf": [
               {
@@ -1297,6 +1301,23 @@
       "items": {
         "type": "object",
         "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-gear-slot",
+              "base-missing",
+              "variant-unclear",
+              "no-market",
+              "no-price",
+              "price-failed",
+              "not-renderable",
+              "other-weapon-kind",
+              "empty-weapon-slot",
+              "screen-limit",
+              "screen-failed",
+              "ranked-below"
+            ]
+          },
           "reason": {
             "type": "string",
             "minLength": 1
@@ -1310,12 +1331,32 @@
             "maxItems": 5,
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1
+              "type": "object",
+              "properties": {
+                "uniqueId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "description": "Unique item id – internal game id from the data release"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "slot": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "uniqueId",
+                "name"
+              ]
             }
           }
         },
         "required": [
+          "code",
           "reason",
           "count",
           "examples"
@@ -1348,6 +1389,10 @@
                     "description": "Unique item id – internal game id from the data release"
                   },
                   "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "variant": {
                     "type": "string",
                     "minLength": 1
                   },
@@ -2045,13 +2090,6 @@
                         ]
                       }
                     ]
-                  },
-                  "opens": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
                   }
                 },
                 "required": [
@@ -2060,15 +2098,47 @@
                   "name",
                   "price",
                   "totalPrice",
-                  "after",
-                  "opens"
+                  "after"
+                ]
+              }
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "description": "Unique item id – internal game id from the data release"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "slot",
+                  "uniqueId",
+                  "name",
+                  "reason"
                 ]
               }
             }
           },
           "required": [
             "status",
-            "steps"
+            "steps",
+            "skipped"
           ]
         },
         {
