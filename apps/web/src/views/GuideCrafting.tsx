@@ -132,14 +132,14 @@ function StepNode({ step, view }: { step: CraftStep; view: GuideView }) {
     <li className="craft-step">
       <div className="craft-step__card">
         <p className="craft-step__order">Step {step.order + 1}</p>
-        <h3>
+        <h4>
           {step.actionIds.map((id, i) => (
             <Fragment key={`${i}-${id}`}>
               {i > 0 ? " + " : null}
               <EntityMention view={view} entity={{ kind: "craftingAction", id }} />
             </Fragment>
           ))}
-        </h3>
+        </h4>
         <p>
           <RichTextView text={step.goal} view={view} />
         </p>
@@ -157,96 +157,37 @@ function StepNode({ step, view }: { step: CraftStep; view: GuideView }) {
   );
 }
 
-/**
- * The plan of one item for the detail card of its gear slot: the numbers of the whole plan, then
- * the steps in one line each (action, goal, its own numbers). The full flow with tips and
- * pitfalls stays in the crafting section below.
- */
-export function CraftingPlanMini({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
-  const base = nameOf(view, { kind: "baseItem", id: plan.start.baseItemId });
-  return (
-    <div className="craft-mini">
-      <p className="craft-mini__start">
-        <strong>Base: </strong>
-        {base ?? plan.start.baseItemId}, item level {plan.start.itemLevel}
-      </p>
-      <PlanFigures plan={plan} view={view} />
-      <ol className="craft-mini__steps">
-        {[...plan.steps]
-          .sort((a, b) => a.order - b.order)
-          .map((step) => (
-            <li key={`${step.order}-${step.actionIds.join("+")}`}>
-              <div className="craft-mini__head">
-                <strong>
-                  {step.actionIds.map((id, i) => (
-                    <Fragment key={`${i}-${id}`}>
-                      {i > 0 ? " + " : null}
-                      <EntityMention view={view} entity={{ kind: "craftingAction", id }} />
-                    </Fragment>
-                  ))}
-                </strong>
-                <span className="craft-mini__fail">{failText(step.onFail, view)}</span>
-              </div>
-              <p>
-                <RichTextView text={step.goal} view={view} />
-              </p>
-              <Figures>
-                <Figure label="Check" unit="%" state={measuredState(step.successChance, 100)} />
-                <Figure label="Attempts" state={measuredState(step.expectedAttempts)} />
-                <Figure
-                  label={priceLabel(step.expectedCost, view)}
-                  state={priceState(step.expectedCost)}
-                />
-              </Figures>
-            </li>
-          ))}
-      </ol>
-      {plan.guide === undefined ? null : (
-        <>
-          <p>
-            <RichTextView text={plan.guide.overview} view={view} />
-          </p>
-          <Bullets title="Tips" items={plan.guide.tips} view={view} />
-          <Bullets title="Pitfalls" items={plan.guide.pitfalls} view={view} />
-        </>
-      )}
-      {plan.fallback === undefined ? null : (
-        <p className="guide-next">
-          <strong>If it does not work out: </strong>
-          <RichTextView text={plan.fallback} view={view} />
-        </p>
-      )}
-    </div>
+/** The plan of `slot` for the budget `tier`; a plan that names no budget serves every tier. */
+export function planOfSlot(view: GuideView, slot: string, tier: string): CraftingPlan | undefined {
+  const plans = view.guide.crafting.filter((p) => p.slot === slot);
+  // The plan of the shown budget wins over one that names no budget.
+  return plans.find((p) => p.tier === tier) ?? plans.find((p) => p.tier === undefined);
+}
+
+/** Whether the gear plan shows `plan` with one of its slots (then the gear view is its home). */
+export function shownWithGear(plan: CraftingPlan, view: GuideView): boolean {
+  return view.gear.some(
+    (e) => e.slot === plan.slot && planOfSlot(view, e.slot, e.budgetTier) === plan,
   );
 }
 
-function Plan({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
+/**
+ * A crafting plan without its frame, for the crafting view of a gear slot: the flow of steps with
+ * the numbers of the whole plan on one side, the explanation, tips and pitfalls on the other.
+ */
+export function CraftingPlanBody({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
   const base = nameOf(view, { kind: "baseItem", id: plan.start.baseItemId });
   return (
-    <Panel
-      title={plan.slot}
-      kicker={plan.tier === undefined ? "Crafting plan" : `Crafting plan · ${plan.tier}`}
-    >
+    <>
       {/* Wide windows: the explanation beside the flow of steps it explains. */}
       <div className="craft-plan">
-        <div className="craft-plan__text guide-prose">
-          {plan.guide === undefined ? null : (
-            <>
-              <p>
-                <RichTextView text={plan.guide.overview} view={view} />
-              </p>
-              <Bullets title="Tips" items={plan.guide.tips} view={view} />
-              <Bullets title="Pitfalls" items={plan.guide.pitfalls} view={view} />
-            </>
-          )}
-        </div>
         <div className="craft-plan__flow">
           <PlanFigures plan={plan} view={view} />
           <ol className="craft-flow">
             <li className="craft-step craft-step--start">
               <div className="craft-step__card">
                 <p className="craft-step__order">Start</p>
-                <h3>{base ?? plan.start.baseItemId}</h3>
+                <h4>{base ?? plan.start.baseItemId}</h4>
                 <p>Item level {plan.start.itemLevel}</p>
                 <Figures>
                   <Figure
@@ -273,41 +214,40 @@ function Plan({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
             </p>
           )}
         </div>
+        {plan.guide === undefined ? null : (
+          <div className="craft-plan__text guide-prose">
+            <p>
+              <RichTextView text={plan.guide.overview} view={view} />
+            </p>
+            <Bullets title="Tips" items={plan.guide.tips} view={view} />
+            <Bullets title="Pitfalls" items={plan.guide.pitfalls} view={view} />
+          </div>
+        )}
       </div>
       <SectionComments sectionKey={craftTextSectionKey(plan.key)} label={`${plan.slot} text`} />
       <SectionComments sectionKey={plan.key} label={`${plan.slot} strategy`} />
-    </Panel>
+    </>
   );
 }
 
 /**
- * `tier`: the budget of the picked stage. Its plans are shown open; plans of other budgets are
- * folded, so the page does not show a plan the reader cannot use yet as if it were the current one.
+ * Crafting plans the gear view cannot show, because no gear slot of their budget names their slot.
+ * Every other plan sits in the crafting view of its gear slot, so the page has one place per item.
  */
-export function CraftingSection({ view, tier }: { view: GuideView; tier?: string | undefined }) {
-  if (view.guide.crafting.length === 0) return null;
-  const current = view.guide.crafting.filter(
-    (p) => tier === undefined || p.tier === undefined || p.tier === tier,
-  );
-  const others = view.guide.crafting.filter((p) => !current.includes(p));
+export function CraftingSection({ view }: { view: GuideView }) {
+  const loose = view.guide.crafting.filter((p) => !shownWithGear(p, view));
+  if (loose.length === 0) return null;
   return (
     <>
-      {current.map((plan) => (
-        <Plan key={plan.key} plan={plan} view={view} />
-      ))}
-      {others.length === 0 ? null : (
-        <Panel title="Crafting" kicker="Other budgets" variant="recessed">
-          <details className="craft-other">
-            <summary>
-              {others.length === 1 ? "1 crafting plan" : `${others.length} crafting plans`} for
-              another budget ({[...new Set(others.map((p) => p.tier))].join(", ")})
-            </summary>
-            {others.map((plan) => (
-              <Plan key={plan.key} plan={plan} view={view} />
-            ))}
-          </details>
+      {loose.map((plan) => (
+        <Panel
+          key={plan.key}
+          title={plan.slot}
+          kicker={plan.tier === undefined ? "Crafting plan" : `Crafting plan · ${plan.tier}`}
+        >
+          <CraftingPlanBody plan={plan} view={view} />
         </Panel>
-      )}
+      ))}
     </>
   );
 }

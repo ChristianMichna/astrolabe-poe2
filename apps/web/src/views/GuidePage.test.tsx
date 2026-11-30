@@ -16,6 +16,11 @@ function json(body: unknown, status = 200): Promise<Response> {
   return Promise.resolve(new Response(JSON.stringify(body), { status }));
 }
 
+/** Opens the crafting plan of the picked gear slot (plans live in the gear view). */
+async function openCraftingPlan(): Promise<void> {
+  fireEvent.click((await screen.findAllByRole("button", { name: /Crafting plan/ }))[0] as Element);
+}
+
 const view = {
   guide: publishedGuide,
   catalogReleaseId: publishedGuide.metadata.dataReleaseId,
@@ -448,6 +453,7 @@ describe("guide page", () => {
     vi.stubGlobal("fetch", () => json({ ...view, guide }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
+    await openCraftingPlan();
     expect(await screen.findByText("Step 1")).toBeTruthy();
     expect(screen.getAllByText("25.0").length).toBeGreaterThan(0);
     // The source of a number is its tooltip, not text on the page.
@@ -485,6 +491,7 @@ describe("guide page", () => {
     vi.stubGlobal("fetch", () => json({ ...view, guide: withPlan }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
+    await openCraftingPlan();
     expect((await screen.findAllByText("Chance")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("1.5").length).toBeGreaterThan(0);
     expect(screen.getAllByText("65.0").length).toBeGreaterThan(0);
@@ -496,6 +503,7 @@ describe("guide page", () => {
     };
     vi.stubGlobal("fetch", () => json({ ...view, guide: older }));
     render(<App />);
+    await openCraftingPlan();
     expect((await screen.findAllByText(/Some numbers are not available/)).length).toBeGreaterThan(
       0,
     );
@@ -516,6 +524,7 @@ describe("guide page", () => {
     };
     vi.stubGlobal("fetch", () => json({ ...view, guide: tiny }));
     render(<App />);
+    await openCraftingPlan();
     expect((await screen.findAllByText(/below 0\.1% per attempt/)).length).toBeGreaterThan(0);
     expect(screen.queryByText("Chance")).toBeNull();
   });
@@ -535,6 +544,7 @@ describe("guide page", () => {
     vi.stubGlobal("fetch", () => json({ ...view, guide }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
+    await openCraftingPlan();
     expect((await screen.findAllByText(/Price lookup failed\./)).length).toBeGreaterThan(0);
   });
 
@@ -1205,7 +1215,7 @@ describe("one stage picker for the whole guide", () => {
     expect(screen.queryByRole("region", { name: "What to improve next" })).toBeNull();
   });
 
-  it("shows the crafting plans of the stage's budget and folds the others", async () => {
+  it("shows the crafting plan of the budget in its gear slot and keeps the view across budgets", async () => {
     const base = twoStageGuide();
     const plan = base.guide.crafting[0];
     if (plan === undefined) throw new Error("fixture without crafting plan");
@@ -1213,17 +1223,49 @@ describe("one stage picker for the whole guide", () => {
       ...base.guide,
       crafting: [
         { ...plan, key: "craft-a", tier: "tier-a" },
-        { ...plan, key: "craft-b", tier: "tier-b" },
+        { ...plan, key: "craft-b", tier: "tier-b", fallback: [{ type: "text", text: "Plan B" }] },
       ],
     };
     vi.stubGlobal("fetch", () => json({ ...base, guide }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
-    const folded = await screen.findByText(/1 crafting plan for another budget \(tier-b\)/);
-    expect(folded.closest("details")?.open).toBe(false);
+    // The slot shows its item first; its plan is one click away, not a section of its own.
+    const views = await screen.findByRole("group", { name: "FixtureSlot view" });
+    expect(screen.queryByText("Step 1")).toBeNull();
+    expect(document.getElementById("guide-crafting")).toBeNull();
+    fireEvent.click(within(views).getByRole("button", { name: /Crafting plan/ }));
+    expect(screen.getByText("Step 1")).toBeTruthy();
+    expect(screen.queryByText("Plan B")).toBeNull();
+    // Another budget shows that budget's plan of the same slot, still in the crafting view.
     const picker = screen.getByRole("navigation", { name: "Stage of the game" });
     fireEvent.click(within(picker).getByRole("button", { name: /Fixture endgame/ }));
-    expect(screen.getByText(/1 crafting plan for another budget \(tier-a\)/)).toBeTruthy();
+    expect(screen.getByText("Plan B")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Item" }));
+    expect(screen.queryByText("Step 1")).toBeNull();
+  });
+
+  it("keeps a crafting plan no gear slot shows in a section of its own", async () => {
+    const plan = publishedGuide.crafting[0];
+    if (plan === undefined) throw new Error("fixture without crafting plan");
+    const guide = { ...publishedGuide, crafting: [{ ...plan, slot: "Elsewhere" }] };
+    vi.stubGlobal("fetch", () => json({ ...view, guide }));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    expect(await screen.findByText("Step 1")).toBeTruthy();
+    expect(document.getElementById("guide-crafting")).not.toBeNull();
+    expect(screen.queryByRole("group", { name: "FixtureSlot view" })).toBeNull();
+  });
+
+  it("marks crafted slots and the upgrade order on the doll and steps through the slots", async () => {
+    const base = twoStageGuide();
+    const second = { ...base.gear[0], slot: "Second" };
+    vi.stubGlobal("fetch", () => json({ ...base, gear: [base.gear[0], second, base.gear[1]] }));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    expect(await screen.findByRole("button", { name: /FixtureSlot: .*crafted/ })).toBeTruthy();
+    const detail = screen.getByRole("region", { name: "FixtureSlot details" });
+    fireEvent.click(within(detail).getByRole("button", { name: "Next slot: Second" }));
+    expect(screen.getByRole("region", { name: "Second details" })).toBeTruthy();
   });
 
   it("does not say the closing label twice", async () => {

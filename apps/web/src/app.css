@@ -859,7 +859,15 @@ code {
 
 .craft-step__card {
   border: 1px solid var(--ef-color-line-strong);
-  padding: var(--ef-space-4);
+  padding: var(--ef-space-3) var(--ef-space-4);
+}
+
+.craft-step__card h4 {
+  margin: var(--ef-space-1) 0;
+}
+
+.craft-step__card p {
+  margin: 0;
 }
 
 .craft-step__order {
@@ -871,9 +879,9 @@ code {
   margin: 0;
 }
 
-.craft-step__fail {
+.craft-step__card .craft-step__fail {
   color: var(--ef-color-text-muted);
-  margin: var(--ef-space-3) 0 0;
+  margin: var(--ef-space-2) 0 0;
 }
 
 .guide-variants {
@@ -918,10 +926,6 @@ code {
 
 .guide-blocks p {
   margin: 0.25rem 0 0;
-}
-
-.gear-slot__notes h4 {
-  margin: var(--ef-space-3, 0.75rem) 0 0.25rem;
 }
 
 /* Guide page: index rail, sections, power curve, gear matrix */
@@ -1046,7 +1050,8 @@ code {
 
   .guide-page > .guide-nav {
     grid-column: 1;
-    grid-row: 1 / span 30;
+    /* Beside the guide itself; the search floats. More rows would each add the page gap below. */
+    grid-row: 1 / span 1;
     align-self: start;
     top: calc(var(--app-bar) + var(--ef-space-4));
     margin-bottom: 0;
@@ -1312,7 +1317,7 @@ code {
 }
 
 /* Gear paper doll: framed cells in the arrangement of config/web/gear-layout.json */
-.gear-tier,
+.gear-board,
 .gear-doll {
   /* About the size of the equipment grid of a build site: 1x1 cells of ~60 px at 1920, growing with rem. */
   --gear-gap: var(--ef-space-1);
@@ -1722,19 +1727,46 @@ code {
   align-items: start;
 }
 
+/* Two balanced columns: the text runs on into the second, so neither ends far above the other. */
 @media (width >= 1600px) {
   .guide-split {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: block;
+    columns: 2;
+    column-gap: var(--ef-space-6);
+  }
+
+  .guide-split > div {
+    display: contents;
+  }
+
+  .guide-split :is(h3, h4) {
+    break-after: avoid;
+  }
+
+  .guide-split li,
+  .guide-split p {
+    break-inside: avoid;
+  }
+
+  .guide-split > div > :first-child {
+    margin-top: 0;
   }
 }
 
+.guide-summary__side {
+  display: grid;
+  gap: var(--ef-space-5);
+  min-width: 0;
+}
+
+.guide-summary__side .guide-columns {
+  margin-top: 0;
+}
+
+/* The summary text is as wide as its reading measure; the curve and the verdict take the rest. */
 @media (width >= 1900px) {
   .guide-summary {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  }
-
-  .guide-summary .power-curve {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 50rem) minmax(0, 1fr);
   }
 }
 
@@ -1774,101 +1806,384 @@ code {
   background: var(--ef-color-surface-2);
 }
 
-/* Gear: the compact doll and the detail card of the picked slot side by side once there is room. */
-.gear-tier {
+/*
+ * Gear and crafting: the doll (with its marks and the tier overview) stays in view beside the
+ * picked slot, so items are switched by click while the slot is read. Nothing above the doll
+ * changes with the tier, so it keeps its place when the budget changes.
+ */
+.gear-board {
   display: grid;
-  gap: var(--ef-space-4);
+  gap: var(--ef-space-4) var(--ef-space-5);
   align-items: start;
+  margin-bottom: 0;
+}
+
+.gear-board__side {
+  display: grid;
+  gap: var(--ef-space-3);
+  min-width: 0;
+}
+
+.gear-board__side .gear-doll {
+  margin-bottom: 0;
 }
 
 @media (width >= 1100px) {
-  .gear-tier {
+  .gear-board {
     grid-template-columns:
       calc(var(--gear-cols) * var(--gear-cell-max) + (var(--gear-cols) - 1) * var(--gear-gap))
       minmax(0, 1fr);
   }
 
-  .gear-tier .gear-doll {
-    margin-bottom: 0;
+  /* An opened tier overview can be longer than the window; then the column scrolls with the page. */
+  .gear-board__side:not([data-unstuck]) {
     position: sticky;
-    top: calc(var(--guide-stage-bar, 4.5rem) + var(--ef-space-4));
+    top: calc(var(--app-bar) + var(--guide-stage-bar, 4.5rem) + var(--ef-space-4));
   }
 }
 
-.gear-tier__description {
-  max-width: var(--ef-measure);
-  margin: 0;
+/* The sticky column is a stacking context: a hovered cell lifts it so its card covers the slot. */
+@media (hover: hover) {
+  .gear-board__side:has(
+    .gear-cell:not([data-dismissed], [data-selected]):hover,
+    .gear-cell:not([data-dismissed], [data-selected]) .gear-cell__frame:focus-visible
+  ) {
+    z-index: var(--ef-z-hovercard);
+  }
 }
 
-/* The detail card of a slot: item card beside its notes, the crafting plan under both. */
-.gear-slot {
+/* Marks on a doll cell: upgrade order (number) and crafted (hammer), top right. */
+.gear-cell__marks {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.gear-mark {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  padding: 0 0.2rem;
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: var(--ef-color-ground);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  line-height: 1;
+}
+
+.gear-mark--order {
+  color: var(--ef-color-text-strong);
+  border-color: var(--ef-color-verdigris-dim);
+}
+
+.gear-mark--craft {
+  color: var(--ef-color-currency);
+}
+
+.gear-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-1) var(--ef-space-4);
+  margin: 0;
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-muted);
+}
+
+.gear-legend .gear-mark {
+  pointer-events: none;
+}
+
+/* Tier overview under the doll: a few lines, the rest on request. */
+.gear-summary {
+  padding-top: var(--ef-space-3);
+  border-top: var(--ef-hairline) solid var(--ef-color-line);
+}
+
+.gear-summary__text {
+  margin: 0;
+  font-size: var(--ef-text-sm);
+  color: var(--ef-color-text-muted);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
+}
+
+.gear-summary[data-open] .gear-summary__text {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  overflow: visible;
+}
+
+.gear-summary__toggle {
+  margin-top: var(--ef-space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ef-color-verdigris);
+  font: inherit;
+  font-size: var(--ef-text-xs);
+  font-family: var(--ef-font-mono);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.gear-summary__toggle:focus-visible {
+  outline: 1px solid var(--ef-color-verdigris);
+  outline-offset: 2px;
+}
+
+/* The picked slot: a head line with the item, its views and the steps to the next slot. */
+.gear-detail {
   min-width: 0;
-  padding: var(--ef-space-3) var(--ef-space-4);
+  padding: var(--ef-space-3) var(--ef-space-4) var(--ef-space-4);
   border: var(--ef-hairline) solid var(--ef-color-line);
   background: var(--ef-color-surface-2);
 }
 
-.gear-slot h3 {
-  margin: 0 0 var(--ef-space-2);
+.gear-detail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-space-2) var(--ef-space-5);
+  margin-bottom: var(--ef-space-4);
+  padding-bottom: var(--ef-space-3);
+  border-bottom: var(--ef-hairline) solid var(--ef-color-line);
 }
 
-.gear-slot__main {
+.gear-detail__title {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.gear-detail__slot {
+  margin: 0;
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-verdigris-dim);
+}
+
+.gear-detail__title h3 {
+  margin: 0;
+  font-size: var(--ef-text-lg);
+}
+
+.gear-detail__title h3[data-rarity="rare"] {
+  color: var(--ef-color-rarity-rare);
+}
+
+.gear-detail__title h3[data-rarity="unique"] {
+  color: var(--ef-color-rarity-unique);
+}
+
+.gear-detail__title h3[data-rarity="magic"] {
+  color: var(--ef-color-rarity-magic);
+}
+
+.gear-detail__views {
+  display: inline-flex;
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+}
+
+.gear-detail__view {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ef-space-2);
+  padding: var(--ef-space-1) var(--ef-space-3);
+  border: 0;
+  background: none;
+  color: var(--ef-color-text-muted);
+  font: inherit;
+  font-size: var(--ef-text-sm);
+  cursor: pointer;
+}
+
+.gear-detail__view + .gear-detail__view {
+  border-left: var(--ef-hairline) solid var(--ef-color-line-strong);
+}
+
+.gear-detail__view:hover {
+  color: var(--ef-color-text-strong);
+}
+
+.gear-detail__view[aria-pressed="true"] {
+  background: var(--ef-color-verdigris-deep);
+  color: var(--ef-color-text-strong);
+}
+
+.gear-detail__view:focus-visible,
+.gear-detail__arrow:focus-visible {
+  outline: 1px solid var(--ef-color-verdigris);
+  outline-offset: 2px;
+}
+
+.gear-detail__count {
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  color: var(--ef-color-text-faint);
+}
+
+.gear-detail__step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-space-2);
+}
+
+.gear-detail__arrow {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: none;
+  color: var(--ef-color-text);
+  font: inherit;
+  font-size: var(--ef-text-lg);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gear-detail__arrow:hover {
+  border-color: var(--ef-color-verdigris);
+  color: var(--ef-color-text-strong);
+}
+
+.gear-detail__pos {
+  min-width: 3.5em;
+  text-align: center;
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-faint);
+}
+
+/* The item view: card, notes and (wide windows) the fallbacks in a third column. */
+.gear-item {
   display: grid;
-  gap: var(--ef-space-3) var(--ef-space-5);
+  gap: var(--ef-space-4) var(--ef-space-5);
   align-items: start;
 }
 
 @media (width >= 1500px) {
-  .gear-slot__main {
+  .gear-item {
     grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  }
+
+  .gear-item__fallbacks {
+    grid-column: 2;
   }
 }
 
-.gear-slot__notes {
-  margin: 0;
+@media (width >= 2200px) {
+  .gear-item {
+    grid-template-columns: minmax(16rem, 22rem) minmax(0, var(--ef-measure)) minmax(16rem, 22rem);
+  }
+
+  .gear-item__fallbacks {
+    grid-column: auto;
+  }
+}
+
+.gear-item__card,
+.gear-item__notes {
+  min-width: 0;
+}
+
+.gear-item__notes {
   max-width: var(--ef-measure);
 }
 
-.gear-slot__notes > p {
+.guide-prose .gear-item__notes > p {
   margin: 0 0 var(--ef-space-2);
 }
 
-.gear-slot__notes ol {
+.gear-item__notes h4,
+.gear-item__fallback h4 {
+  margin: var(--ef-space-3) 0 var(--ef-space-1);
+}
+
+.gear-item__notes > :first-child,
+.gear-item__fallback h4 {
+  margin-top: 0;
+}
+
+.gear-item__notes ol {
   margin: 0 0 var(--ef-space-2);
   padding-left: var(--ef-space-5);
 }
 
-.gear-slot details {
-  margin-top: var(--ef-space-3);
-  padding-top: var(--ef-space-2);
-  border-top: var(--ef-hairline) solid var(--ef-color-line);
+.gear-item__fallbacks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-4);
+  min-width: 0;
 }
 
-.gear-slot summary {
-  cursor: pointer;
-  font-family: var(--ef-font-mono);
-  font-size: var(--ef-text-xs);
-  text-transform: uppercase;
-  letter-spacing: var(--ef-tracking-caps);
-  color: var(--ef-color-verdigris);
+@media (width >= 2200px) {
+  .gear-item__fallbacks {
+    flex-direction: column;
+  }
 }
 
-.gear-slot__alts {
+.gear-item__advice {
+  max-width: var(--ef-measure);
+}
+
+.guide-prose .gear-item__advice > h3:first-child {
+  margin-top: 0;
+}
+
+.gear-item__fallback {
+  display: grid;
+  gap: var(--ef-space-2);
+  min-width: 0;
+}
+
+.gear-item__alts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ef-space-3);
-  margin-top: var(--ef-space-2);
 }
 
-/* The crafting plan inside a slot card: one line of text and one row of numbers per step. */
-.craft-mini {
+/* Under the board: the endgame numbers and what to improve next, side by side on wide windows. */
+.gear-after {
   display: grid;
-  gap: var(--ef-space-2);
-  margin-top: var(--ef-space-2);
+  gap: var(--ef-space-4) var(--ef-space-6);
+  align-items: start;
+  margin-top: var(--ef-space-5);
 }
 
-.craft-mini p {
+@media (width >= 1600px) {
+  .gear-after:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.gear-after .gear-next {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* The budget tabs and their note share one line; the note sits in the panel head. */
+.gear-panel .ef-panel__actions {
+  min-width: 0;
+}
+
+/* One line, so a longer note for another budget never makes the head taller and moves the doll. */
+.gear-panel .gear-stage-note {
   margin: 0;
+  font-size: var(--ef-text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Numbers of a plan in running text; the source of each is its tooltip. */
@@ -1897,41 +2212,6 @@ code {
   color: var(--ef-color-text-faint);
 }
 
-.craft-mini__steps {
-  display: grid;
-  gap: var(--ef-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: craft-mini;
-}
-
-.craft-mini__steps > li {
-  counter-increment: craft-mini;
-  display: grid;
-  gap: var(--ef-space-1);
-  padding-left: var(--ef-space-4);
-  border-left: 2px solid var(--ef-color-verdigris-dim);
-}
-
-.craft-mini__head::before {
-  content: counter(craft-mini) ". ";
-  font-family: var(--ef-font-mono);
-  color: var(--ef-color-verdigris);
-}
-
-.craft-mini__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--ef-space-1) var(--ef-space-3);
-}
-
-.craft-mini__fail {
-  font-size: var(--ef-text-xs);
-  color: var(--ef-color-text-faint);
-}
-
 /* "What to improve next" of a tier: numbered entries, each a ledger of measured numbers. */
 .gear-next {
   margin-top: var(--ef-space-6);
@@ -1940,15 +2220,32 @@ code {
   max-width: var(--ef-measure);
 }
 
+.gear-next__lead {
+  margin: 0 0 var(--ef-space-2);
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+}
+
+.gear-next__numbers > summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-faint);
+}
+
+.gear-next__numbers[open] > summary {
+  margin-bottom: var(--ef-space-2);
+}
+
 .gear-next__list {
   display: grid;
-  gap: var(--ef-space-4);
+  gap: var(--ef-space-2);
   margin: 0;
   padding-left: var(--ef-space-6);
 }
 
 .gear-next__head {
-  margin: 0 0 var(--ef-space-2);
+  margin: 0;
 }
 
 .gear-next__slot {

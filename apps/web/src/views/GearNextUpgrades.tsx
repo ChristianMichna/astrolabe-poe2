@@ -67,6 +67,20 @@ function rows(u: NextUpgrade, metrics: readonly string[], view: GuideView): Ledg
   ];
 }
 
+/**
+ * A value that is not there must stay visible while the numbers are folded: the summary line says
+ * when one of them failed or has no price, so nothing reads as fine that is not.
+ */
+function MissingBadge({ rows: list }: { rows: readonly LedgerRow[] }) {
+  if (list.some((r) => r.state.status === "error")) {
+    return <Badge tone="danger">A calculation failed</Badge>;
+  }
+  if (list.some((r) => r.state.status === "uncalibrated")) {
+    return <Badge tone="warning">Uncalibrated</Badge>;
+  }
+  return null;
+}
+
 function ItemName({ item, view }: { item: ItemSpec; view: GuideView }) {
   return item.kind === "unique" ? (
     <EntityName view={view} entity={{ kind: "uniqueItem", id: item.uniqueId }} />
@@ -89,6 +103,9 @@ export function GearNextUpgrades({
   return (
     <section className="gear-next" aria-label="What to improve next">
       <h3>What to improve next</h3>
+      {list.status === "ok" && list.entries.length > 0 ? (
+        <p className="gear-next__lead">In this order; the numbers on the gear match it.</p>
+      ) : null}
       {list.status === "unavailable" ? (
         <p role="status">{list.reason}</p>
       ) : (
@@ -122,13 +139,19 @@ export function GearNextUpgrades({
                   ))}
                 </p>
               )}
-              <Ledger rows={rows(u, list.metrics, view)} />
-              {u.unsupportedLines.length === 0 ? null : (
-                <p role="note">
-                  Path of Building does not calculate these lines, so the change leaves them out:{" "}
-                  {u.unsupportedLines.join(" / ")}
-                </p>
-              )}
+              {/* The order is what the reader acts on; the measured numbers behind it on request. */}
+              <details className="gear-next__numbers">
+                <summary>
+                  Why this order <MissingBadge rows={rows(u, list.metrics, view)} />
+                </summary>
+                <Ledger rows={rows(u, list.metrics, view)} />
+                {u.unsupportedLines.length === 0 ? null : (
+                  <p role="note">
+                    Path of Building does not calculate these lines, so the change leaves them out:{" "}
+                    {u.unsupportedLines.join(" / ")}
+                  </p>
+                )}
+              </details>
             </li>
           ))}
         </ol>

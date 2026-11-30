@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Callout, GuideNotes, Panel, Tabs } from "@astrolabe/ui";
 import type { ProgressionStage, RichText } from "@astrolabe/contracts/build";
 import {
@@ -8,7 +8,7 @@ import {
   type GuideListView,
   type GuideView,
 } from "@astrolabe/contracts/guide";
-import { CraftingSection } from "./GuideCrafting";
+import { CraftingSection, shownWithGear } from "./GuideCrafting";
 import { useLoaded } from "../api/use-loaded";
 import { GearSection } from "./GuideGear";
 import { StageBar } from "./StageBar";
@@ -32,6 +32,7 @@ import {
   VariantsSection,
 } from "./GuideText";
 import { budgetTierOf } from "../guide/stage-budget";
+import { readingAnchor, restoreAnchor, type ReadingAnchor } from "../guide/reading-anchor";
 import { loadGuideList, loadGuideView } from "../api/guides";
 import { loadPatchCheck } from "../api/patch-status";
 import { RichTextView, nameOf } from "../guide/RichTextView";
@@ -323,6 +324,18 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
   // One stage choice drives everything that depends on the stage: stage text, tree, gear budget.
   const currentStage = sortedStages.find((s) => s.key === stageKey);
   const mainRef = useRef<HTMLDivElement>(null);
+  // A stage picked from the bar, the dial or the tree keeps the section being read in its place.
+  const anchor = useRef<ReadingAnchor | null>(null);
+  const pickStage = (key: string) => {
+    // The stage shown again changes nothing, and a note kept for it would be restored later.
+    if (key === stageKey) return;
+    anchor.current = readingAnchor(mainRef.current);
+    setStageKey(key);
+  };
+  useLayoutEffect(() => {
+    restoreAnchor(anchor.current);
+    anchor.current = null;
+  }, [stageKey]);
   const searchable = useMemo(
     () => sortedStages.map((s) => ({ key: s.key, label: s.label, text: stageSearchText(s, view) })),
     // the stages come from the view; sorting makes a new array on every render
@@ -334,8 +347,11 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
     { id: "guide-summary", label: "Overview" },
     { id: "guide-mechanics", label: "How it works" },
     { id: "guide-stages", label: "Leveling to endgame" },
-    { id: "guide-gear", label: "Gear" },
-    ...(guide.crafting.length > 0 ? [{ id: "guide-crafting", label: "Crafting" }] : []),
+    { id: "guide-gear", label: guide.crafting.length > 0 ? "Gear and crafting" : "Gear" },
+    // Plans of a gear slot are in the gear view; only the others keep a section of their own.
+    ...(guide.crafting.some((p) => !shownWithGear(p, view))
+      ? [{ id: "guide-crafting", label: "More crafting" }]
+      : []),
     { id: "guide-tree", label: "Passive tree" },
     { id: "guide-playstyle", label: "Playstyle" },
     { id: "guide-atlas", label: "Endgame" },
@@ -363,7 +379,7 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
         onPickStage={setStageKey}
       />
       <div className="guide-main" ref={mainRef}>
-        <StageBar stages={sortedStages} value={stageKey} onChange={setStageKey} />
+        <StageBar stages={sortedStages} value={stageKey} onChange={pickStage} />
         <PageHeader
           kicker="Build guide"
           title={`${ascendancy ?? summary.ascendancyId}: ${skill ?? summary.mainSkillId}`}
@@ -419,28 +435,6 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
                   <RichTextView text={summary.scalingAxes} view={view} />
                 </p>
               </GuideNotes>
-              <div className="guide-columns">
-                <div>
-                  <h3>Strengths</h3>
-                  <ul>
-                    {summary.strengths.map((t, i) => (
-                      <li key={i}>
-                        <RichTextView text={t} view={view} />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <h3>Weaknesses</h3>
-                  <ul>
-                    {summary.weaknesses.map((t, i) => (
-                      <li key={i}>
-                        <RichTextView text={t} view={view} />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
               {summary.closing === undefined ? null : (
                 <p className="guide-in-short">
                   {/* Some texts already open with the label; it is not said twice. */}
@@ -449,7 +443,39 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
                 </p>
               )}
             </Panel>
-            <PowerCurve view={view} selected={stageKey} />
+            {/* Wide windows: the curve and the strengths beside the text, not under it. */}
+            <div className="guide-summary__side">
+              <PowerCurve view={view} selected={stageKey} />
+              <Panel
+                title="Strengths and weaknesses"
+                kicker="Before you commit"
+                variant="recessed"
+                className="guide-prose"
+              >
+                <div className="guide-columns">
+                  <div>
+                    <h3>Strengths</h3>
+                    <ul>
+                      {summary.strengths.map((t, i) => (
+                        <li key={i}>
+                          <RichTextView text={t} view={view} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <h3>Weaknesses</h3>
+                    <ul>
+                      {summary.weaknesses.map((t, i) => (
+                        <li key={i}>
+                          <RichTextView text={t} view={view} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </Panel>
+            </div>
           </div>
           <SectionComments sectionKey="S9.summary" label="Overview" />
         </section>
@@ -514,7 +540,7 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
             label="Guide stages"
             variant="dial"
             value={stageKey}
-            onChange={setStageKey}
+            onChange={pickStage}
             // The numbers of the chosen stage sit under the dial, so its column is not empty.
             dialAside={
               currentStage === undefined ? undefined : (
@@ -548,9 +574,11 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
             stageTier={stageTier}
           />
         </section>
-        <section id="guide-crafting" className="guide-section" tabIndex={-1}>
-          <CraftingSection view={view} tier={stageTier} />
-        </section>
+        {guide.crafting.some((p) => !shownWithGear(p, view)) ? (
+          <section id="guide-crafting" className="guide-section" tabIndex={-1}>
+            <CraftingSection view={view} />
+          </section>
+        ) : null}
         <section id="guide-tree" className="guide-section" tabIndex={-1}>
           <TreeSection
             view={view}
@@ -560,7 +588,7 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
             )}
             onStageChange={(i) => {
               const key = sortedStages[i]?.key;
-              if (key !== undefined) setStageKey(key);
+              if (key !== undefined) pickStage(key);
             }}
           />
         </section>
