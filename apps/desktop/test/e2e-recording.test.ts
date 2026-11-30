@@ -260,6 +260,44 @@ describe("offered measurements in a nested context", () => {
   });
 });
 
+describe("calc profiles of older and incomplete runs", () => {
+  const base = (target: unknown): RunLike => ({
+    request: { dataReleaseId: "r" },
+    phase: "done",
+    results: {
+      ...(target === undefined
+        ? {}
+        : { "S5.target": { type: "S5.target", by: "server", at: "1", value: target } }),
+      "S9.summary": {
+        type: "S9.summary",
+        by: "claude",
+        at: "2",
+        value: { ref: { calcId: "calc-a", stat: "CombinedDPS" } },
+      },
+    },
+    interventions: [],
+  });
+
+  it("reads a target whose value is the profile record itself (older runs)", () => {
+    const recording = buildRecording(base({ pinnacle: { status: "ok", calcId: "calc-a" } }));
+    expect(recording.calcProfiles).toEqual({ "calc-a": "pinnacle" });
+  });
+
+  it("refuses a citation when the run has no measured target build", () => {
+    expect(() => buildRecording(base(undefined))).toThrow(/no measurement of the target build/);
+  });
+
+  it("ignores empty entries in a task's measurement list and still refuses a missing profile", () => {
+    const context = { calcs: [null, { profile: "mapping", calcId: "calc-now" }] };
+    expect(rebindCalcRefs({ calcId: "calc-a" }, context, { "calc-a": "mapping" })).toEqual({
+      calcId: "calc-now",
+    });
+    expect(() => rebindCalcRefs({ calcId: "calc-a" }, context, { "calc-a": "pinnacle" })).toThrow(
+      ReplayError,
+    );
+  });
+});
+
 describe("retargetRecording", () => {
   const recorded: Recording = {
     format: "astrolabe-run-recording",

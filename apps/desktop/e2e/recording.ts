@@ -210,7 +210,7 @@ function replaceCalcIds(value: unknown, map: ReadonlyMap<string, string>): unkno
 
 /**
  * The measurements a task offers per calc profile: `calcs` anywhere in its context, as
- * `[{ profile, calcId }]` or `{ profile: { status, calcId } }`. The first one found for a profile
+ * `[{ profile, calcId }]` or `{ profile: { status, calcId } }`. The first one found for a profile (depth first, own `calcs` before children, siblings in key order)
  * wins, so the task's own top-level list comes before nested ones (a stage, a skeleton).
  */
 function offeredCalcs(context: unknown): Map<string, string> {
@@ -223,8 +223,10 @@ function offeredCalcs(context: unknown): Map<string, string> {
     if (typeof value !== "object" || value === null) return;
     for (const [key, item] of Object.entries(value)) {
       if (key === "calcs" && Array.isArray(item)) {
-        for (const entry of item as { profile?: unknown; calcId?: unknown }[]) {
+        for (const entry of item as ({ profile?: unknown; calcId?: unknown } | null)[]) {
           if (
+            typeof entry === "object" &&
+            entry !== null &&
             typeof entry.profile === "string" &&
             typeof entry.calcId === "string" &&
             !offered.has(entry.profile)
