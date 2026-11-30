@@ -2413,6 +2413,9 @@ code {
 .catalog__kind[aria-pressed="true"] {
   border-color: var(--ef-color-verdigris);
   color: var(--ef-color-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
 }
 .catalog__count {
   color: var(--ef-color-text-muted);
@@ -2439,16 +2442,27 @@ code {
   justify-content: space-between;
   padding: var(--ef-space-2) var(--ef-space-3);
 }
-.catalog__hit[aria-current="true"] {
+.catalog__hit[aria-current="page"] {
   border-color: var(--ef-color-verdigris);
+  border-left-width: 0.3rem;
+  font-weight: 600;
+}
+.catalog__hits[data-stale="true"] {
+  opacity: 0.55;
 }
 .catalog__hit-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.catalog__detail {
-  position: sticky;
-  top: var(--ef-space-4);
+@media (min-width: 52.01rem) {
+  .catalog__detail {
+    position: sticky;
+    top: var(--ef-space-4);
+    max-height: calc(100vh - 2 * var(--ef-space-4));
+    overflow: auto;
+  }
 }
 .catalog__card {
   max-width: 28rem;

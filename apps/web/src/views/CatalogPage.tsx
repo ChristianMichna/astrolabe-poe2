@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Callout } from "@astrolabe/ui";
 import type { EntityKind } from "@astrolabe/contracts/common";
-import type { CatalogBrowseEntry, GuideEntityCard } from "@astrolabe/contracts/guide";
+import {
+  CATALOG_BROWSE_MAX_TEXT,
+  type CatalogBrowseEntry,
+  type CatalogBrowseList,
+  type GuideEntityCard,
+} from "@astrolabe/contracts/guide";
 import { loadCatalogEntry, searchCatalog } from "../api/catalog";
 import { useLoaded } from "../api/use-loaded";
 import config from "../config/catalog-browser.json";
@@ -12,7 +17,8 @@ import { PageHeader } from "../shell/PageHeader";
 import { useCatalogRef } from "../shell/route";
 
 const KIND_LABELS: Readonly<Record<string, string>> = config.kindLabels;
-const kindLabel = (kind: string): string => KIND_LABELS[kind] ?? kind;
+/** The label of a kind; every kind the catalog can list has one (checked by a test). */
+export const kindLabel = (kind: string): string => KIND_LABELS[kind] ?? kind;
 
 /** The name a card carries; a modifier has none. */
 function cardName(card: GuideEntityCard): string | undefined {
@@ -74,12 +80,23 @@ export function CatalogPage() {
 function CatalogBrowser() {
   const [text, setText] = useState("");
   const [kind, setKind] = useState<EntityKind | undefined>(undefined);
-  const q = useDebounced(text, config.searchDelayMs);
+  const q = useDebounced(text, config.searchDelayMs).trim();
   const list = useLoaded(
     (signal) => searchCatalog({ q, kind, limit: config.limit }, signal),
     `search-${q}-${kind ?? "all"}`,
   );
+  // The last answer stays on the page while the next one loads or after it failed, so the
+  // filters keep their place (and keyboard focus) and the list does not flicker.
+  const [shown, setShown] = useState<CatalogBrowseList | undefined>(undefined);
+  if (list.status === "ready" && list.value !== shown) setShown(list.value);
+  const data = list.status === "ready" ? list.value : shown;
   const selected = useCatalogRef();
+  const detail = useRef<HTMLElement>(null);
+  const selectedKey = selected === undefined ? undefined : `${selected.kind}:${selected.id}`;
+  useEffect(() => {
+    // One column on a narrow window: the card sits below the list, so bring it into view.
+    if (selectedKey !== undefined) detail.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedKey]);
   return (
     <div className="catalog">
       <section className="catalog__search" aria-label="Search the catalog">
@@ -91,43 +108,50 @@ function CatalogBrowser() {
           className="catalog__input"
           type="search"
           value={text}
+          maxLength={CATALOG_BROWSE_MAX_TEXT}
           placeholder="Name or text of an entry"
           autoComplete="off"
           onChange={(event) => setText(event.target.value)}
         />
-        {list.status === "ready" ? (
+        {data === undefined ? null : (
           <div className="catalog__kinds" role="group" aria-label="Filter by kind">
             <KindButton active={kind === undefined} onClick={() => setKind(undefined)}>
               All
             </KindButton>
-            {list.value.kinds.map((k) => (
+            {data.kinds.map((k) => (
               <KindButton key={k.kind} active={kind === k.kind} onClick={() => setKind(k.kind)}>
                 {kindLabel(k.kind)} <span className="catalog__count">{k.count}</span>
               </KindButton>
             ))}
           </div>
-        ) : null}
-        {list.status === "loading" ? <p className="catalog__note">Searching …</p> : null}
+        )}
         {list.status === "error" ? (
           <Callout tone="danger" title="The catalog could not be searched" live>
             {list.message}
           </Callout>
         ) : null}
-        {list.status === "ready" ? (
+        <p className="catalog__note" role="status">
+          {list.status === "loading"
+            ? "Searching …"
+            : list.status === "ready"
+              ? `Game data ${list.value.dataReleaseId}${list.value.hits.length === 0 ? " · nothing found" : ""}`
+              : ""}
+        </p>
+        {data === undefined ? null : (
           <>
-            <p className="catalog__note">
-              Game data {list.value.dataReleaseId}
-              {list.value.hits.length === 0 ? " · nothing found" : ""}
-            </p>
-            <ul className="catalog__hits">
-              {list.value.hits.map((hit) => {
+            <ul
+              className="catalog__hits"
+              aria-busy={list.status === "loading"}
+              data-stale={list.status === "ready" ? undefined : "true"}
+            >
+              {data.hits.map((hit) => {
                 const current = selected?.kind === hit.kind && selected.id === hit.id;
                 return (
                   <li key={`${hit.kind}:${hit.id}`}>
                     <a
                       className="catalog__hit"
                       href={`#/catalog/${hit.kind}/${encodeURIComponent(hit.id)}`}
-                      aria-current={current ? "true" : undefined}
+                      aria-current={current ? "page" : undefined}
                     >
                       <span className="catalog__hit-label">
                         {hit.label ?? "(no text in this release)"}
@@ -138,15 +162,15 @@ function CatalogBrowser() {
                 );
               })}
             </ul>
-            {list.value.truncated ? (
+            {data.truncated ? (
               <p className="catalog__note">
                 More entries match. Type more of the name or pick a kind to narrow it down.
               </p>
             ) : null}
           </>
-        ) : null}
+        )}
       </section>
-      <section className="catalog__detail" aria-label="Entry">
+      <section className="catalog__detail" aria-label="Entry" ref={detail}>
         {selected === undefined ? (
           <p className="catalog__note">Pick an entry to see its card.</p>
         ) : (

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { DesktopBridge } from "../desktop/bridge";
 import { catalogRefOf, parseRoute } from "../shell/route";
+import { EntityKind } from "@astrolabe/contracts/common";
+import config from "../config/catalog-browser.json";
 import { CatalogPage } from "./CatalogPage";
 
 // Fantasy values: the page is checked, not the game's data.
@@ -63,6 +65,17 @@ describe("catalog routes", () => {
     expect(catalogRefOf("#/catalog")).toBeUndefined();
     expect(catalogRefOf("#/catalog/gem")).toBeUndefined();
   });
+
+  it("treats a link with broken escapes as naming no entry, not as a crash", () => {
+    expect(catalogRefOf("#/catalog/gem/%E0%A4%A")).toBeUndefined();
+  });
+
+  it("has a label for every kind of entity", () => {
+    for (const kind of EntityKind.options) {
+      if (kind === "passiveGroup" || kind === "statTranslation") continue; // no cards, not listed
+      expect(Object.keys(config.kindLabels)).toContain(kind);
+    }
+  });
 });
 
 describe("catalog page in a browser", () => {
@@ -96,6 +109,21 @@ describe("catalog page", () => {
     await waitFor(() => expect(urls.some((u) => u.includes("kind=gem"))).toBe(true));
   });
 
+  it("keeps the filters and the list while the next search runs and after it failed", async () => {
+    let fail = false;
+    vi.stubGlobal("fetch", () =>
+      fail ? json({ error: { code: "internal", message: "Catalog unreadable" } }, 500) : json(list),
+    );
+    render(<CatalogPage />);
+    await waitFor(() => expect(screen.getByText("Alpha Gem")).toBeTruthy());
+    fail = true;
+    fireEvent.click(screen.getByRole("button", { name: /Modifiers/ }));
+    await waitFor(() => expect(screen.getByText("Catalog unreadable")).toBeTruthy());
+    // The way back to "All" and the earlier hits are still there.
+    expect(screen.getByRole("button", { name: "All" })).toBeTruthy();
+    expect(screen.getByText("Alpha Gem")).toBeTruthy();
+  });
+
   it("shows the card of the entry the route names", async () => {
     window.location.hash = "#/catalog/gem/gem-a";
     vi.stubGlobal("fetch", (url: string) =>
@@ -111,6 +139,7 @@ describe("catalog page", () => {
     );
     render(<CatalogPage />);
     await waitFor(() => expect(screen.getByText("Catalog unreadable")).toBeTruthy());
+    // Nothing was shown before, so no empty list stands in for the failed answer.
     expect(screen.queryByRole("list")).toBeNull();
   });
 });

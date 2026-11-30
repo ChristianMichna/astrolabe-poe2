@@ -47,7 +47,13 @@ export function catalogRefOf(hash: string): { kind: string; id: string } | undef
   const prefix = "#/catalog/";
   if (!hash.startsWith(prefix)) return undefined;
   const [kind, ...rest] = hash.slice(prefix.length).split("/");
-  const id = decodeURIComponent(rest.join("/"));
+  let id: string;
+  try {
+    id = decodeURIComponent(rest.join("/"));
+  } catch {
+    // A link that is not valid text names no entry; the page then shows the plain catalog.
+    return undefined;
+  }
   return kind === undefined || kind === "" || id === "" ? undefined : { kind, id };
 }
 
