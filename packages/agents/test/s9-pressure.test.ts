@@ -53,6 +53,10 @@ describe("pressure points", () => {
     ]);
   });
 
+  it("leaves out resistances of a measurement without gear", () => {
+    expect(pressurePoints(id, { MissingFireResist: 40 }, cfg, false)).toEqual([]);
+  });
+
   it("skips stats PoB did not report instead of reading them as zero", () => {
     expect(pressurePoints(id, {}, cfg)).toEqual([]);
   });
@@ -100,8 +104,8 @@ describe("pressure job", () => {
       status: "measured",
       calcProfile: "mapping",
       entries: [
-        { key: "act-1", scope: "stage", points: [] },
-        { key: "act-2", scope: "stage", points: [] },
+        { key: "act-1", scope: "stage", withGear: false, points: [] },
+        { key: "act-2", scope: "stage", withGear: false, points: [] },
       ],
     };
     expect(pressureContext(report as never, "act-2")).toMatchObject({

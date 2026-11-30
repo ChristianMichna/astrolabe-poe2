@@ -24,6 +24,12 @@ export const PressureEntry = z.object({
   /** Progression stage key or gear tier id. */
   key: z.string().min(1),
   scope: z.enum(["stage", "gearTier"]),
+  /**
+   * False for progression stages: S6 measures them on the passive tree without gear, so their
+   * points say what the tree alone gives (gear must make up the rest); resistances are left out
+   * there because without gear they are always missing.
+   */
+  withGear: z.boolean(),
   points: z.array(PressurePoint),
   /** Why this entry could not be measured (no calc, failed calc, unknown result); absent when measured. */
   unmeasured: z.string().min(1).optional(),
@@ -48,6 +54,7 @@ export function pressurePoints(
   calcId: z.infer<typeof CalcId>,
   stats: Stats,
   cfg: PressureConfig,
+  withGear = true,
 ): PressurePoint[] {
   const points: PressurePoint[] = [];
   const num = (stat: string): number | undefined =>
@@ -65,7 +72,7 @@ export function pressurePoints(
   const spirit = num(cfg.spiritFree);
   if (spirit !== undefined && spirit < 0)
     points.push({ kind: "spirit", status: "short", calcId, have: cfg.spiritFree });
-  for (const stat of cfg.resistMissing) {
+  for (const stat of withGear ? cfg.resistMissing : []) {
     const missing = num(stat);
     if (missing !== undefined && missing > 0)
       points.push({ kind: "resistance", status: "short", calcId, have: stat });
@@ -109,18 +116,37 @@ export function pressureJob(
       ): Promise<PressureEntry> => {
         const outcome = calcs[profile];
         if (outcome === undefined)
-          return { key, scope, points: [], unmeasured: `no calculation for profile ${profile}` };
+          return {
+            key,
+            scope,
+            withGear: scope === "gearTier",
+            points: [],
+            unmeasured: `no calculation for profile ${profile}`,
+          };
         if (outcome.status === "failed")
           return {
             key,
             scope,
+            withGear: scope === "gearTier",
             points: [],
             unmeasured: `the calculation failed: ${outcome.error.message}`,
           };
         const result = await ctx.calc.getResult(outcome.calcId);
         if (result === undefined)
-          return { key, scope, points: [], unmeasured: `result ${outcome.calcId} is not stored` };
-        return { key, scope, points: pressurePoints(outcome.calcId, result.stats as Stats, cfg) };
+          return {
+            key,
+            scope,
+            withGear: scope === "gearTier",
+            points: [],
+            unmeasured: `result ${outcome.calcId} is not stored`,
+          };
+        const withGear = scope === "gearTier";
+        return {
+          key,
+          scope,
+          withGear,
+          points: pressurePoints(outcome.calcId, result.stats as Stats, cfg, withGear),
+        };
       };
       const entries: PressureEntry[] = [];
       for (const s of plans.progression.stages) entries.push(await entry(s.key, "stage", s.calcs));
