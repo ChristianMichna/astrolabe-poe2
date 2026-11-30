@@ -3,6 +3,7 @@ import {
   buildRecording,
   rebindCalcRefs,
   replay,
+  retargetRecording,
   ReplayError,
   ReplayRetry,
   type ReplayPort,
@@ -187,5 +188,29 @@ describe("buildRecording calc profiles", () => {
       interventions: [],
     };
     expect(buildRecording(run).calcProfiles).toEqual({ "calc-a": "mapping" });
+  });
+});
+
+describe("retargetRecording", () => {
+  const recorded: Recording = {
+    format: "astrolabe-run-recording",
+    version: 1,
+    request: { dataReleaseId: "poe2-0.5.5.10+r15", skill: "x" },
+    answers: [],
+    interventions: [],
+  };
+
+  it("moves a recording to another revision of the same game version, nothing else changes", () => {
+    const out = retargetRecording(recorded, "poe2-0.5.5.10+r19");
+    expect(out.request).toEqual({ dataReleaseId: "poe2-0.5.5.10+r19", skill: "x" });
+    expect(recorded.request.dataReleaseId).toBe("poe2-0.5.5.10+r15");
+  });
+
+  it("refuses another game version", () => {
+    expect(() => retargetRecording(recorded, "poe2-1.0.0.1+r1")).toThrow(/record a run/);
+  });
+
+  it("refuses ids it cannot read", () => {
+    expect(() => retargetRecording(recorded, "latest")).toThrow(/cannot compare/);
   });
 });

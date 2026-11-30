@@ -27,6 +27,7 @@ import { astrolabeProcesses } from "./processes.ts";
 import {
   replay,
   ReplayRetry,
+  retargetRecording,
   type Recording,
   type ReplayStep,
   type SubmitOutcome,
@@ -475,12 +476,12 @@ async function main(): Promise<void> {
       error: "skipped",
     });
   } else if (existsSync(recordingFile)) {
-    const recording = JSON.parse(readFileSync(recordingFile, "utf8")) as Recording;
-    if (recording.request.dataReleaseId !== expectedRelease) {
-      throw new Error(
-        `run recording is for ${recording.request.dataReleaseId}, the installer bundles ${expectedRelease}; record a run on that release`,
-      );
-    }
+    // Another revision of the recorded game version is replayed as is; another patch is refused.
+    const recorded = JSON.parse(readFileSync(recordingFile, "utf8")) as Recording;
+    const recording = retargetRecording(recorded, expectedRelease);
+    console.log(
+      `replaying the recording of ${recorded.request.dataReleaseId} on ${expectedRelease}`,
+    );
     const replayedGuide = await step(
       "Replay a whole recorded run S0 to S11 with the real PoB",
       async () => {
