@@ -100,8 +100,57 @@ describe("support contribution", () => {
     expect(out[1]?.profiles.find((p) => p.profile === "boss")).toMatchObject({
       status: "unmeasured",
     });
-    // The dead support is unmeasured in one profile, so it is not sent back on a guess.
-    expect(noEffectFindings(out, state, cfg.roles)).toEqual([]);
+    // The dead support is unmeasured in one profile: a warning, never sent back on a guess.
+    expect(noEffectFindings(out, state, cfg.roles).map((f) => [f.code, f.severity])).toEqual([
+      ["support_unmeasured", "warning"],
+    ]);
+  });
+
+  it("counts a profile without any tracked stat as unmeasured and only warns", async () => {
+    const blind = { metrics: ["Other"], minRelativeChange: 0.01, roles: ["main" as const] };
+    const out = await supportContributions(fakeCalc(), state, ["map"] as never, blind);
+    expect(out[1]?.profiles[0]).toMatchObject({ status: "unmeasured" });
+    expect(noEffectFindings(out, state, blind.roles).map((f) => [f.code, f.severity])).toEqual([
+      ["support_unmeasured", "warning"],
+      ["support_unmeasured", "warning"],
+    ]);
+  });
+
+  it("points the finding at the slot even when the same gem sits twice", async () => {
+    const twice = {
+      skills: [
+        { key: "main", role: "main", gem: gem("Main"), supports: [gem("Dead"), gem("Dead")] },
+      ],
+    } as never as BuildState;
+    const out = await supportContributions(fakeCalc(), twice, ["map"] as never, cfg);
+    expect(noEffectFindings(out, twice, cfg.roles).map((f) => f.path)).toEqual([
+      "/skills/0/supports/0/gemId",
+      "/skills/0/supports/1/gemId",
+    ]);
+  });
+
+  it("reuses the outcomes of the full build the caller already has", async () => {
+    const calc = fakeCalc();
+    let calls = 0;
+    const counting: CalcPort = {
+      ...calc,
+      calculate: (input) => {
+        calls += 1;
+        return calc.calculate(input);
+      },
+    };
+    const full = await calc.calculate({ state, profiles: ["map"] as never });
+    await supportContributions(counting, state, ["map"] as never, cfg, full);
+    expect(calls).toBe(3);
+  });
+
+  it("says so when the gear plan has no tier", async () => {
+    expect(gearedEndgame(state, { tiers: [] } as never)).toBeUndefined();
+    const step = supportsStep(cfg, ["map"] as never, undefined, undefined);
+    if (step?.kind !== "job") throw new Error("expected a job");
+    expect(await step.run({ calc: fakeCalc() } as never as PipelineContext)).toMatchObject({
+      status: "unavailable",
+    });
   });
 
   it("dresses the endgame build in the highest gear tier", () => {
@@ -111,7 +160,7 @@ describe("support contribution", () => {
         { budgetTier: "end", slots: [{ slot: "Helmet", target: { kind: "unique", id: "b" } }] },
       ],
     } as never;
-    expect(gearedEndgame(state, gear).items).toEqual([
+    expect(gearedEndgame(state, gear)?.items).toEqual([
       { slot: "Helmet", item: { kind: "unique", id: "b" } },
     ]);
   });

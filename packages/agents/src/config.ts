@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GuideSpec, specRubricGaps } from "./guide-spec.js";
 import { ResearchConfig } from "./research-config.js";
 import { QualityRubric } from "./quality/rubric.js";
-import { BudgetTierId, PriorityConfig } from "@astrolabe/contracts/build";
+import { BudgetTierId, PriorityConfig, SkillSetup } from "@astrolabe/contracts/build";
 import { CalcProfileId } from "@astrolabe/contracts/common";
 import { CRITIC_ISSUE_KINDS } from "./critic-kinds.js";
 
@@ -135,9 +135,7 @@ export const StageConfig = z
              * move damage or defence stats, so its supports are measured for the writers but
              * never sent back.
              */
-            roles: z
-              .array(z.enum(["main", "secondary", "buff", "movement", "utility", "minion"]))
-              .min(1),
+            roles: z.array(SkillSetup.shape.role).min(1),
           })
           .optional(),
       })

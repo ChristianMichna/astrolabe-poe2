@@ -31,6 +31,9 @@ export type SupportMeasurement = z.infer<typeof SupportMeasurement>;
 export const SupportContribution = z.object({
   /** Key of the skill setup the support is socketed in. */
   skill: z.string().min(1),
+  /** Position of the setup and of the support in it, for the finding path. */
+  skillIndex: z.int().nonnegative(),
+  supportIndex: z.int().nonnegative(),
   gemId: z.string().min(1),
   profiles: z.array(SupportMeasurement).min(1),
 });
@@ -95,8 +98,10 @@ export async function supportContributions(
   state: BuildState,
   profiles: readonly CalcProfileId[],
   cfg: SupportCheckConfig,
+  /** Outcomes of `state` the caller already has; calculated here when absent. */
+  fullOutcomes?: Readonly<Record<string, CalcOutcome>>,
 ): Promise<SupportContribution[]> {
-  const full = await calc.calculate({ state, profiles });
+  const full = fullOutcomes ?? (await calc.calculate({ state, profiles }));
   const base = new Map<string, { calcId: CalcId; stats: Stats } | string>();
   for (const p of profiles) base.set(p, await statsOf(calc, full[p]));
   const out: SupportContribution[] = [];
@@ -111,6 +116,13 @@ export async function supportContributions(
           measured.push({ status: "unmeasured", profile: p, reason: a ?? "no full calculation" });
         } else if (typeof b === "string") {
           measured.push({ status: "unmeasured", profile: p, reason: b });
+        } else if (!cfg.metrics.some((m) => m in a.stats || m in b.stats)) {
+          // The engine reported none of the tracked stats: nothing was measured, not "no change".
+          measured.push({
+            status: "unmeasured",
+            profile: p,
+            reason: `the engine reported none of the tracked stats (${cfg.metrics.join(", ")})`,
+          });
         } else {
           measured.push({
             status: "measured",
@@ -121,7 +133,13 @@ export async function supportContributions(
           });
         }
       }
-      out.push({ skill: setup.key, gemId: support.gemId, profiles: measured });
+      out.push({
+        skill: setup.key,
+        skillIndex: i,
+        supportIndex: j,
+        gemId: support.gemId,
+        profiles: measured,
+      });
     }
   }
   return out;
@@ -130,7 +148,8 @@ export async function supportContributions(
 /**
  * A support that changes none of the configured metrics in any measured profile does nothing the
  * engine can see: it goes back. Only skills with one of the configured roles are held to this (a
- * utility skill moves no tracked stat); unmeasured profiles never count as "no change".
+ * utility skill moves no tracked stat). A support of such a skill that could not be measured in
+ * some profile is never sent back on a guess; it gets a warning that names the reason.
  */
 export function noEffectFindings(
   contributions: readonly SupportContribution[],
@@ -139,20 +158,31 @@ export function noEffectFindings(
 ): Finding[] {
   const findings: Finding[] = [];
   for (const c of contributions) {
-    const role = state.skills.find((s) => s.key === c.skill)?.role;
+    const role = state.skills[c.skillIndex]?.role;
     if (role === undefined || !roles.includes(role)) continue;
-    const measured = c.profiles.filter((p) => p.status === "measured");
-    if (measured.length === 0 || measured.length < c.profiles.length) continue;
-    if (measured.some((p) => p.changed.length > 0)) continue;
-    const i = state.skills.findIndex((s) => s.key === c.skill);
-    const j = state.skills[i]?.supports.findIndex((s) => s.gemId === c.gemId) ?? -1;
+    const path = `/skills/${c.skillIndex}/supports/${c.supportIndex}/gemId`;
+    const unmeasured = c.profiles.filter((p) => p.status === "unmeasured");
+    if (unmeasured.length > 0) {
+      findings.push({
+        gate: "G3",
+        severity: "warning",
+        code: "support_unmeasured",
+        message: `The effect of this support could not be measured: ${unmeasured
+          .map((p) => `${p.profile}: ${p.reason}`)
+          .join("; ")}`,
+        path,
+        entity: { kind: "gem", id: c.gemId },
+      });
+      continue;
+    }
+    if (c.profiles.some((p) => p.status === "measured" && p.changed.length > 0)) continue;
     findings.push({
       gate: "G3",
       severity: "error",
       code: "support_no_effect",
       message:
         "Path of Building measures no change in any tracked damage or defence stat when this support is removed. Replace it with a support that measurably helps the setup, and say in the rationale what it adds.",
-      path: `/skills/${i}/supports/${j}/gemId`,
+      path,
       entity: { kind: "gem", id: c.gemId },
     });
   }
@@ -160,9 +190,9 @@ export function noEffectFindings(
 }
 
 /** The endgame build with the gear of the highest tier: what the writers describe. */
-export function gearedEndgame(state: BuildState, gear: GearPlan): BuildState {
+export function gearedEndgame(state: BuildState, gear: GearPlan): BuildState | undefined {
   const last = gear.tiers.at(-1);
-  if (last === undefined) return state;
+  if (last === undefined) return undefined;
   return { ...state, items: last.slots.map((s) => ({ slot: s.slot, item: s.target })) };
 }
 
@@ -175,7 +205,8 @@ export function supportsStep(
   cfg: SupportCheckConfig | undefined,
   profiles: readonly CalcProfileId[] | undefined,
   stored: JsonValue | undefined,
-  state: BuildState,
+  /** The geared endgame build; undefined when the gear plan has no tier (the report says so). */
+  state: BuildState | undefined,
 ): PlanStep | undefined {
   if (cfg === undefined || profiles === undefined || stored !== undefined) return undefined;
   return {
@@ -184,6 +215,13 @@ export function supportsStep(
     type: "S9.supports",
     label: "measuring what each support gem adds to the endgame build",
     run: async (ctx: PipelineContext): Promise<JsonValue> => {
+      if (state === undefined) {
+        const none: SupportReport = {
+          status: "unavailable",
+          reason: "the gear plan has no tier to dress the endgame build in",
+        };
+        return JSON.parse(JSON.stringify(none)) as JsonValue;
+      }
       const supports = await supportContributions(ctx.calc, state, profiles, cfg);
       const report: SupportReport = { status: "measured", metrics: cfg.metrics, supports };
       return JSON.parse(JSON.stringify(report)) as JsonValue;
