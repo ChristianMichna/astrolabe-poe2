@@ -759,13 +759,18 @@ describe("guide page", () => {
     const result = {
       ...view.results["calc-1"],
       dataReleaseId: "poe2-0.0.1+r1",
-      stats: { CombinedDPS: 4321 },
+      stats: { CombinedDPS: 4321, TotalEHP: 98765, SpiritUnreserved: 60 },
     };
     vi.stubGlobal("fetch", () => json({ ...view, guide, results: { "calc-1": result } }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
     expect(await screen.findByText("4,321")).toBeTruthy();
-    expect(screen.getByText("Outdated after patch")).toBeTruthy();
+    expect(screen.getByText("98,765")).toBeTruthy();
+    // Three outdated numbers in the stage's numbers carry one note and one source line.
+    const numbers = screen.getByRole("heading", { name: "Numbers" }).closest("section");
+    expect(numbers).not.toBeNull();
+    expect(within(numbers as HTMLElement).getAllByText("Outdated after patch")).toHaveLength(1);
+    expect(within(numbers as HTMLElement).getAllByText(/^PoB .* · /)).toHaveLength(1);
     expect(screen.getByText("2.5")).toBeTruthy();
     // A stage whose respec check ran carries no hint.
     expect(screen.queryByText("Respec check could not be calculated for this stage")).toBeNull();
@@ -1031,6 +1036,24 @@ describe("guide page", () => {
     expect(screen.queryByText(/Revalidate this guide to see its gear/)).toBeNull();
     expect(screen.queryByText(/Revalidate this guide to see its passive tree/)).toBeNull();
     expect(screen.queryByText("Older game data")).toBeNull();
+  });
+
+  it("shows no hover card on the picked gear slot, whose card is the detail beside the doll", async () => {
+    vi.stubGlobal("fetch", () =>
+      json({ ...view, gear: [view.gear[0], { ...view.gear[0], slot: "Helmet" }] }),
+    );
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { level: 1 });
+    const cells = [...container.querySelectorAll("#guide-gear .gear-cell")];
+    const picked = cells.find((c) => c.querySelector('[aria-pressed="true"]') !== null);
+    expect(picked).toBeDefined();
+    expect(picked?.querySelector(".gear-cell__hover")).toBeNull();
+    // the other slots with an item keep their hover cards
+    const others = cells.filter(
+      (c) => c !== picked && c.querySelector(".gear-cell__frame") !== null,
+    );
+    expect(others.some((c) => c.querySelector(".gear-cell__hover") !== null)).toBe(true);
   });
 
   it("says so when the release does not know the rarity of a crafted item", async () => {

@@ -77,9 +77,13 @@ test("the rings sit level on both sides of the body armour", async ({ page }) =>
 });
 
 test("the hover card never keeps the next slot from being hovered", async ({ page }) => {
-  const weapon = page.locator(".gear-cell", { hasText: "Weapon 1" }).first();
-  await weapon.hover();
-  const card = weapon.locator(".gear-cell__hover");
+  // The picked slot (the first one) shows its card beside the doll, so it has no hover card.
+  const picked = page.locator(".gear-cell", { hasText: "Weapon 1" }).first();
+  await picked.hover();
+  await expect(picked.locator(".gear-cell__hover")).toHaveCount(0);
+  const helmet = page.locator(".gear-cell", { hasText: "Helmet" }).first();
+  await helmet.hover();
+  const card = helmet.locator(".gear-cell__hover");
   await expect(card).toBeVisible();
   // Move the pointer onto the card's text, then straight to a neighbouring slot.
   const c = await card.boundingBox();
