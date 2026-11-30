@@ -630,6 +630,41 @@ describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () 
     expect(power.results[0]?.pathCost).toBe((await count(after)) - (await count(without)));
   });
 
+  it("values a passive whose path is several nodes long", async () => {
+    // Dropping the last nodes of the tree leaves some of them behind a path of several. PoB's
+    // AllocNode adds that path, and the patch check must not reject it as passives not asked for.
+    const tail = facts.nodes.slice(-8);
+    const without = (await patch(ops([{ op: "deallocateNodes", nodeIds: tail }]))).handle;
+    const kept = new Set(
+      readBuild((await pool.request("build.export", { handle: without, format: "xml" })).payload)
+        .nodes,
+    );
+    // Each dropped node on its own (one that cannot be connected any more is refused, not valued).
+    const costs: { nodeId: string; pathCost: number }[] = [];
+    for (const n of tail.filter((x) => !kept.has(x))) {
+      const r = await pool
+        .request("calc.nodePower", {
+          handle: without,
+          profile: "as-saved",
+          metrics: ["Life"],
+          candidates: [n as never],
+        })
+        .catch(() => undefined);
+      if (r?.results[0] !== undefined) costs.push(r.results[0]);
+    }
+    // the dropped node that needs the longest path
+    const last = [...costs].sort((a, b) => b.pathCost - a.pathCost)[0]?.nodeId ?? "";
+    const power = await pool.request("calc.nodePower", {
+      handle: without,
+      profile: "as-saved",
+      metrics: ["Life"],
+      candidates: [last as never],
+    });
+    expect(power.results[0]?.nodeId).toBe(last);
+    expect(power.results[0]?.pathCost).toBeGreaterThan(1);
+    expect(Number.isFinite(power.results[0]?.deltas.Life)).toBe(true);
+  });
+
   it("creates a fresh build of a class that loads and exports unchanged", async () => {
     const other = await golden("pobb-ljOBlCON5WGB");
     const classId = /<Build [^>]*className="([^"]+)"/.exec(other)?.[1] ?? "";

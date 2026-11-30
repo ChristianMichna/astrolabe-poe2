@@ -76,8 +76,8 @@ const handlers = {
       return rpcError(id, "unknown_handle", "Unknown build handle", p.handle);
     return {
       nodes: [
-        { nodeId: "101", pathCost: 1 },
-        { nodeId: "102", pathCost: 3 },
+        { nodeId: "101", pathCost: 1, path: ["101"] },
+        { nodeId: "102", pathCost: 3, path: ["104", "103", "102"] },
       ],
     };
   },

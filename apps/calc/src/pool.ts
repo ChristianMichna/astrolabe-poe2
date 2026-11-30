@@ -123,7 +123,14 @@ const ItemCandidates = z.object({
 });
 
 const ReachableNodes = z.object({
-  nodes: z.array(z.object({ nodeId: PassiveNodeId, pathCost: z.int().positive() })),
+  nodes: z.array(
+    z.object({
+      nodeId: PassiveNodeId,
+      pathCost: z.int().positive(),
+      /** The unallocated nodes allocating `nodeId` brings in, the node itself last. */
+      path: z.array(PassiveNodeId).min(1),
+    }),
+  ),
 });
 
 /** Validates a worker answer the pool uses internally; a bad answer is `calc_failed`. */
@@ -548,14 +555,16 @@ export class CalcPool {
       profile: p.profile,
       ...overridesOf(p),
       metrics: p.metrics,
+      // The whole path is asked for: allocating the node alone makes PoB add its path, which the
+      // worker's patch check rejects as passives the patch did not name.
       candidates: ids.map((id) => ({
         key: id,
-        ops: [{ op: "allocateNodes" as const, nodeIds: [id] }],
+        ops: [{ op: "allocateNodes" as const, nodeIds: reachable.get(id)?.path ?? [id] }],
       })),
     });
     const results = batch.results.map((r, i) => {
       const nodeId = ids[i];
-      const pathCost = nodeId === undefined ? undefined : reachable.get(nodeId);
+      const pathCost = nodeId === undefined ? undefined : reachable.get(nodeId)?.cost;
       if (nodeId === undefined || pathCost === undefined || r.key !== nodeId) {
         throw new CalcServiceError(
           "calc_failed",
@@ -675,7 +684,9 @@ export class CalcPool {
   }
 
   /** Passives PoB can connect to the build's tree, with their path cost. */
-  private async reachableNodes(handle: BuildHandle): Promise<Map<PassiveNodeId, number>> {
+  private async reachableNodes(
+    handle: BuildHandle,
+  ): Promise<Map<PassiveNodeId, { cost: number; path: PassiveNodeId[] }>> {
     const raw = await this.withBuild(handle, (worker, wh) =>
       worker.call("tree.reachable", { handle: wh }, this.opts.config.requestTimeoutMs),
     );
@@ -685,7 +696,7 @@ export class CalcPool {
         cause: parsed.error,
       });
     }
-    return new Map(parsed.data.nodes.map((n) => [n.nodeId, n.pathCost]));
+    return new Map(parsed.data.nodes.map((n) => [n.nodeId, { cost: n.pathCost, path: n.path }]));
   }
 
   /** The base of an evalBatch, calculated once per handle, profile and overrides. */

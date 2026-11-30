@@ -160,8 +160,12 @@ Vorlage im Repo, und die Vorlage passt immer zur geladenen PoB-Version.
 Der Worker liefert intern (`tree.reachable`, nicht Teil des Vertrags) die
 Passives, die PoB mit dem Baum verbinden kann, mit ihren Pfadkosten (Zahl der
 noch nicht vergebenen Knoten auf PoBs kürzestem Pfad, der Knoten selbst
-eingeschlossen). Jedes Passive wird wie ein `calc.evalBatch`-Kandidat mit
-`allocateNodes` (gemeinsamer Baum) gerechnet, `pathCost` und `calcId` kommen aus
+eingeschlossen). `tree.reachable` nennt dazu den Pfad selbst (die noch nicht vergebenen Knoten,
+der nächste am Baum zuerst, das Passive zuletzt). Jedes Passive wird wie ein
+`calc.evalBatch`-Kandidat mit `allocateNodes` über genau diesen Pfad
+(gemeinsamer Baum) gerechnet; ein einzelner Knoten würde PoB den Pfad selbst
+ergänzen lassen, und die Baumprüfung des Patches (#312) lehnt Passives ab, die
+der Patch nicht nennt, `pathCost` und `calcId` kommen aus
 PoB. Ohne `candidates` sind es alle erreichbaren Passives; eine Liste mit
 einem vergebenen, unbekannten oder nicht erreichbaren Knoten ist
 `invalid_params`. Scheitert PoB bei einem Passive, scheitert die ganze Anfrage
