@@ -53,9 +53,11 @@ describe("guide specification", () => {
       "build-pitfalls",
       "endgame-first",
       "numbers-by-reference",
+      "entity-mentions",
       "summary",
       "citations",
     ]);
+    expect(ids("S7.gear-endgame")).toContain("entity-mentions");
     expect(ids("S9.slot-start-helmet")).toContain("slot");
     expect(ids("S9.slot-start-helmet")).not.toContain("summary");
     expect(ids("S9.stage-act-1")).toEqual(expect.arrayContaining(["audience", "build-pitfalls"]));
