@@ -422,6 +422,24 @@ export const StageConfig = z
         /** File with the research settings, next to this config; the loader reads it into `research`. */
         researchFile: z.string().min(1).optional(),
         research: ResearchConfig.optional(),
+        /**
+         * Pressure scan before the writers (S9.pressure): which PoB stats show where a stage or gear
+         * tier is short of attributes, spirit, resistances or mana. The tight margin is a quality bar
+         * of the developers, not a game fact. Absent: no scan, the writers get no pressure points.
+         */
+        pressure: z
+          .object({
+            /** One of the profiles S6 and S7 both calculate; checked against them below. */
+            calcProfile: CalcProfileId,
+            attributes: z
+              .array(z.object({ have: z.string().min(1), need: z.string().min(1) }))
+              .min(1),
+            attributeTightMargin: z.number().nonnegative(),
+            spiritFree: z.string().min(1),
+            resistMissing: z.array(z.string().min(1)).min(1),
+            mana: z.object({ cost: z.string().min(1), regen: z.string().min(1) }).optional(),
+          })
+          .optional(),
         depth: z.object({
           introductionParagraphs: z.int().nonnegative(),
           interactions: z.int().nonnegative(),
@@ -478,6 +496,21 @@ export const StageConfig = z
     {
       message: "s10.requiredCalcProfiles must be profiles S6 calculates (s6.calcProfiles)",
       path: ["s10", "requiredCalcProfiles"],
+    },
+  )
+  .refine(
+    (c) => {
+      const profile = c.s9?.pressure?.calcProfile;
+      if (profile === undefined) return true;
+      return (
+        (c.s6 === undefined || c.s6.calcProfiles.includes(profile)) &&
+        (c.s7 === undefined || c.s7.calcProfiles.includes(profile))
+      );
+    },
+    {
+      message:
+        "s9.pressure.calcProfile must be a profile S6 and S7 calculate (s6.calcProfiles, s7.calcProfiles)",
+      path: ["s9", "pressure", "calcProfile"],
     },
   );
 export type StageConfig = z.infer<typeof StageConfig>;

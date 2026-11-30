@@ -1,0 +1,49 @@
+{
+  "id": "playstyle-veteran-good",
+  "kind": "quality",
+  "description": "A playstyle that explains the build's own sequence and weak situations.",
+  "section": "playstyle",
+  "content": {
+    "rotation": [
+      {
+        "type": "text",
+        "text": "Cast <SkillA> before <SkillB>: <SkillB> consumes the <Effect> that <SkillA> applies, so in the other order it hits for its base damage only. Against <EnemyType> the order flips, because they are immune to <Effect> and <SkillB> must open."
+      }
+    ],
+    "rotationSteps": [
+      {
+        "title": "Apply <Effect>",
+        "detail": [
+          {
+            "type": "text",
+            "text": "<SkillA> on the pack; it needs one cast to stack <Effect>."
+          }
+        ]
+      },
+      {
+        "title": "Consume",
+        "detail": [
+          {
+            "type": "text",
+            "text": "<SkillB> while <Effect> is up, before it expires."
+          }
+        ]
+      }
+    ],
+    "mapping": [
+      {
+        "type": "text",
+        "text": "Packs with <ModCategory> break the sequence because <Effect> cannot be applied; skip <SkillA> there and open with <SkillB>."
+      }
+    ],
+    "bossing": [
+      {
+        "type": "text",
+        "text": "Keep <SkillA> for the windows after <BossTell>; outside them the boss removes <Effect>."
+      }
+    ]
+  },
+  "expected": {
+    "playstyle-veteran": true
+  }
+}

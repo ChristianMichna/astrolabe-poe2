@@ -1,6 +1,6 @@
 {
   "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md.",
-  "version": "guide-rubric-2",
+  "version": "guide-rubric-3",
   "rules": [
     {
       "id": "summary-intro-paragraphs",
@@ -586,6 +586,78 @@
           "met": false,
           "text": "With more currency you can get better items and push harder content.",
           "why": "No items, no order, no reason."
+        }
+      ]
+    },
+    {
+      "id": "stage-veteran",
+      "section": "progression",
+      "question": "Does every stage leave out general game knowledge that an experienced player already has and spend its text on what is specific to this build: why these nodes and gems at this point, what they do for the main skill, and what is unusual or fragile in this stage?",
+      "returnTo": "detail:stage",
+      "examples": [
+        {
+          "met": true,
+          "text": "<MainSkill> comes in at once and runs with <SupportA>, which <effect on MainSkill>, and <SupportB>, which <effect>; <SupportC> waits for the next stage because its <attribute> requirement is above what the class has here. The tree heads for <Notable> first: it is the only <stat> source on the way to <KeyCluster>.",
+          "why": "Names the supports and what each does, why one waits, and why the first notable; nothing a veteran already knows."
+        },
+        {
+          "met": false,
+          "text": "Take the passive nodes in the order of the table so the build keeps working while you level. Add the supports at the stage that names them and not earlier.",
+          "why": "General instructions that hold for every guide and tell a veteran nothing about this build."
+        }
+      ]
+    },
+    {
+      "id": "mechanics-gem-why",
+      "section": "mechanics",
+      "question": "Does every gem setup name each support with what it changes for this build's skill and why it was chosen over the support a veteran would expect, with the measured effect by calculation reference where one exists?",
+      "returnTo": "S9.mechanics",
+      "examples": [
+        {
+          "met": true,
+          "text": "<SupportA> turns <MainSkill>'s <property> into <effect>, which matters because the build relies on <Mechanic>; <SupportB> was measured against <ExpectedSupport> and kept because <reason>, measured at <calc ref>.",
+          "why": "Each support has its effect on this skill, the rejected alternative and a measured reason."
+        },
+        {
+          "met": false,
+          "text": "The main skill uses five supports that increase its damage. Link them as soon as you can.",
+          "why": "No support is named or explained; no alternative or reason is given."
+        }
+      ]
+    },
+    {
+      "id": "build-pitfalls",
+      "section": "faq",
+      "question": "Does the guide warn about the niche problems of this exact build (for example a stage where an attribute, spirit or mana barely suffices, a defence gap, a conflict between items or gems, a mechanic the calculation does not show), each with when it appears, how to notice it and how to alleviate it?",
+      "returnTo": "S9.faq",
+      "examples": [
+        {
+          "met": true,
+          "text": "Between <StageA> and <StageB> the <Gem> needs more <Attribute> than the tree gives; you notice it when the gem stops working after a level-up. Take <Node> early or keep an <Attribute> line on <Slot> until <Notable> is allocated.",
+          "why": "A build-specific pitfall with its stage, the symptom and two concrete fixes."
+        },
+        {
+          "met": false,
+          "text": "Make sure you have enough attributes and resistances, and do not die.",
+          "why": "Generic warning with no stage, symptom or fix specific to this build."
+        }
+      ]
+    },
+    {
+      "id": "playstyle-veteran",
+      "section": "playstyle",
+      "question": "Does the playstyle section skip general advice and describe what is particular to playing this build: its button sequence and why, the situations where it is weak and how to handle them?",
+      "returnTo": "S9.playstyle",
+      "examples": [
+        {
+          "met": true,
+          "text": "Cast <SkillA> before <SkillB> because <SkillB> consumes <effect> that <SkillA> applies; against <EnemyType> the order flips, since <reason>.",
+          "why": "Order with its reason and the build-specific exception."
+        },
+        {
+          "met": false,
+          "text": "Dodge the big attacks, keep your flasks up and stay mobile.",
+          "why": "Advice for every build; a veteran learns nothing."
         }
       ]
     }

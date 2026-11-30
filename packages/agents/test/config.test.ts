@@ -26,6 +26,14 @@ describe("config/agents/stages.json", () => {
     expect(StageConfig.safeParse(raw).success).toBe(false);
   });
 
+  it("rejects a pressure profile that S6 or S7 does not calculate", () => {
+    const raw = JSON.parse(
+      readFileSync(new URL("../../../config/agents/stages.json", import.meta.url), "utf8"),
+    ) as { s9: { pressure: { calcProfile: string } } };
+    raw.s9.pressure.calcProfile = "not-calculated";
+    expect(StageConfig.safeParse(raw).success).toBe(false);
+  });
+
   it("needs a respec gain for at least one stage kind; one kind alone is enough", () => {
     const raw = JSON.parse(
       readFileSync(new URL("../../../config/agents/stages.json", import.meta.url), "utf8"),

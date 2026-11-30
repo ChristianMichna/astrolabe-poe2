@@ -1,0 +1,63 @@
+{
+  "id": "stage-veteran-good",
+  "kind": "quality",
+  "description": "A stage that explains build-specific choices with supports, reasons and a pitfall.",
+  "section": "progression",
+  "content": [
+    {
+      "key": "act-1",
+      "label": "Act one",
+      "skills": [],
+      "tasks": [],
+      "dangers": [],
+      "rationale": [],
+      "guide": {
+        "intro": [
+          {
+            "type": "text",
+            "text": "<MainSkill> replaces the starting skill at once because its <Mechanic> clears a whole pack per use. It runs with <SupportA>, which makes every hit build <Ailment>, and <SupportB>, which turns <Ailment> into extra damage against the target; <SupportC> waits until the next act, because its <Attribute> requirement is above what the class has at this level."
+          }
+        ],
+        "treeNotes": [
+          [
+            {
+              "type": "text",
+              "text": "<NotableA> comes first: it is the only source of <Stat> on the way to <KeyCluster>, and <MainSkill> runs out of mana without it."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "The two <Attribute> nodes before <NotableB> look like a detour, but they are what lets <SupportC> be socketed in the next act."
+            }
+          ]
+        ],
+        "checklist": [
+          [
+            {
+              "type": "text",
+              "text": "<MainSkill> with <SupportA> and <SupportB>."
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "<Attribute> high enough for the next gem level of <MainSkill>."
+            }
+          ]
+        ],
+        "gearNotes": [
+          [
+            {
+              "type": "text",
+              "text": "An <Attribute> line on gloves or boots bridges the gap until the <Attribute> nodes are allocated."
+            }
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "stage-veteran": true
+  }
+}

@@ -148,6 +148,43 @@ describe("S9 detail pass", () => {
     expect(contextOf("s-three")).not.toHaveProperty("respecSkipped");
   });
 
+  it("gives stage and tier writers their own pressure entry, and no field without the setting", () => {
+    const report = {
+      status: "measured",
+      calcProfile: "mapping",
+      entries: [
+        { key: "s-one", scope: "stage", withGear: false, points: [] },
+        { key: "starter", scope: "stage", withGear: false, points: [] },
+        { key: "starter", scope: "gearTier", withGear: true, points: [] },
+      ],
+    };
+    const withPressure = {
+      ...config,
+      s9: { ...config.s9, pressure: {} },
+    } as unknown as StageConfig;
+    const contextOf = (key: string, cfg: StageConfig) => {
+      const item = detailItems(plans).find((i) => i.key === key);
+      if (item === undefined) throw new Error(`item ${key} missing`);
+      const spec = detailTask(ctx({ "S9.pressure": report }), cfg, item, {
+        plans,
+        target,
+      }) as never as { context: Record<string, unknown> };
+      return spec.context;
+    };
+    expect(contextOf(stageDetailKey("s-one"), withPressure).pressure).toMatchObject({
+      entries: [{ key: "s-one", scope: "stage" }],
+    });
+    expect(contextOf(tierDetailKey("starter"), withPressure).pressure).toMatchObject({
+      entries: [{ key: "starter", scope: "gearTier" }],
+    });
+    expect(
+      (contextOf(tierDetailKey("starter"), withPressure).pressure as { entries: unknown[] })
+        .entries,
+    ).toHaveLength(1);
+    expect(contextOf(stageDetailKey("s-one"), config)).not.toHaveProperty("pressure");
+    expect(contextOf(tierDetailKey("starter"), config)).not.toHaveProperty("pressure");
+  });
+
   it("merges stored detail prose into the plans, and leaves them alone when the pass is off", () => {
     const results = {
       [stageDetailKey("s-one")]: { intro: text("one") },

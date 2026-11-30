@@ -48,6 +48,9 @@ describe("guide specification", () => {
     const ids = (key: string): string[] => itemsFor(spec, key).map((i) => i.id);
     expect(ids("S9.summary")).toEqual([
       "depth",
+      "audience",
+      "why-and-what",
+      "build-pitfalls",
       "endgame-first",
       "numbers-by-reference",
       "summary",
@@ -55,6 +58,7 @@ describe("guide specification", () => {
     ]);
     expect(ids("S9.slot-start-helmet")).toContain("slot");
     expect(ids("S9.slot-start-helmet")).not.toContain("summary");
+    expect(ids("S9.stage-act-1")).toEqual(expect.arrayContaining(["audience", "build-pitfalls"]));
     expect(ids("S1.profile")).toEqual([]);
   });
 
