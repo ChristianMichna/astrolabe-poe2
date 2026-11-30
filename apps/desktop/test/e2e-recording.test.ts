@@ -143,6 +143,52 @@ describe("rebindCalcRefs", () => {
     ],
   };
 
+  it("rebinds each stage of an answer to the calcs of the same stage in the context", () => {
+    const cite = (id: string) => ({ type: "calc", ref: { calcId: id, stat: "CombinedDPS" } });
+    const recorded = {
+      stages: [
+        { key: "early", tasks: [[cite("calc-old-1")]] },
+        { key: "late", tasks: [[cite("calc-old-2"), cite("calc-old-3")]] },
+      ],
+    };
+    const context = {
+      stages: [
+        { key: "early", calcs: { mapping: { status: "ok", calcId: "calc-early" } } },
+        {
+          key: "late",
+          calcs: {
+            mapping: { status: "ok", calcId: "calc-late" },
+            pinnacle: { status: "ok", calcId: "calc-late-boss" },
+          },
+        },
+      ],
+    };
+    const out = JSON.stringify(
+      rebindCalcRefs(recorded, context, {
+        "calc-old-1": "mapping",
+        "calc-old-2": "mapping",
+        "calc-old-3": "pinnacle",
+      }),
+    );
+    expect(out.match(/calc-early/g)).toHaveLength(1);
+    expect(out.match(/calc-late"/g)).toHaveLength(1);
+    expect(out.match(/calc-late-boss/g)).toHaveLength(1);
+    expect(out).not.toContain("calc-old");
+  });
+
+  it("falls back to another stage's profile when the stage itself lacks it", () => {
+    const recorded = { stages: [{ key: "early", x: { calcId: "calc-old" } }] };
+    const context = {
+      stages: [
+        { key: "early", calcs: { mapping: { status: "ok", calcId: "calc-early" } } },
+        { key: "late", calcs: { pinnacle: { status: "ok", calcId: "calc-late-boss" } } },
+      ],
+    };
+    expect(JSON.stringify(rebindCalcRefs(recorded, context, { "calc-old": "pinnacle" }))).toContain(
+      "calc-late-boss",
+    );
+  });
+
   it("moves the references to the measurement of the same calc profile", () => {
     const out = JSON.stringify(rebindCalcRefs(answer, offered, { "calc-old": "mapping" }));
     expect(out).not.toContain("calc-old");

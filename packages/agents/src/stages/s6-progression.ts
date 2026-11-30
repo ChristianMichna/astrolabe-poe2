@@ -144,6 +144,8 @@ export function notesTask(
               levelRange: s.levelRange,
               newNodes: tree?.allocationOrder,
               respecs: tree?.respecs,
+              // measured per profile, so the notes cite this stage's numbers by reference
+              calcs: tree?.calcs,
               respecSkipped: tree?.respecSkipped,
               respecDeclined: tree?.respecDeclined,
             };
