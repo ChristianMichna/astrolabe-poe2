@@ -415,14 +415,14 @@ describe("S10 gates", () => {
     expect(await codes(d)).toContain("G2:calc_failed");
   });
 
-  it("flags respecs without a cost (G6) and a rare without a crafting plan (G7)", async () => {
+  it("asks no measured cost of a respec (G6) and flags a rare without a crafting plan (G7)", async () => {
     const d = draft({
       progression: { stages: [stage({ respecs: ["n1"] })] },
       crafting: [],
     });
-    expect(await codes(d)).toEqual(
-      expect.arrayContaining(["G6:respec_cost_not_measured", "G7:craft_plan_missing"]),
-    );
+    const found = await codes(d);
+    expect(found).toContain("G7:craft_plan_missing");
+    expect(found).not.toContain("G6:respec_cost_not_measured");
   });
 
   it("flags a stage without any calculation (G2)", async () => {

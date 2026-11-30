@@ -77,8 +77,8 @@
       "floorsFromMetrics": {}
     },
     "respec": {
-      "$comment": "Stages extend the previous one; a respec needs a big gain on the metric (minGainRatio 1 = double; the campaign needs much more than the endgame). Product owner (27.11.2026): few respecs, especially in the campaign, unless the boost clearly speeds it up. maxRespecs 0 until the respec cost can be measured (gate G6 demands it for every respec).",
-      "maxRespecs": 0,
+      "$comment": "Stages extend the previous one; a respec needs a big gain on the metric (minGainRatio 1 = double; the campaign needs much more than the endgame). Product owner (27.11.2026): few respecs, especially in the campaign, unless the boost clearly speeds it up. Product owner (30.11.2026): the gold cost does not matter, the play flow does: no respec after every level-up for a path that is 1% better, so at most one per stage boundary, maxRespecs in the whole guide, and only for a big gain. G6 asks for no respec cost.",
+      "maxRespecs": 2,
       "maxRefund": 8,
       "metric": "CombinedDPS",
       "minGainRatio": { "campaign": 3, "endgame": 1 }

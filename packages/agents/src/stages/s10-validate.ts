@@ -1280,17 +1280,8 @@ export async function runGates(
   const g6 = draft.progression.stages.flatMap((s, i) => {
     const path = `/progression/stages/${String(i)}`;
     const out: Finding[] = [];
-    if (s.respecs.length > 0 && s.respecCost?.status !== "ok") {
-      out.push(
-        finding(
-          "G6",
-          "respec_cost_not_measured",
-          `Stage ${s.key} respecs passives but has no measured respec cost.`,
-          `${path}/respecCost`,
-          "S6",
-        ),
-      );
-    }
+    // A respec needs no measured cost (product owner, 30.11.2026): what matters is that it stays
+    // rare and pays off, which the optimiser's rule decides (minGainRatio, maxRespecs).
     // Continuity: a skill of the previous stage carries on with its gem and at least its supports.
     const before = draft.progression.stages[i - 1];
     for (const old of before?.state.skills ?? []) {
