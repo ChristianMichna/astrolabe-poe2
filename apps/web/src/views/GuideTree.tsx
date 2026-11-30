@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { Callout, Panel, PassiveTree, buildTimeline, buildTreeView } from "@astrolabe/ui";
 import type { GuideView, PassiveTreeData } from "@astrolabe/contracts/guide";
 import type { TreeIconSheet } from "@astrolabe/ui";
 import { loadPassiveTree, loadTreeIconSheet } from "../api/guides";
 import { useLoaded } from "../api/use-loaded";
+import { useReleasedImage } from "./use-released-image";
 import { nameOf } from "../guide/RichTextView";
 import { treeStageInputs } from "../guide/tree-stages";
 import { SectionComments } from "./SectionComments";
@@ -52,14 +53,7 @@ function TreeBody({
   onStageChange,
 }: { view: GuideView } & LoadedTreeData & StageProps) {
   // The window owns the picture; it is released when the tree goes away or another one arrives.
-  useEffect(
-    () => () => {
-      if (typeof ImageBitmap !== "undefined" && iconSheet?.image instanceof ImageBitmap) {
-        iconSheet.image.close();
-      }
-    },
-    [iconSheet],
-  );
+  useReleasedImage(iconSheet?.image);
   const { guide } = view;
   const ascendancyId = guide.summary.ascendancyId;
   const prepared = useMemo(() => {

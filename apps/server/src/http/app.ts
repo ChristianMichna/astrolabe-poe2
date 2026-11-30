@@ -302,7 +302,7 @@ export function createApp(options: AppOptions): FastifyInstance {
   let iconIndex: TreeIconAtlas | undefined;
   const withIconAtlas = async (
     reply: FastifyReply,
-    send: (atlas: BuiltIconAtlas) => unknown,
+    send: (atlas: { png: BuiltIconAtlas["png"]; index: TreeIconAtlas }) => unknown,
   ): Promise<unknown> => {
     if (options.treeIcons === undefined) {
       return reply.code(404).send({
@@ -314,6 +314,10 @@ export function createApp(options: AppOptions): FastifyInstance {
     }
     try {
       const built = await options.treeIcons();
+      if (iconIndex === undefined && built.missingFrames.length > 0) {
+        // the nodes are still drawn, with their icon and without a frame
+        logger.warn("tree frames missing from the sheets", { frames: built.missingFrames });
+      }
       iconIndex ??= TreeIconAtlas.parse(withCatalogIds(built.index, options.catalog));
       return send({ png: built.png, index: iconIndex });
     } catch (error) {

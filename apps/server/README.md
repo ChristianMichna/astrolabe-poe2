@@ -465,14 +465,20 @@ automatisch nach einem Patch.
 - `GET /api/tree` liefert `PassiveTreeData`: alle Passive-Knoten und -Gruppen des geladenen
   Releases mit Geometrie für die Baumansicht im Fenster; Einträge, die ihr Schema verletzen,
   stehen in `skipped`.
-- `GET /api/tree/icons.json` (`TreeIconAtlas`) und `GET /api/tree/icons.png`: die Original-Symbole der
-  Notables, Keystones, Ascendancy-Knoten und Klassenstarts. Der Server baut den Atlas beim ersten
-  Aufruf aus den Baumdaten von Path of Building (`TreeData/<neueste Version>/tree.json` und die
-  Sheets `skills_*_BC1.dds.zst`; BC1-Dekodierung, runde Maske, ein PNG) und hält ihn im Speicher.
-  Im Repository liegen keine Grafiken; der Installer liefert nur diese Sheets (ca. 4 MB) mit.
-  Grafiken © Grinding Gear Games. Ohne PoB-Ordner 404 (`no_icons`), bei einem Fehler beim Bauen
-  503 (`icons_unavailable`) mit Eintrag im Log; das Fenster zeigt dann einen Hinweis und den Baum
-  mit einfachen Formen. Knoten ohne Symbol im Sheet (z. B. Meisterschaften) stehen in `missing`.
+- `GET /api/tree/icons.json` (`TreeIconAtlas`) und `GET /api/tree/icons.png`: die Original-Symbole
+  aller Knoten (auch kleine Passives und Attribute) und ihre Rahmen je Zustand (nicht zugewiesen,
+  zuweisbar, zugewiesen), so wie Path of Building sie zeichnet. Der Server baut den Atlas beim ersten
+  Aufruf aus den Baumdaten von Path of Building (`TreeData/<neueste Version>/tree.json`, Symbole aus
+  `skills_*_BC1.dds.zst` mit runder Maske, Rahmen aus `group-background_*.dds.zst` (BC7, eigener
+  Dekoder nach Pillow, CC0) mit ihrer eigenen Transparenz; ein PNG) und hält ihn im Speicher. Welcher
+  Knoten welchen Rahmen bekommt, folgt PoB: Rahmen je Knotentyp aus `nodeOverlay`, eigene Rahmen der
+  Ascendancy-Knoten, fester Rahmen `AscendancyMiddle` am Ascendancy-Start, keiner an Klassenstarts.
+  Im Repository liegen keine Grafiken; der Installer liefert nur diese Sheets (ca. 22 MB über alle
+  Baumversionen) mit. Grafiken © Grinding Gear Games. Ohne PoB-Ordner 404 (`no_icons`), bei einem
+  Fehler beim Bauen 503 (`icons_unavailable`) mit Eintrag im Log; das Fenster zeigt dann einen
+  Hinweis und den Baum mit einfachen Formen. Knoten ohne Symbol im Sheet (z. B. Meisterschaften)
+  stehen in `missing`; Rahmen, die kein Sheet enthält, stehen als Warnung im Log, ihre Knoten
+  bleiben ohne Rahmen.
 - `GET /api/guides/:guideId/build-file` liefert den Guide als `.build`-Datei des Build Planners
   (F-12): `{ file, omitted }`. Die Spiel-IDs und Namen kommen aus dem geladenen Release
   (`src/export/build-file-resolvers.ts`: Knoten-`gameId`, Slot-`gameId`, Unique-, Ascendancy-
