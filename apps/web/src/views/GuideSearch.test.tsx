@@ -1,6 +1,7 @@
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { DesktopBridge } from "../desktop/bridge";
 import { GuideSearch } from "./GuideSearch";
 
 const stages = [
@@ -66,7 +67,7 @@ describe("GuideSearch", () => {
   });
 
   it("takes Ctrl+F in the desktop app", () => {
-    window.astrolabe = {} as typeof window.astrolabe;
+    window.astrolabe = {} as DesktopBridge;
     setup();
     act(() => {
       fireEvent.keyDown(document, { key: "f", ctrlKey: true });
