@@ -1,5 +1,5 @@
 {
-  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md. Version 3 (29.11.2026): veteran questions. Version 4 (30.11.2026, product owner): readability. The guide is read by people during play, so measured results are not a table to recite; `calcs` rules cap the numbers quoted from a calculation per part of the text, and three questions ask whether the text ranks and explains in words and quotes a number only where it decides what the player does next.",
+  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md. Version 3 (29.11.2026): veteran questions. Version 4 (30.11.2026, product owner): readability. The guide is read by people during play, so measured results are not a table to recite; `calcs` rules cap the numbers quoted from a calculation per part of the text, and three questions ask whether the text ranks and explains in words and quotes a number only where it decides what the player does next. Version 5 (30.11.2026, product owner): brevity. Notes, tips and answers are one to three plain sentences; minimums are lowered, and crafting advice is out of scope until after the release, so the crafting rules ask for one short overview only.",
   "version": "guide-rubric-5",
   "rules": [
     {
@@ -365,7 +365,7 @@
     {
       "id": "craft-numbers",
       "section": "crafting",
-      "description": "A crafting plan explains the steps; a measured value appears only where it decides a step.",
+      "description": "A crafting overview is one short note; a measured value appears only where it decides a step.",
       "path": "/crafting/*/guide",
       "measure": "calcs",
       "max": 2,
@@ -813,7 +813,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Life first, then resistances up to the cap, then dexterity. Any rare with the first two works until you can afford the third.",
+          "text": "<StatA> first, then <StatB> up to the cap, then <StatC>. Any rare with the first two works until you can afford the third.",
           "why": "Priority, fallback and trigger in two sentences."
         },
         {

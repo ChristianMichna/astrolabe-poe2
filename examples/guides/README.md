@@ -26,7 +26,7 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
 ## Textstand (30.11.2026)
 
 Auf Christians Vorgabe vom 30.11. sind die Texte aller vier Guides gekürzt (knapp, wenige Zahlen, nur Entscheidungen) und enthalten
-keine Crafting-Ratschläge mehr (bis nach dem Release); Pläne, Bäume und Messungen blieben unverändert, nichts wurde neu geplant oder neu
+keine Crafting-Ratschläge mehr in den Guide-Texten (bis nach dem Release; die gemessenen Crafting-Pläne unter `/crafting` mit Schritten und Rückfall sind S8-Plandaten und blieben unverändert, ihre Anzeige ist Sache der Oberfläche); Pläne, Bäume und Messungen blieben unverändert, nichts wurde neu geplant oder neu
 berechnet. Die Kürzung war ein mechanischer Zwischenschritt (satzweise, mit handgeschriebenen Ersatzsätzen); die Regeln dafür stehen in
 `config/agents/guide-spec.json` (`concise`) und `guide-rubric.json`. Neu erzeugte Guides folgen ihnen direkt.
 
