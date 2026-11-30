@@ -7,6 +7,7 @@ import type {
   CalcParams,
   CalcResult,
   CalcResultOf,
+  PobImportView,
 } from "@astrolabe/contracts/calc";
 import type { ConfigOverrides } from "@astrolabe/contracts/calc";
 import type { CalcId, CalcProfileId } from "@astrolabe/contracts/common";
@@ -57,6 +58,23 @@ function exportSettings(settings: PobExportSettings): PobExportSettings {
     ...(overrides === undefined || Object.keys(overrides).length === 0 ? {} : { overrides }),
     ...(mainSkill === undefined ? {} : { mainSkill }),
   };
+}
+
+/** Failures that hit every further request on the same build the same way (see `importCode`). */
+const ENGINE_DOWN_CODES: ReadonlySet<string> = new Set(["timeout", "worker_crashed"]);
+/** Notices PoB gives while loading a pasted build: how many and how long each may be in the answer. */
+const MAX_IMPORT_NOTICES = 50;
+const MAX_IMPORT_NOTICE_CHARS = 500;
+
+/** The notices cut to a size the answer and the page can hold; the cut is marked, never silent. */
+function capNotices(notices: readonly string[]): string[] {
+  const cut = notices
+    .slice(0, MAX_IMPORT_NOTICES)
+    .map((n) =>
+      n.length > MAX_IMPORT_NOTICE_CHARS ? `${n.slice(0, MAX_IMPORT_NOTICE_CHARS)} …` : n,
+    );
+  const more = notices.length - cut.length;
+  return more > 0 ? [...cut, `${String(more)} more notices left out`] : cut;
 }
 
 /** PoB applied the patch only in part; a result would describe another build than asked for. */
@@ -162,6 +180,50 @@ export class PobCalc implements CalcPort {
       });
       return { code: exported.payload, calcId: now.calcId };
     });
+  }
+
+  /**
+   * A build the player pasted as Path of Building code (F-06): loaded as PoB reads it and
+   * calculated for each profile. A code PoB cannot load throws (`build_load_failed` with PoB's
+   * reason); a profile PoB cannot calculate is listed as failed, never as zeros.
+   */
+  async importCode(code: string, profiles: readonly CalcProfileId[]): Promise<PobImportView> {
+    if (this.closed) throw new Error("PobCalc is closed");
+    const meta = await this.options.pool.request("meta.version", {});
+    const loaded = await this.options.pool.request("build.load", { format: "code", payload: code });
+    try {
+      const calculated: PobImportView["profiles"] = [];
+      // A crash or timeout would meet every profile the same way and cost a wait each: the
+      // profiles after it are listed as failed for the same reason, without asking again.
+      let engineDown: { code: string; message: string } | undefined;
+      for (const profile of profiles) {
+        if (engineDown !== undefined) {
+          calculated.push({ profile, outcome: { status: "failed", error: engineDown } });
+          continue;
+        }
+        try {
+          const result = await this.options.pool.request("calc.stats", {
+            handle: loaded.handle,
+            profile,
+          });
+          calculated.push({ profile, outcome: { status: "ok", result } });
+        } catch (error) {
+          const outcome = this.failure(error);
+          if (outcome.status === "failed") {
+            calculated.push({ profile, outcome });
+            if (ENGINE_DOWN_CODES.has(outcome.error.code)) engineDown = outcome.error;
+          }
+        }
+      }
+      return {
+        pobVersion: meta.pobVersion,
+        dataReleaseId: meta.dataReleaseId,
+        loadWarnings: capNotices(loaded.warnings),
+        profiles: calculated,
+      };
+    } finally {
+      await this.release(loaded.handle);
+    }
   }
 
   /** Frees the cached base handles; call when the server shuts down. */

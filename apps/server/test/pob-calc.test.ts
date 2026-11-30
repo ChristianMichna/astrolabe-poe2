@@ -22,6 +22,7 @@ function fakePool(
     failKind?: string;
     patchWarnings?: string[];
     failFirstLoad?: boolean;
+    loadWarnings?: string[];
   } = {},
 ) {
   const calls: { method: string; params: unknown }[] = [];
@@ -35,9 +36,17 @@ function fakePool(
           if (options.failFirstLoad && !calls.slice(0, -1).some((c) => c.method === "build.load")) {
             throw Object.assign(new Error("load failed"), { kind: "build_load_failed" });
           }
-          return answer({ handle: `h${++handles}`, warnings: [] });
+          return answer({ handle: `h${++handles}`, warnings: options.loadWarnings ?? [] });
         case "build.applyPatch":
           return answer({ handle: `h${++handles}`, warnings: options.patchWarnings ?? [] });
+        case "meta.version":
+          return answer({
+            protocolVersion: 1,
+            pobVersion: PobVersion.parse("v0.0.1-test"),
+            gameVersion: "0.0",
+            dataReleaseId: RELEASE,
+            dataHash: Sha256.parse("b".repeat(64)),
+          });
         case "build.release":
           return answer({});
         case "build.export":
@@ -227,6 +236,65 @@ describe("PobCalc", () => {
       format: "code",
       profile: "mapping",
       mainSkill: "Group",
+    });
+  });
+
+  describe("importCode", () => {
+    it("loads the pasted code, calculates each profile and releases the handle", async () => {
+      const { pool, calls } = fakePool();
+      const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+      const view = await calc.importCode("fixture-code", ["default", "uber"]);
+      expect(view.pobVersion).toBe("v0.0.1-test");
+      expect(view.dataReleaseId).toBe(RELEASE);
+      expect(view.profiles.map((p) => [p.profile, p.outcome.status])).toEqual([
+        ["default", "ok"],
+        ["uber", "ok"],
+      ]);
+      const load = calls.find((c) => c.method === "build.load");
+      expect(load?.params).toEqual({ format: "code", payload: "fixture-code" });
+      expect(calls.at(-1)?.method).toBe("build.release");
+    });
+
+    it("lists a profile PoB cannot calculate as failed and still releases the handle", async () => {
+      const { pool, calls } = fakePool({ failStats: true });
+      const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+      const view = await calc.importCode("fixture-code", ["default"]);
+      expect(view.profiles).toEqual([
+        {
+          profile: "default",
+          outcome: { status: "failed", error: { code: "calc_failed", message: "boom" } },
+        },
+      ]);
+      expect(calls.at(-1)?.method).toBe("build.release");
+    });
+
+    it("stops asking after a crash or timeout and lists the other profiles with the same cause", async () => {
+      const { pool, calls } = fakePool({ failStats: true, failKind: "timeout" });
+      const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+      const view = await calc.importCode("fixture-code", ["default", "uber", "pinnacle"]);
+      expect(view.profiles.map((p) => p.outcome.status)).toEqual(["failed", "failed", "failed"]);
+      expect(
+        view.profiles.map((p) => (p.outcome.status === "failed" ? p.outcome.error.code : "")),
+      ).toEqual(["timeout", "timeout", "timeout"]);
+      expect(calls.filter((c) => c.method === "calc.stats")).toHaveLength(1);
+    });
+
+    it("cuts a flood of notices and says so", async () => {
+      const { pool } = fakePool({
+        loadWarnings: Array.from({ length: 80 }, (_, i) => `notice ${String(i)}`),
+      });
+      const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+      const view = await calc.importCode("fixture-code", ["default"]);
+      expect(view.loadWarnings).toHaveLength(51);
+      expect(view.loadWarnings.at(-1)).toBe("30 more notices left out");
+    });
+
+    it("throws when PoB cannot load the code", async () => {
+      const { pool } = fakePool({ failFirstLoad: true });
+      const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+      await expect(calc.importCode("bad", ["default"])).rejects.toMatchObject({
+        kind: "build_load_failed",
+      });
     });
   });
 });

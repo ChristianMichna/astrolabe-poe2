@@ -10,7 +10,12 @@ import {
   CandidateComparisonView,
   type ProgressionStage,
 } from "@astrolabe/contracts/build";
-import { CalcResult } from "@astrolabe/contracts/calc";
+import {
+  CalcResult,
+  POB_IMPORT_MAX_CODE_CHARS,
+  PobImportRequest,
+  PobImportView,
+} from "@astrolabe/contracts/calc";
 import { CalcId, CalcProfileId, EntityKind } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
 import { summarizeRunTiming } from "../engine/run-timing.js";
@@ -104,6 +109,11 @@ export interface AppOptions extends ForgeMcpDeps {
     state: BuildState,
     settings?: PobExportSettings,
   ) => Promise<{ code: string; calcId?: CalcId }>;
+  /**
+   * Loads a pasted Path of Building code and calculates it for the given profiles
+   * (`PobCalc.importCode`); absent without PoB, then the import route says so.
+   */
+  importPobCode?: (code: string, profiles: readonly CalcProfileId[]) => Promise<PobImportView>;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
   findRunByGuide?: (guideId: string) => RunRecord | undefined;
   /** Ids of all stored guides, newest first (see `RunStore.listGuideIds`). */
@@ -131,6 +141,8 @@ const ItemImageParams = z.object({ file: z.string().regex(/^[\w-]+\.png$/) });
 /** `?revision=n`: the guide as it stood before the comments that made it a later revision. */
 const GuideViewQuery = z.object({ revision: z.coerce.number().int().min(0).optional() });
 
+/** A pasted code is text of at most `POB_IMPORT_MAX_CODE_CHARS` characters (plus the JSON frame). */
+const POB_IMPORT_BODY_LIMIT_BYTES = POB_IMPORT_MAX_CODE_CHARS * 4 + 1024;
 const GuideParams = z.object({ guideId: z.string().min(1).max(200) });
 const CatalogBrowseParams = z.object({ kind: EntityKind, id: z.string().min(1).max(512) });
 const StageParams = GuideParams.extend({ stageKey: z.string().min(1).max(200) });
@@ -666,6 +678,52 @@ export function createApp(options: AppOptions): FastifyInstance {
         `attachment; filename="${markdownFileName(exportName(guide, guideId))}"`,
       )
       .send(markdown);
+  });
+
+  // A build the player pasted as Path of Building code, calculated for the app's calc profiles.
+  app.post("/api/pob/import", { bodyLimit: POB_IMPORT_BODY_LIMIT_BYTES }, async (request) => {
+    const { code } = PobImportRequest.parse(request.body);
+    if (options.importPobCode === undefined) {
+      throw new ForgeError(
+        "calc_unavailable",
+        options.catalogOnlyReason ?? "Importing a build needs the Path of Building engine.",
+      );
+    }
+    if (options.calcProfiles.length === 0) {
+      throw new ForgeError("calc_unavailable", "No calc profile is configured to calculate with.");
+    }
+    let imported: PobImportView;
+    try {
+      imported = await options.importPobCode(code, options.calcProfiles);
+    } catch (cause) {
+      const reason = (cause instanceof Error ? cause.message : "unknown reason").slice(
+        0,
+        MAX_ERROR_MESSAGE_CHARS,
+      );
+      if ((cause as { kind?: unknown } | null)?.kind === "build_load_failed") {
+        // The player's code, not the server: say what PoB said.
+        throw new ForgeError(
+          "invalid_request",
+          `Path of Building could not load this build: ${reason}`,
+          { cause },
+        );
+      }
+      logger.error("PoB import failed", { error: cause });
+      throw new ForgeError(
+        "calc_unavailable",
+        `Path of Building could not calculate this build: ${reason}`,
+        { cause },
+      );
+    }
+    const checked = PobImportView.safeParse(imported);
+    if (!checked.success) {
+      // The engine's answer does not fit the contract: the server's problem, not the player's code.
+      throw storedDataError(
+        "The calculation of the pasted build returned an unexpected answer.",
+        checked.error,
+      );
+    }
+    return checked.data;
   });
 
   // The stage's build as Path of Building code: the exact build its numbers were calculated on.
