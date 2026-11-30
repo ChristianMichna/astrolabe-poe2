@@ -276,4 +276,46 @@ describe("local HTTP server", () => {
     });
     expect(missing.status).toBe(404);
   });
+
+  it("serves the catalog browser: search, cards and honest errors", async () => {
+    const hostAuth = { ...auth, host: new URL(base).host };
+    const search = await app.inject({
+      method: "GET",
+      url: "/api/catalog/search?kind=gem&limit=2",
+      headers: hostAuth,
+    });
+    expect(search.statusCode).toBe(200);
+    const list = search.json<{ hits: { kind: string; id: string }[]; dataReleaseId: string }>();
+    expect(list.dataReleaseId).toBe(RELEASE);
+    expect(list.hits.length).toBeGreaterThan(0);
+    expect(list.hits.every((h) => h.kind === "gem")).toBe(true);
+
+    const first = list.hits[0];
+    const entry = await app.inject({
+      method: "GET",
+      url: `/api/catalog/gem/${first?.id ?? ""}`,
+      headers: hostAuth,
+    });
+    expect(entry.statusCode).toBe(200);
+    expect(entry.json()).toMatchObject({ kind: "gem", id: first?.id, card: { kind: "gem" } });
+
+    const missing = await app.inject({
+      method: "GET",
+      url: "/api/catalog/gem/NoSuchGem",
+      headers: hostAuth,
+    });
+    expect(missing.statusCode).toBe(404);
+    const badKind = await app.inject({
+      method: "GET",
+      url: "/api/catalog/weapon/x",
+      headers: hostAuth,
+    });
+    expect(badKind.statusCode).toBe(400);
+    const badLimit = await app.inject({
+      method: "GET",
+      url: "/api/catalog/search?limit=0",
+      headers: hostAuth,
+    });
+    expect(badLimit.statusCode).toBe(400);
+  });
 });

@@ -11,12 +11,15 @@ import {
   type ProgressionStage,
 } from "@astrolabe/contracts/build";
 import { CalcResult } from "@astrolabe/contracts/calc";
-import { CalcId, CalcProfileId } from "@astrolabe/contracts/common";
+import { CalcId, CalcProfileId, EntityKind } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
 import { summarizeRunTiming } from "../engine/run-timing.js";
 import { renderRunTelemetry } from "../telemetry-text.js";
 import { UserIntervention } from "@astrolabe/contracts/forge";
 import {
+  CatalogBrowseEntry,
+  CatalogBrowseList,
+  CatalogBrowseQuery,
   GuideCommentRequest,
   GUIDE_FILE_FORMAT,
   GuideFile,
@@ -32,6 +35,7 @@ import {
 import { guideToBuildFile, guideToMarkdown } from "@astrolabe/exporters";
 import { buildCommentsView } from "../guides/comments.js";
 import type { RunRecord } from "../engine/run-record.js";
+import { CatalogBrowser } from "../guides/catalog-browse.js";
 import { buildGuideView, carryOverOf } from "../guides/guide-view.js";
 import {
   pobAscendancyNames,
@@ -128,6 +132,7 @@ const ItemImageParams = z.object({ file: z.string().regex(/^[\w-]+\.png$/) });
 const GuideViewQuery = z.object({ revision: z.coerce.number().int().min(0).optional() });
 
 const GuideParams = z.object({ guideId: z.string().min(1).max(200) });
+const CatalogBrowseParams = z.object({ kind: EntityKind, id: z.string().min(1).max(512) });
 const StageParams = GuideParams.extend({ stageKey: z.string().min(1).max(200) });
 /** `?profile=`: the calc profile whose numbers the guide shows for the stage; absent = build as saved. */
 const PobCodeQuery = z.object({ profile: CalcProfileId.optional() });
@@ -208,6 +213,29 @@ export function createApp(options: AppOptions): FastifyInstance {
       ? {}
       : { catalogOnly: true, catalogOnlyReason: options.catalogOnlyReason }),
   }));
+
+  const catalogBrowser = new CatalogBrowser(options.catalog);
+
+  app.get("/api/catalog/search", async (request) =>
+    CatalogBrowseList.parse(catalogBrowser.search(CatalogBrowseQuery.parse(request.query))),
+  );
+
+  app.get("/api/catalog/:kind/:id", async (request) => {
+    const { kind, id } = CatalogBrowseParams.parse(request.params);
+    let entry: CatalogBrowseEntry | undefined;
+    try {
+      entry = catalogBrowser.entry(kind, id);
+    } catch (error) {
+      throw storedDataError(`The catalog entry ${kind} ${id} cannot be shown.`, error);
+    }
+    if (entry === undefined) {
+      throw new ForgeError(
+        "unknown_run",
+        `The catalog of ${options.catalog.dataReleaseId} has no ${kind} ${id} with a card.`,
+      );
+    }
+    return CatalogBrowseEntry.parse(entry);
+  });
 
   app.get("/api/guides/patch-status", async () => {
     if (options.guideSweep === undefined) {
