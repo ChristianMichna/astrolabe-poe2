@@ -1,0 +1,16 @@
+{
+  "$comment": "Labels of the catalog browser's filters (the app's own grouping of entity kinds), how long typing waits before the search runs, and how many hits the page asks for.",
+  "kindLabels": {
+    "keyword": "Mechanics",
+    "baseItem": "Base items",
+    "uniqueItem": "Uniques",
+    "gem": "Gems",
+    "passiveNode": "Passives",
+    "mod": "Modifiers",
+    "ascendancy": "Ascendancies",
+    "craftingAction": "Crafting",
+    "characterClass": "Classes"
+  },
+  "searchDelayMs": 250,
+  "limit": 60
+}
