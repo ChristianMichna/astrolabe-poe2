@@ -95,7 +95,8 @@ sind nie selbst eine Zahl im Guide; die KI sieht die Stellungen nur als Wunsch i
 - Keine Zahlen im Text; Zahlen kommen per `calcRef`.
 - Entitäten nur mit Katalog-ID (G1, vom Server geprüft). G1 in S10 (`draftEntities`) prüft dieselben Stellen wie
   die Patch-Neuprüfung (`@astrolabe/revalidate`), auch Recherche-Befunde (`/research`) und die Quell-Entitäten
-  gemessener Werte (`source.inputs[].entity`); Gear-Pfade zeigen auf `target`, `minimum` oder `alternatives/<n>`.
+  gemessener Werte (`source.inputs[].entity`); Gear-Pfade zeigen auf `target`, `minimum` oder `alternatives/<n>`,
+  in der Liste „Nächste Upgrades“ auf `nextUpgrades/entries/<n>/candidate/item` und `…/with/<m>/item`.
   Die Halluzinationstests in `evals/guides` halten das an echten Guides fest.
 - Für den Benchmark (`evals/guides`) exportiert das Paket `runGates`, `draftEntities`, `GuideDraft` und
   `rubricChecks` (jede Prüfstelle einer Rubrik-Regel, erfüllt oder nicht; die G7-Befunde sind genau die nicht erfüllten).

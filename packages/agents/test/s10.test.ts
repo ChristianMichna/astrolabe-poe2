@@ -224,6 +224,45 @@ describe("S10 gates", () => {
     ]);
   });
 
+  it("finds nothing in a next upgrade without items, nor in an unavailable list", () => {
+    const tier = draft().gear.tiers[0];
+    const nextOf = (nextUpgrades: object) =>
+      draftEntities(draft({ gear: { tiers: [{ ...tier, nextUpgrades }] } })).filter((e) =>
+        e.path.includes("/nextUpgrades/"),
+      );
+    const empty = nextOf({
+      status: "ok",
+      calcProfile: "mapping",
+      metrics: ["CombinedDPS"],
+      entries: [
+        {
+          slot: "Weapon 1",
+          candidate: { kind: "item", fromTier: "mid", with: [{ slot: "Weapon 2" }] },
+        },
+      ],
+    });
+    expect(empty).toEqual([]);
+    const onlyWith = nextOf({
+      status: "ok",
+      calcProfile: "mapping",
+      metrics: ["CombinedDPS"],
+      entries: [
+        {
+          slot: "Weapon 1",
+          candidate: {
+            kind: "item",
+            fromTier: "mid",
+            with: [{ slot: "Weapon 2", item: { kind: "unique", uniqueId: "NU" } }],
+          },
+        },
+      ],
+    });
+    expect(onlyWith.map((e) => e.path)).toEqual([
+      "/gear/tiers/0/nextUpgrades/entries/0/candidate/with/0/item/uniqueId",
+    ]);
+    expect(nextOf({ status: "unavailable", reason: "no price book" })).toEqual([]);
+  });
+
   it("covers research findings and the catalog sources of measured values", () => {
     const withResearch = draft({
       research: [
