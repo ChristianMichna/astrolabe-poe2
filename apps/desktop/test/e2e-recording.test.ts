@@ -200,7 +200,7 @@ describe("retargetRecording", () => {
     interventions: [],
   };
 
-  it("moves a recording to a later revision of the same game version, nothing else changes", () => {
+  it("moves a recording to another revision of the same game version, nothing else changes", () => {
     const out = retargetRecording(recorded, "poe2-0.5.5.10+r19");
     expect(out.request).toEqual({ dataReleaseId: "poe2-0.5.5.10+r19", skill: "x" });
     expect(recorded.request.dataReleaseId).toBe("poe2-0.5.5.10+r15");

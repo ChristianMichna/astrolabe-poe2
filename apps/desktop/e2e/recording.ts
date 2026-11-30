@@ -87,7 +87,7 @@ function citedCalcProfiles(
 const RELEASE_ID = /^poe2-(\d+(?:\.\d+){1,3})\+r(\d+)$/;
 
 /**
- * A recording names the data release it was made on. A later revision of the same game version
+ * A recording names the data release it was made on. Another revision of the same game version
  * (poe2-X+r15 -> poe2-X+r19) keeps the game data; the recorded decisions are replayed against it,
  * and every gate still checks each answer (an id the new revision lacks fails visibly). Another
  * game version is another patch: the recording must be made again, never replayed across patches.
