@@ -175,7 +175,7 @@ describe("entities removed by a later data release", () => {
 describe("refunds of a declined respec", () => {
   // The reference guides were made with maxRespecs 0, so none has a declined respec. This one gets
   // one in a stage, built from that guide's own nodes, to check that G1 and the patch
-  // revalidation see the refunds at the same places (contracts 0.40.0).
+  // revalidation see the refunds at the same places (contracts 0.40.0, refund rule since 0.44.0).
   const base = guideOf("lightning-arrow") as {
     progression: { stages: Record<string, unknown>[] };
   };
@@ -207,8 +207,9 @@ describe("refunds of a declined respec", () => {
   };
   const place = (n: number): string => `/progression/stages/${STAGE}/respecDeclined/refunds/${n}`;
 
-  it("has two refunds to test with", () => {
+  it("has two refunds to test with, and passes G1 as built", async () => {
     expect(refunds).toHaveLength(2);
+    expect(await g1Errors(guide, catalog)).toEqual([]);
   });
 
   it("is a refund site for G1 and for the patch revalidation, both at the same place", () => {
