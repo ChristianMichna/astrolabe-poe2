@@ -110,6 +110,10 @@ function TreeBody({
         provenance={{ kind: "gamedata", dataRelease: data.dataReleaseId }}
         allocationSource={`Allocation: guide ${guide.metadata.guideId}`}
       />
+      {iconSheet === undefined ? null : (
+        // Marks that the node pictures are loaded (read by the installer end-to-end run).
+        <span hidden data-node-icons="ready" />
+      )}
     </>
   );
 }

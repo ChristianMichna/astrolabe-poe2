@@ -180,6 +180,10 @@ export function PassiveTreePage() {
           allocationSource="Allocation: sample fixture"
         />
       ) : null}
+      {state.status === "ready" && icons.status === "ready" ? (
+        // Marks that the node pictures are loaded (read by the installer end-to-end run).
+        <span hidden data-node-icons="ready" />
+      ) : null}
     </div>
   );
 }
