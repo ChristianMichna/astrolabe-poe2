@@ -49,22 +49,21 @@ async function readCatalog(dir: string): Promise<LoadedCatalog> {
 
 /**
  * Diff between two built catalogs (data releases). Both must have the same
- * schema version and the same kinds; a kind on one side only means the
- * pipeline changed and would otherwise read as "everything added/removed".
+ * schema version. A kind the newer catalog adds (the pipeline learnt to read
+ * it) is diffed against an empty set, so all of its entities read as added.
+ * A kind the newer catalog lacks fails: it would read as "everything removed"
+ * and break every guide that names one of its entities.
  */
 export async function diffCatalogs(fromDir: string, toDir: string): Promise<CatalogDiff> {
   const [from, to] = await Promise.all([readCatalog(fromDir), readCatalog(toDir)]);
   const [fromId, toId] = [from.manifest.release.id, to.manifest.release.id];
   if (from.manifest.schemaVersion !== to.manifest.schemaVersion)
     throw new Error(`catalogs ${fromId} and ${toId} have different schema versions`);
-  const fromKinds = [...from.kinds.keys()].sort();
-  const toKinds = [...to.kinds.keys()].sort();
-  if (fromKinds.join() !== toKinds.join())
-    throw new Error(
-      `catalogs have different kinds: ${fromId} has ${fromKinds.join(", ")}; ${toId} has ${toKinds.join(", ")}`,
-    );
+  const dropped = [...from.kinds.keys()].filter((kind) => !to.kinds.has(kind)).sort();
+  if (dropped.length > 0)
+    throw new Error(`catalog ${toId} lacks kinds that ${fromId} has: ${dropped.join(", ")}`);
   const kinds: Record<string, ReturnType<typeof diffEntities>> = {};
-  for (const kind of fromKinds)
+  for (const kind of [...to.kinds.keys()].sort())
     kinds[kind] = diffEntities(from.kinds.get(kind) ?? {}, to.kinds.get(kind) ?? {});
   return CatalogDiff.parse({
     schemaVersion: CATALOG_SCHEMA_VERSION,
