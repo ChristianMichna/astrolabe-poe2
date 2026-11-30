@@ -6,12 +6,13 @@ import { useDesktopStatus } from "../desktop/useDesktopStatus";
 import { reviewResult } from "../guide/import-review";
 import { resultStatState, shownResultStats } from "../guide/result-stats";
 import { PageHeader } from "../shell/PageHeader";
+import { ImportUpgrades } from "./ImportUpgrades";
 
 type Imported =
   | { readonly status: "idle" }
   | { readonly status: "running" }
   | { readonly status: "error"; readonly message: string }
-  | { readonly status: "ready"; readonly view: PobImportView };
+  | { readonly status: "ready"; readonly view: PobImportView; readonly code: string };
 
 /**
  * Import of a build (F-06): paste a Path of Building code, the local engine loads it and shows its
@@ -52,9 +53,10 @@ function ImportForm() {
     const controller = new AbortController();
     latest.current = controller;
     setImported({ status: "running" });
-    importPobCode(code.trim(), controller.signal).then(
+    const pasted = code.trim();
+    importPobCode(pasted, controller.signal).then(
       (view) => {
-        if (!controller.signal.aborted) setImported({ status: "ready", view });
+        if (!controller.signal.aborted) setImported({ status: "ready", view, code: pasted });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -108,12 +110,14 @@ function ImportForm() {
           </Callout>
         </div>
       ) : null}
-      {imported.status === "ready" ? <ImportedBuild view={imported.view} /> : null}
+      {imported.status === "ready" ? (
+        <ImportedBuild view={imported.view} code={imported.code} />
+      ) : null}
     </>
   );
 }
 
-function ImportedBuild({ view }: { view: PobImportView }) {
+function ImportedBuild({ view, code }: { view: PobImportView; code: string }) {
   return (
     <section className="import-result" aria-label="Imported build">
       <p className="catalog__note">
@@ -138,6 +142,8 @@ function ImportedBuild({ view }: { view: PobImportView }) {
           <ProfileNumbers key={profile} profile={profile} result={outcome.result} />
         ),
       )}
+      {/* Upgrades only make sense for a build PoB calculated. */}
+      {view.profiles.some((p) => p.outcome.status === "ok") ? <ImportUpgrades code={code} /> : null}
     </section>
   );
 }
