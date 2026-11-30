@@ -147,6 +147,17 @@ describe("S7 gear", () => {
       expect(findings?.map((f) => f.code)).toEqual(["tier_unchanged"]);
     });
 
+    it("finds a repeated tier whatever the order of its slots", async () => {
+      const reversed = { slots: [...full.slots].reverse() };
+      const findings = await make([{ tier: "start", gear: full }]).check?.(reversed, checkCtx());
+      expect(findings?.map((f) => f.code)).toEqual(["tier_unchanged"]);
+    });
+
+    it("does not compare the first tier or an unreadable earlier tier", async () => {
+      expect(await make().check?.(full, checkCtx())).toEqual([]);
+      expect(await make([{ tier: "start", gear: "broken" }]).check?.(full, checkCtx())).toEqual([]);
+    });
+
     it("accepts a tier that changes at least one slot of the previous tier", async () => {
       const changed = {
         slots: [choice("SlotA", unique), choice("SlotB", { ...unique, uniqueId: "U2" as never })],

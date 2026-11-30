@@ -167,10 +167,18 @@ export function sameGearAsPrevious(
   const previous = earlier.at(-1);
   if (previous === undefined) return undefined;
   const parsed = GearChoice.safeParse(previous.gear);
+  // An unreadable earlier tier cannot be compared; S7.plan reports it as unreadable later.
   if (!parsed.success) return undefined;
+  // Mod order inside an item does not change the item.
+  const item = (t: ItemSpec): ItemSpec =>
+    t.kind === "unique"
+      ? t
+      : { ...t, mods: [...t.mods].sort((a, b) => a.modId.localeCompare(b.modId)) };
   const key = (c: GearChoice) =>
     JSON.stringify(
-      [...c.slots].map((x) => [x.slot, x.target] as const).sort((a, b) => a[0].localeCompare(b[0])),
+      [...c.slots]
+        .map((x) => [x.slot, item(x.target)] as const)
+        .sort((a, b) => a[0].localeCompare(b[0])),
     );
   return key(parsed.data) === key(current) ? previous.tier : undefined;
 }
