@@ -34,6 +34,11 @@ import { createGuideRemeasure, type GuideRemeasureDeps } from "./tools/guide-rem
 import { GuideSweeper, type GuideSweepDeps } from "./tools/guide-sweep.js";
 import { loadRemeasureSettings } from "./config/remeasure-config.js";
 import { RunStore } from "./store/run-store.js";
+import {
+  POOL_SAMPLE_RETENTION_DAYS,
+  TelemetryRecorder,
+  type PoolTelemetrySink,
+} from "./telemetry.js";
 import { existsSync } from "node:fs";
 import { DataReleaseId } from "@astrolabe/contracts/common";
 import type { SynergyCandidateSource } from "./ports/synergy.js";
@@ -114,6 +119,11 @@ export interface StartOptions {
    * it S7 records that no synergy library is loaded and measures nothing.
    */
   synergyDiscoveryConfigPath?: string;
+  /**
+   * Receives the PoB pool's `batch-timed` events for the run telemetry; the caller starts the pool
+   * with an `onEvent` that passes them on, the server binds its recorder when it is up.
+   */
+  poolTelemetry?: PoolTelemetrySink;
   allowedOrigins: readonly string[];
   /** File with the per-installation access token (created if missing). */
   tokenFile: string;
@@ -316,7 +326,17 @@ async function startWithStores(
       : await createCraft(options.craftConfigPath, catalog, economy, options.logger);
   const synergyPort =
     discovery === undefined ? undefined : synergyPortOf(discovery, synergy, synergyStore);
+  const telemetry = new TelemetryRecorder(store, options.logger);
+  try {
+    const cutoff = new Date(Date.now() - POOL_SAMPLE_RETENTION_DAYS * 86_400_000).toISOString();
+    store.pruneTelemetry(cutoff);
+  } catch (error) {
+    // Old batches stay a little longer; the run is not affected.
+    options.logger.warn("old pool telemetry could not be deleted", { error });
+  }
+  options.poolTelemetry?.bind(telemetry);
   const engine = new ForgeEngine({
+    telemetry,
     ...(synergyPort === undefined ? {} : { synergy: synergyPort }),
     ...(catalogOnly === undefined ? {} : { catalogOnlyReason: catalogOnly }),
     store,

@@ -156,6 +156,8 @@ export interface DiagnosticsInput {
   readonly logPath: string;
   readonly logTail: string;
   readonly homeDir: string;
+  /** Telemetry of the newest runs (`/api/telemetry/report`), or why there is none. */
+  readonly telemetry: string;
 }
 
 /** The text "Copy diagnostics" puts on the clipboard. */
@@ -170,6 +172,9 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
     "",
     "Status",
     JSON.stringify(status, null, 2),
+    "",
+    "Recent runs (local telemetry)",
+    input.telemetry === "" ? "(none)" : input.telemetry.trimEnd(),
     "",
     `Log (${input.logPath}), newest lines last`,
     input.logTail === "" ? "(the log is empty)" : input.logTail.trimEnd(),

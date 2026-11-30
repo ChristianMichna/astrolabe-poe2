@@ -34,6 +34,9 @@ import type { RunStore } from "../store/run-store.js";
 import { entityFindings, richTextFindings, schemaFindings } from "./checks.js";
 import { ForgeError } from "./errors.js";
 import type { Logger } from "../logger.js";
+import type { TelemetryRecorder } from "../telemetry.js";
+import { summarizeJobs, summarizeRunTelemetry } from "./run-telemetry.js";
+import { RunTelemetry, type RunTelemetryListItem } from "@astrolabe/contracts/events";
 import type { AnyTaskSpec, Pipeline, PipelineContext, PlanStep } from "./pipeline.js";
 import type { RunRecord } from "./run-record.js";
 import { newSessionCode } from "./session-code.js";
@@ -89,6 +92,8 @@ export interface ForgeEngineOptions {
   synergy?: SynergyPort;
   /** Reports background job failures that could not be stored in the run. */
   logger?: Logger;
+  /** Records measurements for the run telemetry; absent = nothing is recorded. */
+  telemetry?: TelemetryRecorder;
 }
 
 /** Mutable view of one run inside a single locked operation. */
@@ -401,18 +406,25 @@ export class ForgeEngine {
         "The session code has expired. Ask the user for a new code from the Astrolabe app.",
       );
     }
-    return this.mutate(record.runId, async (tx) => {
+    const out = await this.mutate(record.runId, async (tx) => {
       const next = await this.advance(tx);
       return { runId: tx.record.runId, status: this.statusOf(tx.record, this.context(tx)), next };
     });
+    this.noteDelivered(out.runId, out.next);
+    return out;
   }
 
   /** Next step; blocks up to the configured long-poll time while the run waits for the user. */
   async next(runId: string, signal?: AbortSignal): Promise<ForgeStep> {
     const step = await this.mutate(runId, (tx) => this.advance(tx));
-    if (step.kind !== "wait_user" || this.options.config.waitLongPollSeconds === 0) return step;
+    if (step.kind !== "wait_user" || this.options.config.waitLongPollSeconds === 0) {
+      this.noteDelivered(runId, step);
+      return step;
+    }
     await this.waitForWake(runId, this.options.config.waitLongPollSeconds * 1000, signal);
-    return this.mutate(runId, (tx) => this.advance(tx));
+    const later = await this.mutate(runId, (tx) => this.advance(tx));
+    this.noteDelivered(runId, later);
+    return later;
   }
 
   async submit(input: {
@@ -421,7 +433,8 @@ export class ForgeEngine {
     attempt: number;
     payload: JsonValue;
   }): Promise<SubmitOutput> {
-    return this.mutate(input.runId, async (tx) => {
+    let answeredTask: string | undefined;
+    const out = await this.mutate<SubmitOutput>(input.runId, async (tx) => {
       const r = tx.record;
       this.assertActive(r);
       const current = r.current;
@@ -442,6 +455,7 @@ export class ForgeEngine {
       }
       const ctx = this.context(tx);
       const spec = this.specFor(tx, ctx);
+      answeredTask = current.type;
 
       tx.emit({ type: "task.submitted", taskId: current.taskId });
       const { findings, value } = await this.check(spec, input.payload, ctx);
@@ -486,6 +500,23 @@ export class ForgeEngine {
       tx.emit({ type: "task.accepted", taskId: current.taskId });
       return { result: "accepted", next: await this.advance(tx) };
     });
+    // Counted after the answer was checked and stored, outside the run's lock.
+    if (answeredTask !== undefined) {
+      this.options.telemetry?.traffic(
+        input.runId,
+        answeredTask,
+        "fromClaude",
+        JSON.stringify(input.payload).length,
+      );
+    }
+    this.noteDelivered(input.runId, out.next);
+    return out;
+  }
+
+  /** Counts the characters of a task that went to Claude (a step that was handed over, not one computed and dropped). */
+  private noteDelivered(runId: string, step: ForgeStep): void {
+    if (step.kind !== "task") return;
+    this.options.telemetry?.traffic(runId, step.task.type, "toClaude", JSON.stringify(step).length);
   }
 
   async askUser(input: {
@@ -796,10 +827,87 @@ export class ForgeEngine {
     return this.buildContext(tx.record, reportingCalc);
   }
 
+  /** The calc port with every call timed for the run telemetry (measurement only, answers pass through). */
+  private timedCalc(r: RunRecord, calc: CalcPort): CalcPort {
+    const telemetry = this.options.telemetry;
+    if (telemetry === undefined) return calc;
+    return {
+      engine: calc.engine,
+      getResult: (id) => calc.getResult(id),
+      calculate: async (input) => {
+        const task = r.current?.type ?? r.job?.key ?? "server";
+        const started = performance.now();
+        try {
+          const outcomes = await calc.calculate(input);
+          const failed = Object.values(outcomes).filter((o) => o.status !== "ok").length;
+          telemetry.calc(r.runId, task, performance.now() - started, input.profiles.length, failed);
+          return outcomes;
+        } catch (error) {
+          // A call that threw counts every requested profile as failed; the error goes on.
+          telemetry.calc(
+            r.runId,
+            task,
+            performance.now() - started,
+            input.profiles.length,
+            input.profiles.length,
+          );
+          throw error;
+        }
+      },
+    };
+  }
+
+  /** Where the time of a run went (events plus recorded samples); 404 for an unknown run. */
+  async telemetry(runId: string): Promise<RunTelemetry> {
+    await this.view(runId);
+    const recorder = this.options.telemetry;
+    recorder?.flush();
+    const store = this.options.store;
+    const now = this.now();
+    const running = this.jobs.get(runId);
+    const runningJob = running === undefined ? {} : { runningJobKey: running.key };
+    const summary = summarizeRunTelemetry({
+      runId,
+      events: store.eventsAfter(runId, -1),
+      samples: store.telemetryOf(runId),
+      poolBatches: (windows) => store.poolTelemetryIn(windows),
+      overlappingRuns: (windows) => this.otherJobOverlaps(runId, windows, now),
+      ...runningJob,
+      samplesLost: recorder?.lost ?? 0,
+      now,
+    });
+    return RunTelemetry.parse(summary);
+  }
+
+  /** Whether a job of another run ran inside one of the windows (the PoB pool is shared). */
+  private otherJobOverlaps(
+    runId: string,
+    windows: readonly { from: string; to: string }[],
+    now: Date,
+  ): boolean {
+    const earliest = windows.reduce(
+      (min, w) => (w.from < min ? w.from : min),
+      windows[0]?.from ?? "",
+    );
+    for (const [otherId, events] of this.options.store.jobEventsOfOtherRuns(runId, earliest)) {
+      const { windows: theirs } = summarizeJobs(events, now.getTime(), this.jobs.get(otherId)?.key);
+      const hit = theirs.some((t) =>
+        windows.some((w) => t.from <= Date.parse(w.to) && t.to >= Date.parse(w.from)),
+      );
+      if (hit) return true;
+    }
+    return false;
+  }
+
+  /** Newest runs first, for the telemetry list. */
+  recentRuns(limit: number): RunTelemetryListItem[] {
+    return this.options.store.recentRuns(limit);
+  }
+
   private buildContext(r: RunRecord, calc: CalcPort): PipelineContext {
     // Every number of a run is calculated with the player's overrides of the calc profile.
     const overrides = r.request.calcOverrides;
-    const runCalc: CalcPort =
+    const withOverrides: CalcPort =
       Object.keys(overrides).length === 0
         ? calc
         : {
@@ -808,6 +916,7 @@ export class ForgeEngine {
             calculate: (input) =>
               calc.calculate({ ...input, overrides: { ...overrides, ...input.overrides } }),
           };
+    const runCalc = this.timedCalc(r, withOverrides);
     const itemPower = this.options.itemPower;
     return {
       run: r,

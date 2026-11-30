@@ -3,13 +3,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { RunEvent } from "@astrolabe/contracts/events";
+import { RunEvent, RunTelemetry } from "@astrolabe/contracts/events";
 import { CalcFake } from "../src/calc/calc-fake.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
 import { createApp, LOOPBACK_HOST } from "../src/http/app.js";
 import { createMemoryLogger } from "../src/logger.js";
 import { createPocPipeline } from "../src/pipelines/poc-pipeline.js";
 import { RunStore } from "../src/store/run-store.js";
+import { TelemetryRecorder } from "../src/telemetry.js";
 import { CONFIG, REQUEST, RELEASE, candidate, fixtureCatalog } from "./fixtures.js";
 
 async function freePort(): Promise<number> {
@@ -44,8 +45,10 @@ describe("local HTTP server", () => {
     const port = await freePort();
     const catalog = fixtureCatalog();
     const calc = new CalcFake({ dataReleaseId: RELEASE });
+    const store = new RunStore(":memory:");
     const engine = new ForgeEngine({
-      store: new RunStore(":memory:"),
+      store,
+      telemetry: new TelemetryRecorder(store),
       catalog,
       calc,
       config: CONFIG,
@@ -201,6 +204,26 @@ describe("local HTTP server", () => {
       headers: auth,
     });
     expect(missing.status).toBe(404);
+
+    // Local telemetry: stages, sent-back answers by gate, traffic with Claude.
+    const telemetry = RunTelemetry.parse(
+      await (await fetch(`${base}/api/runs/${runId}/telemetry`, { headers: auth })).json(),
+    );
+    expect(telemetry.stages.map((s) => s.stage)).toContain("S2");
+    expect(telemetry.gates.map((g) => g.gate)).toContain("schema");
+    expect(telemetry.traffic?.toClaudeChars).toBeGreaterThan(0);
+    expect(telemetry.traffic?.fromClaudeChars).toBeGreaterThan(0);
+    const list = (await (await fetch(`${base}/api/telemetry/runs`, { headers: auth })).json()) as {
+      runs: { runId: string }[];
+    };
+    expect(list.runs.map((r) => r.runId)).toContain(runId);
+    const report = await fetch(`${base}/api/telemetry/report`, { headers: auth });
+    expect(report.headers.get("content-type")).toContain("text/plain");
+    expect(await report.text()).toContain(`Run ${runId}`);
+    const unknown = await fetch(`${base}/api/runs/00000000-0000-4000-8000-0000000000ff/telemetry`, {
+      headers: auth,
+    });
+    expect(unknown.status).toBe(404);
   });
 
   it("refuses foreign origins and hosts (DNS rebinding / cross-site)", async () => {

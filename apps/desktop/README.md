@@ -218,7 +218,7 @@ mit. Die App fragt nie den Spielserver.
   `%APPDATA%\Astrolabe\logs\astrolabe.log`. Ab `diagnostics.maxLogKilobytes` wandert die Datei
   nach `astrolabe.1.log` (höchstens doppelt so viel liegt auf der Platte). Schlägt das
   Schreiben fehl, steht das einmal auf stderr und das Loggen in die Datei endet.
-- **Hilfe → Copy diagnostics** (Menü mit Alt): legt Versionen, App-Status und das Ende des Logs
+- **Hilfe → Copy diagnostics** (Menü mit Alt): legt Versionen, App-Status, die lokale Telemetrie der letzten drei Läufe (`/api/telemetry/report`, siehe Server-README) und das Ende des Logs
   (`diagnostics.reportLogKilobytes`) in die Zwischenablage. Zugangstoken, E-Mail-Adressen und der
   Benutzerordner werden vorher entfernt (`redact`). **Hilfe → Open log folder** öffnet den Ordner.
 - **Windows-Benachrichtigung**: Die Seite meldet über `notify(kind)`, dass ein Lauf fertig ist,

@@ -18,3 +18,5 @@ export { defaultTokenFile, loadOrCreateAccessToken } from "./access-token.js";
 export { PobCalc, type CalcRequester, type PobExportSettings } from "./calc/pob-calc.js";
 export { ClassBaseBuilds } from "./calc/base-builds.js";
 export { createItemRenderer } from "./calc/item-text.js";
+export { PoolTelemetrySink, TelemetryRecorder } from "./telemetry.js";
+export { renderRunTelemetry } from "./telemetry-text.js";

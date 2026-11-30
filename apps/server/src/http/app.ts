@@ -14,6 +14,7 @@ import { CalcResult } from "@astrolabe/contracts/calc";
 import { CalcId, CalcProfileId } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
 import { summarizeRunTiming } from "../engine/run-timing.js";
+import { renderRunTelemetry } from "../telemetry-text.js";
 import { UserIntervention } from "@astrolabe/contracts/forge";
 import {
   GuideCommentRequest,
@@ -646,6 +647,33 @@ export function createApp(options: AppOptions): FastifyInstance {
     return summarizeRunTiming(runId, engine.eventsAfter(runId, -1));
   });
 
+  // Local telemetry: where the time of a run went (stages, gates, jobs, calc, pool).
+  app.get("/api/runs/:runId/telemetry", async (request) => {
+    const { runId } = RunParams.parse(request.params);
+    return engine.telemetry(runId);
+  });
+
+  app.get("/api/telemetry/runs", async () => ({ runs: engine.recentRuns(TELEMETRY_LIST_LIMIT) }));
+
+  // The newest runs as plain text for "Copy diagnostics".
+  app.get("/api/telemetry/report", async (_request, reply) => {
+    const parts: string[] = [];
+    for (const run of engine.recentRuns(TELEMETRY_REPORT_RUNS)) {
+      try {
+        parts.push(renderRunTelemetry(run, await engine.telemetry(run.runId)));
+      } catch (error) {
+        // A damaged run must not hide the others: the report is for broken states.
+        logger.error("telemetry of a run could not be summarised", { runId: run.runId, error });
+        parts.push(
+          `Run ${run.runId} (${run.phase}): telemetry unavailable (${error instanceof Error ? error.message : "unknown error"})`,
+        );
+      }
+    }
+    return reply
+      .type("text/plain; charset=utf-8")
+      .send(parts.length === 0 ? "(no runs yet)" : parts.join("\n\n"));
+  });
+
   app.get("/api/runs/:runId/candidates", async (request) => {
     const { runId } = RunParams.parse(request.params);
     return CandidateComparisonView.parse(
@@ -779,6 +807,10 @@ function streamEvents(
     onClose();
   });
 }
+
+/** Runs the telemetry list shows, and how many the diagnostics text covers. */
+const TELEMETRY_LIST_LIMIT = 30;
+const TELEMETRY_REPORT_RUNS = 3;
 
 /** Fixed-length digest so timingSafeEqual never sees different lengths. */
 function digest(value: string): Buffer {

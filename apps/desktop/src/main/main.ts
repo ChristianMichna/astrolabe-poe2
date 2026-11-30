@@ -222,7 +222,8 @@ async function boot(): Promise<void> {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(
       buildMenuTemplate({
-        copyDiagnostics: () => void copyDiagnostics(config, status, logFile, app.isPackaged),
+        copyDiagnostics: () =>
+          void copyDiagnostics(config, status, logFile, app.isPackaged, services),
         openLogFolder: () => {
           shell.openPath(dirname(logFile.path)).then((problem) => {
             if (problem !== "") logger.error("could not open the log folder", { problem });
@@ -531,12 +532,24 @@ function startLogFile(config: DesktopConfig, dir: string): LogFile {
   return log;
 }
 
+/** The telemetry part of the diagnostics; a failure is written into the report, not left out. */
+async function telemetryText(running: Services | undefined): Promise<string> {
+  if (running === undefined) return "(the local server is not running)";
+  try {
+    return await running.telemetryReport();
+  } catch (error) {
+    logger.error("could not read the run telemetry for the diagnostics", { error });
+    return `(telemetry unavailable: ${error instanceof Error ? error.message : "unknown error"})`;
+  }
+}
+
 /** Help > Copy diagnostics: versions, status and the end of the log on the clipboard. */
 async function copyDiagnostics(
   config: DesktopConfig,
   status: StatusStore,
   log: LogFile,
   packaged: boolean,
+  running: Services | undefined,
 ): Promise<void> {
   try {
     const text = buildDiagnostics({
@@ -550,6 +563,7 @@ async function copyDiagnostics(
       logPath: log.path,
       logTail: await readTail(log.path, config.diagnostics.reportLogKilobytes * 1024),
       homeDir: homedir(),
+      telemetry: await telemetryText(running),
     });
     clipboard.writeText(text);
     await dialog.showMessageBox({
