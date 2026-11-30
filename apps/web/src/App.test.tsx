@@ -10,10 +10,11 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("shows the build overview by default", () => {
+  it("opens the guide list by default, without sample data", async () => {
     render(<App />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Emberweaver");
-    expect(screen.getByRole("link", { name: "Build" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Saved guides");
+    expect(screen.getByText("Guides need the desktop app")).toBeTruthy();
+    expect(screen.queryByText("Sample data", { selector: ".topbar .ef-badge" })).toBeNull();
   });
 
   it("opens the design-system gallery via hash route", () => {
@@ -31,7 +32,8 @@ describe("App", () => {
     );
   });
 
-  it("marks sample data in the top bar only on pages that show the sample build", async () => {
+  it("marks sample data in the top bar only on pages that show sample data", async () => {
+    window.location.hash = "#/tree";
     render(<App />);
     expect(await screen.findByText("Sample data", { selector: ".topbar .ef-badge" })).toBeTruthy();
     cleanup();
@@ -54,21 +56,17 @@ describe("App", () => {
     expect(screen.getByRole("link", { name: "Credits" }).getAttribute("href")).toBe("#/credits");
     window.location.hash = "";
   });
-
-  it("labels all sample numbers as sample values", () => {
-    render(<App />);
-    expect(screen.getAllByText(/Sample value · calc-fake/).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/^PoB \d/)).toBeNull();
-  });
 });
 
 describe("parseRoute", () => {
-  it("falls back to the overview for unknown hashes", () => {
+  it("falls back to the guide list for unknown hashes", () => {
     expect(parseRoute("#/design")).toBe("design");
     expect(parseRoute("#/tree")).toBe("tree");
     expect(parseRoute("#/credits")).toBe("credits");
-    expect(parseRoute("#/unknown")).toBe("overview");
-    expect(parseRoute("")).toBe("overview");
+    expect(parseRoute("#/guide")).toBe("guide");
+    expect(parseRoute("#/guide/abc")).toBe("guide");
+    expect(parseRoute("#/unknown")).toBe("guide");
+    expect(parseRoute("")).toBe("guide");
   });
 });
 

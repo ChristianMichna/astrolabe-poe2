@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../App";
 import { guideIdOf, parseRoute } from "../shell/route";
@@ -67,6 +67,24 @@ describe("route", () => {
 });
 
 describe("guide list", () => {
+  // The list needs the desktop app; in a plain browser it only says so (App.test.tsx).
+  beforeEach(() => {
+    window.astrolabe = {
+      getStatus: () =>
+        Promise.resolve({
+          appVersion: "0.0.0",
+          server: { state: "ready", port: 1, calcEngine: "pob", dataReleaseId: "poe2-1.0.0+r1" },
+          update: { state: "idle" },
+          data: { state: "idle" },
+          patch: { state: "unknown" },
+        }),
+      onStatus: () => () => undefined,
+    } as never;
+  });
+  afterEach(() => {
+    delete window.astrolabe;
+  });
+
   it("lists guides with names and says which one cannot be read", async () => {
     vi.stubGlobal("fetch", () =>
       json({
