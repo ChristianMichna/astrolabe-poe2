@@ -82,6 +82,20 @@ test("the guide list shows each build once and keeps the rest in a closed archiv
       json: { enabled: true, releaseId: "poe2-0.5.5.11+r16", running: false, guides: [] },
     }),
   );
+  // The list needs the desktop app; a minimal bridge stands in for it.
+  await page.addInitScript(() => {
+    const status = {
+      appVersion: "0.0.0",
+      server: { state: "ready", port: 1, calcEngine: "pob", dataReleaseId: "poe2-0.5.5.11+r16" },
+      update: { state: "idle" },
+      data: { state: "idle" },
+      patch: { state: "unknown" },
+    };
+    (window as unknown as { astrolabe: unknown }).astrolabe = {
+      getStatus: () => Promise.resolve(status),
+      onStatus: () => () => undefined,
+    };
+  });
   await page.goto("/#/guide");
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Saved guides");
