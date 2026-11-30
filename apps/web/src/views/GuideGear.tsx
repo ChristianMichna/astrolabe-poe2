@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { ProgressionStage } from "@astrolabe/contracts/build";
 import { GearPaperDoll, type CellMarks } from "./GearPaperDoll";
@@ -179,7 +179,8 @@ function SlotDetail({
   return (
     <section className="gear-detail" aria-label={`${entry.slot} details`}>
       <header className="gear-detail__head">
-        <div className="gear-detail__title">
+        {/* Said when ‹ › or the doll picks another slot; the buttons keep the focus. */}
+        <div className="gear-detail__title" aria-live="polite">
           <p className="gear-detail__slot">{entry.slot}</p>
           <h3 data-rarity={entry.target === null ? "empty" : (rarityOf(entry.target) ?? "normal")}>
             {itemName(entry.target)}
@@ -280,19 +281,28 @@ function TierSummary({
   open: boolean;
   onOpen: (open: boolean) => void;
 }) {
+  const textRef = useRef<HTMLParagraphElement>(null);
+  // The button only when the text is longer than its folded lines (or is open).
+  const [clamped, setClamped] = useState(false);
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (el !== null && !open) setClamped(el.scrollHeight > el.clientHeight + 1);
+  }, [text, open]);
   return (
     <div className="gear-summary" data-open={open ? "" : undefined}>
-      <p className="gear-summary__text">
+      <p className="gear-summary__text" ref={textRef}>
         <RichTextView text={text} view={view} />
       </p>
-      <button
-        type="button"
-        className="gear-summary__toggle"
-        aria-expanded={open}
-        onClick={() => onOpen(!open)}
-      >
-        {open ? "Show less" : "Read the whole tier overview"}
-      </button>
+      {clamped || open ? (
+        <button
+          type="button"
+          className="gear-summary__toggle"
+          aria-expanded={open}
+          onClick={() => onOpen(!open)}
+        >
+          {open ? "Show less" : "Read the whole tier overview"}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -367,7 +377,6 @@ function TierBoard({
         </div>
         {current === undefined ? null : (
           <SlotDetail
-            key={current.slot}
             entry={current}
             entries={entries}
             view={view}

@@ -161,7 +161,11 @@ describe("GearNextUpgrades", () => {
     // a failed calculation is said, not shown as a zero change
     expect(within(gloves).getAllByText("Unavailable: PoB gave no result").length).toBeGreaterThan(
       0,
-    );
+    ); // The numbers are folded, but the summary line says what is missing or failed.
+    const summary = (item: HTMLElement) => item.querySelector("summary")?.textContent ?? "";
+    expect(summary(helm)).toBe("Why this order ");
+    expect(summary(boots)).toContain("Uncalibrated");
+    expect(summary(gloves)).toContain("A calculation failed");
   });
 
   it("shows a change or price below 1 with significant digits, never as 0 or 0.0", () => {

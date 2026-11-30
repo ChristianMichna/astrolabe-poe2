@@ -1792,31 +1792,6 @@ code {
   grid-column: 1 / -1;
 }
 
-/*
- * Wide windows: the stage's panels flow through two balanced columns (a panel never splits), so a
- * short column does not leave a tall gap beside the long one.
- */
-@media (width >= 1900px) {
-  .stage {
-    display: block;
-    columns: 2;
-    column-gap: var(--ef-space-5);
-  }
-
-  .stage > .stage__column {
-    display: contents;
-  }
-
-  .stage .ef-panel {
-    break-inside: avoid;
-    margin-bottom: var(--ef-space-5);
-  }
-
-  .stage > .stage__comments {
-    column-span: all;
-  }
-}
-
 .stage__column {
   display: grid;
   gap: var(--ef-space-5);
@@ -2202,9 +2177,13 @@ code {
   min-width: 0;
 }
 
+/* One line, so a longer note for another budget never makes the head taller and moves the doll. */
 .gear-panel .gear-stage-note {
   margin: 0;
   font-size: var(--ef-text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Numbers of a plan in running text; the source of each is its tooltip. */

@@ -327,6 +327,8 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
   // A stage picked from the bar, the dial or the tree keeps the section being read in its place.
   const anchor = useRef<ReadingAnchor | null>(null);
   const pickStage = (key: string) => {
+    // The stage shown again changes nothing, and a note kept for it would be restored later.
+    if (key === stageKey) return;
     anchor.current = readingAnchor(mainRef.current);
     setStageKey(key);
   };
