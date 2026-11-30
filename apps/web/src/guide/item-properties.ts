@@ -22,6 +22,8 @@ const Shown = z.discriminatedUnion("format", [
 const ItemPropertiesConfig = z.object({
   version: z.string().min(1),
   properties: z.array(Shown),
+  /** Base fields the card knows and leaves out on purpose; they do not count as "not shown". */
+  hidden: z.array(z.string().min(1)),
   attributes: z.record(z.string().min(1), z.string().min(1)),
 });
 
@@ -71,7 +73,10 @@ export function propertyViews(
   });
 }
 
-/** How many values of the base the config has no line for: the card says so, never drops them. */
+/**
+ * How many values of the base the config has neither a line nor a `hidden` entry for: the card
+ * says so, never drops them.
+ */
 export function unshownPropertyCount(
   properties: Properties | undefined,
   config = ITEM_PROPERTIES,
@@ -80,7 +85,10 @@ export function unshownPropertyCount(
   const shown = new Set(
     config.properties.flatMap((p) => (p.format === "range" ? [p.min, p.max] : [p.id])),
   );
-  return Object.entries(properties).filter(([id, v]) => !shown.has(id) && present(v)).length;
+  const hidden = new Set(config.hidden);
+  return Object.entries(properties).filter(
+    ([id, v]) => !shown.has(id) && !hidden.has(id) && present(v),
+  ).length;
 }
 
 /**

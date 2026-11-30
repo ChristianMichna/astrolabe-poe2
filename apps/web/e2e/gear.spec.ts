@@ -95,6 +95,28 @@ test("the hover card never keeps the next slot from being hovered", async ({ pag
   await expect(body.locator(".gear-cell__hover")).toBeVisible();
 });
 
+test("a hovered slot's card is above the picked slot's detail card", async ({ page }) => {
+  const helmet = page.locator(".gear-cell", { hasText: "Helmet" }).first();
+  await helmet.hover();
+  const card = helmet.locator(".gear-cell__hover");
+  await expect(card).toBeVisible();
+  // The card never takes the pointer, so let it take it for the hit test: what is topmost at its
+  // centre and corners must be the card itself, whatever the detail card beside the doll holds.
+  const onTop = await card.evaluate((el) => {
+    el.style.pointerEvents = "auto";
+    const r = el.getBoundingClientRect();
+    return [
+      [r.left + r.width / 2, r.top + r.height / 2],
+      [r.right - 4, r.top + 4],
+      [r.right - 4, r.bottom - 4],
+    ].every(([x, y]) => el.contains(document.elementFromPoint(x ?? 0, y ?? 0)));
+  });
+  expect(onTop).toBe(true);
+  // Off the doll, the doll is back in the normal layer (the sticky bars stay above it).
+  await page.mouse.move(0, 0);
+  await expect(page.locator(".gear-doll").first()).toHaveCSS("z-index", "auto");
+});
+
 test("a slot with a release image shows it, without a credit line; the others keep the slot icon", async ({
   page,
 }) => {

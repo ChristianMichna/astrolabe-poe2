@@ -144,6 +144,13 @@ describe("item properties", () => {
     ]);
   });
 
+  it("does not count base fields the config hides on purpose as not shown", () => {
+    const helmet = { "armour.Armour": 29, "armour.Ward": 19, "armour.MovementPenalty": 0.03 };
+    expect(propertyViews(helmet)).toEqual([{ label: "Armour", value: "29" }]);
+    expect(unshownPropertyCount(helmet)).toBe(0);
+    expect(unshownPropertyCount({ ...helmet, "fixture.unknown": 4 })).toBe(1);
+  });
+
   it("labels base values of an item with modifiers and drops base requirements there", () => {
     const card = view.entities["baseItem:Fixture/Bow"];
     if (card?.kind !== "item") throw new Error("fixture");
