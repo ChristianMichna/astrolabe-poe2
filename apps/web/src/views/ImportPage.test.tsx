@@ -12,7 +12,7 @@ const result = (profile: string, extra: object = {}) => ({
   calcProfile: profile,
   inputHash: "a".repeat(64),
   computedAt: "2026-01-01T00:00:00Z",
-  stats: { CombinedDPS: 1234, TotalEHP: 5678 },
+  stats: { CombinedDPS: 1234, TotalEHP: 5678, MissingFireResist: 9, SpiritUnreserved: 0 },
   warnings: [],
   unsupportedMods: [],
   ...extra,
@@ -100,6 +100,10 @@ describe("import page", () => {
     expect(screen.getByText(/Path of Building v0.0.1-test · game data poe2-0.0\+r1/)).toBeTruthy();
     // The engine's numbers are shown with their value.
     expect(screen.getAllByText(/1,234/).length).toBeGreaterThan(0);
+    // The review names the weak spot the engine reported, and only that.
+    expect(screen.getByText("Resistances are below their cap")).toBeTruthy();
+    expect(screen.getAllByText("Fire resistance missing").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Spirit is left over")).toBeNull();
   });
 
   it("drops the result when the code is changed", async () => {

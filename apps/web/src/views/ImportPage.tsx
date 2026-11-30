@@ -3,6 +3,7 @@ import type { CalcResult, PobImportView } from "@astrolabe/contracts/calc";
 import { Button, Callout, Panel, StatGrid, StatValue } from "@astrolabe/ui";
 import { importPobCode } from "../api/pob-import";
 import { useDesktopStatus } from "../desktop/useDesktopStatus";
+import { reviewResult } from "../guide/import-review";
 import { resultStatState, shownResultStats } from "../guide/result-stats";
 import { PageHeader } from "../shell/PageHeader";
 
@@ -158,6 +159,7 @@ function ProfileNumbers({ profile, result }: { profile: string; result: CalcResu
           />
         ))}
       </StatGrid>
+      <ReviewFindings result={result} />
       {result.warnings.length === 0 ? null : (
         <Callout tone="warning" title="Notices from Path of Building">
           <ul className="import-result__list">
@@ -178,5 +180,28 @@ function ProfileNumbers({ profile, result }: { profile: string; result: CalcResu
         </Callout>
       )}
     </Panel>
+  );
+}
+
+/** What the numbers say is weak (config/web/import-review.json), each with the engine's value. */
+function ReviewFindings({ result }: { result: CalcResult }) {
+  const { findings } = reviewResult(result);
+  if (findings.length === 0) return null;
+  return (
+    <>
+      {findings.map(({ check, stats }) => {
+        const shown = stats.map((s) => ({ ...s, state: resultStatState(s.stat, result) }));
+        return (
+          <Callout key={check.id} tone={check.tone} title={check.title}>
+            {check.text}
+            <StatGrid compact states={shown.map((s) => s.state)}>
+              {shown.map((s) => (
+                <StatValue key={s.stat} label={s.label} state={s.state} />
+              ))}
+            </StatGrid>
+          </Callout>
+        );
+      })}
+    </>
   );
 }
