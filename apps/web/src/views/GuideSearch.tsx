@@ -6,11 +6,12 @@ import {
   countOccurrences,
   findMatches,
   MIN_QUERY_LENGTH,
+  isLive,
   paintMatches,
   revealRange,
 } from "../guide/find";
 
-/** More matches than this are counted but not marked; nobody steps through them. */
+/** At most this many matches are marked and counted ("500+" is shown); nobody steps through more. */
 const MATCH_LIMIT = 500;
 
 export interface SearchableStage {
@@ -95,6 +96,15 @@ export function GuideSearch({
   useEffect(() => clearMatches, []);
 
   const step = (by: number) => {
+    const root = rootRef.current;
+    // The page changed under the matches (other stage, content that loaded): look again first.
+    if (root !== null && ranges.current.some((r) => !isLive(r))) {
+      ranges.current = findMatches(root, query, MATCH_LIMIT);
+      setCount(ranges.current.length);
+      setIndex(0);
+      show(0);
+      return;
+    }
     if (ranges.current.length === 0) return;
     const next = (index + by + ranges.current.length) % ranges.current.length;
     setIndex(next);
@@ -138,7 +148,11 @@ export function GuideSearch({
           }}
         />
         <span className="guide-search__count" aria-live="polite">
-          {!searching ? "" : count === 0 ? "No matches" : `${index + 1} / ${count}`}
+          {!searching
+            ? ""
+            : count === 0
+              ? "No matches"
+              : `${index + 1} / ${count >= MATCH_LIMIT ? `${MATCH_LIMIT}+` : count}`}
         </span>
         <Button variant="ghost" size="sm" aria-label="Previous match" onClick={() => step(-1)}>
           ↑

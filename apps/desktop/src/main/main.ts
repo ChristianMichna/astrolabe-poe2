@@ -517,7 +517,7 @@ function startLogFile(config: DesktopConfig, dir: string): LogFile {
       maxBytes: config.diagnostics.maxLogKilobytes * 1024,
     },
     (error) => {
-      // stderr is still the original stream here: the failure is not lost.
+      // Written to the console only: the log file has just failed and stops after this.
       process.stderr.write(`could not write the log file: ${String(error)}\n`);
     },
   );
@@ -557,7 +557,7 @@ async function copyDiagnostics(
       title: "Astrolabe",
       message: "Diagnostics copied.",
       detail:
-        "Paste them into a message to whoever is helping you. Passwords and tokens are left out.",
+        "Paste them into a message to whoever is helping you. Access tokens, keys and e-mail addresses are left out.",
     });
   } catch (error) {
     logger.error("could not copy the diagnostics", { error });

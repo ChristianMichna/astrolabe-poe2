@@ -115,7 +115,8 @@ export function noticeFor(
   freshMs: number,
 ): RunNotice | undefined {
   if (after.lastSeq === before.lastSeq) return undefined;
-  if (nowMs - after.lastEventAt > freshMs) return undefined;
+  // An unreadable time (NaN) is not fresh: better no notification than one for a replay.
+  if (!(nowMs - after.lastEventAt <= freshMs)) return undefined;
   const waiting = (run: RunLive) => run.phase === "waiting_user" || run.question !== undefined;
   if (waiting(after) && !waiting(before)) return "run-question";
   if (after.phase !== before.phase) {

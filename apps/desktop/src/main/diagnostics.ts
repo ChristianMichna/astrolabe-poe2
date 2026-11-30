@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { open, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { AppStatus } from "../shared/bridge.js";
 
 /*
@@ -110,26 +110,39 @@ export async function readTail(path: string, maxBytes: number): Promise<string> 
   }
 }
 
-/** Removes what must not travel in a message: access tokens, e-mail addresses, the user's folder. */
+/** Removes what must not travel in a message: tokens, keys, e-mail addresses, the user's folder and name. */
 export function redact(text: string, homeDir: string): string {
   let out = text
-    .replace(/(bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1<redacted>")
+    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 <redacted>")
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, "<redacted>")
     .replace(
-      /(["']?(?:access[_-]?)?token["']?\s*[:=]\s*["']?)[A-Za-z0-9._~+/=-]{8,}/gi,
+      /(["']?(?:access[_-]?)?(?:token|api[_-]?key|x-api-key|password|secret)["']?\s*[:=]\s*["']?)[^\s"',&}]+/gi,
       "$1<redacted>",
     )
-    .replace(/([?&](?:access_)?token=)[^&\s"']+/gi, "$1<redacted>")
+    .replace(/([?&](?:access_)?(?:token|key)=)[^&\s"']+/gi, "$1<redacted>")
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, "<email>");
   if (homeDir.length > 3) {
-    for (const form of new Set([
+    const forms = new Set([
       homeDir,
       homeDir.replaceAll("\\", "\\\\"),
       homeDir.replaceAll("\\", "/"),
-    ])) {
-      out = out.split(form).join("~");
+    ]);
+    for (const form of forms) out = replaceAllIgnoreCase(out, form, "~");
+    // The name alone also appears in 8.3 short paths (FRIEND~1) and URL-encoded.
+    const name = basename(homeDir.replaceAll("\\", "/"));
+    if (name.length > 2) {
+      out = replaceAllIgnoreCase(out, name, "<user>");
+      out = replaceAllIgnoreCase(out, encodeURIComponent(name), "<user>");
+      const short = name.replace(/\s/g, "").slice(0, 6);
+      if (short.length > 2) out = replaceAllIgnoreCase(out, `${short}~`, "<user>~");
     }
   }
   return out;
+}
+
+function replaceAllIgnoreCase(text: string, find: string, by: string): string {
+  const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(escaped, "gi"), by);
 }
 
 export interface DiagnosticsInput {

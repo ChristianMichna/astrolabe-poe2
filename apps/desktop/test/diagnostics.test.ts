@@ -76,6 +76,16 @@ describe("diagnostics text", () => {
     expect(text).toContain("~\\AppData");
   });
 
+  it("also removes keys, passwords, other-case paths, short names and encoded names", () => {
+    const text = redact(
+      "x-api-key: sk-ant-abcdefgh1234 password=hunter2 Authorization: Basic dXNlcjpwdw== c:\\users\\friend\\a C:\\Users\\FRIEND~1\\Temp /Max%20Friend/",
+      "C:\\Users\\Friend",
+    );
+    for (const leaked of ["sk-ant", "hunter2", "dXNlcjpwdw", "friend"]) {
+      expect(text.toLowerCase()).not.toContain(leaked);
+    }
+  });
+
   it("holds versions, the status and the log end", () => {
     const text = buildDiagnostics({
       now: new Date("2026-11-30T12:00:00Z"),

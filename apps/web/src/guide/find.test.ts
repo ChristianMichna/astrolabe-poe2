@@ -35,6 +35,11 @@ describe("findMatches", () => {
     expect(findMatches(root, "gem", 10)).toHaveLength(1);
   });
 
+  it("finds text although the page text starts or ends with spaces", () => {
+    const root = page("<p> Frost Wall </p>");
+    expect(findMatches(root, "frost", 10).map((r) => r.toString())).toEqual(["Frost"]);
+  });
+
   it("needs two characters and stops at the limit", () => {
     const root = page("<p>aa aa aa aa</p>");
     expect(findMatches(root, "a", 10)).toEqual([]);

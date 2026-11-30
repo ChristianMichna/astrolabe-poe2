@@ -40,7 +40,8 @@ export function findMatches(root: Element, query: string, limit: number): Range[
     pieces.push({ node: text, start: joined.length });
     joined += text.data;
   }
-  const haystack = normalise(joined);
+  // Only the query is trimmed: trimming the page text would shift every offset.
+  const haystack = joined.toLowerCase();
   // Lower-casing can change the length of rare characters; then the offsets would be wrong.
   if (haystack.length !== joined.length) return [];
   const ranges: Range[] = [];
@@ -62,7 +63,7 @@ export function findMatches(root: Element, query: string, limit: number): Range[
 export function countOccurrences(text: string, query: string): number {
   const needle = normalise(query);
   if (needle.length < MIN_QUERY_LENGTH) return 0;
-  const haystack = normalise(text);
+  const haystack = text.toLowerCase();
   let count = 0;
   for (
     let at = haystack.indexOf(needle);
@@ -95,6 +96,11 @@ function pieceAt(pieces: readonly Piece[], at: number): Piece | undefined {
     }
   }
   return found;
+}
+
+/** Whether the match is still in the page (a stage change removes the nodes of the old stage). */
+export function isLive(range: Range): boolean {
+  return range.startContainer.isConnected && range.endContainer.isConnected;
 }
 
 /** Opens the folds around a match and scrolls it to the middle of the window. */

@@ -131,6 +131,15 @@ describe("noticeFor", () => {
     expect(noticeFor(asked, waiting, now, fresh)).toBeUndefined();
   });
 
+  it("treats an unreadable event time as not fresh", () => {
+    const planning = step(EMPTY_RUN, 0, { type: "run.phase", phase: "planning" });
+    const done = applyRunEvent(planning, {
+      ...ev(1, { type: "run.phase", phase: "done" }),
+      at: "x",
+    });
+    expect(noticeFor(planning, done, now, fresh)).toBeUndefined();
+  });
+
   it("stays silent for a replayed run and for changes that are not the end", () => {
     const planning = step(EMPTY_RUN, 0, { type: "run.phase", phase: "planning" });
     const done = step(planning, 1, { type: "run.phase", phase: "done" });
