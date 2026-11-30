@@ -63,6 +63,7 @@ function Cell({
         area === undefined || (area.colSpan === 1 && area.rowSpan === 1) ? "small" : "large"
       }
       {...(dismissed ? { "data-dismissed": "" } : {})}
+      {...(selected ? { "data-selected": "" } : {})}
       onMouseLeave={() => setDismissed(false)}
       onBlur={() => setDismissed(false)}
       onKeyDown={(e) => {
