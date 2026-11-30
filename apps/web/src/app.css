@@ -2793,3 +2793,27 @@ code {
   margin: var(--ef-space-2) 0 0;
   padding-left: var(--ef-space-5);
 }
+
+/* Upgrade paths of an imported build (F-18) */
+.upgrade-review,
+.upgrade-review__start,
+.upgrade-review__progress {
+  display: grid;
+  gap: var(--ef-space-3);
+}
+.upgrade-review h3 {
+  margin: 0 0 var(--ef-space-2);
+}
+.upgrade-review__progress progress {
+  width: min(100%, 32rem);
+  accent-color: var(--ef-color-verdigris);
+}
+.upgrade-review__effect {
+  margin: 0;
+  color: var(--ef-color-text-muted);
+}
+
+/* takes focus from the start button by script only; the content itself shows where it is */
+.upgrade-review__content:focus {
+  outline: none;
+}
