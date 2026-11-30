@@ -209,3 +209,21 @@ mit. Die App fragt nie den Spielserver.
   nach `e2e/fixtures/run-recording.json` legen und committen. Ohne die Datei wird der Schritt mit Warnung
   übersprungen und als „skipped“ im Ergebnis geführt. Die Wiedergabe läuft nachts (Zeitplan in `desktop.yml`) und auf
   Wunsch („Run workflow“ mit `full-run`), nicht in jedem PR: die Baumsuche (S5) rechnet echt und braucht Stunden.
+
+## Diagnose, Benachrichtigungen und Guide-Suche
+
+- **Logdatei**: Alles, was die Logger auf stderr schreiben, landet zusätzlich in
+  `%APPDATA%\Astrolabe\logs\astrolabe.log`. Ab `diagnostics.maxLogKilobytes` wandert die Datei
+  nach `astrolabe.1.log` (höchstens doppelt so viel liegt auf der Platte). Schlägt das
+  Schreiben fehl, steht das einmal auf stderr und das Loggen in die Datei endet.
+- **Hilfe → Copy diagnostics** (Menü mit Alt): legt Versionen, App-Status und das Ende des Logs
+  (`diagnostics.reportLogKilobytes`) in die Zwischenablage. Zugangstoken, E-Mail-Adressen und der
+  Benutzerordner werden vorher entfernt (`redact`). **Hilfe → Open log folder** öffnet den Ordner.
+- **Windows-Benachrichtigung**: Die Seite meldet über `notify(kind)`, dass ein Lauf fertig ist,
+  fehlschlug oder Claude eine Frage hat (`noticeFor` in `apps/web/src/live/run-state.ts`; nur
+  Änderungen, die jünger sind als `freshSeconds`, damit ein Neuladen nichts doppelt meldet). Den
+  Text legt der Main-Prozess fest; angezeigt wird nur bei nicht fokussiertem Fenster, ein Klick
+  holt es nach vorn. Abschaltbar mit `notifications.enabled` in `config/desktop/desktop.json`.
+- **Suche im Guide**: Strg+F (in der Desktop-App) und Strg+K öffnen die Suchleiste, Enter springt
+  zum nächsten Treffer, Esc schließt. Markiert wird, was die Seite zeigt; weil nur die gewählte
+  Stufe im DOM liegt, nennt die Leiste zusätzlich die anderen Stufen mit Treffern (Klick wechselt).

@@ -21,6 +21,7 @@ const bridge: DesktopBridge = {
   installUpdate: () => ipcRenderer.invoke(IPC.installUpdate),
   checkForData: () => ipcRenderer.invoke(IPC.checkForData),
   restartForData: () => ipcRenderer.invoke(IPC.restartForData),
+  notify: (kind) => ipcRenderer.invoke(IPC.notify, kind),
 };
 
 contextBridge.exposeInMainWorld("astrolabe", bridge);

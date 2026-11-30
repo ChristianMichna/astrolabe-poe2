@@ -4,13 +4,16 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Menu,
   net,
+  Notification,
   protocol,
   session,
   shell,
 } from "electron";
 import { autoUpdater } from "electron-updater";
 import { copyFile, mkdir } from "node:fs/promises";
+import { homedir, release } from "node:os";
 import { dirname, join } from "node:path";
 import { createStderrLogger } from "@astrolabe/server";
 import {
@@ -23,7 +26,9 @@ import {
 import { IPC } from "../shared/bridge.js";
 import { createAppProtocolHandler } from "./app-protocol.js";
 import { loadDesktopConfig, type DesktopConfig } from "./config.js";
+import { buildDiagnostics, openLogFile, readTail, teeStream, type LogFile } from "./diagnostics.js";
 import { createHandlers } from "./ipc-handlers.js";
+import { buildMenuTemplate } from "./menu.js";
 import { focusWindow, showWindow } from "./window-guard.js";
 import { startDataSync, type DataSyncController } from "./data-sync.js";
 import { recheckStoredGuides } from "./guide-recheck.js";
@@ -59,6 +64,8 @@ function hostOf(url: string): string {
 
 // The window and the userData folder (%APPDATA%\Astrolabe) are named after the app.
 app.setName("Astrolabe");
+// Windows shows notifications only for an app with an id; it is the installer's appId.
+app.setAppUserModelId("app.astrolabe.desktop");
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -153,6 +160,7 @@ async function boot(): Promise<void> {
   });
   const config = await loadDesktopConfig(dirs.desktopConfigPath);
   citationHosts = config.citations.allowedHosts;
+  const logFile = startLogFile(config, join(app.getPath("userData"), "logs"));
   const status = new StatusStore(
     app.getVersion(),
     {
@@ -186,6 +194,14 @@ async function boot(): Promise<void> {
     fetch: (input, init) => net.fetch(input as string, init),
     clipboardWrite: (text) => clipboard.writeText(text),
     clipboardRead: () => clipboard.readText(),
+    showNotification: (title, body) => {
+      if (!Notification.isSupported()) return;
+      const notification = new Notification({ title, body });
+      // A click brings the window to the front, as in every other app.
+      notification.on("click", () => focusWindow(mainWindow));
+      notification.show();
+    },
+    windowFocused: () => mainWindow?.isFocused() ?? false,
     openExternal: (url) => shell.openExternal(url),
     revealPath: (path) => shell.showItemInFolder(path),
     copyFile: async (from, to) => {
@@ -203,6 +219,18 @@ async function boot(): Promise<void> {
     },
   });
   registerIpc(handlers, status);
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(
+      buildMenuTemplate({
+        copyDiagnostics: () => void copyDiagnostics(config, status, logFile, app.isPackaged),
+        openLogFolder: () => {
+          shell.openPath(dirname(logFile.path)).then((problem) => {
+            if (problem !== "") logger.error("could not open the log folder", { problem });
+          });
+        },
+      }),
+    ),
+  );
 
   const win = createWindow(config);
   mainWindow = win;
@@ -474,6 +502,70 @@ function registerIpc(handlers: ReturnType<typeof createHandlers>, status: Status
     IPC.restartForData,
     guard(() => handlers.restartForData()),
   );
+  ipcMain.handle(
+    IPC.notify,
+    guard((kind: unknown) => handlers.notify(kind)),
+  );
+}
+
+/** Everything the loggers write to stderr also goes to the log file (kept for a friend's report). */
+function startLogFile(config: DesktopConfig, dir: string): LogFile {
+  const log = openLogFile(
+    {
+      dir,
+      fileName: config.diagnostics.logFileName,
+      maxBytes: config.diagnostics.maxLogKilobytes * 1024,
+    },
+    (error) => {
+      // Written to the console only: the log file has just failed and stops after this.
+      process.stderr.write(`could not write the log file: ${String(error)}\n`);
+    },
+  );
+  teeStream(process.stderr, log);
+  logger.info("Astrolabe started", {
+    version: app.getVersion(),
+    packaged: app.isPackaged,
+    platform: process.platform,
+    osRelease: release(),
+  });
+  return log;
+}
+
+/** Help > Copy diagnostics: versions, status and the end of the log on the clipboard. */
+async function copyDiagnostics(
+  config: DesktopConfig,
+  status: StatusStore,
+  log: LogFile,
+  packaged: boolean,
+): Promise<void> {
+  try {
+    const text = buildDiagnostics({
+      now: new Date(),
+      packaged,
+      versions: process.versions as { electron: string; chrome: string; node: string },
+      platform: process.platform,
+      osRelease: release(),
+      arch: process.arch,
+      status: status.get(),
+      logPath: log.path,
+      logTail: await readTail(log.path, config.diagnostics.reportLogKilobytes * 1024),
+      homeDir: homedir(),
+    });
+    clipboard.writeText(text);
+    await dialog.showMessageBox({
+      type: "info",
+      title: "Astrolabe",
+      message: "Diagnostics copied.",
+      detail:
+        "Paste them into a message to whoever is helping you. Access tokens, keys and e-mail addresses are left out.",
+    });
+  } catch (error) {
+    logger.error("could not copy the diagnostics", { error });
+    dialog.showErrorBox(
+      "Astrolabe: diagnostics failed",
+      error instanceof Error ? error.message : "Unknown error",
+    );
+  }
 }
 
 function fatal(error: unknown): void {

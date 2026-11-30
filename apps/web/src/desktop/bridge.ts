@@ -81,6 +81,8 @@ export interface ActionResult {
   readonly message: string;
 }
 
+export type NotifyKind = "run-finished" | "run-question" | "run-failed";
+
 export interface DesktopBridge {
   getStatus(): Promise<AppStatus>;
   onStatus(listener: (status: AppStatus) => void): () => void;
@@ -91,6 +93,7 @@ export interface DesktopBridge {
   installUpdate(): Promise<ActionResult>;
   checkForData(): Promise<ActionResult>;
   restartForData(): Promise<ActionResult>;
+  notify(kind: NotifyKind): Promise<void>;
 }
 
 declare global {

@@ -88,6 +88,9 @@ export interface ActionResult {
   readonly message: string;
 }
 
+/** What a notification is about. The text is fixed in the main process; the page sends only the kind. */
+export type NotifyKind = "run-finished" | "run-question" | "run-failed";
+
 export interface DesktopBridge {
   getStatus(): Promise<AppStatus>;
   /** Subscribes to status changes; returns the unsubscribe function. */
@@ -104,6 +107,8 @@ export interface DesktopBridge {
   checkForData(): Promise<ActionResult>;
   /** Restarts the app so that a downloaded data release is used. */
   restartForData(): Promise<ActionResult>;
+  /** Shows a Windows notification when the window is in the background (nothing otherwise). */
+  notify(kind: NotifyKind): Promise<void>;
 }
 
 export const IPC = {
@@ -116,4 +121,5 @@ export const IPC = {
   installUpdate: "astrolabe:update:install",
   checkForData: "astrolabe:data:check",
   restartForData: "astrolabe:data:restart",
+  notify: "astrolabe:notify",
 } as const;

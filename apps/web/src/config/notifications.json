@@ -1,0 +1,4 @@
+{
+  "$comment": "Desktop notifications for a run (finished, question, failed). Only a change younger than this counts, so replaying the events of an old run stays silent. Whether notifications are on at all is config/desktop/desktop.json.",
+  "freshSeconds": 120
+}

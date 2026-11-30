@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@astrolabe/contracts/events";
-import { applyRunEvent, EMPTY_RUN } from "./run-state";
+import { applyRunEvent, EMPTY_RUN, noticeFor } from "./run-state";
 
 const base = { runId: "r1", at: "2026-01-01T00:00:00Z" };
 const ev = (seq: number, rest: Record<string, unknown>) => ({ ...base, seq, ...rest }) as RunEvent;
@@ -95,5 +95,63 @@ describe("applyRunEvent", () => {
     s = applyRunEvent(s, ev(7, { ...job, state: "resuming", resumes: 1 }));
     s = applyRunEvent(s, ev(8, { type: "run.phase", phase: "paused" }));
     expect(s.job).toBeUndefined();
+  });
+});
+
+describe("noticeFor", () => {
+  const now = Date.parse("2026-01-01T00:00:30Z");
+  const fresh = 120_000;
+  const step = (state: typeof EMPTY_RUN, seq: number, rest: Record<string, unknown>) =>
+    applyRunEvent(state, ev(seq, rest));
+
+  it("announces a finished run, a failed run and a question", () => {
+    const planning = step(EMPTY_RUN, 0, { type: "run.phase", phase: "planning" });
+    const done = step(planning, 1, { type: "run.phase", phase: "done" });
+    expect(noticeFor(planning, done, now, fresh)).toBe("run-finished");
+    const failed = step(planning, 1, { type: "run.phase", phase: "failed" });
+    expect(noticeFor(planning, failed, now, fresh)).toBe("run-failed");
+    const asked = step(planning, 1, {
+      type: "ask_user",
+      askId: "a",
+      question: "Which?",
+      options: [],
+    });
+    expect(noticeFor(planning, asked, now, fresh)).toBe("run-question");
+  });
+
+  it("announces a question once, not again when the phase follows", () => {
+    const planning = step(EMPTY_RUN, 0, { type: "run.phase", phase: "planning" });
+    const asked = step(planning, 1, {
+      type: "ask_user",
+      askId: "a",
+      question: "Which?",
+      options: [],
+    });
+    const waiting = step(asked, 2, { type: "run.phase", phase: "waiting_user" });
+    expect(noticeFor(asked, waiting, now, fresh)).toBeUndefined();
+  });
+
+  it("treats an unreadable event time as not fresh", () => {
+    const planning = step(EMPTY_RUN, 0, { type: "run.phase", phase: "planning" });
+    const done = applyRunEvent(planning, {
+      ...ev(1, { type: "run.phase", phase: "done" }),
+      at: "x",
+    });
+    expect(noticeFor(planning, done, now, fresh)).toBeUndefined();
+  });
+
+  it("stays silent for a replayed run and for changes that are not the end", () => {
+    const planning = step(EMPTY_RUN, 0, { type: "run.phase", phase: "planning" });
+    const done = step(planning, 1, { type: "run.phase", phase: "done" });
+    const later = now + 10 * fresh;
+    expect(noticeFor(planning, done, later, fresh)).toBeUndefined();
+    const task = step(planning, 1, {
+      type: "task.started",
+      taskId: "t",
+      task: "S2.candidates",
+      attempt: 1,
+    });
+    expect(noticeFor(planning, task, now, fresh)).toBeUndefined();
+    expect(noticeFor(done, done, now, fresh)).toBeUndefined();
   });
 });

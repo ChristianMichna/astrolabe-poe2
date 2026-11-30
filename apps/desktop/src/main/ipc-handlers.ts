@@ -11,6 +11,12 @@ import type { UpdateController } from "./updater.js";
 const CLIPBOARD_CLEAR_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const ServerError = z.object({ error: z.object({ message: z.string() }) });
+const NotifyKindArg = z.enum(["run-finished", "run-question", "run-failed"]);
+const NOTIFICATION_TEXT: Record<z.infer<typeof NotifyKindArg>, string> = {
+  "run-finished": "Your guide is ready.",
+  "run-question": "Claude has a question for you.",
+  "run-failed": "The run stopped with an error. Open Astrolabe to see why.",
+};
 const RunIdArg = z.string().min(1).max(100);
 const SessionCodeReply = z.object({ sessionCode: z.string().min(1), expiresAt: z.iso.datetime() });
 
@@ -35,6 +41,10 @@ export interface HandlerDeps {
   dataSync?(): DataSyncController | undefined;
   /** Game patch check; undefined when switched off. Its result shows in the status, not here. */
   patchCheck?(): PatchCheckController | undefined;
+  /** Shows a system notification; undefined when the system cannot (nothing is shown then). */
+  showNotification?(title: string, body: string): void;
+  /** Whether the app window is in front. */
+  windowFocused?(): boolean;
   /** Restarts the whole app (the new data release is read at start). */
   relaunch?(): void;
 }
@@ -184,6 +194,14 @@ export function createHandlers(deps: HandlerDeps) {
         busy: "Already looking for new game data.",
       }[outcome.result];
       return { ok: true, message };
+    },
+
+    /** Only while the window is in the background: in front, the page shows the change itself. */
+    notify(kindArg: unknown): void {
+      const kind = NotifyKindArg.parse(kindArg);
+      if (!deps.config.notifications.enabled) return;
+      if (deps.windowFocused?.() ?? false) return;
+      deps.showNotification?.("Astrolabe", NOTIFICATION_TEXT[kind]);
     },
 
     restartForData(): ActionResult {

@@ -9,6 +9,16 @@
     "allowedSchemes": ["claude:"],
     "startSentence": "Start Astrolabe session {code}. Call forge_attach with this code and work through all tasks with forge_submit and forge_next until the run is done. Keep going without waiting for me unless the app needs me."
   },
+  "diagnostics": {
+    "$comment": "Log file in the user data folder (logs/) and the Help > Copy diagnostics text. Secrets and the user's folder name are removed from the text.",
+    "logFileName": "astrolabe.log",
+    "maxLogKilobytes": 2048,
+    "reportLogKilobytes": 64
+  },
+  "notifications": {
+    "$comment": "Windows notification when a run finishes or Claude asks a question while the Astrolabe window is not in front. Off = never.",
+    "enabled": true
+  },
   "economy": {
     "$comment": "Market prices (poe.ninja) for crafting and start costs. Off = no prices, crafting costs stay uncalibrated. Provider, endpoints and limits are in config/economy.",
     "enabled": true

@@ -65,3 +65,12 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser mit
 
 - **Referenz-Builds** (`reference/`, `evals/reference-builds/`): `pnpm dev:reference` startet das Fenster mit Hot Reload auf gespeicherten Guides samt PoB-Ergebnissen, ohne Server und PoB (`reference/reference-api.ts` beantwortet die Guide-API aus Dateien). Der Playwright-Test `reference-builds` öffnet jeden Guide; `REFERENCE_SHOTS=<Ordner>` schreibt Screenshots. Keine Pixel-Baseline.
   Item-Bilder: Die Referenz-Builds stammen aus r15, das keine `assets/items` hat. Mit `ASTROLABE_REFERENCE_RELEASE=<entpacktes Daten-Release ab r16>` liefert der Referenzmodus `/api/release-assets/assets/items/*` aus diesem Release und ergänzt `icon` der Gear-Karten über Basis-/Unique-ID (wie der Server in `guide-view.ts`). Die Bilder kommen nicht ins Repo (ADR-0007).
+
+## Suche im Guide und Benachrichtigungen
+
+- `views/GuideSearch.tsx` + `guide/find.ts`: Strg+K (und in der Desktop-App Strg+F) öffnet die
+  Suche; sie markiert Treffer im DOM der Guide-Seite und nennt Stufen mit Treffern (`guide/stage-search.ts`).
+  Mehr als 500 Treffer werden als „500+“ gezeigt.
+- `live/useRunNotifications.ts`: ruft `window.astrolabe.notify(kind)`, wenn `noticeFor` (in
+  `live/run-state.ts`) eine frische Änderung des Laufs meldet (fertig, Frage, Fehler). Gilt nur,
+  solange die Seite „Plan with Claude“ offen ist. Details zum Main-Teil: `apps/desktop/README.md`.
