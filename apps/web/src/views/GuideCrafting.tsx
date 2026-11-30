@@ -157,9 +157,25 @@ function StepNode({ step, view }: { step: CraftStep; view: GuideView }) {
   );
 }
 
+/**
+ * Crafting advice stays out of the guide until after the release (Christian, 30.11.2026): the plans
+ * need tuning first. The guide file keeps them; the page shows none while `craftingDisplay.shown` is false (tests switch it).
+ */
+export const craftingDisplay = { shown: false };
+
+/** The crafting plans the page shows. */
+export function craftingPlansOf(view: GuideView): readonly CraftingPlan[] {
+  return craftingDisplay.shown ? view.guide.crafting : [];
+}
+
+/** Title of the gear panel and its navigation entry. */
+export function gearTitle(): string {
+  return craftingDisplay.shown ? "Gear and crafting" : "Gear";
+}
+
 /** The plan of `slot` for the budget `tier`; a plan that names no budget serves every tier. */
 export function planOfSlot(view: GuideView, slot: string, tier: string): CraftingPlan | undefined {
-  const plans = view.guide.crafting.filter((p) => p.slot === slot);
+  const plans = craftingPlansOf(view).filter((p) => p.slot === slot);
   // The plan of the shown budget wins over one that names no budget.
   return plans.find((p) => p.tier === tier) ?? plans.find((p) => p.tier === undefined);
 }
@@ -235,7 +251,7 @@ export function CraftingPlanBody({ plan, view }: { plan: CraftingPlan; view: Gui
  * Every other plan sits in the crafting view of its gear slot, so the page has one place per item.
  */
 export function CraftingSection({ view }: { view: GuideView }) {
-  const loose = view.guide.crafting.filter((p) => !shownWithGear(p, view));
+  const loose = craftingPlansOf(view).filter((p) => !shownWithGear(p, view));
   if (loose.length === 0) return null;
   return (
     <>

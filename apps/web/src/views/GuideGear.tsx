@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { ProgressionStage } from "@astrolabe/contracts/build";
 import { GearPaperDoll, type CellMarks } from "./GearPaperDoll";
-import { CraftingPlanBody, planOfSlot } from "./GuideCrafting";
+import { CraftingPlanBody, gearTitle, planOfSlot } from "./GuideCrafting";
 import { GEAR_LAYOUT } from "../guide/gear-layout";
 import { rarityOf, toItemView } from "../guide/gear-item";
 import { ItemTooltip, Panel, Tabs } from "@astrolabe/ui";
@@ -428,7 +428,7 @@ export function GearSection({
   if (tiers.length === 0) return null;
   if (!showsAppData(view)) {
     return (
-      <Panel title="Gear and crafting" kicker="By budget">
+      <Panel title={gearTitle()} kicker="By budget">
         <p role="status">
           Item names and modifier texts come from the current game data. Revalidate this guide to
           see its gear.
@@ -469,7 +469,7 @@ export function GearSection({
       </p>
     );
   return (
-    <Panel title="Gear and crafting" kicker="By budget" actions={note} className="gear-panel">
+    <Panel title={gearTitle()} kicker="By budget" actions={note} className="gear-panel">
       <div ref={gearRef} className="gear-tiers">
         <Tabs
           label="Budget tier"

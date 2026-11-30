@@ -3,10 +3,17 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { App } from "../App";
 import { guideIdOf, parseRoute } from "../shell/route";
 import { publishedGuide } from "../fixtures/guide-fixture";
+import { craftingDisplay } from "./GuideCrafting";
 
 const GUIDE_ID = publishedGuide.metadata.guideId;
 
+// The page hides crafting plans by default; most tests here exercise them, so they switch them on.
+beforeEach(() => {
+  craftingDisplay.shown = true;
+});
+
 afterEach(() => {
+  craftingDisplay.shown = false;
   cleanup();
   vi.unstubAllGlobals();
   window.location.hash = "";
@@ -1242,6 +1249,20 @@ describe("one stage picker for the whole guide", () => {
     expect(screen.getByText("Plan B")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Item" }));
     expect(screen.queryByText("Step 1")).toBeNull();
+  });
+
+  it("shows no crafting plan and no crafting entry while crafting advice is switched off", async () => {
+    craftingDisplay.shown = false;
+    const base = twoStageGuide();
+    expect(base.guide.crafting.length).toBeGreaterThan(0);
+    vi.stubGlobal("fetch", () => json(base));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    await screen.findByRole("heading", { name: "Gear" });
+    expect(screen.queryByRole("group", { name: "FixtureSlot view" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Crafting plan/ })).toBeNull();
+    expect(document.getElementById("guide-crafting")).toBeNull();
+    expect(screen.queryByText(/Gear and crafting/)).toBeNull();
   });
 
   it("keeps a crafting plan no gear slot shows in a section of its own", async () => {
