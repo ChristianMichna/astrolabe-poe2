@@ -44,9 +44,11 @@ function Slot({ entry, view }: { entry: GuideGearEntry; view: GuideView }) {
   const plan = view.guide.gear.tiers
     .find((t) => t.budgetTier === entry.budgetTier)
     ?.slots.find((s) => s.slot === entry.slot);
-  const craft = view.guide.crafting.find(
-    (p) => p.slot === entry.slot && (p.tier === undefined || p.tier === entry.budgetTier),
-  );
+  const slotPlans = view.guide.crafting.filter((p) => p.slot === entry.slot);
+  // The plan of the shown budget wins over one that names no budget.
+  const craft =
+    slotPlans.find((p) => p.tier === entry.budgetTier) ??
+    slotPlans.find((p) => p.tier === undefined);
   const dataRelease = view.catalogReleaseId;
   const notes = plan?.guide;
   return (

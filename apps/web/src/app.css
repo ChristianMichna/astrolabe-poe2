@@ -192,6 +192,7 @@ a.nav__link:hover {
 
 .footer a {
   color: var(--ef-color-verdigris);
+  text-decoration: underline;
 }
 
 .page {
@@ -1584,7 +1585,6 @@ code {
   margin-bottom: 0;
 }
 
-/* Source line under the passive tree (the node icons are Grinding Gear Games' artwork). */
 .revision-diff__stats {
   width: 100%;
   border-collapse: collapse;
