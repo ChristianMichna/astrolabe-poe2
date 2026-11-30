@@ -44,4 +44,22 @@ describe("power curve", () => {
     expect(stages[1]?.querySelector("circle")).toBeNull();
     expect(stages[1]?.querySelector(".power-curve__value")).toBeNull();
   });
+
+  it("draws the minions' damage instead of the player's own 0 for a minion build", () => {
+    const own = GUIDE_STATS.stats.find((s) => s.hideWhenReported !== undefined);
+    const minion = GUIDE_STATS.stats.find((s) => s.stat === own?.hideWhenReported);
+    if (own?.hideWhenReported === undefined || minion === undefined)
+      throw new Error("config has no stat that the minion stat hides");
+    const view = viewOf([10, 20]);
+    const results = Object.fromEntries(
+      Object.keys(view.results).map((id, i) => [
+        id,
+        { pobVersion: "v9.9.9", stats: { [own.stat]: 0, [minion.stat]: (i + 1) * 5000 } },
+      ]),
+    );
+    render(<PowerCurve view={{ ...view, results } as unknown as GuideView} />);
+    expect(screen.queryByText(own.label)).toBeNull();
+    expect(screen.getByText(minion.label)).toBeTruthy();
+    expect(screen.getAllByText("10K").length).toBeGreaterThan(0);
+  });
 });
