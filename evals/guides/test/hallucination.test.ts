@@ -21,7 +21,7 @@ import {
  */
 
 const { file, catalog } = loadEvalCatalog(new URL("../fixtures/catalog.json", import.meta.url));
-const GUIDES = ["boneshatter", "lightning-arrow", "skeletal-storm"] as const;
+const GUIDES = ["boneshatter", "lightning-arrow", "skeletal-storm", "ice-nova"] as const;
 const guideOf = (name: (typeof GUIDES)[number]): unknown =>
   (
     JSON.parse(

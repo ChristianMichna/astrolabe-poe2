@@ -1,6 +1,6 @@
 # Referenz-Builds
 
-Drei fertige Guides verschiedener Archetypen (Bogen, Nahkampf, Minions) auf Daten-Release
+Vier fertige Guides verschiedener Archetypen (Bogen, Nahkampf, Minions, Zauber) auf Daten-Release
 `poe2-0.5.5.10+r15`, mit den **gespeicherten PoB-Ergebnissen**, auf die ihre Zahlen verweisen. Sie
 dienen dazu, Text, Layout, Gear-Ansicht und Tree-Darstellung zu ändern und zu prüfen, ohne Server,
 Path of Building oder einen neuen Lauf. Nichts wird hier gerechnet: die Zahlen sind PoB-Messungen
@@ -10,14 +10,15 @@ von damals, mit PoB-Version und Calc-Profil im Ergebnis.
 |---|---|---|
 | `lightning-arrow` | Ranger, Lightning Arrow | Lauf mit Recherche (28.11.) |
 | `boneshatter` | Warrior, Boneshatter | Beispiel-Guide |
-| `skeletal-storm` | Witch, Skeletal Storm Mage | Minion-Build |
+| `skeletal-storm` | Lich, Skeletal Storm Mage | Minion-Build, Lauf mit Critic und Qualitätsprüfung (30.11.) |
+| `ice-nova` | Stormweaver, Ice Nova | Zauber-Build, Lauf mit Critic und Qualitätsprüfung (30.11.) |
 
 - `<name>.view.json`: die Antwort von `GET /api/guides/:id/view` (`GuideView`), also alles, was das
   Guide-Fenster braucht (Namen, Item-Karten, Ergebnisse).
 - `tree.json`: der Passive Tree des Release (`GET /api/tree`).
 - `manifest.json`: Name, Guide-ID, Release und PoB-Version je Build.
 
-Quellen: `boneshatter` aus `examples/guides/boneshatter.json`; `lightning-arrow` und `skeletal-storm` aus den im Projektordner gesicherten Views (`guides/56d6ec42-lightning-arrow-research.view.json`, `recordings/minion-r15-4218bd6e.view.json`), die der lokale Server beantwortet hat. Zum Neuerzeugen eigener Guides: Guide-Datei über „Save as guide file“ exportieren.
+Quellen: `boneshatter` aus `examples/guides/boneshatter.json`; `lightning-arrow` aus der im Projektordner gesicherten View (`guides/56d6ec42-lightning-arrow-research.view.json`); `skeletal-storm` und `ice-nova` aus den Guide-Dateien der Läufe vom 30.11. (`guides/r15-final/`). Der erste, dünne Skeletal-Storm-Guide liegt als `evals/guides/fixtures/thin-guide.view.json` beim Benchmark, der an ihm prüft, dass ein dünner Guide schlecht abschneidet. Zum Neuerzeugen eigener Guides: Guide-Datei über „Save as guide file“ exportieren.
 
 ## Nutzen
 
