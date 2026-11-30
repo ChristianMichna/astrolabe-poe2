@@ -351,12 +351,21 @@ export class GuideSweeper {
       const known =
         error instanceof ForgeError ? GuideRemeasureErrorCode.safeParse(error.code) : undefined;
       if (error instanceof ForgeError && known?.success) {
-        this.deps.logger.warn("a guide could not be re-measured", {
-          guideId,
-          code: known.data,
-          pobVersion: r.pobVersion,
-          error,
-        });
+        if (known.data === "calc_unavailable") {
+          // Catalog-only mode (the data release needs a newer PoB than the installer has) is a
+          // known state the app already shows; one line per guide, no stack.
+          this.deps.logger.info("a guide waits for a matching Path of Building to be re-measured", {
+            guideId,
+            pobVersion: r.pobVersion,
+          });
+        } else {
+          this.deps.logger.warn("a guide could not be re-measured", {
+            guideId,
+            code: known.data,
+            pobVersion: r.pobVersion,
+            error,
+          });
+        }
         return { kind: "error", code: known.data, message: error.message, ...attempt };
       }
       this.deps.logger.error("guide re-measurement failed", {
