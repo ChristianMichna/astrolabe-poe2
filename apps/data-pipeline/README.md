@@ -340,7 +340,8 @@ macht daraus den Shard `keyword` (`src/normalize/keywords.ts`, contracts 0.44.0)
 
 - Zeilen ohne Id, Begriff oder Erklärung fallen mit Befund weg.
 - Die Erklärung wird Klartext: Die Markierung des Spiels (`[Id|Form]`, `[Id]`) wird zur gezeigten
-  Form (`parseKeywordMarkup` aus den Verträgen).
+  Form (`parseKeywordMarkup` aus den Verträgen). Zeilenumbrüche trennen Absätze und bleiben als
+  `\n` erhalten, leere Zeilen und doppelte Leerzeichen fallen weg.
 - `forms` sind der Begriff und jede Form, mit der die Erklärungen und die Beschreibungen in
   `CurrencyItems` den Begriff markieren. PoBs Texte haben die Markierung verloren; über diese
   Formen findet der Server die Begriffe in den Karten wieder.

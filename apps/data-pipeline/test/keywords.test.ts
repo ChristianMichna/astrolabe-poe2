@@ -9,14 +9,18 @@ const keywordRows = [
     Term: "Glimmer",
     Definition: "A [Glimmer|Glimmered] foe takes [FixBurn|Fixture Burn].",
   },
-  { Id: "FixBurn", Term: "Fixture Burn", Definition: "Deals fixture damage over time." },
+  {
+    Id: "FixBurn",
+    Term: "Fixture Burn",
+    Definition: "Deals fixture  damage over time.\r\n\r\nLasts a fixture while.",
+  },
   { Id: "", Term: "", Definition: "" },
   { Id: "FixBurn", Term: "Fixture Burn Again", Definition: "A second row with the same id." },
   { Id: "Lonely", Term: "Lonely", Definition: "Mentions [Nowhere|nothing]." },
 ];
 
 describe("keywordEntities", () => {
-  it("reads keywords with plain definitions and the forms their marked texts use", async () => {
+  it("reads keywords with plain definitions, their paragraphs and the forms their marked texts use", async () => {
     const rows = tables();
     const dir = await write({
       ...rows,
@@ -30,7 +34,7 @@ describe("keywordEntities", () => {
       {
         id: "FixBurn",
         name: "Fixture Burn",
-        definition: "Deals fixture damage over time.",
+        definition: "Deals fixture damage over time.\nLasts a fixture while.",
         forms: ["Fixture Burn"],
       },
       {
