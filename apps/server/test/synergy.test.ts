@@ -690,39 +690,43 @@ describe("server start with synergies", () => {
   // Imports the whole server cold and starts it twice; on busy CI runners (Turborepo runs the
   // packages side by side) that took just over the default 5 s (main 468df04, #367 on Windows).
   const START_TWICE_MS = 30_000;
-  it("shows the index state in /api/health and starts without an index", async () => {
-    const { startServer } = await import("../src/start.js");
-    const { options } = await import("./start-options.js");
-    const base = options();
-    const withIndex = { ...base, catalogDir: writeSynergyRelease({ index: fixtureIndex() }) };
-    for (const [opts, expected] of [
-      [
-        { ...base, calc: "fake" as const },
-        {
-          status: "unavailable",
-          reason: "missing",
-          candidates: false,
-          notes: { status: "complete" },
-        },
-      ],
-      [
-        { ...withIndex, databasePath: dbPath(), calc: "fake" as const },
-        { status: "loaded", entities: 3, keys: 2, candidates: false },
-      ],
-    ] as const) {
-      const started = await startServer(opts);
-      try {
-        const response = await started.app.inject({
-          method: "GET",
-          url: "/api/health",
-          headers: { host: new URL(started.url).host },
-        });
-        expect(response.json<Record<string, unknown>>()["synergy"]).toMatchObject(expected);
-      } finally {
-        await started.app.close();
+  it(
+    "shows the index state in /api/health and starts without an index",
+    async () => {
+      const { startServer } = await import("../src/start.js");
+      const { options } = await import("./start-options.js");
+      const base = options();
+      const withIndex = { ...base, catalogDir: writeSynergyRelease({ index: fixtureIndex() }) };
+      for (const [opts, expected] of [
+        [
+          { ...base, calc: "fake" as const },
+          {
+            status: "unavailable",
+            reason: "missing",
+            candidates: false,
+            notes: { status: "complete" },
+          },
+        ],
+        [
+          { ...withIndex, databasePath: dbPath(), calc: "fake" as const },
+          { status: "loaded", entities: 3, keys: 2, candidates: false },
+        ],
+      ] as const) {
+        const started = await startServer(opts);
+        try {
+          const response = await started.app.inject({
+            method: "GET",
+            url: "/api/health",
+            headers: { host: new URL(started.url).host },
+          });
+          expect(response.json<Record<string, unknown>>()["synergy"]).toMatchObject(expected);
+        } finally {
+          await started.app.close();
+        }
       }
-    }
-  }, START_TWICE_MS);
+    },
+    START_TWICE_MS,
+  );
 });
 
 describe("candidate generation from packages/synergy", () => {
