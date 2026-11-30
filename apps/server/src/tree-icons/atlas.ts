@@ -1,26 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
-import { zstdDecompress } from "node:zlib";
-import { promisify } from "node:util";
 import { z } from "zod";
-import { decodeBc1 } from "./bc1.js";
-import { decodeBc7 } from "./bc7.js";
+import { decodeLevel, readSheet, type DdsSheet, type SheetLimits } from "./dds.js";
 import { encodePng } from "./png.js";
-
-const zstd = promisify(zstdDecompress);
 
 /** Edge of one atlas cell; the sources are 64 to 224 pixels, so notables stay sharp when zoomed in. */
 const CELL = 96;
-/** DDS magic and header (128 bytes), then the DX10 header (20 bytes) of texture arrays. */
-const DDS_DATA_OFFSET = 148;
-/** DXGI formats of the sheets (UNORM and UNORM_SRGB) and the bytes of one 4x4 block. */
-const FORMATS: Readonly<Record<number, { name: "BC1" | "BC7"; blockBytes: number }>> = {
-  71: { name: "BC1", blockBytes: 8 },
-  72: { name: "BC1", blockBytes: 8 },
-  98: { name: "BC7", blockBytes: 16 },
-  99: { name: "BC7", blockBytes: 16 },
-};
 /** Texture sheets with the allocatable node icons; the `-disabled` variants are greyed copies. */
 const ICON_SHEET = /^skills_\d+_\d+_BC1\.dds\.zst$/;
 /** Sheets that may hold node frames (Path of Building keeps them with the group backgrounds). */
@@ -31,7 +17,7 @@ const FRAME_SHEET = /^group-background_\d+_\d+_BC[17]\.dds\.zst$/;
  */
 const ASCENDANCY_START_FRAME = "AscendancyMiddle";
 /** Bounds for what a sheet may claim; the real sheets are far inside them (64 to 224 px, 354 slices, 8 mips). */
-const LIMITS = {
+const LIMITS: SheetLimits = {
   maxDecompressedBytes: 64 * 1024 * 1024,
   maxEdge: 1024,
   maxMips: 16,
@@ -100,69 +86,9 @@ export async function findTreeDataDir(pobRoot: string): Promise<string> {
   return join(base, newest.name);
 }
 
-interface DecodedSheet {
-  width: number;
-  height: number;
-  slices: number;
-  sliceBytes: number;
-  format: "BC1" | "BC7";
-  data: Uint8Array;
-}
-
-function parseSheet(data: Uint8Array, sheetName: string): DecodedSheet {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  if (data.length < DDS_DATA_OFFSET || view.getUint32(0, true) !== 0x20534444) {
-    throw new Error(`${sheetName} is not a DDS texture`);
-  }
-  const height = view.getUint32(12, true);
-  const width = view.getUint32(16, true);
-  const mips = view.getUint32(28, true);
-  const fourCc = String.fromCharCode(...data.subarray(84, 88));
-  const format = fourCc === "DX10" ? FORMATS[view.getUint32(128, true)] : undefined;
-  if (format === undefined) {
-    throw new Error(`${sheetName} is not a BC1 or BC7 texture array`);
-  }
-  const slices = view.getUint32(140, true);
-  const within = (value: number, min: number, max: number) => value >= min && value <= max;
-  if (
-    !within(width, 4, LIMITS.maxEdge) ||
-    !within(height, 4, LIMITS.maxEdge) ||
-    !within(mips, 1, LIMITS.maxMips) ||
-    !within(slices, 1, LIMITS.maxSlices)
-  ) {
-    throw new Error(
-      `${sheetName} has an implausible header (${width}x${height}, ${mips} mips, ${slices} slices)`,
-    );
-  }
-  // Each slice holds all its mip levels; a level of a size that is not a multiple of 4 still
-  // takes whole blocks.
-  let sliceBytes = 0;
-  for (let level = 0; level < mips; level++) {
-    const blocksX = Math.ceil(Math.max(1, width >> level) / 4);
-    const blocksY = Math.ceil(Math.max(1, height >> level) / 4);
-    sliceBytes += blocksX * blocksY * format.blockBytes;
-  }
-  if (DDS_DATA_OFFSET + slices * sliceBytes > data.length) {
-    throw new Error(`${sheetName} is shorter than its header says`);
-  }
-  return { width, height, slices, sliceBytes, format: format.name, data };
-}
-
 /** RGBA pixels of the top mip level of one slice (1-based, as `ddsCoords` counts). */
-function decodeSlice(sheet: DecodedSheet, slice: number, sheetName: string, name: string) {
-  if (slice > sheet.slices) throw new Error(`${sheetName} has no slice ${slice} for ${name}`);
-  const offset = DDS_DATA_OFFSET + (slice - 1) * sheet.sliceBytes;
-  const decode = sheet.format === "BC1" ? decodeBc1 : decodeBc7;
-  return decode(sheet.data, offset, sheet.width, sheet.height);
-}
-
-async function readSheet(treeDir: string, sheetName: string): Promise<DecodedSheet> {
-  const compressed = await readFile(join(treeDir, sheetName));
-  return parseSheet(
-    await zstd(compressed, { maxOutputLength: LIMITS.maxDecompressedBytes }),
-    sheetName,
-  );
-}
+const decodeSlice = (sheet: DdsSheet, slice: number, sheetName: string, name: string) =>
+  decodeLevel(sheet, slice, 0, `${sheetName} (${name})`);
 
 /**
  * Scales RGBA pixels to a CELL x CELL cell. Each cell pixel averages a grid of bilinear samples
@@ -277,10 +203,10 @@ export async function buildIconAtlas(treeDir: string): Promise<BuiltIconAtlas> {
   );
   const cellOfIcon = new Map<string, number>();
   for (const sheetName of iconSheets) {
-    const sheet = await readSheet(treeDir, sheetName);
+    const sheet = await readSheet(treeDir, sheetName, LIMITS);
     for (const [icon, slice] of Object.entries(tree.ddsCoords[sheetName] ?? {})) {
       if (cellOfIcon.has(icon) || !wantedIcons.has(icon)) continue;
-      const rgba = decodeSlice(sheet, slice, sheetName, icon);
+      const { rgba } = decodeSlice(sheet, slice, sheetName, icon);
       cellOfIcon.set(icon, await addCell(toCell(rgba, sheet.width, sheet.height, true)));
     }
   }
@@ -299,9 +225,9 @@ export async function buildIconAtlas(treeDir: string): Promise<BuiltIconAtlas> {
       ([name]) => wantedFrames.has(name) && !cellOfFrame.has(name),
     );
     if (coords.length === 0) continue;
-    const sheet = await readSheet(treeDir, sheetName);
+    const sheet = await readSheet(treeDir, sheetName, LIMITS);
     for (const [name, slice] of coords) {
-      const rgba = decodeSlice(sheet, slice, sheetName, name);
+      const { rgba } = decodeSlice(sheet, slice, sheetName, name);
       cellOfFrame.set(name, await addCell(toCell(rgba, sheet.width, sheet.height, false)));
     }
   }

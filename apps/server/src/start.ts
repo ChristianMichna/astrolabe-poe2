@@ -1,4 +1,4 @@
-import { treeIconSource } from "./tree-icons/source.js";
+import { treeBackdropSource, treeIconSource } from "./tree-icons/source.js";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -449,7 +449,12 @@ async function startWithStores(
     ...(economy === undefined ? {} : { economy: economy.price }),
     ...(guideRevalidate === undefined ? {} : { guideRevalidate }),
     ...(sweeper === undefined ? {} : { guideSweep: sweeper }),
-    ...(options.pobRoot === undefined ? {} : { treeIcons: treeIconSource(options.pobRoot) }),
+    ...(options.pobRoot === undefined
+      ? {}
+      : {
+          treeIcons: treeIconSource(options.pobRoot),
+          treeBackdrop: treeBackdropSource(options.pobRoot),
+        }),
     synergy,
     findGuide: (id) => store.findGuide(id),
     findRunByGuide: (id) => store.findRunByGuideId(id),

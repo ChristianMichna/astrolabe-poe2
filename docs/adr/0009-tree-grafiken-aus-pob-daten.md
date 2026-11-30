@@ -65,6 +65,11 @@ bestätigt). Die Freigabe der Originalgrafiken vom 28.11.2026 gilt für alle Gra
   statt etwa 165 MB Grafikspeicher.
 - Ascendancy-Porträts liegen in einem 42-MB-Sheet; der Server liest daraus nur die Scheibe der
   gefragten Ascendancy (gestreamt) und hält das Ergebnis im Speicher.
-- Der Installer packt die zusätzlichen Sheets und Verbindungsbilder mit (zusammen etwa 58 MB).
-- Credit wird zu „passive tree art © Grinding Gear Games" (Symbole, Rahmen, Verbindungen,
-  Hintergründe), weiterhin einmal unter dem Baum und auf der Credits-Seite.
+- Der Installer packt die zusätzlichen Sheets und Verbindungsbilder mit, aber nur noch für die
+  neueste Baumversion: Der Server liest nur `TreeData/<neueste Version>`, ein afterPack-Schritt
+  (`apps/desktop/scripts/prune-tree-art.mjs`) entfernt die Grafiken der älteren Versionen wieder.
+  Zusammen mit Symbolen und Rahmen sind das etwa 62 MB (bei PoB v0.23.1); über alle Versionen wären
+  es etwa 245 MB. Der Installer-Job prüft beides.
+- Credit: Die Credits-Seite nennt die Tree-Grafiken („passive tree art": Symbole, Rahmen,
+  Verbindungen, Hintergründe) als Graphics © Grinding Gear Games, dazu der Hinweis „Game graphics
+  © Grinding Gear Games" in der Fußzeile jeder Seite; nicht unter jedem Baum.

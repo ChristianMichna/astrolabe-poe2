@@ -2,14 +2,37 @@
 // owns the controls and overlays, this class owns the canvas, the camera and
 // hit testing. Colours come from the --ef-tree-* design tokens. With the icon sheet the nodes
 // carry the original icons and frames from Path of Building's tree data, sized and dimmed the way
-// Path of Building draws them; without it they are Astrolabe's own shapes.
+// Path of Building draws them; without it they are Astrolabe's own shapes. With the backdrop the
+// connections, the tree's centre, the effect pictures under nodes and the background are Path of
+// Building's too; without it the connections are drawn lines on an engraved instrument.
 // The desktop app forbids 'unsafe-eval' in its CSP; this module replaces the
 // shader code generation that needs it, so the policy stays strict.
 import "pixi.js/unsafe-eval";
-import { Application, Container, Graphics, Rectangle, Sprite, Texture, ImageSource } from "pixi.js";
+import {
+  Application,
+  Container,
+  Graphics,
+  ImageSource,
+  Mesh,
+  MeshGeometry,
+  Rectangle,
+  Sprite,
+  Texture,
+  TilingSprite,
+} from "pixi.js";
 import type { PassiveTreeView, TreeEdgeView, TreeNodeShape, TreeNodeView } from "./tree-model";
 import { implicitStarts, splitEdges } from "./tree-edges";
 import { artLook, artSizeOf, litNodes, type ArtSize } from "./tree-art";
+import {
+  addConnection,
+  connectorLook,
+  effectAlpha,
+  EFFECT_SIZE,
+  litRingRotation,
+  StripBuilder,
+  TILE_SCREEN_PX,
+  type ConnectorState,
+} from "./tree-backdrop";
 
 export interface TreeHighlight {
   readonly allocated: ReadonlySet<string>;
@@ -54,8 +77,61 @@ export interface TreeIconSheet {
   readonly frames?: Readonly<Record<string, number>>;
 }
 
+/** A rectangle of the backdrop picture in pixels. */
+export interface TreeBackdropRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** One connector picture with its repeat length and drawn thickness in tree units. */
+export interface TreeConnectorPicture {
+  readonly image: ImageBitmap | HTMLImageElement | HTMLCanvasElement;
+  readonly length: number;
+  readonly width: number;
+}
+
+/**
+ * Path of Building's art behind and between the nodes (the server's backdrop): the window loads
+ * the pictures, the renderer places them. Sizes in tree units are half extents.
+ */
+export interface TreeBackdropArt {
+  /** The backdrop picture with the rings and effects (see the rectangles). */
+  readonly image: ImageBitmap | HTMLImageElement | HTMLCanvasElement;
+  /** The background pattern, repeated in screen space; a picture of its own. */
+  readonly tile: ImageBitmap | HTMLImageElement | HTMLCanvasElement;
+  /** The tree's centre with its rings; given for the main tree only. */
+  readonly centre?: {
+    readonly x: number;
+    readonly y: number;
+    readonly ring: TreeBackdropRect;
+    readonly ringSize: number;
+    readonly litRing: TreeBackdropRect;
+    readonly litRingSize: number;
+  };
+  /** The ascendancy portrait: in the tree's centre, or in the ascendancy's own place. */
+  readonly portrait?: {
+    readonly image: ImageBitmap | HTMLImageElement | HTMLCanvasElement;
+    readonly x: number;
+    readonly y: number;
+    readonly size: number;
+  };
+  readonly effects: readonly TreeBackdropRect[];
+  /** Node id to its index in `effects`. */
+  readonly nodeEffects: Readonly<Record<string, number>>;
+  readonly connectors: Readonly<
+    Record<string, Readonly<Record<ConnectorState, TreeConnectorPicture>>>
+  >;
+  readonly defaultConnector: string;
+  readonly ascendancyConnector: string;
+  readonly nodeConnectors: Readonly<Record<string, string>>;
+}
+
 export interface TreeRendererOptions {
   readonly view: PassiveTreeView;
+  /** Connections, centre, effects and background as Path of Building draws them. */
+  readonly backdrop?: TreeBackdropArt;
   /** Icons and frames of the nodes; without them the plain shapes show. */
   readonly iconSheet?: TreeIconSheet;
   /** Draw the engraved bezel ring around the whole tree. */
@@ -109,6 +185,12 @@ interface NodeArt {
 }
 
 const EDGE_WIDTH = { allocated: 11, allocatedMinPx: 2.2, glow: 3.4 };
+/** Thinnest connector in screen pixels per state, so connections stay visible zoomed out. */
+const CONNECTOR_MIN_PX: Readonly<Record<ConnectorState, number>> = {
+  normal: 1.2,
+  intermediate: 2.4,
+  active: 2.4,
+};
 const ZOOM = { min: 0.012, max: 1.6, step: 1.25, wheel: 0.0016 };
 const HIT_PX = 9;
 const GRID = 400;
@@ -162,6 +244,15 @@ function polygon(cx: number, cy: number, r: number, points: number, inner: numbe
 export class TreeRenderer {
   private readonly app: Application;
   private readonly world = new Container();
+  private tile: TilingSprite | undefined;
+  private readonly backdropLayer = new Container();
+  private readonly effectLayer = new Container();
+  private readonly connectorLayer = new Container();
+  private litRing: Sprite | undefined;
+  private readonly effects = new Map<string, Sprite>();
+  private readonly connectorTextures = new Map<string, Texture>();
+  private readonly backdropTextures: Texture[] = [];
+  private readonly backdropSources: ImageSource[] = [];
   private readonly engraving = new Graphics();
   private readonly baseEdges = new Graphics();
   private readonly activeEdges = new Graphics();
@@ -199,7 +290,10 @@ export class TreeRenderer {
     this.app = app;
     this.palette = readPalette(host);
     this.world.addChild(
+      this.backdropLayer,
+      this.effectLayer,
       this.engraving,
+      this.connectorLayer,
       this.baseEdges,
       this.activeEdges,
       this.nodes,
@@ -209,6 +303,7 @@ export class TreeRenderer {
       this.focusLayer,
     );
     app.stage.addChild(this.world);
+    this.buildBackdrop();
     this.buildIcons();
     for (const n of options.view.nodes.values()) {
       if (n.shape === "decoration") continue;
@@ -222,7 +317,10 @@ export class TreeRenderer {
     this.resizeObserver = new ResizeObserver(() => {
       if (this.destroyed) return;
       const { clientWidth, clientHeight } = this.host;
-      if (clientWidth > 0 && clientHeight > 0) this.app.renderer.resize(clientWidth, clientHeight);
+      if (clientWidth > 0 && clientHeight > 0) {
+        this.app.renderer.resize(clientWidth, clientHeight);
+        this.tile?.setSize(clientWidth, clientHeight);
+      }
       this.queueRedraw();
     });
     this.resizeObserver.observe(host);
@@ -255,6 +353,86 @@ export class TreeRenderer {
         cleanup = ` (cleanup failed too: ${destroyError instanceof Error ? destroyError.message : String(destroyError)})`;
       }
       throw new Error(`Tree renderer could not start${cleanup}`, { cause });
+    }
+  }
+
+  /**
+   * Background tile, centre, portrait and effect sprites, and one repeating texture per connector
+   * picture. The pictures stay open: the window owns them.
+   */
+  private buildBackdrop(): void {
+    const art = this.options.backdrop;
+    if (art === undefined) return;
+    const source = (resource: TreeBackdropArt["image"], repeat = false): ImageSource => {
+      const made = new ImageSource({
+        resource,
+        autoGenerateMipmaps: true,
+        scaleMode: "linear",
+        ...(repeat ? { addressMode: "repeat" as const } : {}),
+      });
+      this.backdropSources.push(made);
+      return made;
+    };
+    const texture = (from: ImageSource, rect?: TreeBackdropRect): Texture => {
+      const made = new Texture({
+        source: from,
+        ...(rect === undefined
+          ? {}
+          : { frame: new Rectangle(rect.x, rect.y, rect.width, rect.height) }),
+      });
+      this.backdropTextures.push(made);
+      return made;
+    };
+    const placed = (from: Texture, x: number, y: number, size: number): Sprite => {
+      const made = new Sprite(from);
+      made.anchor.set(0.5);
+      made.position.set(x, y);
+      made.setSize(2 * size);
+      return made;
+    };
+
+    const tileTexture = texture(source(art.tile, true));
+    this.tile = new TilingSprite({
+      texture: tileTexture,
+      width: Math.max(1, this.host.clientWidth),
+      height: Math.max(1, this.host.clientHeight),
+      tileScale: {
+        x: TILE_SCREEN_PX / tileTexture.width,
+        y: TILE_SCREEN_PX / tileTexture.height,
+      },
+    });
+    this.app.stage.addChildAt(this.tile, 0);
+
+    const sheet = source(art.image);
+    if (art.portrait !== undefined) {
+      const { image, x, y, size } = art.portrait;
+      this.backdropLayer.addChild(placed(texture(source(image)), x, y, size));
+    }
+    if (art.centre !== undefined) {
+      const c = art.centre;
+      this.litRing = placed(texture(sheet, c.litRing), c.x, c.y, c.litRingSize);
+      this.litRing.visible = false; // until a class start is lit (drawActive)
+      this.backdropLayer.addChild(
+        this.litRing,
+        placed(texture(sheet, c.ring), c.x, c.y, c.ringSize),
+      );
+    }
+    const effectTextures = art.effects.map((rect) => texture(sheet, rect));
+    for (const n of this.options.view.nodes.values()) {
+      const index = Object.hasOwn(art.nodeEffects, n.id) ? art.nodeEffects[n.id] : undefined;
+      const effect = index === undefined ? undefined : effectTextures[index];
+      if (effect === undefined) continue;
+      const sprite = placed(effect, n.x, n.y, EFFECT_SIZE);
+      this.effectLayer.addChild(sprite);
+      this.effects.set(n.id, sprite);
+    }
+    for (const [look, pictures] of Object.entries(art.connectors)) {
+      for (const state of ["normal", "intermediate", "active"] as const) {
+        this.connectorTextures.set(
+          `${look}/${state}`,
+          texture(source(pictures[state].image, true)),
+        );
+      }
     }
   }
 
@@ -382,6 +560,8 @@ export class TreeRenderer {
     // stays open: the window owns it and other canvases may still draw from it.
     for (const texture of this.iconTextures) texture.destroy(false);
     this.iconSource?.unload();
+    for (const texture of this.backdropTextures) texture.destroy(false);
+    for (const source of this.backdropSources) source.unload();
   }
 
   getCamera(): TreeCamera {
@@ -627,13 +807,15 @@ export class TreeRenderer {
     this.drawnScale = this.camera.scale;
 
     const eng = this.engraving.clear();
+    // With Path of Building's backdrop the engraving gives way to its art, as there.
+    const engraved = this.options.backdrop === undefined;
     // engraved orbit rings of each group: the instrument's graduations
-    for (const g of view.groups) {
+    for (const g of engraved ? view.groups : []) {
       for (const r of g.radii) if (r > 0) eng.circle(g.cx, g.cy, r);
     }
     eng.stroke({ width: 1, color: c.engraving, pixelLine: true });
     for (const n of view.nodes.values()) {
-      if (n.shape !== "decoration") continue;
+      if (n.shape !== "decoration" || !engraved) continue;
       // decoration nodes become an engraved rosette at their position
       const r = NODE_SIZE.decoration.r;
       eng.circle(n.x, n.y, r);
@@ -647,8 +829,10 @@ export class TreeRenderer {
     if (this.options.bezel !== false) this.drawBezel(eng);
 
     const edges = this.baseEdges.clear();
-    for (const e of view.edges) if (!e.classStart) this.path(edges, e);
-    edges.stroke({ width: Math.max(4, this.px(1)), color: c.edge, alpha: 0.95 });
+    if (engraved) {
+      for (const e of view.edges) if (!e.classStart) this.path(edges, e);
+      edges.stroke({ width: Math.max(4, this.px(1)), color: c.edge, alpha: 0.95 });
+    }
 
     this.drawNodes();
   }
@@ -756,14 +940,19 @@ export class TreeRenderer {
 
     const width = Math.max(EDGE_WIDTH.allocated, this.px(EDGE_WIDTH.allocatedMinPx));
     const { kept, fresh, refunded } = splitEdges(view, h);
-    for (const edge of fresh) this.path(e, edge);
-    e.stroke({ width: width * EDGE_WIDTH.glow, color: c.added, alpha: 0.16 });
-    for (const edge of kept) this.path(e, edge);
-    e.stroke({ width, color: c.allocated, alpha: 0.9 });
-    for (const edge of fresh) this.path(e, edge);
-    e.stroke({ width, color: c.added });
-    for (const edge of refunded) this.path(e, edge);
-    e.stroke({ width: width * 0.7, color: c.respec, alpha: 0.75 });
+    if (this.options.backdrop !== undefined) {
+      this.drawConnectors(kept, fresh, refunded);
+      this.drawBackdropState();
+    } else {
+      for (const edge of fresh) this.path(e, edge);
+      e.stroke({ width: width * EDGE_WIDTH.glow, color: c.added, alpha: 0.16 });
+      for (const edge of kept) this.path(e, edge);
+      e.stroke({ width, color: c.allocated, alpha: 0.9 });
+      for (const edge of fresh) this.path(e, edge);
+      e.stroke({ width, color: c.added });
+      for (const edge of refunded) this.path(e, edge);
+      e.stroke({ width: width * 0.7, color: c.respec, alpha: 0.75 });
+    }
 
     const nodes = (ids: Iterable<string>) =>
       [...ids].map((id) => view.nodes.get(id)).filter((n): n is TreeNodeView => !!n);
@@ -811,6 +1000,74 @@ export class TreeRenderer {
 
     for (const n of nodes(h.matches)) o.circle(n.x, n.y, this.radius(n) + this.px(6));
     o.stroke({ width: Math.max(8, this.px(1.5)), color: c.search });
+  }
+
+  /**
+   * Connections as Path of Building draws them: the picture of their look in the state of the
+   * connection (both ends allocated: active; new in this stage: intermediate, PoB's look for a path
+   * being allocated; else normal). Refunded connections take the intermediate picture tinted in
+   * the respec colour, as PoB tints connections it compares. One mesh per look and state.
+   */
+  private drawConnectors(
+    kept: readonly TreeEdgeView[],
+    fresh: readonly TreeEdgeView[],
+    refunded: readonly TreeEdgeView[],
+  ): void {
+    const art = this.options.backdrop;
+    if (art === undefined) return;
+    const { view } = this.options;
+    for (const child of this.connectorLayer.removeChildren()) child.destroy({ children: true });
+    const lit = new Set([...kept, ...fresh, ...refunded]);
+    const groups: { edges: readonly TreeEdgeView[]; state: ConnectorState; tint?: string }[] = [
+      { edges: view.edges.filter((e) => !e.classStart && !lit.has(e)), state: "normal" },
+      { edges: refunded, state: "intermediate", tint: this.palette.respec },
+      { edges: kept, state: "active" },
+      { edges: fresh, state: "intermediate" },
+    ];
+    for (const { edges, state, tint } of groups) {
+      const builders = new Map<string, StripBuilder>();
+      for (const edge of edges) {
+        const a = view.nodes.get(edge.a);
+        const b = view.nodes.get(edge.b);
+        if (a === undefined || b === undefined) continue;
+        let look = connectorLook(a, b, art);
+        if (!Object.hasOwn(art.connectors, look)) look = art.defaultConnector;
+        const picture = art.connectors[look]?.[state];
+        if (picture === undefined) continue;
+        let builder = builders.get(look);
+        if (builder === undefined) {
+          const half = Math.max(picture.width, this.px(CONNECTOR_MIN_PX[state])) / 2;
+          builder = new StripBuilder(half, picture.length);
+          builders.set(look, builder);
+        }
+        addConnection(builder, edge, view.nodes);
+      }
+      for (const [look, builder] of builders) {
+        const texture = this.connectorTextures.get(`${look}/${state}`);
+        if (texture === undefined || builder.empty) continue;
+        const geometry = new MeshGeometry(builder.build());
+        // a repeating texture cannot share a batch with others
+        geometry.batchMode = "no-batch";
+        const mesh = new Mesh({ geometry, texture });
+        if (tint !== undefined) mesh.tint = tint;
+        this.connectorLayer.addChild(mesh);
+      }
+    }
+  }
+
+  /** Effect pictures light up with their node; the lit ring points to the lit class start. */
+  private drawBackdropState(): void {
+    const { view } = this.options;
+    const lit = litNodes(view, this.highlight);
+    for (const [id, sprite] of this.effects) {
+      const n = view.nodes.get(id);
+      if (n !== undefined) sprite.alpha = effectAlpha(n, lit.has(id));
+    }
+    const centre = this.options.backdrop?.centre;
+    if (this.litRing === undefined || centre === undefined) return;
+    const start = [...view.nodes.values()].find((n) => n.shape === "classStart" && lit.has(n.id));
+    this.litRing.visible = start !== undefined;
+    if (start !== undefined) this.litRing.rotation = litRingRotation(centre, start);
   }
 
   private drawFocus(): void {

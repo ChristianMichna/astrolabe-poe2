@@ -1,6 +1,7 @@
-import { PassiveNode } from "@astrolabe/contracts/catalog";
-import type { TreeIconAtlas } from "@astrolabe/contracts/guide";
+import { Ascendancy, PassiveNode } from "@astrolabe/contracts/catalog";
+import type { TreeBackdrop, TreeIconAtlas } from "@astrolabe/contracts/guide";
 import type { PobIconIndex } from "./atlas.js";
+import type { BuiltBackdrop } from "./backdrop.js";
 import type { CatalogPort } from "../ports/catalog.js";
 
 /**
@@ -25,4 +26,65 @@ export function withCatalogIds(index: PobIconIndex, catalog: CatalogPort): TreeI
   }
   const { cell, columns, width, height, frameSets } = index;
   return { cell, columns, width, height, icons, missing, frameSets, frames };
+}
+
+/**
+ * PoB's ascendancy name per catalog ascendancy id: through a node of the ascendancy (the start
+ * node first) whose PoB node names it. An ascendancy no PoB node names is absent; nothing is
+ * matched by display name.
+ */
+export function pobAscendancyNames(
+  built: Pick<BuiltBackdrop, "ascendancyOfNode">,
+  catalog: CatalogPort,
+): Map<string, string> {
+  const pobIdOf = new Map<string, string>();
+  for (const entry of catalog.list("passiveNode")) {
+    const node = PassiveNode.safeParse(entry.entity);
+    if (node.success && node.data.pobNodeId !== undefined) {
+      pobIdOf.set(node.data.id, String(node.data.pobNodeId));
+    }
+  }
+  const names = new Map<string, string>();
+  for (const entry of catalog.list("ascendancy")) {
+    const ascendancy = Ascendancy.safeParse(entry.entity);
+    if (!ascendancy.success) continue;
+    const nodeIds = [
+      ...(ascendancy.data.startNodeId === undefined ? [] : [ascendancy.data.startNodeId]),
+      ...ascendancy.data.nodeIds,
+    ];
+    for (const id of nodeIds) {
+      const pobId = pobIdOf.get(id);
+      const name = pobId === undefined ? undefined : built.ascendancyOfNode[pobId];
+      if (name !== undefined) {
+        names.set(ascendancy.data.id, name);
+        break;
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * Re-keys the backdrop index from PoB's node ids and ascendancy names to catalog ids: node effects
+ * and node looks through `pobNodeId`, ascendancies as `pobAscendancyNames` matches them.
+ */
+export function withCatalogBackdrop(built: BuiltBackdrop, catalog: CatalogPort): TreeBackdrop {
+  const { index } = built;
+  const nodeEffects: Record<string, number> = {};
+  const nodeConnectors: Record<string, string> = {};
+  for (const entry of catalog.list("passiveNode")) {
+    const node = PassiveNode.safeParse(entry.entity);
+    if (!node.success || node.data.pobNodeId === undefined) continue;
+    const pobId = String(node.data.pobNodeId);
+    const effect = index.nodeEffects[pobId];
+    if (effect !== undefined) nodeEffects[node.data.id] = effect;
+    const look = index.nodeConnectors[pobId];
+    if (look !== undefined) nodeConnectors[node.data.id] = look;
+  }
+  const ascendancies: Record<string, { x: number; y: number; size: number }> = {};
+  for (const [id, name] of pobAscendancyNames(built, catalog)) {
+    const place = index.ascendancies[name];
+    if (place !== undefined) ascendancies[id] = place;
+  }
+  return { ...index, nodeEffects, nodeConnectors, ascendancies };
 }

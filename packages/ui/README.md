@@ -74,6 +74,15 @@ Textur. Ohne Atlas zeichnet der Renderer eigene Formen: Punkt (klein), Raute
 (Jewel-Sockel), Skalenring (Klassenstart); reine Bildknoten (`decoration`)
 sind immer eine gravierte Rosette.
 
+Mit dem Hintergrund des Servers (`backdrop`, `TreeBackdropArt`, ADR-0009) zeichnet der Renderer
+den Baum wie Path of Building: Hintergrundkachel (eine Wiederholung je 100 Bildschirmpixel),
+Klassenporträt in der Mitte mit Ring und leuchtendem Teil, der zum Start der Klasse zeigt,
+Effekt-Grafiken unter Notables (zugewiesen voll, sonst 15 %) und die Verbindungen als Original-
+Bilder je Aussehen und Zustand (`normal`, `intermediate` für neue und zurückgenommene Punkte,
+`active` für behaltene). Gerade Verbindungen sind ein Rechteck, Bögen derselbe Streifen entlang
+des Orbits gebogen (`tree/tree-backdrop.ts`, je ein Mesh pro Aussehen und Zustand). Mit Hintergrund
+entfallen die gravierten Orbit-Ringe, Rosetten und einfachen Linien; die Lünette bleibt.
+
 Der Renderer zeichnet auf Anforderung (ein Frame nach jeder Änderung von
 Kamera, Hervorhebung oder Fokus), nicht in einer Dauerschleife: der Tree ist
 groß, und ein laufender Ticker hielt Software-WebGL (CI, Rechner ohne GPU)

@@ -4,7 +4,7 @@ import { ProvenanceBadge } from "../components/Provenance";
 import type { ProvenanceView } from "../components/provenance-model";
 import type { TreeCamera, TreeHighlight } from "./renderer";
 import type { TreeCanvasHandle } from "./TreeCanvas";
-import type { TreeIconSheet } from "./renderer";
+import type { TreeBackdropArt, TreeIconSheet } from "./renderer";
 import { TreeCanvas } from "./TreeCanvas";
 import type { PassiveTreeView, TreeNodeShape, TreeNodeView } from "./tree-model";
 import type { TimelineState, TreeTimeline } from "./tree-timeline";
@@ -26,6 +26,11 @@ export interface PassiveTreeProps {
   readonly onStageChange?: (index: number) => void;
   /** Node pictures (see `TreeIconSheet`); the plain shapes show without them. */
   readonly iconSheet?: TreeIconSheet;
+  /**
+   * Path of Building's connections and background (see `TreeBackdropArt`), for the main tree and
+   * the ascendancy; drawn lines on the engraved instrument show without them.
+   */
+  readonly backdrop?: { readonly main: TreeBackdropArt; readonly ascendancy?: TreeBackdropArt };
   /** Where the tree data comes from (data release). */
   readonly provenance: ProvenanceView;
   /** Where the allocation comes from, e.g. a sample fixture or a guide revision. */
@@ -99,6 +104,7 @@ export function PassiveTree({
   provenance,
   allocationSource,
   iconSheet,
+  backdrop,
 }: PassiveTreeProps) {
   const canvasRef = useRef<TreeCanvasHandle>(null);
   const insetRef = useRef<TreeCanvasHandle>(null);
@@ -256,6 +262,7 @@ export function PassiveTree({
           ref={canvasRef}
           view={view}
           iconSheet={iconSheet}
+          backdrop={backdrop?.main}
           highlight={highlight}
           focus={hover && !hover.inset ? hover.id : undefined}
           initialFit={allocatedMain}
@@ -436,6 +443,7 @@ export function PassiveTree({
               ref={insetRef}
               view={ascendancy.view}
               iconSheet={iconSheet}
+              backdrop={backdrop?.ascendancy}
               highlight={insetHighlight}
               focus={hover?.inset ? hover.id : undefined}
               bezel={false}

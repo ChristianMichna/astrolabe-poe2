@@ -48,7 +48,13 @@ export type {
 
 export { PassiveTree } from "./tree/PassiveTree";
 export type { PassiveTreeProps } from "./tree/PassiveTree";
-export type { TreeFrameCells, TreeIconSheet } from "./tree/renderer";
+export type {
+  TreeBackdropArt,
+  TreeBackdropRect,
+  TreeConnectorPicture,
+  TreeFrameCells,
+  TreeIconSheet,
+} from "./tree/renderer";
 export { buildTreeView, arcBetween } from "./tree/tree-model";
 export type {
   PassiveTreeView,
