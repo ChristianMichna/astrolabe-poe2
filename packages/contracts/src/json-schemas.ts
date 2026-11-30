@@ -9,7 +9,7 @@ import { CandidateComparisonView } from "./build/candidate-view.js";
 import { PriorityConfig } from "./build/priorities.js";
 import { GuideDocument } from "./guide/document.js";
 import { GuideView } from "./guide/view.js";
-import { PassiveTreeData, TreeIconAtlas } from "./guide/tree.js";
+import { PassiveTreeData, TreeBackdrop, TreeIconAtlas } from "./guide/tree.js";
 import { GuideCommentRequest, GuideCommentsView } from "./guide/comments.js";
 import { GuideFile } from "./guide/file.js";
 import { GuideListView } from "./guide/list.js";
@@ -64,6 +64,7 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
   "guide/view": GuideView,
   "guide/tree": PassiveTreeData,
   "guide/tree-icons": TreeIconAtlas,
+  "guide/tree-backdrop": TreeBackdrop,
   "guide/file": GuideFile,
   "events/run-event": RunEvent,
   "events/run-telemetry": RunTelemetry,
