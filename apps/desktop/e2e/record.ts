@@ -54,6 +54,11 @@ async function load(): Promise<RunLike> {
 
 const recording = buildRecording(await load());
 writeFileSync(out, JSON.stringify(recording));
+if (recording.calcProfilesAssumed !== undefined) {
+  console.warn(
+    `warning: ${recording.calcProfilesAssumed.length} cited measurement(s) have no recorded profile and get the target's primary one: ${recording.calcProfilesAssumed.join(", ")}`,
+  );
+}
 console.log(
   `${recording.answers.length} answers and ${recording.interventions.length} player actions saved to ${out}`,
 );
