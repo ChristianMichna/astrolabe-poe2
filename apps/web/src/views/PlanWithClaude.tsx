@@ -6,6 +6,7 @@ import intake from "../config/intake-defaults.json";
 import { getDesktopBridge, type OpenClaudeResult } from "../desktop/bridge";
 import { useDesktopStatus } from "../desktop/useDesktopStatus";
 import { useRunEvents } from "../live/useRunEvents";
+import { useRunNotifications } from "../live/useRunNotifications";
 import { PageHeader } from "../shell/PageHeader";
 import { GuidePatchCheckPanel } from "./GuidePatchCheck";
 import { useMcpReach } from "../api/claude-status";
@@ -91,6 +92,7 @@ function Planner({
   const [runId, setRunId] = useState<string | undefined>(loadRunId);
   const [created, setCreated] = useState<CreatedRun | undefined>();
   const events = useRunEvents(calcEngine === "none" ? undefined : runId);
+  useRunNotifications(events.run);
   const mcp = useMcpReach(
     runId !== undefined && calcEngine !== "none" && events.run.phase === "created",
   );

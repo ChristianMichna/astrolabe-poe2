@@ -17,6 +17,8 @@ const config: DesktopConfig = {
     allowedSchemes: ["claude:"],
     startSentence: "Start session {code} now.",
   },
+  diagnostics: { logFileName: "astrolabe.log", maxLogKilobytes: 1, reportLogKilobytes: 1 },
+  notifications: { enabled: true },
   economy: { enabled: true },
   citations: { allowedHosts: ["example.test"] },
   update: { enabled: true, firstCheckDelaySeconds: 1, checkIntervalHours: 1 },
@@ -129,6 +131,38 @@ describe("ipc handlers", () => {
     expect(result.claudeDesktopOpened).toBe(false);
     expect(result.notOpenedReason).toContain("nope");
     expect(d.clipboard).toHaveLength(1);
+  });
+
+  describe("notify", () => {
+    it("shows a fixed text while the window is in the background", () => {
+      const shown: string[][] = [];
+      const handlers = createHandlers(
+        deps({ windowFocused: () => false, showNotification: (t, b) => shown.push([t, b]) }),
+      );
+      handlers.notify("run-question");
+      expect(shown).toEqual([["Astrolabe", "Claude has a question for you."]]);
+    });
+
+    it("stays silent when the window is in front or notifications are off", () => {
+      const shown: string[][] = [];
+      const show = (t: string, b: string) => shown.push([t, b]);
+      createHandlers(deps({ windowFocused: () => true, showNotification: show })).notify(
+        "run-finished",
+      );
+      createHandlers(
+        deps({
+          config: { ...config, notifications: { enabled: false } },
+          windowFocused: () => false,
+          showNotification: show,
+        }),
+      ).notify("run-finished");
+      expect(shown).toEqual([]);
+    });
+
+    it("rejects a kind it does not know instead of showing page-made text", () => {
+      const handlers = createHandlers(deps({ showNotification: () => undefined }));
+      expect(() => handlers.notify("Your bank is calling")).toThrow();
+    });
   });
 
   it("fails loudly when the server refuses the code", async () => {

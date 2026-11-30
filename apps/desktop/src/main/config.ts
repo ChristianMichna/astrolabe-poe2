@@ -33,6 +33,19 @@ export const DesktopConfig = z.object({
     firstCheckDelaySeconds: z.int().nonnegative(),
     checkIntervalHours: z.number().positive().max(MAX_INTERVAL_HOURS),
   }),
+  /** Log file in the user data folder and the text "Copy diagnostics" puts on the clipboard. */
+  diagnostics: z
+    .object({
+      $comment: z.string().optional(),
+      logFileName: z.string().regex(/^[A-Za-z0-9_-]+\.log$/),
+      /** The file moves to `<name>.1.log` past this size, so at most twice this stays on disk. */
+      maxLogKilobytes: z.int().positive(),
+      /** How much of the end of the log goes into the diagnostics text. */
+      reportLogKilobytes: z.int().positive(),
+    })
+    .strict(),
+  /** Windows notifications for a finished run or a question, shown while the window is in the background. */
+  notifications: z.object({ $comment: z.string().optional(), enabled: z.boolean() }).strict(),
   /** Market prices from poe.ninja for crafting costs and start costs (F-14). */
   economy: z.object({ enabled: z.boolean() }),
   /** Links in guide text (research citations, ADR-0006) open in the browser only for these hosts. */

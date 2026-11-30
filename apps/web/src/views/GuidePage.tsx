@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Callout, GuideNotes, Panel, Tabs } from "@astrolabe/ui";
 import type { ProgressionStage, RichText } from "@astrolabe/contracts/build";
 import {
@@ -13,6 +13,8 @@ import { useLoaded } from "../api/use-loaded";
 import { GearSection } from "./GuideGear";
 import { StageBar } from "./StageBar";
 import { GuideNav, type NavSection } from "./GuideNav";
+import { GuideSearch } from "./GuideSearch";
+import { stageSearchText } from "../guide/stage-search";
 import { PowerCurve } from "./PowerCurve";
 import { TreeSection } from "./GuideTree";
 import { StageNumbers } from "./StageNumbers";
@@ -300,6 +302,13 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
   const [stageKey, setStageKey] = useState(sortedStages[0]?.key ?? "");
   // One stage choice drives everything that depends on the stage: stage text, tree, gear budget.
   const currentStage = sortedStages.find((s) => s.key === stageKey);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const searchable = useMemo(
+    () => sortedStages.map((s) => ({ key: s.key, label: s.label, text: stageSearchText(s, view) })),
+    // the stages come from the view; sorting makes a new array on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view],
+  );
   const stageTier = budgetTierOf(currentStage, view);
   const nav: NavSection[] = [
     { id: "guide-summary", label: "Overview" },
@@ -327,7 +336,13 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
           ...releaseVersions(guide.metadata.dataReleaseId),
         ]}
       />
-      <div className="guide-main">
+      <GuideSearch
+        rootRef={mainRef}
+        stages={searchable}
+        stageKey={stageKey}
+        onPickStage={setStageKey}
+      />
+      <div className="guide-main" ref={mainRef}>
         <StageBar stages={sortedStages} value={stageKey} onChange={setStageKey} />
         <PageHeader
           kicker="Build guide"

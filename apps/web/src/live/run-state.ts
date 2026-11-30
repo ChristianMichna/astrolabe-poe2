@@ -5,6 +5,8 @@ type JobState = Extract<RunEvent, { type: "job.state" }>["state"];
 /** What the status strip shows about a run, derived from its event stream only. */
 export interface RunLive {
   readonly lastSeq: number;
+  /** Time of the newest event (ms since epoch); 0 before the first one. Tells a live change from a replay. */
+  readonly lastEventAt: number;
   readonly phase: "planning" | "waiting_user" | "paused" | "done" | "failed" | "created";
   readonly currentTask: { readonly task: string; readonly attempt: number } | undefined;
   readonly acceptedTasks: number;
@@ -28,6 +30,7 @@ export interface RunLive {
 
 export const EMPTY_RUN: RunLive = {
   lastSeq: -1,
+  lastEventAt: 0,
   phase: "created",
   currentTask: undefined,
   acceptedTasks: 0,
@@ -44,7 +47,7 @@ export const EMPTY_RUN: RunLive = {
 /** Folds one event into the state. Events at or below `lastSeq` are ignored (replays). */
 export function applyRunEvent(state: RunLive, event: RunEvent): RunLive {
   if (event.seq <= state.lastSeq) return state;
-  const next = { ...state, lastSeq: event.seq };
+  const next = { ...state, lastSeq: event.seq, lastEventAt: Date.parse(event.at) };
   switch (event.type) {
     case "run.phase":
       return {
@@ -95,4 +98,29 @@ export function applyRunEvent(state: RunLive, event: RunEvent): RunLive {
             : undefined,
       };
   }
+}
+
+/** What a notification is about (the same kinds the desktop bridge accepts). */
+export type RunNotice = "run-finished" | "run-question" | "run-failed";
+
+/**
+ * Which notification a change of the run calls for, if any. Only a change that just happened
+ * counts: when the page opens a run again the server replays its events, and a finished run must
+ * not announce itself a second time.
+ */
+export function noticeFor(
+  before: RunLive,
+  after: RunLive,
+  nowMs: number,
+  freshMs: number,
+): RunNotice | undefined {
+  if (after.lastSeq === before.lastSeq) return undefined;
+  if (nowMs - after.lastEventAt > freshMs) return undefined;
+  const waiting = (run: RunLive) => run.phase === "waiting_user" || run.question !== undefined;
+  if (waiting(after) && !waiting(before)) return "run-question";
+  if (after.phase !== before.phase) {
+    if (after.phase === "done") return "run-finished";
+    if (after.phase === "failed") return "run-failed";
+  }
+  return undefined;
 }

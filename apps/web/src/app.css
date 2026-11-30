@@ -2257,3 +2257,81 @@ code {
 .guide-entity--term {
   font-weight: inherit;
 }
+
+/* Find in guide (Ctrl+F): a small bar in the top right of the window, above the page. */
+.guide-search {
+  position: fixed;
+  top: calc(var(--app-bar) + var(--ef-space-3));
+  right: var(--ef-space-5);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-2);
+  width: min(32rem, calc(100vw - 2 * var(--ef-space-5)));
+  padding: var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: var(--ef-color-surface-2);
+  box-shadow: var(--ef-shadow-tooltip);
+}
+
+.guide-search__row {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-space-2);
+}
+
+.guide-search__input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--ef-space-2) var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  background: var(--ef-color-inset);
+  color: var(--ef-color-text-strong);
+  font: inherit;
+}
+
+.guide-search__input:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+  outline-offset: 1px;
+}
+
+.guide-search__count {
+  min-width: 5rem;
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+  text-align: right;
+}
+
+.guide-search__stages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-space-2);
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+}
+
+.guide-search__stage {
+  padding: var(--ef-space-1) var(--ef-space-2);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: transparent;
+  color: var(--ef-color-verdigris);
+  font: inherit;
+  cursor: pointer;
+}
+
+.guide-search__stage:hover,
+.guide-search__stage:focus-visible {
+  background: var(--ef-color-surface-3);
+  color: var(--ef-color-verdigris-bright);
+}
+
+::highlight(guide-find) {
+  background-color: color-mix(in srgb, var(--ef-color-warning) 35%, transparent);
+  color: var(--ef-color-text-strong);
+}
+
+::highlight(guide-find-current) {
+  background-color: var(--ef-color-warning);
+  color: var(--ef-color-ground);
+}
