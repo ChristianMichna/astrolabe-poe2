@@ -422,6 +422,23 @@ export const StageConfig = z
         /** File with the research settings, next to this config; the loader reads it into `research`. */
         researchFile: z.string().min(1).optional(),
         research: ResearchConfig.optional(),
+        /**
+         * Pressure scan before the writers (S9.pressure): which PoB stats show where a stage or gear
+         * tier is short of attributes, spirit, resistances or mana. The tight margin is a quality bar
+         * of the developers, not a game fact. Absent: no scan, the writers get no pressure points.
+         */
+        pressure: z
+          .object({
+            calcProfile: z.string().min(1),
+            attributes: z
+              .array(z.object({ have: z.string().min(1), need: z.string().min(1) }))
+              .min(1),
+            attributeTightMargin: z.number().nonnegative(),
+            spiritFree: z.string().min(1),
+            resistMissing: z.array(z.string().min(1)).min(1),
+            mana: z.object({ cost: z.string().min(1), regen: z.string().min(1) }).optional(),
+          })
+          .optional(),
         depth: z.object({
           introductionParagraphs: z.int().nonnegative(),
           interactions: z.int().nonnegative(),

@@ -188,6 +188,18 @@
     "rubricFile": "guide-rubric.json",
     "guideSpecFile": "guide-spec.json",
     "researchFile": "research.json",
+    "pressure": {
+      "calcProfile": "mapping",
+      "attributes": [
+        { "have": "Str", "need": "ReqStr" },
+        { "have": "Dex", "need": "ReqDex" },
+        { "have": "Int", "need": "ReqInt" }
+      ],
+      "attributeTightMargin": 10,
+      "spiritFree": "SpiritUnreserved",
+      "resistMissing": ["MissingFireResist", "MissingColdResist", "MissingLightningResist"],
+      "mana": { "cost": "ManaPerSecondCost", "regen": "ManaRegenRecovery" }
+    },
     "depth": {
       "introductionParagraphs": 3,
       "interactions": 3,

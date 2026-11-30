@@ -17,6 +17,7 @@ import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.
 import { S9_DETAIL } from "../prompts.js";
 import { partFindings } from "../quality/rubric.js";
 import { requestContext } from "./context.js";
+import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
 import { slotSlug } from "./s8-craft.js";
 import { citableCalcs, walkSection } from "./s9-guide.js";
 
@@ -167,6 +168,9 @@ export function detailTask(
             rationale: stage.rationale,
             calcs: stage.calcs,
           },
+          ...(config.s9?.pressure === undefined
+            ? {}
+            : { pressure: pressureContext(ctx.result(S9_PRESSURE_KEY), stage.key) }),
           previousStage:
             previous === undefined
               ? null
@@ -195,6 +199,9 @@ export function detailTask(
         context: json({
           ...base,
           tier: item.tier,
+          ...(config.s9?.pressure === undefined
+            ? {}
+            : { pressure: pressureContext(ctx.result(S9_PRESSURE_KEY), item.tier) }),
           slots: tier?.slots.map((s) => ({
             slot: s.slot,
             priority: s.priority,

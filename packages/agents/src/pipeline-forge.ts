@@ -56,6 +56,7 @@ import {
   validateStep,
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
+import { S9_PRESSURE_KEY, pressureJob } from "./stages/s9-pressure.js";
 import { judgedSections, qualityKey, qualityTask } from "./stages/s10-quality.js";
 import { S9_SECTIONS, sectionKey, sectionTask } from "./stages/s9-guide.js";
 import { S8_PLAN_KEY, craftPlanJob, craftSlotsOf, craftTask } from "./stages/s8-craft.js";
@@ -502,6 +503,11 @@ function planGuide(
         message: "The stored plans of S6 to S8 are unreadable. Redo the stage that wrote them.",
       },
     };
+  }
+  // Before the first writer: where the stages and gear tiers are short of what they need.
+  const pressure = config.s9?.pressure;
+  if (pressure !== undefined && ctx.result(S9_PRESSURE_KEY) === undefined) {
+    return pressureJob(pressure, { progression: progression.data, gear: gear.data });
   }
   if (open !== undefined) {
     const plans = {

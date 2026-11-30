@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import type { PipelineContext } from "../src/pipeline.js";
+import {
+  pressureContext,
+  pressureJob,
+  pressurePoints,
+  PressureReport,
+} from "../src/stages/s9-pressure.js";
+
+const cfg = {
+  calcProfile: "mapping",
+  attributes: [
+    { have: "Str", need: "ReqStr" },
+    { have: "Int", need: "ReqInt" },
+    { have: "Dex", need: "ReqDex" },
+  ],
+  attributeTightMargin: 5,
+  spiritFree: "SpiritUnreserved",
+  resistMissing: ["MissingFireResist", "MissingColdResist"],
+  mana: { cost: "ManaPerSecondCost", regen: "ManaRegenRecovery" },
+};
+const id = "calc-aaaa" as never;
+
+describe("pressure points", () => {
+  it("marks short and tight attributes and ignores those without a requirement", () => {
+    const points = pressurePoints(
+      id,
+      { Str: 10, ReqStr: 20, Int: 33, ReqInt: 30, Dex: 5, ReqDex: 0 },
+      cfg,
+    );
+    expect(points).toEqual([
+      { kind: "attribute", status: "short", calcId: id, have: "Str", need: "ReqStr" },
+      { kind: "attribute", status: "tight", calcId: id, have: "Int", need: "ReqInt" },
+    ]);
+  });
+
+  it("reports reserved spirit above the pool, missing resistances and mana that does not sustain", () => {
+    const points = pressurePoints(
+      id,
+      {
+        SpiritUnreserved: -10,
+        MissingFireResist: 12,
+        MissingColdResist: 0,
+        ManaPerSecondCost: 9,
+        ManaRegenRecovery: 4,
+      },
+      cfg,
+    );
+    expect(points.map((p) => [p.kind, p.have])).toEqual([
+      ["spirit", "SpiritUnreserved"],
+      ["resistance", "MissingFireResist"],
+      ["mana", "ManaRegenRecovery"],
+    ]);
+  });
+
+  it("skips stats PoB did not report instead of reading them as zero", () => {
+    expect(pressurePoints(id, {}, cfg)).toEqual([]);
+  });
+});
+
+describe("pressure job", () => {
+  const plans = {
+    progression: {
+      stages: [
+        { key: "act-1", calcs: { mapping: { status: "ok", calcId: "calc-1" } } },
+        {
+          key: "act-2",
+          calcs: { mapping: { status: "failed", error: { code: "x", message: "boom" } } },
+        },
+        { key: "act-3", calcs: {} },
+      ],
+    },
+    gear: {
+      tiers: [{ budgetTier: "start", calcs: { mapping: { status: "ok", calcId: "calc-9" } } }],
+    },
+  } as never;
+  const ctx = (results: Record<string, unknown>) =>
+    ({
+      calc: {
+        getResult: (calcId: string) =>
+          Promise.resolve(results[calcId] === undefined ? undefined : { stats: results[calcId] }),
+      },
+    }) as never as PipelineContext;
+
+  it("reads each stage and gear tier and names why an entry is not measured", async () => {
+    const step = pressureJob(cfg, plans);
+    if (step.kind !== "job") throw new Error("expected a job");
+    const out = PressureReport.parse(await step.run(ctx({ "calc-1": { Str: 1, ReqStr: 9 } })));
+    if (out.status !== "measured") throw new Error("expected measured");
+    expect(out.entries.map((e) => [e.key, e.points.length, e.unmeasured !== undefined])).toEqual([
+      ["act-1", 1, false],
+      ["act-2", 0, true],
+      ["act-3", 0, true],
+      ["start", 0, true],
+    ]);
+  });
+
+  it("hands a writer only its own entry and says so when there is no report", () => {
+    const report = {
+      status: "measured",
+      calcProfile: "mapping",
+      entries: [
+        { key: "act-1", scope: "stage", points: [] },
+        { key: "act-2", scope: "stage", points: [] },
+      ],
+    };
+    expect(pressureContext(report as never, "act-2")).toMatchObject({
+      entries: [{ key: "act-2" }],
+    });
+    expect(pressureContext(undefined)).toMatchObject({ status: "unavailable" });
+  });
+});
