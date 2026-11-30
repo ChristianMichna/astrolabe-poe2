@@ -377,7 +377,8 @@ ein vorhandener Tag oder ein vorhandenes Release wird nie überschrieben. Rohtab
 Game-Data gehören nicht ins Release (ADR-0005). Mit der Eingabe `previous-tag` (Tag des vorigen Daten-Releases) hängt der Lauf
 `diff.json` (`CatalogDiff`) an den Katalog und trägt `previousReleaseId` und `diffPath`
 im Manifest ein. Der Befehl dafür ist `catalog-diff <von> <nach>` (Katalog-Ordner,
-Shard-Hashes werden geprüft; gleiche Arten auf beiden Seiten sind Pflicht). Der Befehl
+Shard-Hashes werden geprüft; eine Art, die das neuere Release neu mitbringt, zählt
+komplett als neu, eine Art, die ihm fehlt, bricht den Lauf ab). Der Befehl
 `diff` vergleicht dagegen zwei Roh-Snapshots.
 
 ### Generalprobe (Day 0)

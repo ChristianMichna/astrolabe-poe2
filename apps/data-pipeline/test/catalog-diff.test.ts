@@ -68,13 +68,33 @@ describe("catalog diff", () => {
     await expect(diffCatalogs(a, b)).rejects.toThrow(/manifest hash/);
   });
 
-  it("fails when the catalogs have different kinds", async () => {
+  async function dropShard(dir: string, kind: string): Promise<void> {
+    const path = join(dir, "manifest.json");
+    const manifest = JSON.parse(await readFile(path, "utf8")) as { shards: { kind: string }[] };
+    manifest.shards = manifest.shards.filter((s) => s.kind !== kind);
+    await writeFile(path, JSON.stringify(manifest));
+  }
+
+  it("fails when the newer catalog lacks a kind", async () => {
     const a = await catalog("poe2-0.1+r1");
     const b = await catalog("poe2-0.1+r2");
-    const path = join(b, "manifest.json");
-    const manifest = JSON.parse(await readFile(path, "utf8")) as { shards: { kind: string }[] };
-    manifest.shards = manifest.shards.filter((s) => s.kind !== "craftingAction");
-    await writeFile(path, JSON.stringify(manifest));
-    await expect(diffCatalogs(a, b)).rejects.toThrow(/different kinds/);
+    await dropShard(b, "craftingAction");
+    await expect(diffCatalogs(a, b)).rejects.toThrow(/lacks kinds .*craftingAction/);
+  });
+
+  it("reads every entity of a kind the newer catalog adds as added", async () => {
+    const a = await catalog("poe2-0.1+r1");
+    const b = await catalog("poe2-0.1+r2");
+    await dropShard(a, "mod");
+    const added = JSON.parse(await readFile(join(b, "mod.json"), "utf8")) as {
+      entities: { id: string }[];
+    };
+    expect(added.entities.length).toBeGreaterThan(0);
+    const diff = await diffCatalogs(a, b);
+    expect(diff.kinds["mod"]).toEqual({
+      added: added.entities.map((e) => e.id).sort(),
+      removed: [],
+      changed: [],
+    });
   });
 });
