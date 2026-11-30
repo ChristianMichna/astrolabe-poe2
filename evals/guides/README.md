@@ -36,6 +36,12 @@ Je Guide wird geprüft:
   scheitert gegen das neue Release an genau den Stellen, und die Patch-Neuprüfung meldet dieselben
   Entitäten als `removed` an denselben Stellen.
 
+- **Abgelehnter Respec (`respecDeclined`):** Die Referenz-Guides haben keinen (`maxRespecs` 0), deshalb bekommt
+  eine Stufe des Bogen-Guides einen aus eigenen Knoten. Geprüft wird: G1 und die Patch-Neuprüfung kennen die
+  `refunds` an denselben Stellen, eine erfundene Id scheitert an genau den Stellen der Stufe (der Vertrag
+  verlangt, dass ein Refund in der Stufe belegt bleibt), und ein im Folge-Release entfernter Knoten wird von
+  beiden an denselben Stellen gemeldet.
+
 PoE1-Begriffe sind für G1 nichts Besonderes: eine ID, die das Release nicht hat. Echte PoE1-Namen
 stehen absichtlich nirgends (Regel „Kein Spielwissen aus dem Modellgedächtnis").
 
@@ -60,13 +66,13 @@ Entitäts-Segment im Guide steht, fällt nicht unter G1; das deckt der Critic (G
 
 ### Kennzahlen je Lauf
 
-| Kennzahl | Quelle |
-|---|---|
-| Gates bestanden, Fehler/Warnungen je Gate | `S10.report` des Laufs; ohne Bericht gilt der Lauf als nicht bestanden |
-| Halluzinationen im Ergebnis | Läufe mit G1-Fehlern |
-| Qualitätsanteil | erfüllte Prüfstellen der Rubrik-Regeln (heute neu gemessen am Entwurf) plus erfüllte Urteile `S10.quality-*`, **je Rubrik-Version**; verschiedene Versionen werden nie verglichen |
-| Laufzeit gesamt und je Stufe S0–S11 | Zeitstempel der Ergebnisse |
-| Rücksprünge, Aufgaben, Antworten von Claude | `returns`, `taskCounter`, Ergebnisse `by: claude` |
+| Kennzahl                                    | Quelle                                                                                                                                                                            |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gates bestanden, Fehler/Warnungen je Gate   | `S10.report` des Laufs; ohne Bericht gilt der Lauf als nicht bestanden                                                                                                            |
+| Halluzinationen im Ergebnis                 | Läufe mit G1-Fehlern                                                                                                                                                              |
+| Qualitätsanteil                             | erfüllte Prüfstellen der Rubrik-Regeln (heute neu gemessen am Entwurf) plus erfüllte Urteile `S10.quality-*`, **je Rubrik-Version**; verschiedene Versionen werden nie verglichen |
+| Laufzeit gesamt und je Stufe S0–S11         | Zeitstempel der Ergebnisse                                                                                                                                                        |
+| Rücksprünge, Aufgaben, Antworten von Claude | `returns`, `taskCounter`, Ergebnisse `by: claude`                                                                                                                                 |
 
 Ein Lauf wird einem Fall zugeordnet, wenn Haupt-Skill, Klasse und Profil (Modus, Budget, Vorlieben)
 passen; sonst steht er unter `unlisted`. Ein Lauf, der vor dem Bericht abbrach (noch ohne Klasse), wird über

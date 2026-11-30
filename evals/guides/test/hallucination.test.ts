@@ -171,3 +171,93 @@ describe("entities removed by a later data release", () => {
     ).toThrow(/not in/);
   });
 });
+
+describe("refunds of a declined respec", () => {
+  // The reference guides were made with maxRespecs 0, so none has a declined respec. This one gets
+  // one in a stage, built from that guide's own nodes, to check that G1 and the patch
+  // revalidation see the refunds at the same places (contracts 0.40.0).
+  const base = guideOf("lightning-arrow") as {
+    progression: { stages: Record<string, unknown>[] };
+  };
+  const STAGE = 1;
+  const stage = base.progression.stages[STAGE] as {
+    state: { tree: { allocated: { nodeId: string }[] } };
+    calcs: Record<string, { status: string; calcId?: string }>;
+  };
+  const refunds = stage.state.tree.allocated.slice(0, 2).map((n) => n.nodeId);
+  const guide = {
+    ...base,
+    progression: {
+      ...base.progression,
+      stages: base.progression.stages.map((s, i) =>
+        i === STAGE
+          ? {
+              ...s,
+              respecDeclined: {
+                reasons: ["gain_below_threshold"],
+                metric: "TotalDPS",
+                refunds,
+                alternative: { calcs: stage.calcs },
+                gain: { status: "uncalibrated", reason: "eval case" },
+              },
+            }
+          : s,
+      ),
+    },
+  };
+  const place = (n: number): string => `/progression/stages/${STAGE}/respecDeclined/refunds/${n}`;
+
+  it("has two refunds to test with", () => {
+    expect(refunds).toHaveLength(2);
+  });
+
+  it("is a refund site for G1 and for the patch revalidation, both at the same place", () => {
+    const g1 = refSites(guide)
+      .filter((s) => s.path.includes("/respecDeclined/"))
+      .map((s) => `${s.path} ${s.ref.kind} ${s.ref.id}`);
+    const revalidation = collectGuideRefs(guide as Parameters<typeof collectGuideRefs>[0])
+      .filter((r) => r.location.includes("/respecDeclined/"))
+      .map((r) => `${r.location} ${r.kind} ${r.id}`);
+    expect(g1.sort()).toEqual(refunds.map((id, n) => `${place(n)} passiveNode ${id}`));
+    expect(revalidation.sort()).toEqual(g1);
+  });
+
+  it("fails G1 for an invented refund, at its place and where the stage holds the node", async () => {
+    // The contract demands a refund to stay allocated in the stage, so the node is renamed in the
+    // whole stage, as a model that invented it would have to do.
+    const id = inventedId(catalog, "passiveNode", 0);
+    const old = refunds[1] ?? "";
+    const stagePrefix = `/progression/stages/${STAGE}/`;
+    const where = refSites(guide)
+      .filter(
+        (s) => s.path.startsWith(stagePrefix) && s.ref.kind === "passiveNode" && s.ref.id === old,
+      )
+      .map((s) => s.path);
+    expect(where).toContain(place(1));
+    const mutated = withIdsAt(
+      guide,
+      where.map((pointer) => ({ pointer, id })),
+    );
+    const errors = await g1Errors(mutated, catalog);
+    expect(errors.every((f) => f.code === "unknown_entity")).toBe(true);
+    expect(errors.map((f) => f.path).sort()).toEqual([...where].sort());
+  });
+
+  it("is reported by both when a later release removes a refunded node", async () => {
+    const removed: EntityRef[] = [{ kind: "passiveNode", id: refunds[0] ?? "" }];
+    const next = releaseWithout(file, removed);
+    const g1 = await gateG1(guide, next.catalog);
+    // The node may also stand elsewhere in the guide (the stage's tree): both must list the
+    // refund place among the same places.
+    const g1Places = g1.findings.map((f) => f.path).sort();
+    expect(g1Places).toContain(place(0));
+    const status = revalidateGuide({
+      guide: guide as unknown as Parameters<typeof revalidateGuide>[0]["guide"],
+      diffs: [next.diff],
+      facts: { from: file.release, to: next.release },
+      checkedAt: "2026-11-30T00:00:00Z",
+    });
+    const gone = status.findings.filter((f) => f.impact === "removed");
+    expect(gone.flatMap((f) => f.locations).sort()).toEqual(g1Places);
+  });
+});
