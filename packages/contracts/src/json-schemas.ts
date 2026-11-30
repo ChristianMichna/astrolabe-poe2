@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CatalogDiff, CatalogManifest, CatalogShard } from "./catalog/release.js";
 import { GamePatchNotice } from "./catalog/patch-notice.js";
 import { CalcResult } from "./calc/result.js";
+import { PobImportRequest, PobImportView } from "./calc/pob-import.js";
 import { CalcMethods } from "./calc/rpc.js";
 import { CalcTools } from "./calc/tools.js";
 import { BuildRequest } from "./build/request.js";
@@ -40,6 +41,8 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
   "catalog/game-patch-notice": GamePatchNotice,
   "catalog/mechanics": MechanicsIndex,
   "calc/result": CalcResult,
+  "calc/pob-import-request": PobImportRequest,
+  "calc/pob-import-view": PobImportView,
   ...Object.fromEntries(
     Object.entries(CalcMethods).flatMap(([name, m]) => [
       [`calc/methods/${name}.params`, m.params],
