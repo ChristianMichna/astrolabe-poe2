@@ -687,6 +687,9 @@ describe("synergy_lookup MCP tool", () => {
 });
 
 describe("server start with synergies", () => {
+  // Imports the whole server cold and starts it twice; on busy CI runners (Turborepo runs the
+  // packages side by side) that took just over the default 5 s (main 468df04, #367 on Windows).
+  const START_TWICE_MS = 30_000;
   it("shows the index state in /api/health and starts without an index", async () => {
     const { startServer } = await import("../src/start.js");
     const { options } = await import("./start-options.js");
@@ -719,7 +722,7 @@ describe("server start with synergies", () => {
         await started.app.close();
       }
     }
-  });
+  }, START_TWICE_MS);
 });
 
 describe("candidate generation from packages/synergy", () => {
