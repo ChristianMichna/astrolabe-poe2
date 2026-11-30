@@ -104,7 +104,10 @@ describe("diagnostics text", () => {
       logPath: "C:\\Users\\Friend\\AppData\\Roaming\\Astrolabe\\logs\\astrolabe.log",
       logTail: '{"level":"error","message":"server failed to start"}\n',
       homeDir: "C:\\Users\\Friend",
+      telemetry: "Run 0000 (done)\n  S5: 3 attempts",
     });
+    expect(text).toContain("Recent runs (local telemetry)");
+    expect(text).toContain("S5: 3 attempts");
     expect(text).toContain("App: 0.9.1");
     expect(text).toContain("win32 10.0.26100 x64");
     expect(text).toContain("port in use");

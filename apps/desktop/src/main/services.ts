@@ -8,6 +8,7 @@ import {
   defaultTokenFile,
   loadCatalogRelease,
   loadOrCreateAccessToken,
+  PoolTelemetrySink,
   startServer,
   type Logger,
 } from "@astrolabe/server";
@@ -23,6 +24,9 @@ export const Health = z
     message: "catalogOnlyReason belongs to the engine kind none, and only to it",
   });
 
+/** The report reads a few runs from the local database; it answers in well under a second. */
+const TELEMETRY_REPORT_TIMEOUT_MS = 10_000;
+
 export interface Services {
   readonly url: string;
   readonly token: string;
@@ -32,6 +36,8 @@ export interface Services {
   readonly dataReleaseId: string;
   /** Data releases the stored guides were built with (each once); unreadable guides are left out. */
   guideReleaseIds(): string[];
+  /** The newest runs' telemetry as plain text (for "Copy diagnostics"); rejects when the server does not answer. */
+  telemetryReport(): Promise<string>;
   stop(): Promise<void>;
 }
 
@@ -96,6 +102,7 @@ export async function chooseCalc(
   pob: PobLocation | undefined,
   catalogDir: string,
   logger: Logger,
+  poolTelemetry?: PoolTelemetrySink,
 ): Promise<StartCalc> {
   if (pob === undefined) return "fake";
   const wrapper = join(pob.pobHome, "PathOfBuilding-PoE2", "src", "HeadlessWrapper.lua");
@@ -120,6 +127,7 @@ export async function chooseCalc(
     },
     dataReleaseId,
     onEvent: (event) => {
+      if (event.type === "batch-timed") poolTelemetry?.record(event);
       const problem = "error" in event ? { error: event.error } : {};
       const level =
         event.type === "release-failed" ||
@@ -153,9 +161,11 @@ export async function startServices(options: StartServicesOptions): Promise<Serv
   const logger = options.logger ?? createStderrLogger("server");
   const tokenFile = defaultTokenFile();
   let started: Awaited<ReturnType<typeof startServer>>;
-  const calc = await chooseCalc(options.pob, options.catalogDir, logger);
+  const poolTelemetry = new PoolTelemetrySink(logger);
+  const calc = await chooseCalc(options.pob, options.catalogDir, logger, poolTelemetry);
   try {
     started = await startServer({
+      poolTelemetry,
       port: options.port,
       databasePath: options.databasePath,
       catalogDir: options.catalogDir,
@@ -220,6 +230,14 @@ export async function startServices(options: StartServicesOptions): Promise<Serv
       : { catalogOnlyReason: health.catalogOnlyReason }),
     dataReleaseId: health.dataReleaseId,
     guideReleaseIds: () => guideReleaseIdsOf(started.store),
+    telemetryReport: async () => {
+      const response = await fetch(`${started.url}/api/telemetry/report`, {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(TELEMETRY_REPORT_TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error(`The telemetry report answered HTTP ${response.status}`);
+      return response.text();
+    },
     stop: () => started.app.close(),
   };
 }

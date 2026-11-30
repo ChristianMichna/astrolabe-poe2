@@ -1,0 +1,386 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "wallMs": {
+      "type": "number",
+      "minimum": 0
+    },
+    "userMs": {
+      "type": "number",
+      "minimum": 0
+    },
+    "stages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "pattern": "^S(?:[0-9]|1[01])$"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "accepted": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "rejected": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "clientMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "checkMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "gapMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "abandonedMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "unmeasured": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "stage",
+          "attempts",
+          "accepted",
+          "rejected",
+          "clientMs",
+          "checkMs",
+          "gapMs",
+          "abandonedMs",
+          "unmeasured"
+        ]
+      }
+    },
+    "slowestTasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^S(?:[0-9]|1[01])(?:\\.[a-z][a-z0-9-]*)?$"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "rejected": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "clientMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "checkMs": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "task",
+          "attempts",
+          "rejected",
+          "clientMs",
+          "checkMs"
+        ]
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^S(?:[0-9]|1[01])(?:\\.[a-z][a-z0-9-]*)?$"
+          },
+          "gate": {
+            "type": "string",
+            "enum": [
+              "schema",
+              "G1",
+              "G2",
+              "G3",
+              "G4",
+              "G5",
+              "G6",
+              "G7",
+              "G8"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "count": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "task",
+          "gate",
+          "code",
+          "count"
+        ]
+      }
+    },
+    "gatesOmitted": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "jobKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "starts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "totalMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "resuming",
+              "finished",
+              "failed",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "jobKey",
+          "label",
+          "starts",
+          "totalMs",
+          "state"
+        ]
+      }
+    },
+    "calc": {
+      "type": "object",
+      "properties": {
+        "calls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "failedProfiles": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "byTask": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "task": {
+                "type": "string",
+                "minLength": 1
+              },
+              "calls": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "failedProfiles": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "task",
+              "calls",
+              "ms",
+              "failedProfiles"
+            ]
+          }
+        }
+      },
+      "required": [
+        "calls",
+        "ms",
+        "failedProfiles",
+        "byTask"
+      ]
+    },
+    "pool": {
+      "type": "object",
+      "properties": {
+        "batches": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "failedBatches": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "candidates": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "slowCandidates": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "wallMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "workerCpu": {
+          "type": "object",
+          "properties": {
+            "loadMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "patchMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "calcMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "restoreMs": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "loadMs",
+            "patchMs",
+            "calcMs",
+            "restoreMs"
+          ]
+        },
+        "overlappingRuns": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "batches",
+        "failedBatches",
+        "candidates",
+        "slowCandidates",
+        "wallMs",
+        "workerCpu",
+        "overlappingRuns"
+      ]
+    },
+    "traffic": {
+      "type": "object",
+      "properties": {
+        "toClaudeChars": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "fromClaudeChars": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "byStage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stage": {
+                "type": "string",
+                "pattern": "^S(?:[0-9]|1[01])$"
+              },
+              "toClaudeChars": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "fromClaudeChars": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "stage",
+              "toClaudeChars",
+              "fromClaudeChars"
+            ]
+          }
+        }
+      },
+      "required": [
+        "toClaudeChars",
+        "fromClaudeChars",
+        "byStage"
+      ]
+    }
+  },
+  "required": [
+    "runId",
+    "userMs",
+    "stages",
+    "slowestTasks",
+    "gates",
+    "gatesOmitted",
+    "jobs",
+    "calc",
+    "traffic"
+  ]
+}

@@ -67,6 +67,9 @@ weiterzuführen.
 | `GET`   | `/api/runs/:runId/candidates`    | `CandidateComparisonView`: Kandidaten (S2), Messungen (S3), Namen, Ergebnisse, gewählte Variante (S4); eine gespeicherte Auswahl eines nicht gelisteten Kandidaten steht als `selection:<key>` in `unresolved`; 404 unbekannt, 400 (`invalid_request`) bei beschädigtem S2/S3/S4-Ergebnis (nennt den Ergebnis-Schlüssel) oder nicht zusammenpassenden Ergebnissen (nennt die betroffenen Felder der Sicht) |
 | `GET`   | `/api/runs/:runId/events`        | SSE, `id` = `seq` des Laufs; `Last-Event-ID` spielt Verpasstes nach                                                                                  |
 | `GET`   | `/api/runs/:runId/timing`        | wohin die Zeit ging: Client-, Prüf-, Job-, Spieler-Wartezeit je Versuch und gesamt; ein fehlendes Feld heißt nicht gemessen |
+| `GET`   | `/api/runs/:runId/telemetry`     | `RunTelemetry`: Zeit je Stufe S0–S11, langsamste Aufgaben, Gate-Rückläufer je Aufgabe, Jobs, Rechen-Aufrufe, PoB-Pool, Verkehr mit Claude                    |
+| `GET`   | `/api/telemetry/runs`            | die jüngsten Läufe (`runId`, `phase`, Zeiten), neueste zuerst                                                                                         |
+| `GET`   | `/api/telemetry/report`          | die letzten Läufe als Klartext (für „Copy diagnostics")                                                                                              |
 
 Schutz:
 
@@ -82,6 +85,29 @@ Schutz:
   (die App zeigt den Befehl an).
 - Falsche Sitzungscodes: höchstens `attachFailuresPerMinute` je Minute.
 - Höchstens 16 offene Event-Streams, 1 MB je Anfrage.
+
+## Lokale Telemetrie
+
+Wohin die Zeit eines Guide-Laufs geht, wird **nur auf diesem Rechner** gemessen und in der
+App unter „Performance" (Seite „Plan with Claude") gezeigt; „Copy diagnostics" enthält die
+letzten drei Läufe als Text. Nichts verlässt den Rechner.
+
+- **Aus den Events** (`engine/run-timing.ts`, `engine/run-telemetry.ts`): Zeit je Stufe
+  (Claude-Antwort, Server-Prüfung, Server-Arbeit zwischen Aufgaben), Rückläufer je Aufgabe,
+  Gate und Code, Jobs (Dauer, Neustarts). Keine zusätzliche Buchführung.
+- **Als Stichproben** (SQLite-Tabelle `telemetry`, `telemetry.ts`): jeder Aufruf der
+  Rechen-Engine für einen Lauf (Dauer, Profile, fehlgeschlagene Profile, je Aufgabe oder Job),
+  Zeichen zwischen Server und Claude je Aufgabe, und die `batch-timed`-Batches des PoB-Pools
+  (`workerCpu` je Phase). Pool-Batches gehören keinem Lauf; sie werden dem Lauf zugerechnet,
+  wenn sie in einem seiner Job-Fenster endeten, und markiert, wenn andere Läufe gleichzeitig
+  arbeiteten (`overlappingRuns`). Pool-Batches älter als `POOL_SAMPLE_RETENTION_DAYS` (30)
+  werden beim Start gelöscht, Stichproben eines Laufs bleiben mit dem Lauf.
+- **Token sind nicht messbar**: das Modell läuft im Claude des Spielers und meldet nichts
+  zurück. Gezählt werden Zeichen (`traffic`), die zeigen, welche Aufgaben schwer sind.
+- Ein fehlendes Feld heißt nicht gemessen, nie `0`. Eine Stichprobe, die nicht gespeichert
+  werden kann, bricht den Lauf nicht ab, wird gezählt und einmal im Log gemeldet.
+- Der Pool meldet über `PoolTelemetrySink` (`startServer({ poolTelemetry })`); Aufrufer, die
+  den Pool selbst starten (`main.ts`, Desktop), leiten dessen `onEvent` mit `batch-timed` dorthin.
 
 ## Pipelines
 

@@ -34,6 +34,9 @@ import type { RunStore } from "../store/run-store.js";
 import { entityFindings, richTextFindings, schemaFindings } from "./checks.js";
 import { ForgeError } from "./errors.js";
 import type { Logger } from "../logger.js";
+import type { TelemetryRecorder } from "../telemetry.js";
+import { summarizeRunTelemetry } from "./run-telemetry.js";
+import type { RunTelemetry, RunTelemetryListItem } from "@astrolabe/contracts/events";
 import type { AnyTaskSpec, Pipeline, PipelineContext, PlanStep } from "./pipeline.js";
 import type { RunRecord } from "./run-record.js";
 import { newSessionCode } from "./session-code.js";
@@ -89,6 +92,8 @@ export interface ForgeEngineOptions {
   synergy?: SynergyPort;
   /** Reports background job failures that could not be stored in the run. */
   logger?: Logger;
+  /** Records measurements for the run telemetry; absent = nothing is recorded. */
+  telemetry?: TelemetryRecorder;
 }
 
 /** Mutable view of one run inside a single locked operation. */
@@ -444,6 +449,12 @@ export class ForgeEngine {
       const spec = this.specFor(tx, ctx);
 
       tx.emit({ type: "task.submitted", taskId: current.taskId });
+      this.options.telemetry?.traffic(
+        r.runId,
+        current.type,
+        "fromClaude",
+        JSON.stringify(input.payload).length,
+      );
       const { findings, value } = await this.check(spec, input.payload, ctx);
       const errors = findings.filter((f) => f.severity === "error");
       const maxAttempts = this.options.config.maxAttemptsPerTask;
@@ -656,7 +667,14 @@ export class ForgeEngine {
             r.current.feedback.push(entry.intervention);
             entry.delivered = true;
           }
-          return { kind: "task", task: this.taskOf(r, spec) };
+          const task = this.taskOf(r, spec);
+          this.options.telemetry?.traffic(
+            r.runId,
+            spec.type,
+            "toClaude",
+            JSON.stringify(task).length,
+          );
+          return { kind: "task", task };
         }
       }
     }
@@ -796,10 +814,65 @@ export class ForgeEngine {
     return this.buildContext(tx.record, reportingCalc);
   }
 
+  /** The calc port with every call timed for the run telemetry (measurement only, answers pass through). */
+  private timedCalc(r: RunRecord, calc: CalcPort): CalcPort {
+    const telemetry = this.options.telemetry;
+    if (telemetry === undefined) return calc;
+    return {
+      engine: calc.engine,
+      getResult: (id) => calc.getResult(id),
+      calculate: async (input) => {
+        const task = r.current?.type ?? r.job?.key ?? "server";
+        const started = performance.now();
+        try {
+          const outcomes = await calc.calculate(input);
+          const failed = Object.values(outcomes).filter((o) => o.status !== "ok").length;
+          telemetry.calc(r.runId, task, performance.now() - started, input.profiles.length, failed);
+          return outcomes;
+        } catch (error) {
+          // A call that threw counts every requested profile as failed; the error goes on.
+          telemetry.calc(
+            r.runId,
+            task,
+            performance.now() - started,
+            input.profiles.length,
+            input.profiles.length,
+          );
+          throw error;
+        }
+      },
+    };
+  }
+
+  /** Where the time of a run went (events plus recorded samples); 404 for an unknown run. */
+  async telemetry(runId: string): Promise<RunTelemetry> {
+    await this.view(runId);
+    const store = this.options.store;
+    const events = store.eventsAfter(runId, -1);
+    const first = events[0]?.at ?? this.now().toISOString();
+    const last = events.at(-1)?.at ?? first;
+    return summarizeRunTelemetry({
+      runId,
+      events,
+      samples: store.telemetryOf(runId),
+      poolSamples: store.poolTelemetryBetween(
+        first,
+        new Date(Math.max(Date.parse(last), this.now().getTime())).toISOString(),
+      ),
+      overlappingRuns: (windows) => store.otherRunsActive(runId, windows),
+      now: this.now(),
+    });
+  }
+
+  /** Newest runs first, for the telemetry list. */
+  recentRuns(limit: number): RunTelemetryListItem[] {
+    return this.options.store.recentRuns(limit);
+  }
+
   private buildContext(r: RunRecord, calc: CalcPort): PipelineContext {
     // Every number of a run is calculated with the player's overrides of the calc profile.
     const overrides = r.request.calcOverrides;
-    const runCalc: CalcPort =
+    const withOverrides: CalcPort =
       Object.keys(overrides).length === 0
         ? calc
         : {
@@ -808,6 +881,7 @@ export class ForgeEngine {
             calculate: (input) =>
               calc.calculate({ ...input, overrides: { ...overrides, ...input.overrides } }),
           };
+    const runCalc = this.timedCalc(r, withOverrides);
     const itemPower = this.options.itemPower;
     return {
       run: r,

@@ -6,6 +6,7 @@ import { loadCatalogRelease } from "./catalog/memory-catalog.js";
 import { defaultTokenFile } from "./access-token.js";
 import { createStderrLogger } from "./logger.js";
 import { DEFAULT_PORT, startServer } from "./start.js";
+import { PoolTelemetrySink } from "./telemetry.js";
 
 /*
  * Development entry point. In the packaged app, apps/desktop calls
@@ -57,7 +58,10 @@ if (badOrigin !== undefined) {
   process.exit(2);
 }
 
-async function chooseCalc(catalogDir: string): Promise<Parameters<typeof startServer>[0]["calc"]> {
+async function chooseCalc(
+  catalogDir: string,
+  poolTelemetry: PoolTelemetrySink,
+): Promise<Parameters<typeof startServer>[0]["calc"]> {
   if (values.calc === "fake") return "fake";
   if (values.calc === "none") return "none";
   // The pool stamps every result with the data release of the catalog the server uses.
@@ -66,6 +70,7 @@ async function chooseCalc(catalogDir: string): Promise<Parameters<typeof startSe
     root: values["pob-root"],
     dataReleaseId,
     onEvent: (event) => {
+      if (event.type === "batch-timed") poolTelemetry.record(event);
       // Problems with workers are errors; the nested error would not survive logging as is.
       const problem = "error" in event ? { error: event.error } : {};
       const level =
@@ -103,9 +108,12 @@ async function chooseCalc(catalogDir: string): Promise<Parameters<typeof startSe
 
 const catalogDir = values.catalog;
 
-chooseCalc(catalogDir)
+const poolTelemetry = new PoolTelemetrySink(logger);
+
+chooseCalc(catalogDir, poolTelemetry)
   .then((calc) =>
     startServer({
+      poolTelemetry,
       port,
       databasePath: values.db,
       catalogDir,

@@ -12,6 +12,7 @@ import { GuidePatchCheckPanel } from "./GuidePatchCheck";
 import { useMcpReach } from "../api/claude-status";
 import { ClaudeConnectionStatus } from "./ClaudeConnectionStatus";
 import { RunStatusPanel } from "./RunStatusPanel";
+import { RunTelemetryPanel } from "./RunTelemetryPanel";
 import { PrioritySliders } from "../intake/PrioritySliders";
 import { defaultPriorities, prioritySharesPercent } from "../intake/priorities";
 
@@ -133,6 +134,7 @@ function Planner({
           <ConnectClaude runId={runId} created={created} />
           <ClaudeConnectionStatus run={events.run} connection={events.connection} mcp={mcp} />
           <RunStatusPanel state={events} onNewRun={reset} />
+          <RunTelemetryPanel key={runId} runId={runId} />
         </>
       )}
     </>

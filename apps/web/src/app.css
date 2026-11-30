@@ -2326,3 +2326,40 @@ code {
   background-color: var(--ef-color-warning);
   color: var(--ef-color-ground);
 }
+
+/* Local run telemetry */
+.telemetry__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-3);
+  margin-top: var(--ef-space-4);
+}
+
+.telemetry__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-space-4);
+}
+
+.telemetry__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.telemetry__table :is(th, td) {
+  padding: var(--ef-space-2) var(--ef-space-3);
+  text-align: left;
+  border-bottom: var(--ef-hairline) solid var(--ef-color-line);
+}
+
+.telemetry__note,
+.telemetry__list {
+  color: var(--ef-color-text-muted);
+}
+
+.telemetry__list {
+  margin: 0;
+  padding-left: var(--ef-space-5);
+}

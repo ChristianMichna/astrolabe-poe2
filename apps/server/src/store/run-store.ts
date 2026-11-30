@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { CalcResult } from "@astrolabe/contracts/calc";
-import { RunEvent } from "@astrolabe/contracts/events";
+import { PoolBatchSample, RunEvent, type RunTelemetryListItem } from "@astrolabe/contracts/events";
+import type { TelemetrySample } from "../engine/run-telemetry.js";
 import { collectCalcIds, type GuideFile, type GuideListItem } from "@astrolabe/contracts/guide";
 import { ForgeError } from "../engine/errors.js";
 import { RunRecord } from "../engine/run-record.js";
@@ -52,6 +53,21 @@ export class RunStore {
         event TEXT NOT NULL,
         PRIMARY KEY (run_id, seq)
       );
+      -- Local telemetry samples (apps/server/README.md); NULL run_id = a batch of the shared PoB pool.
+      CREATE TABLE IF NOT EXISTS telemetry (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT,
+        at TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        task TEXT,
+        ms REAL,
+        n INTEGER,
+        bad INTEGER,
+        chars INTEGER,
+        data TEXT
+      );
+      CREATE INDEX IF NOT EXISTS telemetry_run ON telemetry(run_id, at);
+      CREATE INDEX IF NOT EXISTS telemetry_kind_at ON telemetry(kind, at);
     `);
     this.migrate();
   }
@@ -389,6 +405,100 @@ export class RunStore {
       .prepare("SELECT event FROM events WHERE run_id = ? AND seq > ? ORDER BY seq")
       .all(runId, afterSeq)
       .map((row) => parseRow(RunEvent, row["event"], `event of run ${runId}`));
+  }
+
+  /** Stores telemetry samples in one transaction. */
+  addTelemetry(samples: readonly TelemetrySample[]): void {
+    if (samples.length === 0) return;
+    const insert = this.db.prepare(
+      "INSERT INTO telemetry (run_id, at, kind, task, ms, n, bad, chars, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    this.db.exec("BEGIN");
+    try {
+      for (const s of samples) {
+        if (s.kind === "calc") {
+          insert.run(s.runId, s.at, "calc", s.task, s.ms, s.profiles, s.failedProfiles, null, null);
+        } else if (s.kind === "traffic") {
+          insert.run(s.runId, s.at, s.direction, s.task, null, null, null, s.chars, null);
+        } else {
+          insert.run(null, s.at, "pool", null, null, null, null, null, JSON.stringify(s.batch));
+        }
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw new Error("Telemetry samples could not be stored", { cause: error });
+    }
+  }
+
+  /** The samples of one run in the order they were recorded. */
+  telemetryOf(runId: string): TelemetrySample[] {
+    const rows = this.db
+      .prepare(
+        "SELECT at, kind, task, ms, n, bad, chars FROM telemetry WHERE run_id = ? ORDER BY id",
+      )
+      .all(runId);
+    return rows.map((row): TelemetrySample => {
+      const base = { runId, at: String(row["at"]), task: String(row["task"]) };
+      const kind = String(row["kind"]);
+      if (kind === "calc") {
+        return {
+          kind: "calc",
+          ...base,
+          ms: Number(row["ms"]),
+          profiles: Number(row["n"]),
+          failedProfiles: Number(row["bad"]),
+        };
+      }
+      if (kind === "toClaude" || kind === "fromClaude") {
+        return { kind: "traffic", ...base, direction: kind, chars: Number(row["chars"]) };
+      }
+      throw new Error(`Stored telemetry of run ${runId} has the unknown kind ${kind}`);
+    });
+  }
+
+  /** Pool batches that finished between two times (inclusive), oldest first. */
+  poolTelemetryBetween(from: string, to: string): { at: string; batch: PoolBatchSample }[] {
+    return this.db
+      .prepare(
+        "SELECT at, data FROM telemetry WHERE kind = 'pool' AND at >= ? AND at <= ? ORDER BY id",
+      )
+      .all(from, to)
+      .map((row) => ({
+        at: String(row["at"]),
+        batch: PoolBatchSample.parse(JSON.parse(String(row["data"]))),
+      }));
+  }
+
+  /** Whether another run recorded samples inside one of the windows. */
+  otherRunsActive(runId: string, windows: readonly { from: string; to: string }[]): boolean {
+    const probe = this.db.prepare(
+      "SELECT 1 AS found FROM telemetry WHERE run_id IS NOT NULL AND run_id != ? AND at >= ? AND at <= ? LIMIT 1",
+    );
+    return windows.some((w) => probe.get(runId, w.from, w.to) !== undefined);
+  }
+
+  /** Newest runs first. */
+  recentRuns(limit: number): RunTelemetryListItem[] {
+    return this.db
+      .prepare(
+        "SELECT run_id, updated_at, json_extract(record, '$.phase') AS phase, json_extract(record, '$.createdAt') AS created_at FROM runs ORDER BY updated_at DESC, rowid DESC LIMIT ?",
+      )
+      .all(limit)
+      .map((row) => ({
+        runId: String(row["run_id"]),
+        phase: String(row["phase"]),
+        createdAt: String(row["created_at"]),
+        updatedAt: String(row["updated_at"]),
+      })) as RunTelemetryListItem[];
+  }
+
+  /** Deletes pool batches recorded before `before`; run samples stay as long as their run. */
+  pruneTelemetry(before: string): number {
+    const result = this.db
+      .prepare("DELETE FROM telemetry WHERE kind = 'pool' AND at < ?")
+      .run(before);
+    return Number(result.changes);
   }
 
   saveCalcResult(result: CalcResult): void {

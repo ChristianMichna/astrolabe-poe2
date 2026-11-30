@@ -23,6 +23,7 @@ import { ForgeTools } from "./forge/tools.js";
 import { EconomyTools, PriceBook } from "./economy/price.js";
 import { CraftTools } from "./craft/sim.js";
 import { RunEvent } from "./events/run-events.js";
+import { RunTelemetry } from "./events/telemetry.js";
 import { MechanicsIndex } from "./catalog/mechanics.js";
 import { SynergyTools } from "./synergy/synergy.js";
 
@@ -65,6 +66,7 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
   "guide/tree-icons": TreeIconAtlas,
   "guide/file": GuideFile,
   "events/run-event": RunEvent,
+  "events/run-telemetry": RunTelemetry,
   "economy/price-book": PriceBook,
   ...Object.fromEntries(
     Object.entries(EconomyTools).flatMap(([name, t]) => [
