@@ -1,7 +1,7 @@
 import type { CraftOnFail, CraftStep, CraftingPlan } from "@astrolabe/contracts/build";
 import { craftTextSectionKey, type GuideView } from "@astrolabe/contracts/guide";
 import { SectionComments } from "./SectionComments";
-import { Callout, Panel, StatGrid, StatValue } from "@astrolabe/ui";
+import { Panel, formatNumber, provenanceLabel } from "@astrolabe/ui";
 import type { ValueState } from "@astrolabe/ui";
 import type { Measured } from "@astrolabe/contracts/common";
 import { measuredState } from "../guide/measured";
@@ -38,15 +38,32 @@ function failText(onFail: CraftOnFail, view: GuideView): React.ReactNode {
 }
 
 /*
- * A number the engine or the market does not have is not repeated on every card: the cell is left
- * out and the plan states once, below its title, which numbers are missing and why. Nothing is
- * estimated in its place.
+ * A figure of a plan in one line of text: its label and the number. Where the number comes from
+ * is in the tooltip, not on the page. A number the engine or the market does not have is left out
+ * (the plan says once that some are missing); a failed one is shown as failed, never as 0.
  */
-type CellProps = { label: string; format: "decimal1"; state: ValueState; emphasis?: boolean };
+type FigureProps = { label: string; state: ValueState; unit?: string };
 
-function Cell(props: CellProps) {
-  if (props.state.status === "uncalibrated") return null;
-  return <StatValue {...props} />;
+function Figure({ label, state, unit }: FigureProps) {
+  if (state.status === "uncalibrated" || state.status === "loading") return null;
+  if (state.status === "error") {
+    return (
+      <span className="figure figure--error">
+        {label}: unavailable ({state.message})
+      </span>
+    );
+  }
+  return (
+    <span className="figure" title={provenanceLabel(state.provenance)}>
+      <span className="figure__label">{label}</span>{" "}
+      <strong className="figure__value">{formatNumber(state.value, "decimal1")}</strong>
+      {unit === undefined ? null : <span className="figure__unit">{unit}</span>}
+    </span>
+  );
+}
+
+function Figures({ children }: { children: React.ReactNode }) {
+  return <p className="figures">{children}</p>;
 }
 
 const NO_PLAN_VALUE = "This guide was written before the chance of the whole plan was measured.";
@@ -79,6 +96,37 @@ function missingReasons(plan: CraftingPlan): string[] {
   return [...new Set(states.flatMap((st) => (st.status === "uncalibrated" ? [st.reason] : [])))];
 }
 
+function PlanFigures({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
+  return (
+    <>
+      <Figures>
+        {tinyChance(plan) ? (
+          <span className="figure">Chance: below 0.1% per attempt</span>
+        ) : (
+          <Figure label="Chance" unit="%" state={planState(plan.successChance, 100)} />
+        )}
+        <Figure label="Attempts" state={planState(plan.expectedAttempts)} />
+        <Figure
+          label={`Total · ${priceLabel(plan.expectedTotal, view)}`}
+          state={priceState(plan.expectedTotal)}
+        />
+      </Figures>
+      <MissingNote plan={plan} />
+    </>
+  );
+}
+
+/** One quiet line; the reasons are in its tooltip, not on the page. */
+function MissingNote({ plan }: { plan: CraftingPlan }) {
+  const missing = missingReasons(plan);
+  if (missing.length === 0) return null;
+  return (
+    <p className="craft-missing" title={missing.join(" ")}>
+      Some numbers are not available for this plan.
+    </p>
+  );
+}
+
 function StepNode({ step, view }: { step: CraftStep; view: GuideView }) {
   return (
     <li className="craft-step">
@@ -95,26 +143,80 @@ function StepNode({ step, view }: { step: CraftStep; view: GuideView }) {
         <p>
           <RichTextView text={step.goal} view={view} />
         </p>
-        <StatGrid>
-          <Cell
-            label="Step check passed (%)"
-            format="decimal1"
-            state={measuredState(step.successChance, 100)}
-          />
-          <Cell
-            label="Expected attempts"
-            format="decimal1"
-            state={measuredState(step.expectedAttempts)}
-          />
-          <Cell
+        <Figures>
+          <Figure label="Check" unit="%" state={measuredState(step.successChance, 100)} />
+          <Figure label="Attempts" state={measuredState(step.expectedAttempts)} />
+          <Figure
             label={priceLabel(step.expectedCost, view)}
-            format="decimal1"
             state={priceState(step.expectedCost)}
           />
-        </StatGrid>
+        </Figures>
         <p className="craft-step__fail">{failText(step.onFail, view)}</p>
       </div>
     </li>
+  );
+}
+
+/**
+ * The plan of one item for the detail card of its gear slot: the numbers of the whole plan, then
+ * the steps in one line each (action, goal, its own numbers). The full flow with tips and
+ * pitfalls stays in the crafting section below.
+ */
+export function CraftingPlanMini({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
+  const base = nameOf(view, { kind: "baseItem", id: plan.start.baseItemId });
+  return (
+    <div className="craft-mini">
+      <p className="craft-mini__start">
+        <strong>Base: </strong>
+        {base ?? plan.start.baseItemId}, item level {plan.start.itemLevel}
+      </p>
+      <PlanFigures plan={plan} view={view} />
+      <ol className="craft-mini__steps">
+        {[...plan.steps]
+          .sort((a, b) => a.order - b.order)
+          .map((step) => (
+            <li key={`${step.order}-${step.actionIds.join("+")}`}>
+              <div className="craft-mini__head">
+                <strong>
+                  {step.actionIds.map((id, i) => (
+                    <Fragment key={`${i}-${id}`}>
+                      {i > 0 ? " + " : null}
+                      <EntityMention view={view} entity={{ kind: "craftingAction", id }} />
+                    </Fragment>
+                  ))}
+                </strong>
+                <span className="craft-mini__fail">{failText(step.onFail, view)}</span>
+              </div>
+              <p>
+                <RichTextView text={step.goal} view={view} />
+              </p>
+              <Figures>
+                <Figure label="Check" unit="%" state={measuredState(step.successChance, 100)} />
+                <Figure label="Attempts" state={measuredState(step.expectedAttempts)} />
+                <Figure
+                  label={priceLabel(step.expectedCost, view)}
+                  state={priceState(step.expectedCost)}
+                />
+              </Figures>
+            </li>
+          ))}
+      </ol>
+      {plan.guide === undefined ? null : (
+        <>
+          <p>
+            <RichTextView text={plan.guide.overview} view={view} />
+          </p>
+          <Bullets title="Tips" items={plan.guide.tips} view={view} />
+          <Bullets title="Pitfalls" items={plan.guide.pitfalls} view={view} />
+        </>
+      )}
+      {plan.fallback === undefined ? null : (
+        <p className="guide-next">
+          <strong>If it does not work out: </strong>
+          <RichTextView text={plan.fallback} view={view} />
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -128,16 +230,6 @@ function Plan({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
       {/* Wide windows: the explanation beside the flow of steps it explains. */}
       <div className="craft-plan">
         <div className="craft-plan__text guide-prose">
-          {missingReasons(plan).length === 0 ? null : (
-            <Callout tone="info" title="Some numbers are not available">
-              <p>These are left out rather than estimated:</p>
-              <ul>
-                {missingReasons(plan).map((r) => (
-                  <li key={r}>{r}</li>
-                ))}
-              </ul>
-            </Callout>
-          )}
           {plan.guide === undefined ? null : (
             <>
               <p>
@@ -149,41 +241,19 @@ function Plan({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
           )}
         </div>
         <div className="craft-plan__flow">
-          {tinyChance(plan) ? (
-            <p>
-              Chance of the whole plan: below 0.1% per attempt (measured, shown as a bound so that
-              it is not read as zero).
-            </p>
-          ) : null}
-          <StatGrid>
-            {tinyChance(plan) ? null : (
-              <Cell
-                label="Chance of the whole plan (%)"
-                format="decimal1"
-                state={planState(plan.successChance, 100)}
-                emphasis
-              />
-            )}
-            <Cell
-              label="Expected attempts"
-              format="decimal1"
-              state={planState(plan.expectedAttempts)}
-              emphasis
-            />
-          </StatGrid>
+          <PlanFigures plan={plan} view={view} />
           <ol className="craft-flow">
             <li className="craft-step craft-step--start">
               <div className="craft-step__card">
                 <p className="craft-step__order">Start</p>
                 <h3>{base ?? plan.start.baseItemId}</h3>
                 <p>Item level {plan.start.itemLevel}</p>
-                <StatGrid>
-                  <Cell
+                <Figures>
+                  <Figure
                     label={priceLabel(plan.start.cost, view)}
-                    format="decimal1"
                     state={priceState(plan.start.cost)}
                   />
-                </StatGrid>
+                </Figures>
               </div>
             </li>
             {[...plan.steps]
@@ -196,14 +266,6 @@ function Plan({ plan, view }: { plan: CraftingPlan; view: GuideView }) {
                 />
               ))}
           </ol>
-          <StatGrid>
-            <Cell
-              label={`Expected total · ${priceLabel(plan.expectedTotal, view)}`}
-              emphasis
-              format="decimal1"
-              state={priceState(plan.expectedTotal)}
-            />
-          </StatGrid>
           {plan.fallback === undefined ? null : (
             <p className="guide-next">
               <strong>If it does not work out: </strong>

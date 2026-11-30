@@ -1,6 +1,9 @@
 import { useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import type { ProgressionStage } from "@astrolabe/contracts/build";
 import { GearPaperDoll } from "./GearPaperDoll";
+import { CraftingPlanMini } from "./GuideCrafting";
+import { GEAR_LAYOUT } from "../guide/gear-layout";
 import { rarityOf, toItemView } from "../guide/gear-item";
 import { ItemTooltip, Panel, Tabs } from "@astrolabe/ui";
 import { Bullets, EntityName } from "./GuideText";
@@ -41,50 +44,69 @@ function Slot({ entry, view }: { entry: GuideGearEntry; view: GuideView }) {
   const plan = view.guide.gear.tiers
     .find((t) => t.budgetTier === entry.budgetTier)
     ?.slots.find((s) => s.slot === entry.slot);
+  const slotPlans = view.guide.crafting.filter((p) => p.slot === entry.slot);
+  // The plan of the shown budget wins over one that names no budget.
+  const craft =
+    slotPlans.find((p) => p.tier === entry.budgetTier) ??
+    slotPlans.find((p) => p.tier === undefined);
   const dataRelease = view.catalogReleaseId;
+  const notes = plan?.guide;
   return (
     <section className="gear-slot" aria-label={entry.slot}>
       <h3>{entry.slot}</h3>
       {entry.target === null ? (
         <p role="status">This item is not in the game data this app runs with.</p>
       ) : (
-        <>
-          <ItemTooltip
-            item={toItemView(entry.target, `${entry.slot}-target`, dataRelease, plan?.acquisition)}
-          />
-          <RarityNote card={entry.target} />
-        </>
-      )}
-      {plan?.guide === undefined ? null : (
-        <div className="gear-slot__notes guide-prose">
-          <p>
-            <RichTextView text={plan.guide.why} view={view} />
-          </p>
-          {plan.guide.statPriorities.length > 0 ? (
-            <>
-              <h4>What to look for, in order</h4>
-              <ol>
-                {plan.guide.statPriorities.map((s, i) => (
-                  <li key={i}>
-                    <EntityName view={view} entity={{ kind: "mod", id: s.modId }} />:{" "}
-                    <RichTextView text={s.reason} view={view} />
-                  </li>
-                ))}
-              </ol>
-            </>
-          ) : null}
-          <p>
-            <strong>Where to get it: </strong>
-            <RichTextView text={plan.guide.whereToGet} view={view} />
-          </p>
-          <Bullets title="Alternatives" items={plan.guide.alternativesNotes} view={view} />
-          {plan.guide.upgradeAdvice === undefined ? null : (
-            <p>
-              <strong>Upgrading: </strong>
-              <RichTextView text={plan.guide.upgradeAdvice} view={view} />
-            </p>
+        <div className="gear-slot__main">
+          <div className="gear-slot__card">
+            <ItemTooltip
+              item={toItemView(
+                entry.target,
+                `${entry.slot}-target`,
+                dataRelease,
+                plan?.acquisition,
+              )}
+            />
+            <RarityNote card={entry.target} />
+          </div>
+          {notes === undefined ? null : (
+            <div className="gear-slot__notes guide-prose">
+              <p>
+                <RichTextView text={notes.why} view={view} />
+              </p>
+              {notes.statPriorities.length > 0 ? (
+                <>
+                  <h4>What to look for, in order</h4>
+                  <ol>
+                    {notes.statPriorities.map((s, i) => (
+                      <li key={i}>
+                        <EntityName view={view} entity={{ kind: "mod", id: s.modId }} />:{" "}
+                        <RichTextView text={s.reason} view={view} />
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              ) : null}
+              <p>
+                <strong>Where to get it: </strong>
+                <RichTextView text={notes.whereToGet} view={view} />
+              </p>
+              <Bullets title="Alternatives" items={notes.alternativesNotes} view={view} />
+              {notes.upgradeAdvice === undefined ? null : (
+                <p>
+                  <strong>Upgrading: </strong>
+                  <RichTextView text={notes.upgradeAdvice} view={view} />
+                </p>
+              )}
+            </div>
           )}
         </div>
+      )}
+      {craft === undefined ? null : (
+        <details className="gear-slot__craft" open>
+          <summary>Crafting plan</summary>
+          <CraftingPlanMini plan={craft} view={view} />
+        </details>
       )}
       {entry.minimum === undefined || entry.minimum === null ? null : (
         <details>
@@ -96,18 +118,20 @@ function Slot({ entry, view }: { entry: GuideGearEntry; view: GuideView }) {
       {entry.alternatives.length > 0 ? (
         <details>
           <summary>{entry.alternatives.length} alternative(s)</summary>
-          {entry.alternatives.map((alt, i) =>
-            alt === null ? (
-              <p key={i} role="status">
-                This item is not in the game data this app runs with.
-              </p>
-            ) : (
-              <div key={i}>
-                <ItemTooltip item={toItemView(alt, `${entry.slot}-alt-${i}`, dataRelease)} />
-                <RarityNote card={alt} />
-              </div>
-            ),
-          )}
+          <div className="gear-slot__alts">
+            {entry.alternatives.map((alt, i) =>
+              alt === null ? (
+                <p key={i} role="status">
+                  This item is not in the game data this app runs with.
+                </p>
+              ) : (
+                <div key={i}>
+                  <ItemTooltip item={toItemView(alt, `${entry.slot}-alt-${i}`, dataRelease)} />
+                  <RarityNote card={alt} />
+                </div>
+              ),
+            )}
+          </div>
         </details>
       ) : null}
       <SectionComments
@@ -236,7 +260,7 @@ function TierGear({ entries, view }: { entries: readonly GuideGearEntry[]; view:
   const [picked, setPicked] = useState<string | null>(null);
   const current = entries.find((e) => e.slot === picked) ?? entries[0];
   return (
-    <div className="gear-tier">
+    <div className="gear-tier" style={{ "--gear-cols": GEAR_LAYOUT.columns } as CSSProperties}>
       <GearPaperDoll
         entries={entries}
         view={view}

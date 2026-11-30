@@ -41,6 +41,8 @@ import { CommentsBanner, GuideCommentsProvider, SectionComments } from "./Sectio
 import { RevisionDiffPanel } from "./RevisionDiffPanel";
 import { PageHeader } from "../shell/PageHeader";
 import { useGuideId } from "../shell/route";
+import { splitReleaseId } from "../guide/release-id";
+import { useDesktopStatus } from "../desktop/useDesktopStatus";
 
 export function GuidePage() {
   const guideId = useGuideId();
@@ -275,7 +277,21 @@ function GuideDetail({ guideId }: { guideId: string }) {
   );
 }
 
+/**
+ * The game patch the data was made for, as one entry. The data release number is not shown on the
+ * page (it means nothing to a reader); the full id is in the tooltip of the versions.
+ */
+function releaseVersions(id: string): { label: string; value: string }[] {
+  const parts = splitReleaseId(id);
+  return [
+    parts === undefined
+      ? { label: "Game data", value: id }
+      : { label: "Game patch", value: parts.gamePatch },
+  ];
+}
+
 function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
+  const desktop = useDesktopStatus();
   const { guide } = view;
   const { summary, mechanics } = guide;
   const ascendancy = nameOf(view, { kind: "ascendancy", id: summary.ascendancyId });
@@ -300,7 +316,17 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
   ];
   return (
     <div className="page page--guide guide-page">
-      <GuideNav sections={nav} />
+      <GuideNav
+        sections={nav}
+        versionsTitle={`Game data release ${guide.metadata.dataReleaseId}`}
+        versions={[
+          ...(desktop.kind === "desktop"
+            ? [{ label: "Astrolabe", value: desktop.status.appVersion }]
+            : []),
+          { label: "PoB", value: guide.metadata.pobVersion },
+          ...releaseVersions(guide.metadata.dataReleaseId),
+        ]}
+      />
       <div className="guide-main">
         <StageBar stages={sortedStages} value={stageKey} onChange={setStageKey} />
         <PageHeader

@@ -234,7 +234,9 @@ export function ItemTooltip({ item, showTiers = false, className }: ItemTooltipP
             <span className="ef-item__footer-label">Source</span> {item.acquisition}
           </span>
         ) : null}
-        <ProvenanceBadge provenance={item.provenance} />
+        {item.provenance.kind === "gamedata" ? null : (
+          <ProvenanceBadge provenance={item.provenance} />
+        )}
       </footer>
     </article>
   );

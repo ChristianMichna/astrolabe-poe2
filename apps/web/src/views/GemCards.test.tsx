@@ -122,7 +122,12 @@ describe("guide status", () => {
     });
     render(<GuideStatus view={view} />);
     const dl = screen.getByLabelText("Guide status");
-    expect(dl.textContent).toContain(view.guide.metadata.dataReleaseId);
+    // The game patch of the release id, not the release id itself; that one is in the tooltip.
+    expect(dl.textContent).toContain("Game patch9.8.7");
+    expect(dl.textContent).not.toContain(view.guide.metadata.dataReleaseId);
+    expect(
+      screen.getByTitle(`Game data release ${view.guide.metadata.dataReleaseId}`),
+    ).toBeTruthy();
     expect(dl.textContent).toContain(`Path of Building ${view.guide.metadata.pobVersion}`);
     expect(await screen.findByText("Could not be checked")).toBeTruthy();
   });

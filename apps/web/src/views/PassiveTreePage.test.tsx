@@ -65,7 +65,8 @@ describe("PassiveTreePage", () => {
     const steps = seen.at(-1)?.timeline.steps.map((x) => x.nodeId) ?? [];
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.every((id) => running.passiveNodes.some((n) => n.id === id))).toBe(true);
-    expect(screen.getByText(/Node icons © Grinding Gear Games/)).toBeTruthy();
+    // The credit lives in the footer and the credits page, not under every tree.
+    expect(screen.queryByText(/Node icons © Grinding Gear Games/)).toBeNull();
   });
 
   it("says so when the pictures cannot be loaded", async () => {
@@ -80,6 +81,5 @@ describe("PassiveTreePage", () => {
     render(<PassiveTreePage />);
     expect(await screen.findByText("Node pictures are not available")).toBeTruthy();
     expect(screen.getByText(/HTTP 502/)).toBeTruthy();
-    expect(screen.queryByText(/Node icons © Grinding Gear Games/)).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Badge } from "@astrolabe/ui";
 import type { GuidePatchStatusView, GuideView } from "@astrolabe/contracts/guide";
 import { loadPatchCheck } from "../api/patch-status";
+import { splitReleaseId } from "../guide/release-id";
 import { REMEASURE_VERDICT, VERDICT } from "./GuidePatchCheck";
 
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
@@ -41,9 +42,9 @@ export function GuideStatus({ view }: { view: GuideView }) {
   return (
     <dl className="guide-status" aria-label="Guide status">
       <div className="guide-status__item">
-        <dt>Game data</dt>
-        <dd>
-          <code>{metadata.dataReleaseId}</code>
+        <dt>Game patch</dt>
+        <dd title={`Game data release ${metadata.dataReleaseId}`}>
+          {splitReleaseId(metadata.dataReleaseId)?.gamePatch ?? metadata.dataReleaseId}
           {view.current ? null : view.carriedOver !== undefined ? (
             <Badge tone="info">Checked against {view.catalogReleaseId}</Badge>
           ) : (

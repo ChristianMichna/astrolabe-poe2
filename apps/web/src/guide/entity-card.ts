@@ -21,8 +21,8 @@ export type MentionCard =
     };
 
 /** Game art from the data release with its credit, or nothing when the release has none. */
-const art = (icon: string | undefined): { art?: string; artCredit?: string } =>
-  icon === undefined ? {} : { art: releaseAssetUrl(icon), artCredit: ENTITY_CARDS.artCredit };
+const art = (icon: string | undefined): { art?: string } =>
+  icon === undefined ? {} : { art: releaseAssetUrl(icon) };
 
 /** Upper-cases the first letter of a release id for a kicker ("notable" → "Notable"). */
 const label = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);

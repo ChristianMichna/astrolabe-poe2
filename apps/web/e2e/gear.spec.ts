@@ -91,7 +91,7 @@ test("the hover card never keeps the next slot from being hovered", async ({ pag
   await expect(body.locator(".gear-cell__hover")).toBeVisible();
 });
 
-test("a slot with a release image shows it, with the credit; the others keep the slot icon", async ({
+test("a slot with a release image shows it, without a credit line; the others keep the slot icon", async ({
   page,
 }) => {
   const helmet = page.locator(".gear-cell", { hasText: "Helmet" }).first();
@@ -102,7 +102,9 @@ test("a slot with a release image shows it, with the credit; the others keep the
   await expect(
     page.locator(".gear-cell", { hasText: "Belt" }).first().locator("svg.gear-cell__icon"),
   ).toBeVisible();
-  await expect(page.locator(".gear-doll__credit")).toHaveText(/Graphics © Grinding Gear Games/);
+  await expect(page.locator(".gear-doll__credit")).toHaveCount(0);
+  // The footer credits the graphics once; the gear itself carries no credit text.
+  await expect(page.locator(".gear-tier").getByText("Graphics ©")).toHaveCount(0);
 });
 
 test("a release image that cannot be loaded leaves the slot icon", async ({ page }) => {

@@ -250,7 +250,7 @@ async function main(): Promise<void> {
   // The original game pictures (F-12, ADR-0007) must reach the person: node icons in the tree
   // and item pictures in the guides. A message instead of pictures fails the run.
   interface Pictures {
-    credit: number;
+    nodeIcons: number;
     art: number;
     artTags: number;
     gearCells: number;
@@ -265,7 +265,7 @@ async function main(): Promise<void> {
     return (await needPage().evaluate(`(() => {
       const tags = [...document.querySelectorAll("img.gear-cell__art")];
       return {
-        credit: document.querySelectorAll(".tree-credit").length,
+        nodeIcons: document.querySelectorAll("[data-node-icons=ready]").length,
         art: tags.filter((img) => img.complete && img.naturalWidth > 0).length,
         artTags: tags.length,
         gearCells: document.querySelectorAll(".gear-cell__frame").length,
@@ -283,11 +283,13 @@ async function main(): Promise<void> {
     await needPage().evaluate(`window.location.hash = "#/tree"`);
     const seen = await until("the node icons on the tree tab", 120_000, async () => {
       const p = await pictures("tree tab");
-      return p.credit > 0 ? p : undefined;
+      return p.nodeIcons > 0 ? p : undefined;
     });
     await sleep(2000);
     await shot("02-tree-tab-icons");
-    console.log(`tree tab: ${count} node icons in the atlas, credit shown ${seen.credit}x`);
+    console.log(
+      `tree tab: ${count} node icons in the atlas, node icons marked ready ${seen.nodeIcons}x`,
+    );
   });
 
   // The example guides are built with an older data release. The app downloads that release,
@@ -335,12 +337,14 @@ async function main(): Promise<void> {
       const tree = await until("tree icons in the example guide", 120_000, async () => {
         await needPage().evaluate(`document.getElementById("guide-tree")?.scrollIntoView()`);
         const p = await pictures("example guide tree");
-        if (p.credit > 0) return p;
+        if (p.nodeIcons > 0) return p;
         throw new Error(`no tree icon credit yet: ${JSON.stringify(p)}`);
       });
       await sleep(2000);
       await shot("03-example-guide-tree");
-      console.log(`example guide: ${gear.art} item pictures, tree credit ${tree.credit}x`);
+      console.log(
+        `example guide: ${gear.art} item pictures, node icons marked ready ${tree.nodeIcons}x`,
+      );
     });
   }
 

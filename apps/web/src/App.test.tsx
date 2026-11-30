@@ -46,6 +46,15 @@ describe("App", () => {
     expect(screen.getByText(/Not affiliated with or endorsed by Grinding Gear Games/)).toBeTruthy();
   });
 
+  it("credits the game graphics once, on the credits page linked from the footer", () => {
+    window.location.hash = "#/credits";
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Credits" })).toBeTruthy();
+    expect(screen.getByText(/Item images and passive tree node icons are Graphics ©/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Credits" }).getAttribute("href")).toBe("#/credits");
+    window.location.hash = "";
+  });
+
   it("labels all sample numbers as sample values", () => {
     render(<App />);
     expect(screen.getAllByText(/Sample value · calc-fake/).length).toBeGreaterThan(0);
@@ -57,6 +66,7 @@ describe("parseRoute", () => {
   it("falls back to the overview for unknown hashes", () => {
     expect(parseRoute("#/design")).toBe("design");
     expect(parseRoute("#/tree")).toBe("tree");
+    expect(parseRoute("#/credits")).toBe("credits");
     expect(parseRoute("#/unknown")).toBe("overview");
     expect(parseRoute("")).toBe("overview");
   });

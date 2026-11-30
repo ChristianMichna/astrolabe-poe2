@@ -10,7 +10,7 @@ import { SlotIcon } from "./SlotIcon";
  * The gear as it sits on a character: one framed cell per slot in the arrangement of
  * config/web/gear-layout.json. Hovering or focusing a cell shows the full item card; selecting it
  * opens the slot's notes below. Slots the layout does not know (charms, flasks) go to a strip
- * underneath. The frames and slot icons are our own; no game graphics. The hover card never takes
+ * underneath. Item images come from the release; the credit is on the credits page. The hover card never takes
  * the pointer (CSS), so moving on to the next slot works at once.
  */
 
@@ -73,6 +73,7 @@ function Cell({
         type="button"
         className="gear-cell__frame"
         aria-pressed={selected}
+        aria-label={`${entry.slot}: ${entry.target === null ? "not in game data" : `${rarity} ${entry.target.name ?? entry.target.baseName}`}`}
         {...(entry.target === null ? {} : { "aria-describedby": tipId })}
         onClick={() => onSelect(entry.slot)}
       >
@@ -162,9 +163,6 @@ export function GearPaperDoll({ entries, view, selected, onSelect }: Props) {
             />
           ))}
         </div>
-      ) : null}
-      {entries.some((e) => e.target?.icon !== undefined) ? (
-        <p className="gear-doll__credit">Item images: Graphics © Grinding Gear Games</p>
       ) : null}
     </div>
   );

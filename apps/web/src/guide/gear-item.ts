@@ -2,7 +2,6 @@ import type { ItemModView, ItemView } from "@astrolabe/ui";
 import type { GuideItemCard, GuideItemLine } from "@astrolabe/contracts/guide";
 import { propertyViews, requirementViews, unshownPropertyCount } from "./item-properties";
 import { formatNumber } from "./RichTextView";
-import { ENTITY_CARDS } from "./entity-cards-config";
 
 /** URL of an image of the data release the server runs with. */
 export const releaseAssetUrl = (path: string): string => `/api/release-assets/${path}`;
@@ -64,7 +63,6 @@ export function toItemView(
     implicits: card.implicits.map((l, i) => modView(l, i, true)),
     explicits: card.explicits.map((l, i) => modView(l, i, false)),
     ...(acquisition === undefined ? {} : { acquisition }),
-    ...(card.icon === undefined ? {} : { artCredit: ENTITY_CARDS.artCredit }),
     ...itemNote(card),
     provenance: { kind: "gamedata", dataRelease },
   };

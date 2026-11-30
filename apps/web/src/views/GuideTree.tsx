@@ -111,9 +111,8 @@ function TreeBody({
         allocationSource={`Allocation: guide ${guide.metadata.guideId}`}
       />
       {iconSheet === undefined ? null : (
-        <p className="tree-credit">
-          Node icons © Grinding Gear Games, taken from Path of Building&apos;s data.
-        </p>
+        // Marks that the node pictures are loaded (read by the installer end-to-end run).
+        <span hidden data-node-icons="ready" />
       )}
     </>
   );
