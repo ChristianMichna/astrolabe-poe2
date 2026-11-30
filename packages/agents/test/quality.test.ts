@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  calcsOf,
   measureRubric,
   matchPath,
   QualityRubric,
@@ -104,6 +105,66 @@ describe("measured rules", () => {
     );
     const intro = checks.find((c) => c.pointer === "/progression/stages/0/guide/intro");
     expect(intro).toMatchObject({ have: 5, met: false });
+  });
+});
+
+describe("readability caps on quoted numbers", () => {
+  const calc = (stat: string) => ({ type: "calc", ref: { calcId: "calc-a", stat } });
+  const slotGuide = (calcs: number) =>
+    ({
+      gear: {
+        tiers: [
+          {
+            budgetTier: "mid",
+            slots: [
+              {
+                slot: "Helmet",
+                acquisition: "trade",
+                guide: {
+                  why: [...text(30), ...Array.from({ length: calcs }, () => calc("CombinedDPS"))],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    }) as unknown as GuideDraft;
+  const onlySlotNumbers = (r: { id: string }) => r.id === "slot-numbers";
+
+  it("counts calc segments below a node and ignores text and entities", () => {
+    expect(
+      calcsOf([calc("A"), { type: "entity", ref: { kind: "gem", id: "x" } }, ...text(3)]),
+    ).toBe(1);
+    expect(calcsOf({ a: [calc("A"), { b: calc("B") }] })).toBe(2);
+  });
+
+  it("accepts a slot text without quoted numbers", () => {
+    expect(measureRubric(slotGuide(0), rubric, DETAIL_KEYS, onlySlotNumbers)).toEqual([]);
+  });
+
+  it("sends a slot text that recites a measured result back to the slot task", () => {
+    const found = measureRubric(slotGuide(3), rubric, DETAIL_KEYS, onlySlotNumbers);
+    expect(found.map((f) => [f.code, f.returnTo])).toEqual([
+      ["rubric-slot-numbers", "S9.slot-mid-helmet"],
+    ]);
+    expect(found[0]?.message).toContain("allows at most 2");
+  });
+
+  it("refuses a rule that requires calcs or caps words", () => {
+    const base = {
+      id: "x-rule",
+      section: "gear",
+      description: "d",
+      path: "/gear",
+      returnTo: "S9.summary",
+    };
+    expect(() =>
+      QualityRubric.shape.rules.parse([{ ...base, measure: "calcs", min: 1 }]),
+    ).toThrow();
+    expect(() =>
+      QualityRubric.shape.rules.parse([{ ...base, measure: "words", max: 3 }]),
+    ).toThrow();
+    expect(() => QualityRubric.shape.rules.parse([{ ...base, measure: "words" }])).toThrow();
   });
 });
 

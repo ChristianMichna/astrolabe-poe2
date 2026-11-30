@@ -53,6 +53,8 @@ describe("guide specification", () => {
       "build-pitfalls",
       "endgame-first",
       "numbers-by-reference",
+      "readable",
+      "concise",
       "entity-mentions",
       "summary",
       "citations",
@@ -68,6 +70,7 @@ describe("guide specification", () => {
     const text = withGuideSpec("Write it.", "S9.summary", spec, rubric);
     expect(text).toContain(`Guide specification (${spec.version})`);
     expect(text).toContain("at least 3 entries");
+    expect(text).toContain("at most 2 quoted numbers");
     expect(text).not.toContain("Passive tree");
     expect(withGuideSpec("Write it.", "S1.profile", spec, rubric)).toBe("Write it.");
     expect(withGuideSpec("Write it.", "S9.summary", undefined, rubric)).toBe("Write it.");

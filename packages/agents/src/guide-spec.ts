@@ -59,8 +59,11 @@ export function specRubricGaps(
 }
 
 function measureText(rule: QualityRubric["rules"][number]): string {
+  if (rule.max !== undefined) {
+    return `${rule.description} (at most ${String(rule.max)} quoted numbers)`;
+  }
   const unit = rule.measure === "words" ? "words" : "entries";
-  return `${rule.description} (at least ${rule.min} ${unit})`;
+  return `${rule.description} (at least ${String(rule.min)} ${unit})`;
 }
 
 /**

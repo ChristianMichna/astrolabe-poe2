@@ -23,6 +23,13 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
   steht „Older game data“ dabei.
 - Eine Datei, die sich nicht einspielen lässt, steht mit Grund im Log; der Server startet trotzdem.
 
+## Textstand (30.11.2026)
+
+Auf Christians Vorgabe vom 30.11. sind die Texte aller vier Guides gekürzt (knapp, wenige Zahlen, nur Entscheidungen) und enthalten
+keine Crafting-Ratschläge mehr (bis nach dem Release); Pläne, Bäume und Messungen blieben unverändert, nichts wurde neu geplant oder neu
+berechnet. Die Kürzung war ein mechanischer Zwischenschritt (satzweise, mit handgeschriebenen Ersatzsätzen); die Regeln dafür stehen in
+`config/agents/guide-spec.json` (`concise`) und `guide-rubric.json`. Neu erzeugte Guides folgen ihnen direkt.
+
 ## Datei erzeugen
 
 Aus einem Guide und seinen gespeicherten PoB-Ergebnissen entsteht die Datei mit
