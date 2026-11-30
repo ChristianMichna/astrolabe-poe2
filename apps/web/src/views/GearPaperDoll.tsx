@@ -74,7 +74,7 @@ function Cell({
         className="gear-cell__frame"
         aria-pressed={selected}
         aria-label={`${entry.slot}: ${entry.target === null ? "not in game data" : `${rarity} ${entry.target.name ?? entry.target.baseName}`}`}
-        {...(entry.target === null ? {} : { "aria-describedby": tipId })}
+        {...(entry.target === null || selected ? {} : { "aria-describedby": tipId })}
         onClick={() => onSelect(entry.slot)}
       >
         {art !== undefined && !artBroken ? (
@@ -100,7 +100,8 @@ function Cell({
           </>
         )}
       </button>
-      {entry.target !== null ? (
+      {/* The picked slot's card is the detail beside the doll; a second one on top would cover it. */}
+      {entry.target !== null && !selected ? (
         <div
           id={tipId}
           className={`gear-cell__hover gear-cell__hover--${side} gear-cell__hover--${vertical}`}

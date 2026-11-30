@@ -1033,6 +1033,24 @@ describe("guide page", () => {
     expect(screen.queryByText("Older game data")).toBeNull();
   });
 
+  it("shows no hover card on the picked gear slot, whose card is the detail beside the doll", async () => {
+    vi.stubGlobal("fetch", () => json(view));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { level: 1 });
+    const cells = [...container.querySelectorAll("#guide-gear .gear-cell")];
+    const picked = cells.find((c) => c.querySelector('[aria-pressed="true"]') !== null);
+    expect(picked).toBeDefined();
+    expect(picked?.querySelector(".gear-cell__hover")).toBeNull();
+    // the other slots keep their hover cards
+    const others = cells.filter(
+      (c) => c !== picked && c.querySelector(".gear-cell__frame[aria-describedby]") !== null,
+    );
+    expect(
+      others.length === 0 || others.every((c) => c.querySelector(".gear-cell__hover") !== null),
+    ).toBe(true);
+  });
+
   it("says so when the release does not know the rarity of a crafted item", async () => {
     const crafted = {
       kind: "crafted",

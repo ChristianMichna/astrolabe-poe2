@@ -6,6 +6,7 @@ import type {
 } from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
 import { Callout, Panel, StatGrid, StatValue } from "@astrolabe/ui";
+import type { ValueState } from "@astrolabe/ui";
 import { EntityMention } from "../guide/EntityMention";
 import { GUIDE_STATS, shownCalc } from "../guide/guide-stats";
 import { measuredState } from "../guide/measured";
@@ -53,6 +54,40 @@ function RespecDeclinedNote({
   view: GuideView;
 }) {
   const label = statLabel(declined.metric);
+  const cells: {
+    key: string;
+    label: string;
+    format: "integer" | "ratio";
+    state: ValueState;
+  }[] = [
+    ...Object.entries(declined.alternative.calcs).flatMap(([profile, alternative]) => {
+      const current = stage.calcs[profile];
+      const currentM: Measurement =
+        current === undefined
+          ? { missing: `This stage has no calculation for profile ${profile}.` }
+          : { outcome: current };
+      return [
+        {
+          key: `${profile}:current`,
+          label: `${label} · this stage · ${profile}`,
+          format: "integer" as const,
+          state: statState(declined.metric, currentM, view),
+        },
+        {
+          key: `${profile}:re-pick`,
+          label: `${label} · re-picked tree · ${profile}`,
+          format: "integer" as const,
+          state: statState(declined.metric, { outcome: alternative }, view),
+        },
+      ];
+    }),
+    {
+      key: "gain",
+      label: `Re-pick gain on ${label} (%)`,
+      format: "ratio" as const,
+      state: measuredState(declined.gain, 100),
+    },
+  ];
   return (
     <Callout tone="info" title="Respec considered, previous tree kept">
       <p>The re-pick of the tree was calculated and turned down:</p>
@@ -69,31 +104,10 @@ function RespecDeclinedNote({
           </li>
         ))}
       </ul>
-      <StatGrid>
-        {Object.entries(declined.alternative.calcs).flatMap(([profile, alternative]) => {
-          const current = stage.calcs[profile];
-          const currentM: Measurement =
-            current === undefined
-              ? { missing: `This stage has no calculation for profile ${profile}.` }
-              : { outcome: current };
-          return [
-            <StatValue
-              key={`${profile}:current`}
-              label={`${label} · this stage · ${profile}`}
-              state={statState(declined.metric, currentM, view)}
-            />,
-            <StatValue
-              key={`${profile}:re-pick`}
-              label={`${label} · re-picked tree · ${profile}`}
-              state={statState(declined.metric, { outcome: alternative }, view)}
-            />,
-          ];
-        })}
-        <StatValue
-          label={`Re-pick gain on ${label} (%)`}
-          format="ratio"
-          state={measuredState(declined.gain, 100)}
-        />
+      <StatGrid compact states={cells.map((c) => c.state)}>
+        {cells.map((c) => (
+          <StatValue key={c.key} label={c.label} format={c.format} state={c.state} />
+        ))}
       </StatGrid>
     </Callout>
   );
@@ -105,25 +119,25 @@ export function StageNumbers({ stage, view }: { stage: ProgressionStage; view: G
     found === undefined
       ? { missing: "This stage has no calculation for the shown profiles." }
       : { outcome: found.outcome };
+  const shown = shownStats(m, view).map((s) => ({ ...s, state: statState(s.stat, m, view) }));
+  const respec = stage.respecCost === undefined ? undefined : priceState(stage.respecCost);
+  const states = [...shown.map((s) => s.state), ...(respec === undefined ? [] : [respec])];
   return (
-    <Panel
-      title="Numbers"
-      kicker={found === undefined ? "No calculation" : `Profile ${found.profile}`}
-    >
-      <StatGrid>
-        {shownStats(m, view).map((s) => (
+    <Panel title="Numbers" {...(found === undefined ? { kicker: "No calculation" } : {})}>
+      <StatGrid compact states={states}>
+        {shown.map((s) => (
           <StatValue
             key={s.stat}
             label={s.label}
             {...(s.emphasis === true ? { emphasis: true } : {})}
-            state={statState(s.stat, m, view)}
+            state={s.state}
           />
         ))}
-        {stage.respecCost === undefined ? null : (
+        {stage.respecCost === undefined || respec === undefined ? null : (
           <StatValue
             label={`Respec · ${priceLabel(stage.respecCost, view)}`}
             format="decimal1"
-            state={priceState(stage.respecCost)}
+            state={respec}
           />
         )}
       </StatGrid>

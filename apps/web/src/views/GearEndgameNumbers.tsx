@@ -41,7 +41,7 @@ export function GearEndgameNumbers({ tier, view }: { tier: Tier; view: GuideView
               </p>
             ) : null}
             {m === undefined ? null : (
-              <StatGrid>
+              <StatGrid compact states={shownStats(m, view).map((s) => statState(s.stat, m, view))}>
                 {shownStats(m, view).map((s) => (
                   <StatValue
                     key={s.stat}
