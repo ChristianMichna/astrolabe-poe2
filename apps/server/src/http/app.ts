@@ -680,7 +680,6 @@ export function createApp(options: AppOptions): FastifyInstance {
       .send(markdown);
   });
 
-  // The stage's build as Path of Building code: the exact build its numbers were calculated on.
   // A build the player pasted as Path of Building code, calculated for the app's calc profiles.
   app.post("/api/pob/import", { bodyLimit: POB_IMPORT_BODY_LIMIT_BYTES }, async (request) => {
     const { code } = PobImportRequest.parse(request.body);
@@ -690,28 +689,44 @@ export function createApp(options: AppOptions): FastifyInstance {
         options.catalogOnlyReason ?? "Importing a build needs the Path of Building engine.",
       );
     }
+    if (options.calcProfiles.length === 0) {
+      throw new ForgeError("calc_unavailable", "No calc profile is configured to calculate with.");
+    }
     let imported: PobImportView;
     try {
       imported = await options.importPobCode(code, options.calcProfiles);
     } catch (cause) {
+      const reason = (cause instanceof Error ? cause.message : "unknown reason").slice(
+        0,
+        MAX_ERROR_MESSAGE_CHARS,
+      );
       if ((cause as { kind?: unknown } | null)?.kind === "build_load_failed") {
         // The player's code, not the server: say what PoB said.
         throw new ForgeError(
           "invalid_request",
-          `Path of Building could not load this build: ${cause instanceof Error ? cause.message : "unknown reason"}`,
+          `Path of Building could not load this build: ${reason}`,
           { cause },
         );
       }
       logger.error("PoB import failed", { error: cause });
       throw new ForgeError(
         "calc_unavailable",
-        `Path of Building could not calculate this build: ${cause instanceof Error ? cause.message : "unknown error"}`,
+        `Path of Building could not calculate this build: ${reason}`,
         { cause },
       );
     }
-    return PobImportView.parse(imported);
+    const checked = PobImportView.safeParse(imported);
+    if (!checked.success) {
+      // The engine's answer does not fit the contract: the server's problem, not the player's code.
+      throw storedDataError(
+        "The calculation of the pasted build returned an unexpected answer.",
+        checked.error,
+      );
+    }
+    return checked.data;
   });
 
+  // The stage's build as Path of Building code: the exact build its numbers were calculated on.
   app.get("/api/guides/:guideId/stages/:stageKey/pob-code", async (request) => {
     const { guideId, stageKey } = StageParams.parse(request.params);
     const guide = guideForExport(guideId, "Path of Building code");

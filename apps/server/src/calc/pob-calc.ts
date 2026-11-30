@@ -60,6 +60,23 @@ function exportSettings(settings: PobExportSettings): PobExportSettings {
   };
 }
 
+/** Failures that hit every further request on the same build the same way (see `importCode`). */
+const ENGINE_DOWN_CODES: ReadonlySet<string> = new Set(["timeout", "worker_crashed"]);
+/** Notices PoB gives while loading a pasted build: how many and how long each may be in the answer. */
+const MAX_IMPORT_NOTICES = 50;
+const MAX_IMPORT_NOTICE_CHARS = 500;
+
+/** The notices cut to a size the answer and the page can hold; the cut is marked, never silent. */
+function capNotices(notices: readonly string[]): string[] {
+  const cut = notices
+    .slice(0, MAX_IMPORT_NOTICES)
+    .map((n) =>
+      n.length > MAX_IMPORT_NOTICE_CHARS ? `${n.slice(0, MAX_IMPORT_NOTICE_CHARS)} …` : n,
+    );
+  const more = notices.length - cut.length;
+  return more > 0 ? [...cut, `${String(more)} more notices left out`] : cut;
+}
+
 /** PoB applied the patch only in part; a result would describe another build than asked for. */
 class PatchDivergedError extends Error {
   readonly kind = "patch_diverged";
@@ -176,7 +193,14 @@ export class PobCalc implements CalcPort {
     const loaded = await this.options.pool.request("build.load", { format: "code", payload: code });
     try {
       const calculated: PobImportView["profiles"] = [];
+      // A crash or timeout would meet every profile the same way and cost a wait each: the
+      // profiles after it are listed as failed for the same reason, without asking again.
+      let engineDown: { code: string; message: string } | undefined;
       for (const profile of profiles) {
+        if (engineDown !== undefined) {
+          calculated.push({ profile, outcome: { status: "failed", error: engineDown } });
+          continue;
+        }
         try {
           const result = await this.options.pool.request("calc.stats", {
             handle: loaded.handle,
@@ -184,15 +208,17 @@ export class PobCalc implements CalcPort {
           });
           calculated.push({ profile, outcome: { status: "ok", result } });
         } catch (error) {
-          const failed = this.failure(error);
-          if (failed.status !== "failed") throw new Error("unexpected outcome", { cause: error });
-          calculated.push({ profile, outcome: failed });
+          const outcome = this.failure(error);
+          if (outcome.status === "failed") {
+            calculated.push({ profile, outcome });
+            if (ENGINE_DOWN_CODES.has(outcome.error.code)) engineDown = outcome.error;
+          }
         }
       }
       return {
         pobVersion: meta.pobVersion,
         dataReleaseId: meta.dataReleaseId,
-        loadWarnings: loaded.warnings,
+        loadWarnings: capNotices(loaded.warnings),
         profiles: calculated,
       };
     } finally {
