@@ -17,12 +17,7 @@ export const PassiveTreeData = z.object({
 });
 export type PassiveTreeData = z.infer<typeof PassiveTreeData>;
 
-/**
- * Index of the node icon atlas (server: GET /api/tree/icons.json; the picture is
- * GET /api/tree/icons.png). The atlas is a grid of square cells, row by row; a cell holds the
- * round-masked icon of one or more passive nodes, or one node frame. The picture is built from
- * the passive tree data of the engine at run time and is not part of the data release.
- */
+/** Index of a cell in the node icon atlas (row-major, from 0). */
 const AtlasCell = z.number().int().nonnegative();
 
 /**
@@ -39,6 +34,12 @@ export const TreeNodeFrames = z.object({
 });
 export type TreeNodeFrames = z.infer<typeof TreeNodeFrames>;
 
+/**
+ * Index of the node icon atlas (server: GET /api/tree/icons.json; the picture is
+ * GET /api/tree/icons.png). The atlas is a grid of square cells, row by row; a cell holds the
+ * round-masked icon of one or more passive nodes, or one node frame. The picture is built from
+ * the passive tree data of the engine at run time and is not part of the data release.
+ */
 export const TreeIconAtlas = z
   .object({
     /** Edge length of one cell in pixels. */
@@ -50,7 +51,7 @@ export const TreeIconAtlas = z
     /** Height of the picture in pixels; a whole number of rows. */
     height: z.number().int().positive(),
     /** Catalog node id to cell index (row-major, from 0). */
-    icons: z.record(PassiveNodeId, z.number().int().nonnegative()),
+    icons: z.record(PassiveNodeId, AtlasCell),
     /** Catalog node ids without a picture; they stay without one, never get a stand-in. */
     missing: z.array(PassiveNodeId),
     /** The distinct frames of the atlas (since 0.47.0). */
