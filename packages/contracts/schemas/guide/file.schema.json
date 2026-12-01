@@ -5653,6 +5653,14 @@
                                     "maxLength": 512,
                                     "description": "Mod id – internal game id from the data release"
                                   },
+                                  "need": {
+                                    "default": "required",
+                                    "type": "string",
+                                    "enum": [
+                                      "required",
+                                      "optional"
+                                    ]
+                                  },
                                   "reason": {
                                     "minItems": 1,
                                     "maxItems": 200,
@@ -5775,8 +5783,7 @@
                                   }
                                 },
                                 "required": [
-                                  "modId",
-                                  "reason"
+                                  "modId"
                                 ]
                               }
                             },
