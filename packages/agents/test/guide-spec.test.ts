@@ -58,6 +58,9 @@ describe("guide specification", () => {
       "entity-mentions",
       "summary",
       "citations",
+      "voice",
+      "bullets",
+      "link-basics",
     ]);
     expect(ids("S7.gear-endgame")).toContain("entity-mentions");
     expect(ids("S9.slot-start-helmet")).toContain("slot");

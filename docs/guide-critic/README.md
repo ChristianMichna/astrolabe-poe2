@@ -1,6 +1,6 @@
 # Guide-Critic
 
-Stand: 28.11.2026. Ein unabhängiger Prüfer für Astrolabe-Guides, der so
+Stand: 1.12.2026. Ein unabhängiger Prüfer für Astrolabe-Guides, der so
 streng urteilt wie ein guter Community-Guide-Autor (Referenz: Maxroll).
 
 ## Warum
@@ -18,9 +18,10 @@ Critic nähert es an durch:
 1. **Unabhängigkeit:** eigener Agent ohne Schreibkontext; die S10-Aufgaben
    sagen jedem Client, sie an einen getrennten Prüfer zu geben
    (`INDEPENDENT_REVIEW` in `packages/agents/src/prompts.ts`).
-2. **Referenzsammlung:** `reference-patterns.md`, Aufbau- und Schreibmuster
-   von Maxroll und weiteren Guides in eigenen Worten, ohne Spielfakten.
-3. **Kalibrierte Rubrik:** `config/agents/guide-rubric.json` (`guide-rubric-5`)
+2. **Referenzsammlung:** `reference-patterns.md` (Aufbau- und Schreibmuster von
+   Maxroll und weiteren Guides in eigenen Worten, ohne Spielfakten) und
+   `maxroll-struktur-und-kuerze.md` (Reiter, Längenbudgets, Stimme, Vorher/Nachher).
+3. **Kalibrierte Rubrik:** `config/agents/guide-rubric.json` (`guide-rubric-6`)
    mit Gut/Schlecht-Beispielen je Frage; die Beispiele gehen mit jeder
    Prüfaufgabe an das Modell.
 4. **Layout-Durchgang:** `layout-checklist.md` auf Screenshots bei 1920, 2560
@@ -39,6 +40,7 @@ Critic nähert es an durch:
 | Generische Texte | `S10.critic` (`generic`), Fragen `summary-specific`, `stage-specific`, `playstyle-specific`, `atlas-build-specific` |
 | Endgame- und Aspirational-Tiefe | Fragen `gear-upgrade-path`, `gear-aspirational`, `atlas-build-specific`; Spec-Eintrag `endgame-first` |
 | Veteranen-Tiefe: keine Grundlagen, Warum und Konkretes, Nischenprobleme | Fragen `stage-veteran`, `mechanics-gem-why`, `build-pitfalls`, `playstyle-veteran`; Spec-Einträge `audience`, `why-and-what`, `build-pitfalls` |
+| Stil und Kürze nach dem Referenz-Guide: Anweisung statt Beschreibung, Grund in einer Klausel, Notizen statt Absätze, Required/Optional je Slot, ein Satz Crafting | Fragen `stage-voice`, `slot-priority-card`, `skip-what-does-not-matter`, `craft-one-line`; Längenregeln (`*-max`, `*-length`); Spec-Einträge `voice`, `bullets`, `stat-priority`, `link-basics`; Stilführer `maxroll-struktur-und-kuerze.md` |
 | Layout und Bedienung | `layout-checklist.md` (nur Entwicklung, nicht im Lauf) |
 
 Die Problemart steht im G8-Befund vor der Meldung, z. B.

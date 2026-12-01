@@ -1,7 +1,10 @@
 # Referenzmuster guter Build-Guides
 
+Stil, Reiter und Längenbudgets des Maxroll-Referenzguides stehen ausführlich in
+`maxroll-struktur-und-kuerze.md` (Detailanalyse, Vorher/Nachher).
+
 Stand: 28.11.2026. Grundlage des Guide-Critics (`docs/guide-critic/README.md`)
-und der Rubrik `config/agents/guide-rubric.json` (Version `guide-rubric-5`).
+und der Rubrik `config/agents/guide-rubric.json` (Version `guide-rubric-6`).
 
 **Was hier steht:** Aufbau- und Schreibmuster starker Community-Guides, in
 eigenen Worten zusammengefasst. **Was hier nicht steht:** kein kopierter Text,
@@ -84,7 +87,7 @@ wissen, wie man genau diesen Build spielt, nicht wie das Spiel funktioniert.
 
 Spec-Einträge `audience`, `why-and-what`, `build-pitfalls` (`guide-spec-3`),
 Rubrikfragen `stage-veteran`, `mechanics-gem-why`, `build-pitfalls`,
-`playstyle-veteran` (`guide-rubric-5`).
+`playstyle-veteran` (`guide-rubric-6`).
 
 ## 3. Was schwache Guides falsch machen
 
@@ -132,7 +135,7 @@ so viel Spirit am Amulett, sonst Herald weglassen“, „Bewegungstempo möglich
 Slot-Notizen folgen immer derselben Reihenfolge: wichtigste Priorität, Zusatzmods mit Zweck,
 günstige Alternative, Auslöser für das Upgrade; Budget-Optionen tragen einen Preishinweis.
 
-Regeln daraus (Spec `readable`, Rubrik `guide-rubric-5`):
+Regeln daraus (Spec `readable`, Rubrik `guide-rubric-6`):
 
 - Priorität in Worten (Statrang, Grund, Ersatz), Messwerte nur zum Entscheiden, das Ergebnis dann in
   Worten („deutlich stärker“, „spielt nur gegen Bosse eine Rolle“).
@@ -149,7 +152,7 @@ Crunching". Crafting-Ratschläge bleiben vorerst ganz aus den Guides (die Plan-T
 nur Exalted Orbs; Tuning folgt nach dem Release). Maxroll sperrt Bots per robots.txt, der Guide wurde
 nicht abgerufen; die Muster stammen aus den gelesenen Mobalytics-/Vulkk-Guides und den früheren Notizen.
 
-Regeln (Spec `concise`, `depth`, `why-and-what`, `craft`; Rubrik `guide-rubric-5`):
+Regeln (Spec `concise`, `depth`, `why-and-what`, `craft`; Rubrik `guide-rubric-6`):
 
 - Zuerst die Entscheidung oder Anweisung, der Grund in einem Nebensatz, dann Schluss.
 - Notiz, Tipp, Begründung, Checklistenzeile: ein bis zwei Sätze; FAQ-Antwort höchstens drei.

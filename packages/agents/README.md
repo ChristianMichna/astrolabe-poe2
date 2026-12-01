@@ -128,7 +128,7 @@ die Klasse laut PoB nicht erfüllt (gemessen mit den Gems auf ihrer niedrigsten 
 unabhängigen Prüfer ohne Schreibkontext (`INDEPENDENT_REVIEW`); in Claude Code übernimmt das der Agent
 `guide-critic`. Critic-Befunde tragen eine Art (`CRITIC_ISSUE_KINDS`: `contradiction`,
 `catalog-mismatch`, `unbacked-quantity`, `generic`, `order`, `mode-or-budget`), die vor der Meldung
-steht. Rubrik-Fragen können kalibrierte Beispiele (`examples`, mindestens ein erfülltes und ein nicht
+steht. Rubrik-Regeln messen Mindestmengen (`min`) und Obergrenzen (`max` für `count`, `words`, `calcs` und `wordsPerEntry`, die durchschnittlichen Wörter je Notiz); Regeln mit `appliesToShipped: false` binden nur neu geschriebene Guides und die Benchmark-Messung. Rubrik-Fragen können kalibrierte Beispiele (`examples`, mindestens ein erfülltes und ein nicht
 erfülltes, ohne Ziffern) tragen; sie gehen mit der Aufgabe an das Modell. `qualityContext` und
 `verdictProblems` sind dieselben im Lauf und offline (`tools/guide-critic.mjs`). Das Eval-Set des
 Critics (`evals/critic/`) wird mit `scoreCritic` gegen `config/agents/critic-eval.json` bewertet.

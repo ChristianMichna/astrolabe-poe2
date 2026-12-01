@@ -53,25 +53,30 @@ export const RubricRule = z
     path: z.string().regex(/^\/[A-Za-z0-9_/*-]*$/),
     /**
      * `count`: entries of a list; `words`: words of all text segments below the node; `calcs`:
-     * numbers quoted from a calculation (calc segments) below the node.
+     * numbers quoted from a calculation (calc segments) below the node; `wordsPerEntry`: average
+     * words of an entry of a list (rounded), for the length of one note, only with `max`.
      */
-    measure: z.enum(["count", "words", "calcs"]),
+    measure: z.enum(["count", "words", "calcs", "wordsPerEntry"]),
     /** At least this many (a depth bar). Exactly one of `min` and `max` is set. */
     min: z.int().positive().optional(),
-    /** At most this many (a readability bar, used for `calcs`: a guide is not a table of results). */
+    /**
+     * At most this many (a readability bar: a guide is not a table of results and its notes are
+     * short, so `calcs`, `words`, `count` and `wordsPerEntry` can all be capped).
+     */
     max: z.int().nonnegative().optional(),
     returnTo: ReturnTo,
+    /**
+     * `false`: the rule binds guides written from now on and the benchmark, but not the example
+     * guides already shipped, which are held to it once they are rewritten (product owner).
+     */
+    appliesToShipped: z.boolean().optional(),
   })
   .refine((r) => (r.min === undefined) !== (r.max === undefined), {
     message: "a rule has either min or max",
     path: ["min"],
   })
-  .refine((r) => r.max === undefined || r.measure === "calcs", {
-    message: "max is for calcs only: more words or entries are never a defect",
-    path: ["max"],
-  })
-  .refine((r) => r.min === undefined || r.measure !== "calcs", {
-    message: "calcs are capped by max, not required by min",
+  .refine((r) => r.min === undefined || (r.measure !== "calcs" && r.measure !== "wordsPerEntry"), {
+    message: "calcs and wordsPerEntry are capped by max, not required by min",
     path: ["min"],
   })
   .refine((r) => DETAIL_PATH[r.returnTo]?.test(r.path) ?? true, {
@@ -185,6 +190,12 @@ export function calcsOf(value: unknown): number {
 const countOf = (value: unknown): number =>
   Array.isArray(value) ? value.length : value === undefined || value === null ? 0 : 1;
 
+/** Average words of an entry of a list (a single node counts as one entry), rounded. */
+const wordsPerEntryOf = (value: unknown): number => {
+  const entries = countOf(value);
+  return entries === 0 ? 0 : Math.round(wordsOf(value) / entries);
+};
+
 /** The task that wrote the element a rule or question is about. */
 export function returnTarget(
   returnTo: ReturnTo,
@@ -254,7 +265,9 @@ export function rubricChecks(
             ? countOf(m.value)
             : rule.measure === "words"
               ? wordsOf(m.value)
-              : calcsOf(m.value);
+              : rule.measure === "wordsPerEntry"
+                ? wordsPerEntryOf(m.value)
+                : calcsOf(m.value);
         const met = rule.max === undefined ? have >= (rule.min ?? 0) : have <= rule.max;
         return { rule, pointer: m.pointer, have, met, ancestors: m.ancestors };
       }),
@@ -275,16 +288,11 @@ export function measureRubric(
     .filter((c) => !c.met)
     .map(({ rule, have, ancestors, pointer }) => {
       const returnTo = returnTarget(rule.returnTo, ancestors, keys);
-      const unit =
-        rule.measure === "count"
-          ? "entries"
-          : rule.measure === "words"
-            ? "words"
-            : "quoted numbers";
+      const unit = measureUnit(rule);
       const bar =
         rule.max === undefined
           ? `asks for at least ${String(rule.min)}`
-          : `allows at most ${String(rule.max)}; say it in words and priorities instead`;
+          : `allows at most ${String(rule.max)}; ${capAdvice(rule)}`;
       return {
         gate: "G7" as const,
         severity: "error" as const,
@@ -302,6 +310,33 @@ const NO_KEYS = {
   slot: (t: string, s: string): string => `${t}/${s}`,
   craft: (k: string): string => k,
 };
+
+/** What a rule counts, as the text of its finding says it. */
+export function measureUnit(rule: Pick<RubricRule, "measure">): string {
+  switch (rule.measure) {
+    case "count":
+      return "entries";
+    case "words":
+      return "words";
+    case "wordsPerEntry":
+      return "words per entry on average";
+    case "calcs":
+      return "quoted numbers";
+  }
+}
+
+/** What to do about a cap that is exceeded. */
+function capAdvice(rule: Pick<RubricRule, "measure">): string {
+  switch (rule.measure) {
+    case "calcs":
+      return "say it in words and priorities instead";
+    case "count":
+      return "keep only the entries that change what the player does";
+    case "words":
+    case "wordsPerEntry":
+      return "cut it to the instruction, one reason clause and the fallback or threshold";
+  }
+}
 
 /**
  * The measured rules for one part of the guide, held against a task's own answer so a thin text is

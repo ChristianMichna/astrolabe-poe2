@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { QualityRubric } from "./quality/rubric.js";
+import { measureUnit, type QualityRubric } from "./quality/rubric.js";
 
 /*
  * The guide specification (config/agents/guide-spec.json): what a guide must be, in one versioned
@@ -59,10 +59,8 @@ export function specRubricGaps(
 }
 
 function measureText(rule: QualityRubric["rules"][number]): string {
-  if (rule.max !== undefined) {
-    return `${rule.description} (at most ${String(rule.max)} quoted numbers)`;
-  }
-  const unit = rule.measure === "words" ? "words" : "entries";
+  const unit = measureUnit(rule);
+  if (rule.max !== undefined) return `${rule.description} (at most ${String(rule.max)} ${unit})`;
   return `${rule.description} (at least ${String(rule.min)} ${unit})`;
 }
 
