@@ -81,15 +81,26 @@ function ItemView({ entry, view }: { entry: GuideGearEntry; view: GuideView }) {
           </p>
           {notes.statPriorities.length > 0 ? (
             <>
-              <h4>What to look for, in order</h4>
-              <ol>
-                {notes.statPriorities.map((s, i) => (
-                  <li key={i}>
-                    <EntityName view={view} entity={{ kind: "mod", id: s.modId }} />:{" "}
-                    <RichTextView text={s.reason} view={view} />
-                  </li>
-                ))}
-              </ol>
+              {(["required", "optional"] as const).map((need) => {
+                const stats = notes.statPriorities.filter((s) => s.need === need);
+                return stats.length === 0 ? null : (
+                  <div key={need}>
+                    <h4>{need === "required" ? "Required" : "Optional, best first"}</h4>
+                    <ol>
+                      {stats.map((s, i) => (
+                        <li key={i}>
+                          <EntityName view={view} entity={{ kind: "mod", id: s.modId }} />
+                          {s.reason === undefined ? null : (
+                            <>
+                              : <RichTextView text={s.reason} view={view} />
+                            </>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                );
+              })}
             </>
           ) : null}
           <p>

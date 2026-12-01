@@ -318,10 +318,17 @@ export const ProgressionPlan = z.object({
 });
 export type ProgressionPlan = z.infer<typeof ProgressionPlan>;
 
-/** One stat the player looks for on a slot, most important first. */
+/**
+ * One stat the player looks for on a slot, most important first within its `need` group (contracts
+ * 0.52.0). `required` stats the item must have, `optional` ones are worth having, best first. The
+ * stat is a catalog mod; the guide shows no rolled value here, so there is no number to measure.
+ * `reason` is a short clause for what is not obvious; the card needs none.
+ */
 export const StatPriority = z.object({
   modId: ModId,
-  reason: RichText,
+  /** Absent in guides written before 0.52.0: every listed stat counts as required. */
+  need: z.enum(["required", "optional"]).default("required"),
+  reason: RichText.optional(),
 });
 export type StatPriority = z.infer<typeof StatPriority>;
 
