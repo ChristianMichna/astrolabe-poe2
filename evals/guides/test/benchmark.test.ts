@@ -10,7 +10,13 @@ const suite = loadSuite(new URL("../suite.json", import.meta.url));
 const { catalog } = loadEvalCatalog(new URL("../fixtures/catalog.json", import.meta.url));
 const readJson = (rel: string): unknown =>
   JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8"));
-const rubric = QualityRubric.parse(readJson("../../../config/agents/guide-rubric.json"));
+// The fixtures are the example guides shipped before rubric 6, so they are measured with the rules
+// that bind shipped guides; rules marked `appliesToShipped: false` are for guides written from now on.
+const fullRubric = QualityRubric.parse(readJson("../../../config/agents/guide-rubric.json"));
+const rubric: QualityRubric = {
+  ...fullRubric,
+  rules: fullRubric.rules.filter((r) => r.appliesToShipped !== false),
+};
 const budgetTiers = (
   readJson("../../../config/agents/stages.json") as { s7: { tiers: { id: string }[] } }
 ).s7.tiers.map((t) => t.id);
