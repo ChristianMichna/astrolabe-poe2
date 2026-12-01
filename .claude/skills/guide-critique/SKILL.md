@@ -36,6 +36,11 @@ damit arbeitet. Überblick: `docs/guide-critic/README.md`.
    einen anderen Build? Dann ist er generisch.
 6. **Endgame vor Leveling** (Christian): oberste Gear-Stufe, Atlas,
    Aspirational sind am strengsten zu prüfen.
+7. **Stil nach dem Referenz-Guide** (Christian, 1.12.): Anweisung zuerst, Grund
+   in einer Klausel, Fallback/Schwelle/Auslöser, „was egal ist", Notizen statt
+   Absätze, Required/Optional je Slot, kein Crafting. Maßstab und Beispiele:
+   `docs/guide-critic/maxroll-struktur-und-kuerze.md`. Beschreibung statt
+   Anweisung, Ankündigungssätze und Wiederholungen sind Mängel.
 
 ## Modus A: S10-Aufgaben im Forge-Lauf
 

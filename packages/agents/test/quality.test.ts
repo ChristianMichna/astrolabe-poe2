@@ -81,7 +81,15 @@ describe("measured rules", () => {
   const only = (r: { path: string }) => r.path.startsWith("/progression/stages/*/guide");
 
   it("accepts a stage with enough prose", () => {
-    expect(measureRubric(guide(60), rubric, DETAIL_KEYS, only)).toEqual([]);
+    expect(measureRubric(guide(30), rubric, DETAIL_KEYS, only)).toEqual([]);
+  });
+
+  it("sends a stage intro that runs long back to the detail task, with the cap in its words", () => {
+    const found = measureRubric(guide(60), rubric, DETAIL_KEYS, only);
+    expect(found.map((f) => [f.code, f.returnTo])).toEqual([
+      ["rubric-stage-intro-words-max", "S9.stage-act-1"],
+    ]);
+    expect(found[0]?.message).toContain("allows at most 40");
   });
 
   it("sends a thin stage text back to the detail task of that stage", () => {
@@ -150,7 +158,7 @@ describe("readability caps on quoted numbers", () => {
     expect(found[0]?.message).toContain("allows at most 2");
   });
 
-  it("refuses a rule that requires calcs or caps words", () => {
+  it("refuses a rule that requires calcs or per-entry words, or that has neither min nor max", () => {
     const base = {
       id: "x-rule",
       section: "gear",
@@ -162,9 +170,42 @@ describe("readability caps on quoted numbers", () => {
       QualityRubric.shape.rules.parse([{ ...base, measure: "calcs", min: 1 }]),
     ).toThrow();
     expect(() =>
-      QualityRubric.shape.rules.parse([{ ...base, measure: "words", max: 3 }]),
+      QualityRubric.shape.rules.parse([{ ...base, measure: "wordsPerEntry", min: 1 }]),
     ).toThrow();
     expect(() => QualityRubric.shape.rules.parse([{ ...base, measure: "words" }])).toThrow();
+  });
+
+  it("caps words, entries and the average words of an entry with max", () => {
+    const base = {
+      id: "x-rule",
+      section: "gear",
+      description: "d",
+      path: "/notes",
+      returnTo: "S9.summary",
+    };
+    const rubric = QualityRubric.parse({
+      version: "t",
+      questions: [],
+      rules: [
+        { ...base, id: "w", measure: "words", max: 6 },
+        { ...base, id: "c", measure: "count", max: 2 },
+        { ...base, id: "e", measure: "wordsPerEntry", max: 4 },
+      ],
+    });
+    const notes = (...n: number[]) => ({
+      notes: n.map((w) => [{ type: "text", text: Array.from({ length: w }, () => "w").join(" ") }]),
+    });
+    const keys = {
+      stage: (k: string) => k,
+      tier: (k: string) => k,
+      slot: (t: string) => t,
+      craft: (k: string) => k,
+    };
+    const ids = (d: unknown) => measureRubric(d, rubric, keys).map((f) => f.code);
+    expect(ids(notes(3, 3))).toEqual([]);
+    expect(ids(notes(4, 4))).toEqual(["rubric-w"]);
+    expect(ids(notes(2, 2, 2))).toEqual(["rubric-c"]);
+    expect(ids(notes(5, 5))).toEqual(["rubric-w", "rubric-e"]);
   });
 });
 

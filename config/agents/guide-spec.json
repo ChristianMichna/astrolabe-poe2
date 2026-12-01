@@ -1,6 +1,6 @@
 {
-  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here. Version 5 (30.11.2026, product owner): the guide is read for decisions during play, not as a table of measurements; see item `readable`. Version 6 (30.11.2026, product owner): item `concise`, short Maxroll-style text and no crafting advice until after the release.",
-  "version": "guide-spec-6",
+  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here. Version 5 (30.11.2026, product owner): the guide is read for decisions during play, not as a table of measurements; see item `readable`. Version 6 (30.11.2026, product owner): item `concise`, short Maxroll-style text and no crafting advice until after the release. Version 7 (1.12.2026, product owner): the voice and length of the reference guide (docs/guide-critic/maxroll-struktur-und-kuerze.md): items `voice`, `bullets`, `stat-priority`, `link-basics`; caps live in the rubric, never here.",
+  "version": "guide-spec-7",
   "items": [
     {
       "id": "depth",
@@ -58,7 +58,7 @@
       "id": "concise",
       "title": "Concise, no fluff",
       "appliesTo": ["S9.*", "S6.notes"],
-      "text": "Write like the best community guides: lead with the decision or the instruction, give the reason in one clause, stop. A note, tip, reason or checklist line is one or two sentences; an answer is three at most. No introductions that announce what the next sentence says, no filler ('it is worth noting', 'this is why the guide'), no hedging about what the guide did or did not measure, no repetition of a fact the section already states or another section covers. Lists are short: keep the entries that change what the player does, drop the rest. Never describe the same slot, node or support in three places. Crafting advice is out of scope until after the release (Christian, 30.11.): do not describe currency steps, success chances or stopgap versions anywhere in the guide; for a crafted slot say what to look for on the finished item and that it is bought on the trade site, and keep each crafting guide to a single short note.",
+      "text": "Write like the best community guides: lead with the decision or the instruction, give the reason in one clause, stop. A note, tip, reason or checklist line is one or two sentences of about eighteen words on average; an answer is three at most. No introductions that announce what the next sentence says, no filler ('it is worth noting', 'this is why the guide'), no hedging about what the guide did or did not measure, no repetition of a fact the section already states or another section covers. Lists are short: keep the entries that change what the player does, drop the rest. Never describe the same slot, node or support in three places. Crafting advice is out of scope until after the release (Christian, 30.11.): do not describe currency steps, success chances or stopgap versions anywhere in the guide; for a crafted slot say what to look for on the finished item and that it is bought on the trade site, and keep each crafting guide to a single short note.",
       "rubric": ["concise-summary", "concise-gear"]
     },
     {
@@ -83,7 +83,7 @@
       "id": "summary",
       "title": "Introduction and summary",
       "appliesTo": ["S9.summary"],
-      "text": "Open with what the build does and why it is fun, how it defends and how it changes from the campaign to the endgame, then list strengths and weaknesses honestly and close with a short summary.",
+      "text": "Open with what the build does and how it plays, how it kills, a roadmap with the trigger for each switch (what you play when, and what makes you move on) and how defence and key items change, in four short paragraphs of two to three sentences. Then list strengths and weaknesses honestly and close with a summary of three sentences at most.",
       "rubric": [
         "summary-intro-paragraphs",
         "summary-intro-words",
@@ -92,7 +92,10 @@
         "summary-closing",
         "summary-concrete",
         "summary-specific",
-        "summary-numbers"
+        "summary-numbers",
+        "summary-intro-paragraphs-max",
+        "summary-intro-words-max",
+        "summary-closing-words-max"
       ]
     },
     {
@@ -108,7 +111,10 @@
         "mechanics-reasons",
         "mechanics-catalog",
         "mechanics-gem-why",
-        "mechanics-numbers"
+        "mechanics-numbers",
+        "mechanics-explanation-words-max",
+        "mechanics-interactions-length",
+        "mechanics-defences-length"
       ]
     },
     {
@@ -126,7 +132,11 @@
         "playstyle-followable",
         "playstyle-specific",
         "playstyle-veteran",
-        "playstyle-numbers"
+        "playstyle-numbers",
+        "playstyle-steps-length",
+        "playstyle-mapping-words-max",
+        "playstyle-bossing-words-max",
+        "playstyle-tips-length"
       ]
     },
     {
@@ -140,7 +150,8 @@
         "atlas-waystones",
         "atlas-concrete",
         "atlas-build-specific",
-        "atlas-numbers"
+        "atlas-numbers",
+        "atlas-strategy-words-max"
       ]
     },
     {
@@ -155,13 +166,20 @@
       "title": "Troubleshooting",
       "appliesTo": ["S9.faq"],
       "text": "Answer real problems of this build with steps the player can take.",
-      "rubric": ["faq-count", "faq-answer-words", "faq-actionable", "build-pitfalls", "faq-numbers"]
+      "rubric": [
+        "faq-count",
+        "faq-answer-words",
+        "faq-actionable",
+        "build-pitfalls",
+        "faq-numbers",
+        "faq-answer-words-max"
+      ]
     },
     {
       "id": "stage",
       "title": "A progression stage",
       "appliesTo": ["S9.stage-*"],
-      "text": "Say concretely what the player does in this stage with skills, passives and gear, in what order the passives are taken, and what to check before moving on.",
+      "text": "Say what the player does in this stage as instructions, in the order that matters: which skills and gems change and when, which passives are new and why, what gear to take. Tree notes only cover what differs from the previous stage or what is easy to get wrong; the path itself is shown by the tree. The checklist says what to check before moving on. Nothing that the previous stage already said.",
       "rubric": [
         "stage-intro",
         "stage-tree-notes",
@@ -171,27 +189,35 @@
         "stage-specific",
         "stage-veteran",
         "stage-numbers",
-        "stage-numbers-decisive"
+        "stage-numbers-decisive",
+        "stage-intro-words-max",
+        "stage-tree-notes-count-max",
+        "stage-tree-notes-length",
+        "stage-checklist-count-max",
+        "stage-checklist-length",
+        "stage-gear-notes-length",
+        "stage-voice"
       ]
     },
     {
       "id": "tier",
       "title": "A gear budget tier",
       "appliesTo": ["S9.tier-*"],
-      "text": "Describe what the character wears at this budget and which slot to improve first when currency arrives. The most expensive tier names the chase items it is built around, what each adds for this build and the order to acquire them.",
+      "text": "Say in one decision what the character does at this budget and which slot to improve first when currency arrives; do not list what the slots hold, the gear view shows that. The most expensive tier names the chase items it is built around, what each adds for this build and the order to acquire them.",
       "rubric": [
         "tier-description",
         "gear-upgrade-path",
         "gear-aspirational",
         "tier-numbers",
-        "tier-readable"
+        "tier-readable",
+        "tier-description-words-max"
       ]
     },
     {
       "id": "slot",
       "title": "A gear slot",
       "appliesTo": ["S9.slot-*"],
-      "text": "For this slot give the reason for the item, the modifiers to look for in order of priority, where to get it, acceptable alternatives and how to upgrade.",
+      "text": "For this slot give the reason in one short sentence, the stat priorities as required and optional (see 'Stat priorities as cards'), where to get it in one sentence, at most three alternatives each with its condition, and the trigger to upgrade.",
       "rubric": [
         "slot-why",
         "slot-where",
@@ -199,7 +225,15 @@
         "slot-alternatives",
         "slot-actionable",
         "slot-numbers",
-        "slot-priorities-in-words"
+        "slot-priorities-in-words",
+        "slot-why-words-max",
+        "slot-where-words-max",
+        "slot-stats-count-max",
+        "slot-alternatives-count-max",
+        "slot-alternatives-length",
+        "slot-upgrade-words-max",
+        "slot-priority-card",
+        "skip-what-does-not-matter"
       ]
     },
     {
@@ -207,7 +241,13 @@
       "title": "A crafting plan",
       "appliesTo": ["S9.craft-*"],
       "text": "Crafting advice is out of scope for now (Christian, 30.11.). Write one short overview sentence that names the finished item to look for and where it is bought; no currency sequence, no probabilities, no stopgap versions.",
-      "rubric": ["craft-overview", "craft-followable", "craft-numbers"]
+      "rubric": [
+        "craft-overview",
+        "craft-followable",
+        "craft-numbers",
+        "craft-overview-words-max",
+        "craft-one-line"
+      ]
     },
     {
       "id": "research",
@@ -227,6 +267,34 @@
         "S9.faq"
       ],
       "text": "When the task context holds research findings, build on them: where a statement rests on a finding, add a source segment with that finding's id after it. Cite only ids that appear in the context, never one you made up. Where findings disagree with the build's measured values, the calculation wins; say so."
+    },
+    {
+      "id": "voice",
+      "title": "Voice of the best guides",
+      "appliesTo": ["S9.*", "S6.notes", "S10.quality-*"],
+      "rubric": [],
+      "text": "Write every note as an instruction to 'you', not as a description. Start with a verb (get, take, drop, keep, skip, socket, allocate) or with 'You need'. Give the reason in one clause that says what it does for this build ('it lets you', 'without it'); a second sentence may add one extra effect or limit. Where it applies, add one of: the cheaper fallback ('if X is too expensive, Y does until'), the threshold with its consequence ('at least X, otherwise drop Y'), the trigger to switch ('as soon as you have X'). Say what does not matter as often as what does ('the other modifiers are irrelevant', 'no need for perfect rolls'): that saves the reader currency. A short rating word (great, solid, barely matters, only helps against bosses) replaces a measurement when a reason follows it; a rating without a reason is filler. Name items, gems and nodes as entities and never describe them: the hover card does that. Never open with a sentence that announces the next one, never talk about the guide or what it measured, never repeat a point another section makes."
+    },
+    {
+      "id": "bullets",
+      "title": "Lists, not paragraphs",
+      "appliesTo": ["S9.*", "S6.notes", "S10.quality-*"],
+      "rubric": [],
+      "text": "Only the introduction and the closing summary are prose. Everything else is a list of notes of one or two sentences. Keep only the notes that change what the player does; a slot or stage without a decision gets no note. Each variant or stage says what changes and what triggers the change; it never repeats what an earlier one said."
+    },
+    {
+      "id": "stat-priority",
+      "title": "Stat priorities as cards",
+      "appliesTo": ["S9.slot-*", "S10.quality-gear"],
+      "rubric": [],
+      "text": "Per slot list the modifiers the item needs as 'required' (one to three, the most important first) and those worth having as 'optional' (best first), as catalog modifiers without rolled values. The reason of the slot is one short sentence; a reason on a single stat only where it is not obvious. Do not repeat the stat names in the text beside the card. Name a threshold only where a modifier has to reach a value to matter."
+    },
+    {
+      "id": "link-basics",
+      "title": "Link basics, do not teach them",
+      "appliesTo": ["S9.*", "S6.notes", "S10.quality-*"],
+      "rubric": [],
+      "text": "Do not explain general mechanics, the atlas, ascension, trading or how boss fights work; readers know them, and the app links to its own pages. Mention such a topic only where this build does something different from the default, in one clause."
     }
   ]
 }

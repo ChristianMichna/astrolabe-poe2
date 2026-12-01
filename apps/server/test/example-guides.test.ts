@@ -139,7 +139,11 @@ describe("the quality of the guides shipped in examples/guides", () => {
     const draft: Record<string, unknown> = { ...shipped };
     delete draft["metadata"];
     delete draft["validation"];
-    const found = rubricFindings(draft as unknown as GuideDraft, rubric);
+    const applicable = {
+      ...rubric,
+      rules: rubric.rules.filter((r) => r.appliesToShipped !== false),
+    };
+    const found = rubricFindings(draft as unknown as GuideDraft, applicable);
     expect(found.map((f) => `${f.code} ${f.path ?? ""}`)).toEqual([]);
   });
 });

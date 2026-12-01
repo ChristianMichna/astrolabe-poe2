@@ -1,6 +1,6 @@
 {
-  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md. Version 3 (29.11.2026): veteran questions. Version 4 (30.11.2026, product owner): readability. The guide is read by people during play, so measured results are not a table to recite; `calcs` rules cap the numbers quoted from a calculation per part of the text, and three questions ask whether the text ranks and explains in words and quotes a number only where it decides what the player does next. Version 5 (30.11.2026, product owner): brevity. Notes, tips and answers are one to three plain sentences; minimums are lowered, and crafting advice is out of scope until after the release, so the crafting rules ask for one short overview only.",
-  "version": "guide-rubric-5",
+  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md. Version 3 (29.11.2026): veteran questions. Version 4 (30.11.2026, product owner): readability. The guide is read by people during play, so measured results are not a table to recite; `calcs` rules cap the numbers quoted from a calculation per part of the text, and three questions ask whether the text ranks and explains in words and quotes a number only where it decides what the player does next. Version 5 (30.11.2026, product owner): brevity. Notes, tips and answers are one to three plain sentences; minimums are lowered, and crafting advice is out of scope until after the release, so the crafting rules ask for one short overview only. Version 6 (1.12.2026, product owner, from the detail analysis of the reference guide in docs/guide-critic/maxroll-struktur-und-kuerze.md): length caps (`max` now also for `count`, `words` and the new `wordsPerEntry`, the average words of a note) and questions about voice, stat cards, what may be skipped and one-line crafting. Rules with `appliesToShipped: false` bind newly written guides and the benchmark, not the example guides already shipped in examples/guides until those are rewritten on the product owner's instruction.",
+  "version": "guide-rubric-6",
   "rules": [
     {
       "id": "summary-intro-paragraphs",
@@ -370,6 +370,266 @@
       "measure": "calcs",
       "max": 2,
       "returnTo": "detail:craft"
+    },
+    {
+      "id": "summary-intro-paragraphs-max",
+      "section": "summary",
+      "description": "The introduction is four short paragraphs at most, each with its own job.",
+      "path": "/summary/introduction",
+      "measure": "count",
+      "max": 4,
+      "returnTo": "S9.summary",
+      "appliesToShipped": false
+    },
+    {
+      "id": "summary-intro-words-max",
+      "section": "summary",
+      "description": "The introduction stays short: what it does, how it plays, how it defends, what carries it.",
+      "path": "/summary/introduction",
+      "measure": "words",
+      "max": 220,
+      "returnTo": "S9.summary",
+      "appliesToShipped": false
+    },
+    {
+      "id": "summary-closing-words-max",
+      "section": "summary",
+      "description": "The closing summary is three sentences at most.",
+      "path": "/summary/closing",
+      "measure": "words",
+      "max": 50,
+      "returnTo": "S9.summary",
+      "appliesToShipped": false
+    },
+    {
+      "id": "mechanics-explanation-words-max",
+      "section": "mechanics",
+      "description": "The mechanics explanation says what is specific to this build in a few sentences.",
+      "path": "/mechanics/explanation",
+      "measure": "words",
+      "max": 90,
+      "returnTo": "S9.mechanics",
+      "appliesToShipped": false
+    },
+    {
+      "id": "mechanics-interactions-length",
+      "section": "mechanics",
+      "description": "Each interaction is one or two short sentences: what it does, why it is there.",
+      "path": "/mechanics/interactions",
+      "measure": "wordsPerEntry",
+      "max": 22,
+      "returnTo": "S9.mechanics",
+      "appliesToShipped": false
+    },
+    {
+      "id": "mechanics-defences-length",
+      "section": "mechanics",
+      "description": "Each defence layer is one short note: what it covers and what it does not.",
+      "path": "/mechanics/defences",
+      "measure": "wordsPerEntry",
+      "max": 22,
+      "returnTo": "S9.mechanics",
+      "appliesToShipped": false
+    },
+    {
+      "id": "playstyle-steps-length",
+      "section": "playstyle",
+      "description": "Each rotation step is one short instruction.",
+      "path": "/playstyle/rotationSteps",
+      "measure": "wordsPerEntry",
+      "max": 16,
+      "returnTo": "S9.playstyle",
+      "appliesToShipped": false
+    },
+    {
+      "id": "playstyle-mapping-words-max",
+      "section": "playstyle",
+      "description": "Mapping advice is a few sentences.",
+      "path": "/playstyle/mapping",
+      "measure": "words",
+      "max": 60,
+      "returnTo": "S9.playstyle",
+      "appliesToShipped": false
+    },
+    {
+      "id": "playstyle-bossing-words-max",
+      "section": "playstyle",
+      "description": "Boss advice is a few sentences.",
+      "path": "/playstyle/bossing",
+      "measure": "words",
+      "max": 60,
+      "returnTo": "S9.playstyle",
+      "appliesToShipped": false
+    },
+    {
+      "id": "playstyle-tips-length",
+      "section": "playstyle",
+      "description": "Each tip is one short sentence with its reason.",
+      "path": "/playstyle/tips",
+      "measure": "wordsPerEntry",
+      "max": 18,
+      "returnTo": "S9.playstyle",
+      "appliesToShipped": false
+    },
+    {
+      "id": "atlas-strategy-words-max",
+      "section": "atlas",
+      "description": "The atlas strategy is a few sentences.",
+      "path": "/atlas/strategy",
+      "measure": "words",
+      "max": 60,
+      "returnTo": "S9.atlas",
+      "appliesToShipped": false
+    },
+    {
+      "id": "faq-answer-words-max",
+      "section": "faq",
+      "description": "An FAQ answer is a few short sentences.",
+      "path": "/faq/*/answer",
+      "measure": "words",
+      "max": 70,
+      "returnTo": "S9.faq",
+      "appliesToShipped": false
+    },
+    {
+      "id": "stage-intro-words-max",
+      "section": "progression",
+      "description": "The stage intro says what changes in this stage in two sentences at most.",
+      "path": "/progression/stages/*/guide/intro",
+      "measure": "words",
+      "max": 40,
+      "returnTo": "detail:stage",
+      "appliesToShipped": false
+    },
+    {
+      "id": "stage-tree-notes-count-max",
+      "section": "progression",
+      "description": "A stage has at most six tree notes; the tree shows the path, the notes cover only what differs.",
+      "path": "/progression/stages/*/guide/treeNotes",
+      "measure": "count",
+      "max": 6,
+      "returnTo": "detail:stage",
+      "appliesToShipped": false
+    },
+    {
+      "id": "stage-tree-notes-length",
+      "section": "progression",
+      "description": "Each tree note is one or two short sentences: the node or choice, then why.",
+      "path": "/progression/stages/*/guide/treeNotes",
+      "measure": "wordsPerEntry",
+      "max": 18,
+      "returnTo": "detail:stage",
+      "appliesToShipped": false
+    },
+    {
+      "id": "stage-checklist-count-max",
+      "section": "progression",
+      "description": "A stage has at most five checklist items.",
+      "path": "/progression/stages/*/guide/checklist",
+      "measure": "count",
+      "max": 5,
+      "returnTo": "detail:stage",
+      "appliesToShipped": false
+    },
+    {
+      "id": "stage-checklist-length",
+      "section": "progression",
+      "description": "Each checklist item is one short instruction.",
+      "path": "/progression/stages/*/guide/checklist",
+      "measure": "wordsPerEntry",
+      "max": 18,
+      "returnTo": "detail:stage",
+      "appliesToShipped": false
+    },
+    {
+      "id": "stage-gear-notes-length",
+      "section": "progression",
+      "description": "Each gear note is one short instruction with its trigger.",
+      "path": "/progression/stages/*/guide/gearNotes",
+      "measure": "wordsPerEntry",
+      "max": 18,
+      "returnTo": "detail:stage",
+      "appliesToShipped": false
+    },
+    {
+      "id": "tier-description-words-max",
+      "section": "gear",
+      "description": "A tier description is one decision, not a list of what the slots hold.",
+      "path": "/gear/tiers/*/description",
+      "measure": "words",
+      "max": 40,
+      "returnTo": "detail:tier",
+      "appliesToShipped": false
+    },
+    {
+      "id": "slot-why-words-max",
+      "section": "gear",
+      "description": "The slot reason is one short sentence: the one priority and why.",
+      "path": "/gear/tiers/*/slots/*/guide/why",
+      "measure": "words",
+      "max": 25,
+      "returnTo": "detail:slot",
+      "appliesToShipped": false
+    },
+    {
+      "id": "slot-where-words-max",
+      "section": "gear",
+      "description": "Where to get the item is one short sentence.",
+      "path": "/gear/tiers/*/slots/*/guide/whereToGet",
+      "measure": "words",
+      "max": 15,
+      "returnTo": "detail:slot",
+      "appliesToShipped": false
+    },
+    {
+      "id": "slot-stats-count-max",
+      "section": "gear",
+      "description": "A slot has at most seven stat lines: required first, then optional, best first.",
+      "path": "/gear/tiers/*/slots/*/guide/statPriorities",
+      "measure": "count",
+      "max": 7,
+      "returnTo": "detail:slot",
+      "appliesToShipped": false
+    },
+    {
+      "id": "slot-alternatives-count-max",
+      "section": "gear",
+      "description": "A slot has at most three alternative notes.",
+      "path": "/gear/tiers/*/slots/*/guide/alternativesNotes",
+      "measure": "count",
+      "max": 3,
+      "returnTo": "detail:slot",
+      "appliesToShipped": false
+    },
+    {
+      "id": "slot-alternatives-length",
+      "section": "gear",
+      "description": "Each alternative note is one short sentence with its condition.",
+      "path": "/gear/tiers/*/slots/*/guide/alternativesNotes",
+      "measure": "wordsPerEntry",
+      "max": 18,
+      "returnTo": "detail:slot",
+      "appliesToShipped": false
+    },
+    {
+      "id": "slot-upgrade-words-max",
+      "section": "gear",
+      "description": "Upgrade advice is one short sentence with its trigger.",
+      "path": "/gear/tiers/*/slots/*/guide/upgradeAdvice",
+      "measure": "words",
+      "max": 25,
+      "returnTo": "detail:slot",
+      "appliesToShipped": false
+    },
+    {
+      "id": "craft-overview-words-max",
+      "section": "crafting",
+      "description": "The crafting overview is one short sentence: the finished item to look for and where it is bought.",
+      "path": "/crafting/*/guide/overview",
+      "measure": "words",
+      "max": 30,
+      "returnTo": "detail:craft",
+      "appliesToShipped": false
     }
   ],
   "questions": [
@@ -820,6 +1080,78 @@
           "met": false,
           "text": "This slot is worth a noticeable share of the defence in the measurement, and the plan asks for the affixes on this piece because they raise the elemental damage of every attack with the bow, which counts in full, as the catalog says.",
           "why": "Measurement talk and restated catalog text; no priority order."
+        }
+      ]
+    },
+    {
+      "id": "stage-voice",
+      "section": "progression",
+      "returnTo": "detail:stage",
+      "question": "Is every note, checklist item and gear note of the stage an instruction to the reader that starts with the verb or with what the reader needs, gives its reason in one clause and, where it applies, a fallback, a threshold with its consequence or a trigger, without describing what the catalog entry already shows?",
+      "examples": [
+        {
+          "met": true,
+          "text": "Take <Node> before <Boss>: it lets <MainSkill> reach <Effect>, and without it the next nodes do nothing. If the path is blocked, <OtherNode> does until you respec.",
+          "why": "Instruction first, reason in one clause, fallback with its condition."
+        },
+        {
+          "met": false,
+          "text": "<Node> is a notable that gives increased <Stat> and reduced <OtherStat>, which also apply to <Skill>; the stage brings the late lines of the tree.",
+          "why": "Describes the catalog entry, no instruction, no consequence for the build."
+        }
+      ]
+    },
+    {
+      "id": "slot-priority-card",
+      "section": "gear",
+      "returnTo": "detail:slot",
+      "question": "Does the slot separate what the item must have (required, one to three, most important first) from what is worth having (optional, best first), with the reason of the slot in one short sentence and without repeating the stat names in prose?",
+      "examples": [
+        {
+          "met": true,
+          "text": "Required: <ModA>, then <ModB>. Optional, best first: <ModC>, <ModD>. Reason: <ModA> is what <MainSkill> scales with.",
+          "why": "Ranked required and optional lists and one reason; nothing repeated."
+        },
+        {
+          "met": false,
+          "text": "The bow is the engine of the build and you should look for many good modifiers, including <ModA>, <ModB>, <ModC>, <ModD> and <ModE>, all of which matter.",
+          "why": "Empty reason, no split between required and optional, everything matters."
+        }
+      ]
+    },
+    {
+      "id": "skip-what-does-not-matter",
+      "section": "gear",
+      "returnTo": "detail:slot",
+      "question": "Where a veteran would otherwise spend currency or time on it, does the slot say what does not matter or may be left out, or what a weaker version still delivers?",
+      "examples": [
+        {
+          "met": true,
+          "text": "Only <ModA> is mandatory; the rest is irrelevant, and a weak roll of <ModB> does not break the build.",
+          "why": "Names what can be ignored, which saves currency."
+        },
+        {
+          "met": false,
+          "text": "Get the best possible item with as many good modifiers as you can find.",
+          "why": "Says only what to want, never what to skip."
+        }
+      ]
+    },
+    {
+      "id": "craft-one-line",
+      "section": "crafting",
+      "returnTo": "detail:craft",
+      "question": "Is the crafting overview one short sentence that names the finished item to look for and where it is bought, with no currency, no steps, no chances and no stopgap versions?",
+      "examples": [
+        {
+          "met": true,
+          "text": "Buy <Item> with <ModA> and <ModB> on the trade site.",
+          "why": "One sentence, finished item, place to buy."
+        },
+        {
+          "met": false,
+          "text": "Start with <Currency>, then <CurrencyB> until <ModA> shows, and use <CurrencyC> on a failed attempt.",
+          "why": "A currency sequence, which is out of scope."
         }
       ]
     }
