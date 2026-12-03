@@ -466,6 +466,11 @@ export const StageConfig = z
          */
         style: GuideStyle.optional(),
         /**
+         * Cut round after each written part (S9.cut-*): a second task shortens the part by deleting
+         * only, checked by the app. `tasks` names the writing tasks that get one. Absent: no cut.
+         */
+        cut: z.object({ tasks: z.array(z.string().min(1)).min(1) }).optional(),
+        /**
          * Content plan before the writers (S9.outline-*): every statement of the guide once, with
          * the one part it belongs to. Caps are the developers' brevity bar, not game facts.
          * Absent: no content plan, the writers plan on their own.

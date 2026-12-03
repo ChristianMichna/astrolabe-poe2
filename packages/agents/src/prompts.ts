@@ -150,6 +150,12 @@ export const S9_OUTLINE_FOCUS: Record<"gear" | "progression" | "guide", string> 
     "The sections: summary (what the build does, how it kills and defends, how it changes from campaign to endgame, strengths and weaknesses), mechanics (interactions between the key gems, items and passives, what each defence layer covers), playstyle (button order for clearing and bossing, positioning, mistakes), atlas (endgame phases, what to seek and avoid), variants (what changes for other budgets or modes) and faq (problems the other parts leave open). The gear and progression statements are already planned; the sections give the overview and what those parts cannot say.",
 };
 
+export const S9_CUT = [
+  "Shorten one part of the player's build guide (context.draft) by deleting only, then return the whole part in the same shape.",
+  "Delete what the reader does not need: a statement made twice, a reason a veteran sees without being told, filler, a sentence that announces the next one, hedging, and list entries that change nothing the player does. Keep every instruction, threshold, fallback and trigger, and every entity of the statements under outline.yours.",
+  "Never add, reorder or reword: every text must read as the original with words or segments removed, and list entries keep their order. Fix capital letters and punctuation only where a deletion needs it. The checks of the original task apply again, so keep the least number of entries and words they ask for.",
+].join(" ");
+
 export const S9_RESEARCH = [
   "Research one section of the player's build guide from outside sources: community build guides, patch notes and game databases, with your own web search and page tools.",
   "Report findings, not prose. Each finding is a short paraphrase in your own words (never copied text) of something that helps a player of this build, with the link of the page it comes from (https), the time you read it and the catalog entities it is about.",

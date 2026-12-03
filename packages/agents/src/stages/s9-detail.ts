@@ -22,6 +22,7 @@ import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
 import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
 import { slotSlug } from "./s8-craft.js";
 import { citableCalcs, walkSection } from "./s9-guide.js";
+import { writtenResult } from "./s9-cut.js";
 import {
   OUTLINE_WRITING,
   outlineContext,
@@ -345,7 +346,8 @@ export function withDetails(
   plans: DetailPlans,
 ): DetailPlans {
   if (!enabled) return plans;
-  const get = <T>(schema: z.ZodType<T>, key: string): T => readDetail(schema, ctx.result(key), key);
+  const get = <T>(schema: z.ZodType<T>, key: string): T =>
+    readDetail(schema, writtenResult(ctx, key), key);
   return {
     progression: {
       stages: plans.progression.stages.map((s) => {

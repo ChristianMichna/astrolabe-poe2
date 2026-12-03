@@ -59,6 +59,8 @@ import {
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
 import { contentPlanStep, outlineAreas } from "./stages/s9-outline-step.js";
+import { cutTask, needsCut } from "./stages/s9-cut.js";
+import { taskKeyMatches } from "./guide-spec.js";
 import { S9_PRESSURE_KEY, pressureStep } from "./stages/s9-pressure.js";
 import { S9_SUPPORTS_KEY, gearedEndgame, supportsStep } from "./stages/support-contribution.js";
 import { judgedSections, qualityKey, qualityTask } from "./stages/s10-quality.js";
@@ -139,6 +141,7 @@ function createPlainPipeline(config: StageConfig): Pipeline {
       S9_SECTIONS.length +
       researchSections(config).length +
       outlineTaskCount(ctx, config) +
+      cutTaskCount(ctx, config) +
       detailTaskCount(ctx, config) +
       judgedSections(config.s9?.rubric).length +
       1,
@@ -560,6 +563,15 @@ function planGuide(
     detailPlans: { progression: progression.data, gear: gear.data, crafting: crafting.data.plans },
   });
   if (planStep !== undefined) return planStep;
+  // The cut round: each written part is shortened by deletion before the next one is written.
+  const cutTasks = config.s9?.cut?.tasks ?? [];
+  const cuts = (key: string): boolean =>
+    cutTasks.some((p) => taskKeyMatches(p, key)) && needsCut(ctx, key);
+  const sectionToCut = S9_SECTIONS.find((s) => cuts(sectionKey(s)));
+  if (sectionToCut !== undefined) {
+    const writing = sectionTask(ctx, config, sectionToCut, { chosen, target, plans });
+    return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion) };
+  }
   const research = config.s9?.research;
   if (open !== undefined) {
     // Research comes just before the section it serves, so the writer sees its findings (ADR-0006).
@@ -579,6 +591,11 @@ function planGuide(
       gear: gear.data,
       crafting: crafting.data.plans,
     };
+    const toCut = detailItems(detailPlans).find((i) => cuts(i.key));
+    if (toCut !== undefined) {
+      const writing = detailTask(ctx, config, toCut, { plans: detailPlans, target });
+      return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion) };
+    }
     const next = detailItems(detailPlans).find((i) => ctx.result(i.key) === undefined);
     if (next !== undefined) {
       return { kind: "task", spec: detailTask(ctx, config, next, { plans: detailPlans, target }) };
@@ -664,6 +681,26 @@ function craftTaskCount(ctx: PipelineContext): number {
   if (!gear.success) return 0;
   const slots = craftSlotsOf(gear.data);
   return typeof slots === "string" ? 0 : slots.length;
+}
+
+/** Cut tasks of S9: one per section and detail part the cut round names. */
+function cutTaskCount(ctx: PipelineContext, config: StageConfig): number {
+  const tasks = config.s9?.cut?.tasks;
+  if (tasks === undefined) return 0;
+  const progression = ProgressionPlan.safeParse(ctx.result(S6_PLAN_KEY));
+  const gear = GearPlan.safeParse(ctx.result(S7_PLAN_KEY));
+  const crafting = z.object({ plans: z.array(CraftingPlan) }).safeParse(ctx.result(S8_PLAN_KEY));
+  const details =
+    !progression.success || !gear.success || !crafting.success
+      ? []
+      : detailItems({
+          progression: progression.data,
+          gear: gear.data,
+          crafting: crafting.data.plans,
+        }).map((i) => i.key);
+  return [...S9_SECTIONS.map(sectionKey), ...details].filter((k) =>
+    tasks.some((p) => taskKeyMatches(p, k)),
+  ).length;
 }
 
 /** Content plan tasks of S9, known once the plans of S6 to S8 are stored. */

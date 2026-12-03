@@ -179,6 +179,17 @@ anderen Teilen (früher geschriebene Abschnitte, fremde Aussagen) gilt ein Satz 
 Sätze zufällig zusammentreffen; das gilt auch ohne `s9.outline`. Ohne
 `s9.outline` läuft alles wie bisher.
 
+## Kürzungsrunde (S9.cut-*)
+
+Mit `s9.cut` bekommt jede genannte Schreibaufgabe nach ihrer Abgabe eine zweite Aufgabe, die den
+Teil nur durch Streichen kürzt (`stages/s9-cut.ts`), bevor der nächste Teil geschrieben wird.
+`deletionProblems` prüft, dass die Antwort das Original mit weggelassenen Wörtern, Segmenten oder
+Listeneinträgen ist (Groß-/Kleinschreibung und Satzzeichen zählen nicht); danach gelten alle
+Prüfungen der Schreibaufgabe erneut (Mindesttiefe, Rubrik, Inhaltsplan, Stil). Der Guide nutzt
+die gekürzte Fassung (`writtenResult`), solange sie zum gespeicherten Teil passt; wird der Teil
+nach einer Rückgabe oder einem Kommentar neu geschrieben, ist die Kürzung veraltet, der Guide
+nimmt wieder den Teil und die Kürzung wird neu angefragt.
+
 ## Synergie-Entdeckung (F-26, ADR-0008)
 
 `discoverSynergies` misst Synergie-Kandidaten (aus `packages/synergy`) mit PoB. Je Kandidat und
