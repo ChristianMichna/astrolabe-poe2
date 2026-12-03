@@ -22,6 +22,11 @@ const bridge: DesktopBridge = {
   checkForData: () => ipcRenderer.invoke(IPC.checkForData),
   restartForData: () => ipcRenderer.invoke(IPC.restartForData),
   notify: (kind) => ipcRenderer.invoke(IPC.notify, kind),
+  poeAccountStatus: () => ipcRenderer.invoke(IPC.poeAccountStatus),
+  poeAccountSave: (entry) => ipcRenderer.invoke(IPC.poeAccountSave, entry),
+  poeAccountClear: () => ipcRenderer.invoke(IPC.poeAccountClear),
+  poeAccountCharacters: () => ipcRenderer.invoke(IPC.poeAccountCharacters),
+  poeAccountGear: (character) => ipcRenderer.invoke(IPC.poeAccountGear, character),
 };
 
 contextBridge.exposeInMainWorld("astrolabe", bridge);

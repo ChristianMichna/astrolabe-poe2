@@ -48,6 +48,26 @@ export const DesktopConfig = z.object({
   notifications: z.object({ $comment: z.string().optional(), enabled: z.boolean() }).strict(),
   /** Market prices from poe.ninja for crafting costs and start costs (F-14). */
   economy: z.object({ enabled: z.boolean() }),
+  /**
+   * Gear import from the player's own Path of Exile account with the POESESSID cookie (F-29).
+   * `baseUrl` is the only host the cookie is ever sent to; the app asks no further hosts.
+   */
+  poeAccount: z
+    .object({
+      $comment: z.string().optional(),
+      enabled: z.boolean(),
+      baseUrl: z.string().refine((u) => URL.canParse(u) && new URL(u).protocol === "https:", {
+        message: "baseUrl must be an https URL",
+      }),
+      realm: z.string().regex(/^[a-z0-9]+$/),
+      /** Names the app and says it is not the game company's; no personal contact. */
+      userAgent: z.string().min(1),
+      minRequestIntervalMs: z.int().nonnegative(),
+      requestTimeoutMs: z.int().positive(),
+      maxCharacters: z.int().positive(),
+      maxItems: z.int().positive(),
+    })
+    .strict(),
   /** Links in guide text (research citations, ADR-0006) open in the browser only for these hosts. */
   citations: z.object({ allowedHosts: z.array(z.string().min(1)).min(1) }),
   /** New game patches arrive as data releases from GitHub Releases (F-01). */

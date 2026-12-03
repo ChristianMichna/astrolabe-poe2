@@ -83,6 +83,37 @@ export interface ActionResult {
 
 export type NotifyKind = "run-finished" | "run-question" | "run-failed";
 
+/** Whether the player's Path of Exile account is set up for the gear import (F-29). Never holds the cookie. */
+export interface PoeAccountStatus {
+  readonly enabled: boolean;
+  readonly encryptionAvailable: boolean;
+  readonly configured: boolean;
+  readonly accountName?: string;
+  readonly blockedUntil?: string;
+}
+
+export interface PoeCharacter {
+  readonly name: string;
+  readonly league?: string;
+  readonly className?: string;
+  readonly level?: number;
+}
+
+export interface PoeGearItem {
+  readonly slot: string;
+  readonly name?: string;
+  readonly baseType: string;
+  readonly rarity?: "normal" | "magic" | "rare" | "unique";
+  readonly itemLevel?: number;
+  readonly implicit: readonly string[];
+  readonly explicit: readonly string[];
+}
+
+export interface PoeGear {
+  readonly character: string;
+  readonly items: readonly PoeGearItem[];
+}
+
 export interface DesktopBridge {
   getStatus(): Promise<AppStatus>;
   onStatus(listener: (status: AppStatus) => void): () => void;
@@ -94,6 +125,11 @@ export interface DesktopBridge {
   checkForData(): Promise<ActionResult>;
   restartForData(): Promise<ActionResult>;
   notify(kind: NotifyKind): Promise<void>;
+  poeAccountStatus(): Promise<PoeAccountStatus>;
+  poeAccountSave(entry: { accountName: string; sessionId: string }): Promise<PoeAccountStatus>;
+  poeAccountClear(): Promise<PoeAccountStatus>;
+  poeAccountCharacters(): Promise<PoeCharacter[]>;
+  poeAccountGear(character: string): Promise<PoeGear>;
 }
 
 declare global {
