@@ -26,6 +26,7 @@ on:
       - "config/economy/**"
       - "config/review/**"
       - "config/synergy/**"
+      - "config/alternatives/**"
       # the example guides the installer ships as example-guides/ (electron-builder.yml)
       - "examples/guides/**"
       # the PoB pin: a bump must ship a new installer with the new PoB (docs/day0-runbook.md)
@@ -50,6 +51,7 @@ on:
       - "config/economy/**"
       - "config/review/**"
       - "config/synergy/**"
+      - "config/alternatives/**"
       # the example guides the installer ships as example-guides/ (electron-builder.yml)
       - "examples/guides/**"
       # the PoB pin: a bump must ship a new installer with the new PoB (docs/day0-runbook.md)

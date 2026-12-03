@@ -48,6 +48,7 @@ extraResources:
   - { from: ../../config/optimizer, to: config/optimizer }
   - { from: ../../config/crafting, to: config/crafting }
   - { from: ../../config/synergy, to: config/synergy }
+  - { from: ../../config/alternatives, to: config/alternatives }
   - { from: ../../config/economy, to: config/economy }
   - { from: ../../config/review, to: config/review }
   - { from: ../mcp-bridge/dist/astrolabe.mcpb, to: astrolabe.mcpb }

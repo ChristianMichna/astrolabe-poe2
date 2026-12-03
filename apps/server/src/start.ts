@@ -53,8 +53,10 @@ import { DataReleaseId } from "@astrolabe/contracts/common";
 import type { SynergyCandidateSource } from "./ports/synergy.js";
 import { carryNotesForward, type CarryReport } from "./synergy/carry-notes.js";
 import { loadMechanicsIndex } from "./synergy/mechanics-index.js";
+import { AlternativesService } from "./alternatives/alternatives-service.js";
 import { SynergyService } from "./synergy/synergy-service.js";
 import { SynergyStore } from "./synergy/synergy-store.js";
+import { parseAlternativesConfig, type AlternativesConfig } from "@astrolabe/alternatives";
 import {
   createSynergyCandidateSource,
   parseSynergyConfig,
@@ -134,6 +136,11 @@ export interface StartOptions {
    */
   synergyDiscoveryConfigPath?: string;
   /**
+   * config/alternatives/similarity.json: weights of the alternatives catalog (packages/alternatives,
+   * F-27). Without it the alternatives_lookup tool does not exist.
+   */
+  alternativesConfigPath?: string;
+  /**
    * Receives the PoB pool's `batch-timed` events for the run telemetry; the caller starts the pool
    * with an `onEvent` that passes them on, the server binds its recorder when it is up.
    */
@@ -176,6 +183,7 @@ async function startServerOwningPool(
   // Checked before anything is written: a bad synergy config must not fail after notes moved.
   const synergySource = await synergySourceOf(options);
   const discovery = await discoveryOf(options);
+  const alternativesConfig = await alternativesConfigOf(options);
   const catalog = await loadCatalogRelease(options.catalogDir);
   const accessToken = await loadOrCreateAccessToken(options.tokenFile);
   const store = new RunStore(options.databasePath, options.logger);
@@ -191,6 +199,7 @@ async function startServerOwningPool(
       synergyStore,
       synergySource,
       discovery,
+      alternativesConfig,
     });
   } catch (error) {
     // Open SQLite handles would lock the database file on Windows (tests, updates).
@@ -210,11 +219,29 @@ async function startWithStores(
     synergyStore: SynergyStore;
     synergySource: SynergyCandidateSource | undefined;
     discovery: SynergyPort["discovery"] | undefined;
+    alternativesConfig: AlternativesConfig | undefined;
   },
 ): Promise<{ app: FastifyInstance; store: RunStore; url: string }> {
-  const { config, stages, catalog, accessToken, store, synergyStore, synergySource, discovery } =
-    ready;
+  const {
+    config,
+    stages,
+    catalog,
+    accessToken,
+    store,
+    synergyStore,
+    synergySource,
+    discovery,
+    alternativesConfig,
+  } = ready;
   const synergy = await startSynergy(options, catalog, synergyStore, store, stages, synergySource);
+  const alternatives =
+    alternativesConfig === undefined
+      ? undefined
+      : new AlternativesService({
+          catalog,
+          config: alternativesConfig,
+          mechanics: () => synergy.mechanicsIndex(),
+        });
   if (options.exampleGuidesDir !== undefined) {
     await importExampleGuides(options.exampleGuidesDir, store, options.logger, () => new Date());
   }
@@ -479,6 +506,7 @@ async function startWithStores(
           treeBackdrop: treeBackdropSource(options.pobRoot),
         }),
     synergy,
+    ...(alternatives === undefined ? {} : { alternatives }),
     findGuide: (id) => store.findGuide(id),
     findRunByGuide: (id) => store.findRunByGuideId(id),
     listGuideIds: () => store.listGuideIds(),
@@ -643,6 +671,25 @@ async function discoveryOf(options: StartOptions): Promise<SynergyPort["discover
     config: config.data,
     configPath: discoveryConfigName(path),
   };
+}
+
+/** The alternatives config; absent without a path. Read before anything is written. */
+async function alternativesConfigOf(
+  options: StartOptions,
+): Promise<AlternativesConfig | undefined> {
+  const path = options.alternativesConfigPath;
+  if (path === undefined) return undefined;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    throw new Error(`Cannot read alternatives config ${path}`, { cause: error });
+  }
+  try {
+    return parseAlternativesConfig(raw);
+  } catch (error) {
+    throw new Error(`Invalid alternatives config ${path}`, { cause: error });
+  }
 }
 
 /**

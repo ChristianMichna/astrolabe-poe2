@@ -151,6 +151,9 @@ importers:
       '@astrolabe/agents':
         specifier: workspace:*
         version: link:../../packages/agents
+      '@astrolabe/alternatives':
+        specifier: workspace:*
+        version: link:../../packages/alternatives
       '@astrolabe/calc':
         specifier: workspace:*
         version: link:../calc
@@ -273,6 +276,25 @@ importers:
         version: 5.1.1(@types/node@22.20.5)(jsdom@27.4.0(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/agents:
+    dependencies:
+      '@astrolabe/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.5
+        version: 22.20.5
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@types/node@22.20.5)(jsdom@27.4.0(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0))
+
+  packages/alternatives:
     dependencies:
       '@astrolabe/contracts':
         specifier: workspace:*

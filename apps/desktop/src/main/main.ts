@@ -256,6 +256,7 @@ async function boot(): Promise<void> {
       reviewConfigPath: dirs.reviewConfigPath,
       synergyConfigPath: dirs.synergyConfigPath,
       synergyDiscoveryConfigPath: dirs.synergyDiscoveryConfigPath,
+      alternativesConfigPath: dirs.alternativesConfigPath,
       ...(config.economy.enabled
         ? {
             economy: {

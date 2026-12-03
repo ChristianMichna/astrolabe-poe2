@@ -8,7 +8,13 @@ import {
   EntityRef,
   type JsonValue,
 } from "@astrolabe/contracts/common";
-import { CraftTools, EconomyTools, GuideTools, SynergyTools } from "@astrolabe/contracts";
+import {
+  AlternativesTools,
+  CraftTools,
+  EconomyTools,
+  GuideTools,
+  SynergyTools,
+} from "@astrolabe/contracts";
 import { ForgeTools, SessionCode } from "@astrolabe/contracts/forge";
 import { entityFindings, stateEntities } from "../engine/checks.js";
 import { ForgeError } from "../engine/errors.js";
@@ -18,6 +24,7 @@ import type { CatalogPort } from "../ports/catalog.js";
 import type { Logger } from "../logger.js";
 import type { GuideRevalidatePort } from "../tools/guide-revalidate.js";
 import type { CraftPort, EconomyPort } from "../tools/craft-economy.js";
+import type { AlternativesService } from "../alternatives/alternatives-service.js";
 import type { SynergyService } from "../synergy/synergy-service.js";
 import { unsupportedModsFrom } from "./unsupported-sources.js";
 
@@ -37,7 +44,7 @@ export const SERVER_INSTRUCTIONS = `Astrolabe plans Path of Exile 2 builds in ma
 How to work:
 1. When the user gives a session code (like 7F3K-QX), call forge_attach with it.
 2. Work on the returned task: read its instructions, context, feedback (what the user did in the app) and findings (why the last submission was rejected).
-3. Use catalog_search / catalog_get for ids and calc_evaluate (always with the runId) for numbers. Never use game knowledge from memory, never invent ids, never type numbers into text; numbers are calc references.
+3. Use catalog_search / catalog_get for ids (and alternatives_lookup, when listed, for substitutes of uniques, bases and gems) and calc_evaluate (always with the runId) for numbers. Never use game knowledge from memory, never invent ids, never type numbers into text; numbers are calc references.
 4. Submit with forge_submit. If it is rejected, fix exactly the findings and submit again.
 5. Keep going: after every result call the next step yourself (forge_next) until the step kind is "done" or "failed". Do not stop to summarise in between.
 6. On "wait_user", tell the user in one sentence what the app needs from them, then call forge_next again.
@@ -62,6 +69,8 @@ export interface ForgeMcpDeps {
    * mechanics index still gets the tool: it answers with the reason instead of an empty list.
    */
   synergy?: SynergyService;
+  /** alternatives.lookup (F-27); the tool exists only when this is set. */
+  alternatives?: AlternativesService;
 }
 
 /** Builds a fresh MCP server (one per HTTP request in stateless mode). */
@@ -229,7 +238,18 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
       }),
   );
 
-  const { craft, economy, guideRevalidate, synergy } = deps;
+  const { alternatives, craft, economy, guideRevalidate, synergy } = deps;
+  if (alternatives !== undefined) {
+    server.registerTool(
+      mcpToolName("alternatives.lookup"),
+      {
+        description: AlternativesTools["alternatives.lookup"].description,
+        inputSchema: AlternativesTools["alternatives.lookup"].input,
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      },
+      (input) => run(() => Promise.resolve(alternatives.lookup(input))),
+    );
+  }
   if (synergy !== undefined) {
     server.registerTool(
       mcpToolName("synergy.lookup"),

@@ -88,6 +88,9 @@ describe("data release lookup", () => {
     expect(d.reviewConfigPath).toBe(join("/repo", "config", "review", "upgrades.json"));
     expect(d.synergyConfigPath).toBe(join("/repo", "config", "synergy", "candidates.json"));
     expect(d.synergyDiscoveryConfigPath).toBe(join("/repo", "config", "synergy", "discovery.json"));
+    expect(d.alternativesConfigPath).toBe(
+      join("/repo", "config", "alternatives", "similarity.json"),
+    );
     expect(d.economyConfigPath).toBe(join("/repo", "config", "economy", "economy.json"));
   });
 
@@ -106,6 +109,7 @@ describe("data release lookup", () => {
     expect(d.reviewConfigPath).toBe(join("/r", "config", "review", "upgrades.json"));
     expect(d.synergyConfigPath).toBe(join("/r", "config", "synergy", "candidates.json"));
     expect(d.synergyDiscoveryConfigPath).toBe(join("/r", "config", "synergy", "discovery.json"));
+    expect(d.alternativesConfigPath).toBe(join("/r", "config", "alternatives", "similarity.json"));
     expect(d.exampleGuidesDir).toBe(join("/r", "example-guides"));
   });
 });
