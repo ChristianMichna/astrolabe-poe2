@@ -51,3 +51,57 @@ export async function createRun(request: BuildRequest, signal?: AbortSignal): Pr
   }
   return CreatedRun.parse(body);
 }
+
+/** The desktop shell answers `/api` with this while the local server is still starting. */
+const SERVER_NOT_READY = "server_not_ready";
+const START_RETRY_MIN_MS = 300;
+const START_RETRY_MAX_MS = 2000;
+/** Longest the page waits for the local server before it reports that it did not start. */
+export const SERVER_START_WAIT_MS = 90_000;
+
+function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Runs a read again while the local server is still starting (the app opens its window before the
+ * server is up). Other errors pass through at once; after `SERVER_START_WAIT_MS` the failure is
+ * reported as a server that did not start, never as an empty result.
+ */
+export async function whileServerStarts<T>(
+  run: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const started = Date.now();
+  let delay = START_RETRY_MIN_MS;
+  for (;;) {
+    try {
+      return await run();
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== SERVER_NOT_READY) throw error;
+      if (Date.now() - started >= SERVER_START_WAIT_MS) {
+        throw new ApiError(
+          "The local server did not start. Close Astrolabe and open it again.",
+          error.status,
+          { cause: error, code: SERVER_NOT_READY },
+        );
+      }
+      await sleep(delay, signal);
+      delay = Math.min(delay * 2, START_RETRY_MAX_MS);
+    }
+  }
+}
