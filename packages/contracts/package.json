@@ -1,7 +1,7 @@
 {
   "name": "@astrolabe/contracts",
   "private": true,
-  "version": "0.52.0",
+  "version": "0.53.0",
   "type": "module",
   "description": "Single source of truth for Astrolabe data shapes: Zod schemas, inferred TS types and generated JSON Schema.",
   "exports": {
@@ -44,6 +44,10 @@
     "./events": {
       "types": "./dist/events/index.d.ts",
       "import": "./dist/events/index.js"
+    },
+    "./alternatives": {
+      "types": "./dist/alternatives/index.d.ts",
+      "import": "./dist/alternatives/index.js"
     },
     "./synergy": {
       "types": "./dist/synergy/index.d.ts",
