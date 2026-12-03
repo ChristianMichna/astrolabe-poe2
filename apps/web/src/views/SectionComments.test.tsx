@@ -79,6 +79,8 @@ describe("section comments", () => {
     page();
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: /Comment on/ })).toBeNull();
+    expect(screen.getByText("Comments are not available for this guide")).toBeTruthy();
+    expect(screen.getByText("This guide came from a file.")).toBeTruthy();
   });
 
   it("shows a failed load instead of hiding it", async () => {
