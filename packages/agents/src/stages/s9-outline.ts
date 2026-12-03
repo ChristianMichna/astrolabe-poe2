@@ -5,8 +5,10 @@ import type { StageConfig } from "../config.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
 import { S9_OUTLINE, S9_OUTLINE_FOCUS } from "../prompts.js";
 import {
+  SENTENCE_END,
   plainText,
   repeatedStatements,
+  wordCount,
   type EarlierTexts,
   type GuideStyle,
 } from "../quality/style.js";
@@ -31,7 +33,8 @@ import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
 export const OUTLINE_AREAS = ["gear", "progression", "guide"] as const;
 export type OutlineArea = (typeof OUTLINE_AREAS)[number];
 
-export const outlineKey = (area: OutlineArea): string => `S9.outline-${area}`;
+export const OUTLINE_KEY_PREFIX = "S9.outline-";
+export const outlineKey = (area: OutlineArea): string => `${OUTLINE_KEY_PREFIX}${area}`;
 
 export const OutlineFact = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{1,40}$/, { message: "lower case, digits and dashes" }),
@@ -69,16 +72,18 @@ export function plannedFacts(ctx: PipelineContext): OutlineFact[] {
 const factTexts = (facts: readonly OutlineFact[], prefix = "/facts") =>
   facts.map((f, i) => ({ path: `${prefix}/${String(i)}/claim`, text: f.claim }));
 
-const finding = (code: string, message: string, path?: string): Finding => ({
-  gate: "G7",
+const finding = (
+  code: string,
+  message: string,
+  path?: string,
+  gate: "G7" | "schema" = "G7",
+): Finding => ({
+  gate,
   severity: "error",
   code,
   message: message.slice(0, 2000),
   ...(path === undefined ? {} : { path }),
 });
-
-const SENTENCE_END = /[.!?]["')”]?\s+(?=[\p{Lu}{"(“])/u;
-const words = (s: string): number => s.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
 /** The checks of an area's plan: valid homes, unique ids, caps, one short sentence, no repeats. */
 export function outlineCheck(
@@ -99,15 +104,23 @@ export function outlineCheck(
             "outline_home",
             `${f.home} is not a part of this area. Use one of: ${homes.map((h) => h.key).join(", ")}.`,
             `${path}/home`,
+            "schema",
           ),
         );
       }
       if (ids.has(f.id)) {
-        out.push(finding("outline_duplicate_id", `The id ${f.id} is already used.`, `${path}/id`));
+        out.push(
+          finding(
+            "outline_duplicate_id",
+            `The id ${f.id} is already used.`,
+            `${path}/id`,
+            "schema",
+          ),
+        );
       }
       ids.add(f.id);
       const text = plainText(f.claim, true);
-      if (SENTENCE_END.test(text) || words(text) > outline.maxClaimWords) {
+      if (SENTENCE_END.test(text) || wordCount(text) > outline.maxClaimWords) {
         out.push(
           finding(
             "outline_claim_long",
@@ -150,7 +163,7 @@ export interface OutlineInputs {
   chosen: ArchetypeCandidate;
   /** The plans the guide describes, as JSON for the context. */
   plans: Record<string, JsonValue>;
-  /** The parts of this area (see `outlineHomes` in s9-outline-homes.ts). */
+  /** The parts of this area (see `outlineHomes` in s9-outline-step.ts). */
   homes: readonly OutlineHome[];
 }
 
@@ -237,17 +250,17 @@ export function outlineElsewhere(ctx: PipelineContext, key: string): EarlierText
     : [{ label: "a statement another part of the guide owns", texts: factTexts(others) }];
 }
 
-/** A writing task names every entity of the statements the content plan gives it. */
+/**
+ * A writing task names every entity of the statements the content plan gives it, in its text or in
+ * its structured fields (`entities` as `walkSection` lists them: stat priorities, tree note
+ * subjects, gem changes).
+ */
 export function outlineFindings(
   ctx: PipelineContext,
   key: string,
-  texts: readonly { path: string; text: RichText }[],
+  entities: readonly { ref: EntityRef }[],
 ): Finding[] {
-  const named = new Set(
-    texts.flatMap((t) =>
-      t.text.flatMap((s) => (s.type === "entity" ? [`${s.ref.kind}:${s.ref.id}`] : [])),
-    ),
-  );
+  const named = new Set(entities.map((e) => `${e.ref.kind}:${e.ref.id}`));
   const missing = plannedFacts(ctx)
     .filter((f) => f.home === key)
     .filter((f) =>

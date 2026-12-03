@@ -7,6 +7,7 @@ import { S9_SECTIONS, sectionKey } from "./s9-guide.js";
 import {
   OUTLINE_AREAS,
   outlineAnswer,
+  outlineKey,
   outlineTask,
   type OutlineArea,
   type OutlineHome,
@@ -34,9 +35,17 @@ export function outlineHomes(area: OutlineArea, plans: DetailPlans): OutlineHome
   });
 }
 
+/** The content plan tasks a run gets: one per area that has parts; none when the plan is off. */
+export function outlineAreas(config: StageConfig, plans: DetailPlans): OutlineArea[] {
+  if (config.s9?.outline === undefined) return [];
+  return OUTLINE_AREAS.filter((a) => outlineHomes(a, plans).length > 0);
+}
+
 /**
  * The next step of the content plan, or undefined when it is done or off: first every research
  * task (the plan builds on all findings), then the areas in order, skipping an area without parts.
+ * A run that wrote a part of the guide before the plan existed (an update in the middle of S9)
+ * goes on without one: a plan made then would forbid what the written parts already say.
  */
 export function contentPlanStep(
   ctx: PipelineContext,
@@ -49,6 +58,12 @@ export function contentPlanStep(
 ): PlanStep | undefined {
   const outline = config.s9?.outline;
   if (outline === undefined) return undefined;
+  const planned = OUTLINE_AREAS.some((a) => ctx.result(outlineKey(a)) !== undefined);
+  const written = [
+    ...S9_SECTIONS.map(sectionKey),
+    ...detailItems(inputs.detailPlans).map((i) => i.key),
+  ].some((k) => ctx.result(k) !== undefined);
+  if (written && !planned) return undefined;
   const research = config.s9?.research;
   const unresearched = researchSections(config).find((s) => researchAnswer(ctx, s) === undefined);
   if (research !== undefined && unresearched !== undefined && isResearched(config, unresearched)) {

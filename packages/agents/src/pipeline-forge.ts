@@ -58,8 +58,7 @@ import {
   validateStep,
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
-import { OUTLINE_AREAS } from "./stages/s9-outline.js";
-import { contentPlanStep } from "./stages/s9-outline-step.js";
+import { contentPlanStep, outlineAreas } from "./stages/s9-outline-step.js";
 import { S9_PRESSURE_KEY, pressureStep } from "./stages/s9-pressure.js";
 import { S9_SUPPORTS_KEY, gearedEndgame, supportsStep } from "./stages/support-contribution.js";
 import { judgedSections, qualityKey, qualityTask } from "./stages/s10-quality.js";
@@ -139,7 +138,7 @@ function createPlainPipeline(config: StageConfig): Pipeline {
       craftTaskCount(ctx) +
       S9_SECTIONS.length +
       researchSections(config).length +
-      (config.s9?.outline === undefined ? 0 : OUTLINE_AREAS.length) +
+      outlineTaskCount(ctx, config) +
       detailTaskCount(ctx, config) +
       judgedSections(config.s9?.rubric).length +
       1,
@@ -658,6 +657,19 @@ function craftTaskCount(ctx: PipelineContext): number {
   if (!gear.success) return 0;
   const slots = craftSlotsOf(gear.data);
   return typeof slots === "string" ? 0 : slots.length;
+}
+
+/** Content plan tasks of S9, known once the plans of S6 to S8 are stored. */
+function outlineTaskCount(ctx: PipelineContext, config: StageConfig): number {
+  const progression = ProgressionPlan.safeParse(ctx.result(S6_PLAN_KEY));
+  const gear = GearPlan.safeParse(ctx.result(S7_PLAN_KEY));
+  const crafting = z.object({ plans: z.array(CraftingPlan) }).safeParse(ctx.result(S8_PLAN_KEY));
+  if (!progression.success || !gear.success || !crafting.success) return 0;
+  return outlineAreas(config, {
+    progression: progression.data,
+    gear: gear.data,
+    crafting: crafting.data.plans,
+  }).length;
 }
 
 /** Detail tasks of S9, known once the plans of S6 to S8 are stored. */

@@ -484,6 +484,10 @@ export const StageConfig = z
             /** A statement is one sentence of at most this many words. */
             maxClaimWords: z.int().positive(),
           })
+          .refine((o) => o.minFactsPerSection <= o.maxFacts.section, {
+            message: "minFactsPerSection must not exceed maxFacts.section",
+            path: ["minFactsPerSection"],
+          })
           .optional(),
         /**
          * Pressure scan before the writers (S9.pressure): which PoB stats show where a stage or gear

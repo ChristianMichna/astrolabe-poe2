@@ -339,7 +339,7 @@ export function sectionTask(
         { [section]: sectionDraftOf(section, payload) },
         `/${section}`,
       ),
-      ...outlineFindings(pctx, sectionKey(section), walkSection(payload).texts),
+      ...outlineFindings(pctx, sectionKey(section), walkSection(payload).entities),
       ...styleFindings(config.s9?.style, sectionKey(section), walkSection(payload).texts, [
         ...written.map((w) => ({
           label: `the ${w.section} section`,

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { GearPlan, ProgressionPlan, RichText } from "@astrolabe/contracts/build";
 import type { PipelineContext } from "../src/pipeline.js";
 import type { StageConfig } from "../src/config.js";
-import { GuideStyle } from "../src/quality/style.js";
+import { GuideStyle, styleFindings } from "../src/quality/style.js";
+import { commentEffect } from "../src/section-dependents.js";
 import { slotDetailKey, stageDetailKey, tierDetailKey } from "../src/stages/s9-detail.js";
 import { sectionKey } from "../src/stages/s9-guide.js";
 import {
@@ -108,6 +109,16 @@ describe("content plan check", () => {
         fact("b", "S9.faq", text("Swap boots.")),
       ]),
     ).toContain("outline_claim_long");
+    expect(
+      check([
+        fact(
+          "a",
+          "S9.summary",
+          text("Socket the blue gem first and then wait by the old well for the trader."),
+        ),
+        fact("b", "S9.faq", text("Swap boots.")),
+      ]),
+    ).toEqual(["outline_claim_long"]);
     const many = ["a", "b", "c"].map((id) => fact(id, "S9.summary", text(`Do ${id} now.`)));
     expect(check([...many, fact("d", "S9.faq", text("Swap boots."))])).toContain(
       "outline_too_many",
@@ -169,15 +180,26 @@ describe("writing against the content plan", () => {
     expect(outlineContext(ctxWith({}), "S9.summary")).toBeUndefined();
   });
 
-  it("asks for every entity of the part's statements", () => {
-    const named = [{ path: "/a", text: [{ type: "text" as const, text: "Use " }, gem("Blue")] }];
+  it("asks for every entity of the part's statements, in text or in structured fields", () => {
+    // walkSection lists both: entity segments of the text and refs such as a stat priority's mod.
+    const named = [{ ref: { kind: "gem" as const, id: "Blue" } }];
     expect(outlineFindings(ctx, "S9.summary", named)).toEqual([]);
+    expect(outlineFindings(ctx, "S9.summary", []).map((f) => f.code)).toEqual([
+      "outline_uncovered",
+    ]);
+    expect(outlineFindings(ctx, "S9.faq", [])).toEqual([]);
+  });
+
+  it("sends back a writing task that repeats a statement another part owns", () => {
+    const repeat = [
+      { path: "/a", text: text("During the long night march keep the blue lantern lit.") },
+    ];
+    const own = styleFindings(style, "S9.summary", repeat, outlineElsewhere(ctx, "S9.summary"));
+    expect(own.map((f) => f.code)).toEqual(["style-duplicate"]);
+    expect(own[0]?.message).toContain("another part of the guide owns");
     expect(
-      outlineFindings(ctx, "S9.summary", [{ path: "/a", text: text("Use it.") }]).map(
-        (f) => f.code,
-      ),
-    ).toEqual(["outline_uncovered"]);
-    expect(outlineFindings(ctx, "S9.faq", [{ path: "/a", text: text("Use it.") }])).toEqual([]);
+      styleFindings(style, "S9.tier-starter", repeat, outlineElsewhere(ctx, "S9.tier-starter")),
+    ).toEqual([]);
   });
 
   it("lists the statements other parts own for the repeat check", () => {
@@ -234,6 +256,28 @@ describe("content plan step", () => {
         "S9.outline-guide": planned,
       }),
     ).toBeUndefined();
+  });
+
+  it("skips an area without parts", () => {
+    const noStages = { ...plans, progression: { stages: [] } as unknown as ProgressionPlan };
+    const researched = { "S9.research-summary": done, "S9.research-playstyle": done };
+    const step = contentPlanStep(ctxWith({ ...researched, "S9.outline-gear": planned }), config, {
+      ...inputs,
+      detailPlans: noStages,
+    });
+    expect(step?.kind === "task" ? step.spec.key : undefined).toBe("S9.outline-guide");
+  });
+
+  it("leaves a run without a plan that wrote a part of the guide before the plan existed", () => {
+    expect(keyOf({ "S9.summary": {} })).toBeUndefined();
+    expect(keyOf({ [stageDetailKey("s-one")]: {} })).toBeUndefined();
+    // Once a plan is under way it is finished, whatever was written since.
+    expect(keyOf({ "S9.outline-gear": planned, "S9.summary": {} })).toBe("S9.research-summary");
+  });
+
+  it("does not take comments on the content plan", () => {
+    expect(commentEffect("S9.outline-gear")).toBeUndefined();
+    expect(commentEffect("S9.summary")).toEqual({ effect: "rewrite", drop: ["S9.summary"] });
   });
 
   it("does nothing without the outline setting", () => {

@@ -3,6 +3,7 @@ import { S6_NOTES_KEY } from "./stages/s6-progression.js";
 import { S7_GEAR_PREFIX } from "./stages/s7-gear.js";
 import { S8_CRAFT_PREFIX, S8_PLAN_KEY } from "./stages/s8-craft.js";
 import { craftDetailKey } from "./stages/s9-detail.js";
+import { OUTLINE_KEY_PREFIX } from "./stages/s9-outline.js";
 
 /**
  * What a comment on a section of a finished guide sets off (validation S10 and publishing S11
@@ -19,6 +20,9 @@ export type CommentEffect =
   | { effect: "rebuild"; from: string };
 
 export function commentEffect(section: string): CommentEffect | undefined {
+  // The content plan is one whole across its areas and the parts written from it; it is not a
+  // section of the guide, so a comment goes to the part that shows the text instead.
+  if (section.startsWith(OUTLINE_KEY_PREFIX)) return undefined;
   if (section.startsWith("S9.")) return { effect: "rewrite", drop: [section] };
   if (section.startsWith(S8_CRAFT_PREFIX)) {
     return { effect: "remeasure", drop: [section, S8_PLAN_KEY, craftDetailKey(section)] };

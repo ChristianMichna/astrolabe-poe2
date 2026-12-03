@@ -142,7 +142,7 @@ export function detailTask(
   // The style rules for this task's own prose (G7, voice) and the content plan: its own
   // statements made, none that another part owns repeated.
   const styled = (p: unknown): Finding[] => [
-    ...outlineFindings(ctx, item.key, walkSection(p).texts),
+    ...outlineFindings(ctx, item.key, walkSection(p).entities),
     ...styleFindings(
       config.s9?.style,
       item.key,
