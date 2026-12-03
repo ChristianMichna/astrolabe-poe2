@@ -16,6 +16,7 @@ import type { StageConfig } from "../config.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
 import { S9_DETAIL } from "../prompts.js";
 import { partFindings } from "../quality/rubric.js";
+import { styleFindings } from "../quality/style.js";
 import { requestContext } from "./context.js";
 import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
 import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
@@ -132,6 +133,9 @@ export function detailTask(
 ): AnyTaskSpec {
   const depth = config.s9?.depth;
   const rubric = config.s9?.rubric;
+  // The style rules for this task's own prose (G7, voice); cross-part repeats are S10's job.
+  const styled = (p: unknown): Finding[] =>
+    styleFindings(config.s9?.style, item.key, walkSection(p).texts);
   const base = {
     request: requestContext(ctx),
     calcs: citableCalcs(inputs.target),
@@ -195,6 +199,7 @@ export function detailTask(
             },
             "/progression/stages/*/guide",
           ),
+          ...styled(p),
         ],
         entities: (p) => walkSection(p).entities,
         richText: (p) => walkSection(p).texts,
@@ -226,15 +231,16 @@ export function detailTask(
         }),
         schema: TierDescription,
         check: (p: TierDescription): Promise<Finding[]> =>
-          Promise.resolve(
-            partFindings(
+          Promise.resolve([
+            ...partFindings(
               rubric,
               {
                 gear: { tiers: [{ budgetTier: item.tier, slots: [], description: p.description }] },
               },
               "/gear/tiers/*/description",
             ),
-          ),
+            ...styled(p),
+          ]),
         entities: (p) => walkSection(p).entities,
         richText: (p) => walkSection(p).texts,
       });
@@ -274,6 +280,7 @@ export function detailTask(
                   },
                 ]
               : []),
+            ...styled(p),
           ]),
         entities: (p) => walkSection(p).entities,
         richText: (p) => walkSection(p).texts,
@@ -286,13 +293,14 @@ export function detailTask(
         context: json({ ...base, plan: item.plan }),
         schema: CraftingGuide,
         check: (p: CraftingGuide): Promise<Finding[]> =>
-          Promise.resolve(
-            partFindings(
+          Promise.resolve([
+            ...partFindings(
               rubric,
               { crafting: [{ key: item.plan.key, steps: [], start: {}, guide: p }] },
               "/crafting/*/guide",
             ),
-          ),
+            ...styled(p),
+          ]),
         entities: (p) => walkSection(p).entities,
         richText: (p) => walkSection(p).texts,
       });

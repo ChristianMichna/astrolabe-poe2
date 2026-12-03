@@ -10,6 +10,7 @@ import type { StageConfig } from "../src/config.js";
 import { RespecDeclined, StageGuide } from "@astrolabe/contracts/build";
 import { GuideBlock } from "@astrolabe/contracts/guide";
 import { depthCheck } from "../src/stages/s9-guide.js";
+import { GuideStyle } from "../src/quality/style.js";
 import {
   craftDetailKey,
   detailItems,
@@ -256,5 +257,42 @@ describe("S9 detail pass", () => {
     expect(GuideBlock.safeParse({ title: "Phase 2", detail: text("x") }).success).toBe(false);
     expect(GuideBlock.safeParse({ title: "Warm up", detail: text("x") }).success).toBe(true);
     expect(() => withDetails(ctx(), true, plans)).toThrow(/not been written yet/);
+  });
+
+  it("holds a detail task's prose to the style rules of the config", async () => {
+    const item = detailItems(plans).find((i) => i.key === tierDetailKey("starter"));
+    if (item === undefined) throw new Error("tier item missing");
+    const styled = {
+      ...config,
+      s9: {
+        ...config.s9,
+        style: GuideStyle.parse({
+          version: "t",
+          rules: [
+            { id: "semicolon", description: "No semicolons.", appliesTo: ["S9.*"], pattern: ";" },
+          ],
+          redundancy: {
+            appliesTo: ["S9.*"],
+            stopWords: ["the"],
+            minWordLength: 3,
+            duplicate: { description: "Once.", minContentWords: 4, minShared: 3, overlap: 0.6 },
+            reasons: {
+              description: "Fewer reasons.",
+              appliesTo: ["S9.*"],
+              pattern: "because",
+              maxShare: 0.25,
+              minSentences: 4,
+            },
+            sameOpener: { description: "Vary.", words: 2 },
+          },
+        }),
+      },
+    } as unknown as StageConfig;
+    const spec = detailTask(ctx(), styled, item, { plans, target }) as never as {
+      check: (p: unknown) => Promise<{ code: string; path?: string }[]>;
+    };
+    expect(await spec.check({ description: text("Buy the lantern first.") })).toEqual([]);
+    const out = await spec.check({ description: text("Buy the lantern; then the rope.") });
+    expect(out.map((f) => [f.code, f.path])).toEqual([["style-semicolon", "/description"]]);
   });
 });

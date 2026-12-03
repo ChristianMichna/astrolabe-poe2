@@ -43,6 +43,7 @@ import { isMinionSkill, minionStatName, withMinionStats } from "./minion-stats.j
 import { type ObjectiveWeights, requestWeights, withPriorityWeights } from "./priorities.js";
 import { S7_SYNERGY_KEY, synergyContext, synergyStepOf } from "./stages/s7-synergy.js";
 import { withGuideSpec } from "./guide-spec.js";
+import { withGuideStyle } from "./quality/style.js";
 import { S7_PLAN_KEY, planJob } from "./stages/s7-plan.js";
 import { gearKey, gearTask, resolveS7, tiersOf } from "./stages/s7-gear.js";
 import { CraftingPlan, GearPlan, ProgressionPlan } from "@astrolabe/contracts/build";
@@ -82,6 +83,7 @@ export const FORGE_PIPELINE_ID = "forge";
 export function createForgePipeline(config: StageConfig): Pipeline {
   const pipeline = createPlainPipeline(config);
   const spec = config.s9?.guideSpec;
+  const style = config.s9?.style;
   if (spec === undefined) return pipeline;
   // Every task gets the guide specification items that apply to it, and only those.
   return {
@@ -93,13 +95,12 @@ export function createForgePipeline(config: StageConfig): Pipeline {
         ...step,
         spec: {
           ...step.spec,
-          instructions: withGuideSpec(
-            step.spec.instructions,
+          instructions: withGuideStyle(
+            withGuideSpec(step.spec.instructions, step.spec.key, spec, config.s9?.rubric),
             step.spec.key,
-            spec,
-            config.s9?.rubric,
+            style,
           ),
-          promptVersion: `${step.spec.promptVersion}+${spec.version}`,
+          promptVersion: `${step.spec.promptVersion}+${spec.version}${style === undefined ? "" : `+${style.version}`}`,
         },
       };
     },

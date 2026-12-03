@@ -134,6 +134,27 @@ erfülltes, ohne Ziffern) tragen; sie gehen mit der Aufgabe an das Modell. `qual
 Critics (`evals/critic/`) wird mit `scoreCritic` gegen `config/agents/critic-eval.json` bewertet.
 Überblick: `docs/guide-critic/README.md`.
 
+## Stilprüfung der Guide-Texte (G7, Stimme)
+
+`quality/style.ts` prüft die Antwort jeder S9-Schreibaufgabe (Abschnitte und Detailaufgaben) gegen
+`s9.style` in `config/agents/stages.json`. Grundlage ist Christians Blindvergleich vom 3.12.2026:
+Ein Guide klingt nicht nach KI, wenn jede Aussage einmal vorkommt, Begründungen nur dort stehen,
+wo ein erfahrener Spieler sie nicht selbst sieht, und typische KI-Wendungen fehlen.
+
+- `rules`: Muster (`pattern`, regulärer Ausdruck) oder Wortlisten (`words`) je Satz, z. B.
+  „X, not Y“, Doppelpunkt-Enthüllung, Semikolon, Gedankenstrich, Selbstbezug auf den Guide,
+  KI-Wörter. `allowPerWords` erlaubt einen Treffer je so vielen Wörtern, `exceptPath` nimmt Texte
+  aus (z. B. FAQ-Fragen).
+- `redundancy`: fast gleiche Sätze in der Antwort und gegenüber früher geschriebenen Abschnitten
+  (gemeinsame Inhaltswörter; Erwähnungen verschiedener Entitäten gelten als verschiedene Aussagen),
+  Anteil der Sätze mit Begründung (`reasons.maxShare`, aufgerundet) und zwei Sätze hintereinander
+  mit demselben Anfang.
+
+Befunde sind G7-Fehler mit Code `style-<id>` und zitieren die Sätze, die geändert werden müssen.
+`withGuideStyle` hängt die Regeln einer Aufgabe an ihre Anweisungen; die Stil-Version geht in die
+`promptVersion` ein. Ohne `s9.style` ist die Prüfung aus. Wiederholungen zwischen Detailaufgaben
+prüft das noch nicht (folgt in S10).
+
 ## Synergie-Entdeckung (F-26, ADR-0008)
 
 `discoverSynergies` misst Synergie-Kandidaten (aus `packages/synergy`) mit PoB. Je Kandidat und
