@@ -28,6 +28,7 @@ import { CraftTools } from "./craft/sim.js";
 import { RunEvent } from "./events/run-events.js";
 import { RunTelemetry } from "./events/telemetry.js";
 import { MechanicsIndex } from "./catalog/mechanics.js";
+import { AlternativesTools } from "./alternatives/alternatives.js";
 import { SynergyTools } from "./synergy/synergy.js";
 
 /**
@@ -94,6 +95,12 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
     Object.entries(CraftTools).flatMap(([name, t]) => [
       [`craft/${name}.input`, t.input],
       [`craft/${name}.output`, t.output],
+    ]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(AlternativesTools).flatMap(([name, t]) => [
+      [`alternatives/${name}.input`, t.input],
+      [`alternatives/${name}.output`, t.output],
     ]),
   ),
   ...Object.fromEntries(
