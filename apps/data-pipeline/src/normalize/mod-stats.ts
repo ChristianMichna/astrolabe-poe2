@@ -21,6 +21,22 @@ export interface ModStatResult {
   }[];
   /** trade hashes whose description renders no text: stats exist but are not shown */
   emptyGroupHashes: string[];
+  /** resolved trade-hash groups for the trade-site search (`min` only for one displayed range) */
+  tradeFilters: { hash: string; min?: number }[];
+}
+
+/**
+ * The lowest value the trade site can filter a group by: the start of the displayed range of a
+ * group that is one line with exactly one positive range ("+(30-39) to maximum Life" -> 30).
+ * Read from the displayed text, since a stat's raw value can differ from what the site filters by.
+ */
+export function tradeFilterMin(lines: readonly string[]): number | undefined {
+  const [line] = lines;
+  if (lines.length !== 1 || line === undefined) return undefined;
+  const ranges = [...line.matchAll(/\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g)];
+  if (ranges.length !== 1) return undefined;
+  const min = Number(ranges[0]?.[1]);
+  return min > 0 ? min : undefined;
 }
 
 export interface ModStatSummary {
@@ -64,7 +80,13 @@ export function resolveModStats(
     }
     const parsed = rawModSchema.safeParse(raw);
     if (!parsed.success) throw new Error(`mod ${modId}: ${z.prettifyError(parsed.error)}`);
-    const result: ModStatResult = { modId, stats: [], unresolved: [], emptyGroupHashes: [] };
+    const result: ModStatResult = {
+      modId,
+      stats: [],
+      unresolved: [],
+      emptyGroupHashes: [],
+      tradeFilters: [],
+    };
     const covered = new Set<string>();
     const record = (res: MatchResult, lines: string[], fallbackReason?: "no-trade-hash") => {
       summary.lineGroups++;
@@ -92,7 +114,12 @@ export function resolveModStats(
         continue;
       }
       lines.forEach((l) => covered.add(l));
-      record(matcher.matchByHash(Number(hash), lines, scope), lines);
+      const matched = matcher.matchByHash(Number(hash), lines, scope);
+      record(matched, lines);
+      if (matched.status === "matched") {
+        const min = tradeFilterMin(lines);
+        result.tradeFilters.push({ hash, ...(min !== undefined ? { min } : {}) });
+      }
     }
     // lines not listed under any trade hash: text matching
     const rest = modLines(raw).filter((l) => !covered.has(l));

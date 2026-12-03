@@ -498,6 +498,7 @@ function normalizeMods(
         tags: list(o.modTags).filter((t): t is string => typeof t === "string"),
         ...(text ? { text } : {}),
         ...(unresolved.length > 0 ? { unresolved } : {}),
+        ...(res.tradeFilters.length > 0 ? { tradeFilters: res.tradeFilters } : {}),
       };
     });
 }

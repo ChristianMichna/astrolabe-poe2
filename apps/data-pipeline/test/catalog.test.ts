@@ -43,6 +43,7 @@ describe("normalizeCatalog", () => {
         { tag: "default", weight: 0 },
       ],
       tags: ["fake"],
+      tradeFilters: [{ hash: "11", min: 1 }],
     });
     expect(byId(entities.mod, "Mystery")).toMatchObject({
       generationType: cfg.modGenerationTypeFallback,
@@ -50,6 +51,7 @@ describe("normalizeCatalog", () => {
       unresolved: [{ text: "Does Something Odd", reason: "unmatched" }],
     });
     expect(byId(entities.mod, "ImplicitAlpha")).not.toHaveProperty("tier");
+    expect(byId(entities.mod, "Mystery")).not.toHaveProperty("tradeFilters");
   });
 
   it("lists stat groups that render no text instead of hiding them", () => {
