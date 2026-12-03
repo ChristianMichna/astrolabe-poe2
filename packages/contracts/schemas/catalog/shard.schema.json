@@ -295,6 +295,26 @@
               },
               "text": {
                 "type": "string"
+              },
+              "tradeFilters": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "hash": {
+                      "type": "string",
+                      "pattern": "^\\d+$"
+                    },
+                    "min": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "hash"
+                  ]
+                }
               }
             },
             "required": [

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CalcResult } from "../calc/result.js";
-import { PropertyValue, ReleasePath, Requirements } from "../catalog/entities.js";
+import { PropertyValue, ReleasePath, Requirements, TradeFilter } from "../catalog/entities.js";
 import { ClassificationId, UniqueItemId } from "../common/ids.js";
 import { DataReleaseId, IsoDateTime } from "../common/version.js";
 import { BudgetTierId } from "../build/request.js";
@@ -14,6 +14,11 @@ export const GuideItemLine = z.object({
   generationType: ClassificationId.optional(),
   /** Tier within the mod family (1 = best), as the catalog gives it. */
   tier: z.int().positive().optional(),
+  /**
+   * Trade-site stat groups of the line's mod (seit 0.55.0), so the app can build a trade search;
+   * absent when the mod has none or in views built before contracts 0.55.0.
+   */
+  tradeFilters: z.array(TradeFilter).optional(),
 });
 export type GuideItemLine = z.infer<typeof GuideItemLine>;
 

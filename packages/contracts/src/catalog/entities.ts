@@ -117,6 +117,19 @@ export const UnresolvedLine = z.object({
 });
 export type UnresolvedLine = z.infer<typeof UnresolvedLine>;
 
+/**
+ * One stat group of a mod as the official trade site knows it. `hash` is PoB's trade hash of the
+ * group; the site's filter id is `explicit.stat_<hash>` (explicit mods). `min` is the lowest value
+ * of the mod's range and only set when the group is a single positive stat (a filter on a
+ * multi-value line like "Adds # to #" would need more than one number). Groups without a trade
+ * hash are not listed: the app leaves such mods out of a trade search and says so.
+ */
+export const TradeFilter = z.object({
+  hash: z.string().regex(/^\d+$/),
+  min: z.number().positive().optional(),
+});
+export type TradeFilter = z.infer<typeof TradeFilter>;
+
 export const Mod = z.object({
   id: ModId,
   /** Mod families/groups; two mods sharing a group exclude each other. */
@@ -133,6 +146,8 @@ export const Mod = z.object({
   tags: z.array(ClassificationId).default([]),
   /** Rendered text in the default language; source of truth is StatTranslation. */
   text: z.string().optional(),
+  /** Trade-site stat groups of the mod (seit 0.55.0); empty in releases made before. */
+  tradeFilters: z.array(TradeFilter).default([]),
 });
 export type Mod = z.infer<typeof Mod>;
 
