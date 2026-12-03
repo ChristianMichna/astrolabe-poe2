@@ -16,7 +16,6 @@ import {
   type GuideView,
 } from "@astrolabe/contracts/guide";
 import { SectionComments } from "./SectionComments";
-import { GearMatrix } from "./GearMatrix";
 import { GearUniquePrice } from "./GearUniquePrice";
 import { GearRareTrade } from "./GearRareTrade";
 import { GearNextUpgrades } from "./GearNextUpgrades";
@@ -515,12 +514,6 @@ export function GearSection({
           })}
         />
       </div>
-      {view.guide.gear.tiers.every((t) => t.slots.length === 0) ? null : (
-        <details className="gear-compare">
-          <summary>All slots by budget tier</summary>
-          <GearMatrix view={view} />
-        </details>
-      )}
     </Panel>
   );
 }

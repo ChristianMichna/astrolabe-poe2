@@ -1212,36 +1212,6 @@ code {
   fill: var(--ef-color-verdigris-bright);
 }
 
-.gear-matrix {
-  display: grid;
-  border: 1px solid var(--ef-color-line);
-}
-
-.gear-matrix__row {
-  display: grid;
-  grid-template-columns: 9rem repeat(auto-fit, minmax(7rem, 1fr));
-  gap: var(--ef-space-2);
-  padding: var(--ef-space-2) var(--ef-space-3);
-  border-top: 1px solid var(--ef-color-engraving);
-}
-
-.gear-matrix__row:first-child {
-  border-top: 0;
-}
-
-.gear-matrix__row--head {
-  color: var(--ef-color-text-faint);
-  background: var(--ef-color-surface-2);
-}
-
-.gear-matrix__how {
-  color: var(--ef-color-text-muted);
-}
-
-.gear-matrix__none {
-  color: var(--ef-color-text-faint);
-}
-
 .guide-nav__link:focus-visible {
   outline: 1px solid var(--ef-color-verdigris);
   outline-offset: 2px;
@@ -1884,6 +1854,51 @@ code {
   color: var(--ef-color-currency);
 }
 
+/* Slot priority tag along the bottom edge of a cell; the same box in every tier, so nothing jumps. */
+.gear-cell__priority {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 1px var(--ef-space-1);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-3xs);
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  pointer-events: none;
+  color: var(--ef-color-text-faint);
+  background: color-mix(in srgb, var(--ef-color-ground) 88%, transparent);
+  border-top: var(--ef-hairline) solid var(--ef-color-line);
+}
+
+.gear-cell__priority[data-priority="core"] {
+  color: var(--ef-color-verdigris-bright);
+  border-top-color: var(--ef-color-verdigris-dim);
+}
+
+.gear-cell__priority[data-priority="important"] {
+  color: var(--ef-color-text-strong);
+}
+
+/* "important" is the longest word: a little smaller in the 1x1 cells so it fits with air around. */
+.gear-cell[data-size="small"] .gear-cell__priority {
+  font-size: 0.5625rem;
+  letter-spacing: -0.02em;
+}
+
+/* A one-row wide cell (belt) has no room for slot label, name and tag: the label goes, the tag stays. */
+.gear-cell[data-flat] .gear-cell__slot {
+  display: none;
+}
+
+/* Large cells keep their name above the tag. */
+.gear-cell[data-size="large"] .gear-cell__frame {
+  padding-bottom: calc(var(--ef-space-1) + 1.1rem);
+}
+
 .gear-legend {
   display: flex;
   flex-wrap: wrap;
@@ -2298,27 +2313,6 @@ code {
 .gear-stage-note__back:focus-visible {
   outline: 1px solid var(--ef-color-verdigris);
   outline-offset: 2px;
-}
-
-.gear-compare {
-  margin-top: var(--ef-space-5);
-}
-
-.gear-compare > summary {
-  cursor: pointer;
-  margin-bottom: var(--ef-space-3);
-  color: var(--ef-color-text-muted);
-}
-
-.gear-matrix__legend {
-  margin: 0 0 var(--ef-space-3);
-  color: var(--ef-color-text-muted);
-}
-
-@media (width >= 1900px) {
-  .gear-compare .gear-matrix {
-    max-width: 72rem;
-  }
 }
 
 /* Provenance chips in the guide wrap instead of cutting the calc profile ("mapp…"). */

@@ -19,25 +19,53 @@ const slots = [
   ["Flask 2", "normal", "Fixture Flask"],
 ] as const;
 
+const priorityOf = (slot: string, tier: string): "core" | "important" | "nice" => {
+  if (/^(Flask|Charm)/.test(slot)) return "nice";
+  if (/^(Weapon|Body|Helmet|Gloves|Boots)/.test(slot)) return "core";
+  return tier === "tier-a" ? "important" : "core";
+};
+
+const tierA = publishedGuide.gear.tiers[0];
+if (tierA === undefined) throw new Error("the fixture guide has no gear tier");
+const tiers = ["tier-a", "tier-b"] as const;
+const guide = {
+  ...publishedGuide,
+  gear: {
+    tiers: tiers.map((budgetTier) => ({
+      ...tierA,
+      budgetTier,
+      slots: slots.map(([slot]) => ({
+        slot,
+        priority: priorityOf(slot, budgetTier),
+        target: tierA.slots[0]?.target,
+        acquisition: "drop",
+        cost: tierA.slots[0]?.cost,
+      })),
+    })),
+  },
+};
+
 const view = {
-  guide: publishedGuide,
+  guide,
   catalogReleaseId: publishedGuide.metadata.dataReleaseId,
   current: true,
-  gear: slots.map(([slot, rarity, name]) => ({
-    budgetTier: "tier-a",
-    slot,
-    target: {
-      kind: rarity === "unique" ? "unique" : "crafted",
-      ...(rarity === "unique" ? { name } : {}),
-      rarityName: rarity,
-      baseName: rarity === "unique" ? "Fixture Base" : name,
-      ...(slot === "Helmet" ? { icon: "assets/items/Fixture_Helm.png" } : {}),
-      itemClass: "fixture_class",
-      implicits: [],
-      explicits: [{ text: `${slot} modifier line` }],
-    },
-    alternatives: [],
-  })),
+  gear: tiers.flatMap((budgetTier) =>
+    slots.map(([slot, rarity, name]) => ({
+      budgetTier,
+      slot,
+      target: {
+        kind: rarity === "unique" ? "unique" : "crafted",
+        ...(rarity === "unique" ? { name } : {}),
+        rarityName: rarity,
+        baseName: rarity === "unique" ? "Fixture Base" : name,
+        ...(slot === "Helmet" ? { icon: "assets/items/Fixture_Helm.png" } : {}),
+        itemClass: "fixture_class",
+        implicits: [],
+        explicits: [{ text: `${slot} modifier line` }],
+      },
+      alternatives: [],
+    })),
+  ),
   names: {},
   results: {},
   unresolved: [],
@@ -158,4 +186,35 @@ test("a release image that cannot be loaded leaves the slot icon", async ({ page
   const helmet = page.locator(".gear-cell", { hasText: "Helmet" }).first();
   await expect(helmet.locator("svg.gear-cell__icon")).toBeVisible();
   await expect(helmet.locator("img.gear-cell__art")).toHaveCount(0);
+});
+
+test("each cell carries its slot priority, and the overview table is gone", async ({ page }) => {
+  await expect(page.getByText("All slots by budget tier")).toHaveCount(0);
+  const tag = (slot: string) =>
+    page.locator(".gear-cell", { hasText: slot }).first().locator(".gear-cell__priority");
+  await expect(tag("Weapon 1")).toHaveText("core");
+  await expect(tag("Amulet")).toHaveText("important");
+  await expect(tag("Flask 1")).toHaveText("nice");
+  // The tag is part of the cell's accessible name.
+  await expect(
+    page.locator(".gear-cell", { hasText: "Amulet" }).first().locator("button"),
+  ).toHaveAttribute("aria-label", /important priority/);
+});
+
+test("switching the budget tier changes the tags, not the doll's size or place", async ({
+  page,
+}) => {
+  const doll = page.locator(".gear-doll").first();
+  // Position on the page, not in the window: the tab click may scroll the page.
+  const place = () =>
+    doll.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y + window.scrollY, width: r.width, height: r.height };
+    });
+  const before = await place();
+  const amulet = page.locator(".gear-cell", { hasText: "Amulet" }).first();
+  await expect(amulet.locator(".gear-cell__priority")).toHaveText("important");
+  await page.getByRole("tab", { name: /tier-b/ }).click();
+  await expect(amulet.locator(".gear-cell__priority")).toHaveText("core");
+  expect(await place()).toEqual(before);
 });
