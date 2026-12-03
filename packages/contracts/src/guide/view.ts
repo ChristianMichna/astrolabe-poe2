@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CalcResult } from "../calc/result.js";
 import { PropertyValue, ReleasePath, Requirements } from "../catalog/entities.js";
-import { ClassificationId } from "../common/ids.js";
+import { ClassificationId, UniqueItemId } from "../common/ids.js";
 import { DataReleaseId, IsoDateTime } from "../common/version.js";
 import { BudgetTierId } from "../build/request.js";
 import { PublishedGuide } from "./document.js";
@@ -29,6 +29,11 @@ export const GuideItemCard = z.object({
   rarityName: z.string().min(1).optional(),
   /** Unique item name; absent for crafted items. */
   name: z.string().min(1).optional(),
+  /**
+   * Catalog id of the unique (seit 0.54.0), so the app can ask for its market price; absent for
+   * crafted items and in views built before contracts 0.54.0.
+   */
+  uniqueId: UniqueItemId.optional(),
   baseName: z.string().min(1),
   /**
    * Inventory image of the item as a path inside the data release the
