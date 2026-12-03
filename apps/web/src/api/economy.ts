@@ -62,6 +62,37 @@ export async function loadUniquePrice(
   };
 }
 
+/**
+ * League of the trade links on rare items (F-28): the one the market prices are for. A failure
+ * stays visible, so a link never points at a guessed league.
+ */
+export async function loadTradeLeague(signal?: AbortSignal): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch("/api/economy/league", signal ? { signal } : {});
+  } catch (error) {
+    if (signal?.aborted === true) throw error;
+    throw new ApiError("Could not reach the local Astrolabe server.", UNREACHABLE, {
+      cause: error,
+    });
+  }
+  const body: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    const parsed = ErrorBody.safeParse(body);
+    throw new ApiError(
+      parsed.success ? parsed.data.error.message : `The server answered HTTP ${response.status}.`,
+      response.status,
+    );
+  }
+  const answer = z.object({ league: z.string().min(1) }).safeParse(body);
+  if (!answer.success) {
+    throw new ApiError("The server sent an answer this app version does not understand.", 502, {
+      cause: answer.error,
+    });
+  }
+  return answer.data.league;
+}
+
 async function currencyNameOf(
   id: BaseItemId,
   signal: AbortSignal | undefined,

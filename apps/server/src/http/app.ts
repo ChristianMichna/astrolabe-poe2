@@ -94,6 +94,8 @@ export interface AppOptions extends ForgeMcpDeps {
   assetsDir?: string;
   /** Default pipeline for new runs. */
   defaultPipelineId: string;
+  /** League the market prices and trade links use (the economy's current league); absent without an economy. */
+  economyLeague?: () => Promise<string>;
   /** Set in catalog-only mode (no matching engine); shown by /api/health and the app window. */
   catalogOnlyReason?: string;
   /** Automatic revalidation of stored guides (F-19); absent without a releases directory. */
@@ -764,6 +766,14 @@ export function createApp(options: AppOptions): FastifyInstance {
       throw new ForgeError("economy_failed", "Market prices are switched off in this app.");
     }
     return EconomyTools["economy.price"].output.parse(await options.economy(input));
+  });
+
+  // League of the trade links on the guide's gear cards: the same one the prices are for.
+  app.get("/api/economy/league", async () => {
+    if (options.economyLeague === undefined) {
+      throw new ForgeError("economy_failed", "Market prices are switched off in this app.");
+    }
+    return { league: await options.economyLeague() };
   });
 
   // The state of an upgrade review: running with progress, done with the view, or failed.

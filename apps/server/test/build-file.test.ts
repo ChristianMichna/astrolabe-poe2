@@ -949,6 +949,7 @@ describe("buildGuideView gear cards", () => {
       stats: [],
       spawnWeights: [],
       text: "Prefix text",
+      tradeFilters: [{ hash: "1234", min: 5 }],
     };
     const view = await viewWith((slot) => {
       slot.target = {
@@ -969,6 +970,7 @@ describe("buildGuideView gear cards", () => {
       text: "Prefix text",
       generationType: "prefix",
       tier: 2,
+      tradeFilters: [{ hash: "1234", min: 5 }],
     });
     expect(card?.explicits[1]).toEqual({ modId: "Fixture/Missing" });
     expect(view.unresolved).toContain("mod:Fixture/Missing");
