@@ -10,6 +10,7 @@ import {
   CandidateComparisonView,
   type ProgressionStage,
 } from "@astrolabe/contracts/build";
+import { EconomyTools } from "@astrolabe/contracts/economy";
 import {
   CalcResult,
   POB_IMPORT_MAX_CODE_CHARS,
@@ -754,6 +755,16 @@ export function createApp(options: AppOptions): FastifyInstance {
       return reply.code(202).send(options.upgradeReviews.start(code));
     },
   );
+
+  // Market prices of catalog items (F-14), for the guide's gear cards: the same answer as the
+  // economy.price tool. Without an economy (switched off in the app) the route says so.
+  app.post("/api/economy/price", async (request) => {
+    const input = EconomyTools["economy.price"].input.parse(request.body);
+    if (options.economy === undefined) {
+      throw new ForgeError("economy_failed", "Market prices are switched off in this app.");
+    }
+    return EconomyTools["economy.price"].output.parse(await options.economy(input));
+  });
 
   // The state of an upgrade review: running with progress, done with the view, or failed.
   app.get("/api/pob/upgrades/:jobId", async (request, reply) => {

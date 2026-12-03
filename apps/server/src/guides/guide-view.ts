@@ -72,6 +72,7 @@ export function itemCard(
     return {
       kind: "unique",
       name: unique.name,
+      uniqueId: unique.id,
       ...(variant === undefined ? {} : { variantName: variant.name }),
       ...(omitted ? { variantLinesOmitted: true } : {}),
       baseName: base.name,

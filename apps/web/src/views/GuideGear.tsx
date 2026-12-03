@@ -17,6 +17,7 @@ import {
 } from "@astrolabe/contracts/guide";
 import { SectionComments } from "./SectionComments";
 import { GearMatrix } from "./GearMatrix";
+import { GearUniquePrice } from "./GearUniquePrice";
 import { GearNextUpgrades } from "./GearNextUpgrades";
 import { GearEndgameNumbers, isEndgameGearTier } from "./GearEndgameNumbers";
 import { stageSpan, stagesOfTier } from "../guide/stage-budget";
@@ -73,6 +74,7 @@ function ItemView({ entry, view }: { entry: GuideGearEntry; view: GuideView }) {
           item={toItemView(entry.target, `${entry.slot}-target`, dataRelease, plan?.acquisition)}
         />
         <RarityNote card={entry.target} />
+        <GearUniquePrice card={entry.target} />
       </div>
       {notes === undefined ? null : (
         <div className="gear-item__notes guide-prose">

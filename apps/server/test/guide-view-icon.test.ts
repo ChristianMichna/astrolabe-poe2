@@ -63,3 +63,12 @@ describe("item card icon", () => {
     expect(card?.icon).toBe("assets/items/Fixture_Base.png");
   });
 });
+
+describe("item card unique id", () => {
+  it("names the unique's catalog id so the app can ask for its price", () => {
+    expect(
+      itemCard(ItemSpec.parse({ kind: "unique", uniqueId: "FixUniqueArt" }), catalog, new Set())
+        ?.uniqueId,
+    ).toBe("FixUniqueArt");
+  });
+});

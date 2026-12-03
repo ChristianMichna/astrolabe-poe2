@@ -2100,6 +2100,20 @@ code {
   max-width: var(--ef-measure);
 }
 
+.gear-item__price {
+  margin: var(--ef-space-2) 0 0;
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-muted);
+}
+
+.gear-item__price p {
+  margin: 0;
+}
+
+.gear-item__price strong {
+  color: var(--ef-color-text);
+}
+
 .guide-prose .gear-item__notes > p {
   margin: 0 0 var(--ef-space-2);
 }
