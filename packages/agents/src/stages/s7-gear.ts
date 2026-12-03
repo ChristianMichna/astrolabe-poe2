@@ -219,7 +219,13 @@ export function gearTask(
       synergies,
     },
     schema: GearChoice,
-    allowedTools: ["catalog_search", "catalog_get", "calc_evaluate", "synergy_lookup"],
+    allowedTools: [
+      "catalog_search",
+      "catalog_get",
+      "calc_evaluate",
+      "synergy_lookup",
+      "alternatives_lookup",
+    ],
     entities: (c) =>
       c.slots.flatMap((s, i) => [
         ...itemEntities(s.target).map((e) => ({ path: `/slots/${i}/target${e.path}`, ref: e.ref })),

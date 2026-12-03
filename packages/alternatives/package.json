@@ -1,0 +1,30 @@
+{
+  "name": "@astrolabe/alternatives",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Alternatives catalog (F-27): deterministic, evidence-backed substitutes for unique items, base items and gems, derived from one data release.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@astrolabe/contracts": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3",
+    "vitest": "5.1.1"
+  }
+}

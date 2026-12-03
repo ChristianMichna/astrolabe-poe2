@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@astrolabe/agents": "workspace:*",
+    "@astrolabe/alternatives": "workspace:*",
     "@astrolabe/calc": "workspace:*",
     "@astrolabe/calc-client": "workspace:*",
     "@astrolabe/contracts": "workspace:*",

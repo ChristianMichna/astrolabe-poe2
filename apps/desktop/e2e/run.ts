@@ -177,6 +177,7 @@ async function main(): Promise<void> {
       join("config", "crafting", "sim.json"),
       join("config", "synergy", "candidates.json"),
       join("config", "synergy", "discovery.json"),
+      join("config", "alternatives", "similarity.json"),
       join("data-release", "manifest.json"),
       join("web", "index.html"),
     ];

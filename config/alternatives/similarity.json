@@ -1,0 +1,14 @@
+{
+  "$comment": "Settings of the alternatives catalog (packages/alternatives, F-27). Weights per feature group and entity kind, the level half-life and limits only; no game values. Scores only order matches and never leave the package as a claim: a match is a candidate for a PoB measurement.",
+  "version": "alternatives-similarity-1",
+  "groupWeights": {
+    "uniqueItem": { "base": 0.5, "stat": 1.0, "tag": 0.2, "mechanic": 0.8, "level": 0.2 },
+    "baseItem": { "stat": 0.8, "tag": 0.6, "property": 1.0, "level": 0.4 },
+    "gem": { "kind": 0.4, "stat": 1.0, "tag": 1.0, "level": 0.2 }
+  },
+  "levelHalfLife": 10,
+  "currentVariantName": "Current",
+  "excludedBaseTags": ["unique"],
+  "minScore": 0.05,
+  "maxReasonItems": 5
+}

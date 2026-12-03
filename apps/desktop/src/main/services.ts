@@ -61,6 +61,8 @@ export interface StartServicesOptions {
   synergyConfigPath?: string;
   /** Thresholds of the S7 synergy measurement; without them S7 measures no synergies. */
   synergyDiscoveryConfigPath?: string;
+  /** Weights of the alternatives catalog; alternatives_lookup exists only with them. */
+  alternativesConfigPath?: string;
   /** Market prices (poe.ninja); enables economy_price and crafting costs. Absent = no prices. */
   economy?: NonNullable<Parameters<typeof startServer>[0]["economy"]>;
   logger?: Logger;
@@ -196,6 +198,9 @@ export async function startServices(options: StartServicesOptions): Promise<Serv
       ...(options.synergyDiscoveryConfigPath === undefined
         ? {}
         : { synergyDiscoveryConfigPath: options.synergyDiscoveryConfigPath }),
+      ...(options.alternativesConfigPath === undefined
+        ? {}
+        : { alternativesConfigPath: options.alternativesConfigPath }),
       ...(options.economy === undefined ? {} : { economy: options.economy }),
       allowedOrigins: [],
       tokenFile,

@@ -63,6 +63,11 @@ export class SynergyService {
     };
   }
 
+  /** The release's mechanics index when it loaded and is usable (alternatives.lookup reads it too). */
+  mechanicsIndex(): MechanicsIndex | undefined {
+    return this.deps.index.status === "loaded" ? this.deps.index.index : undefined;
+  }
+
   notesStatus(): NotesStatus {
     const { carry } = this.deps;
     if ("failed" in carry) return { status: "failed", message: carry.failed };

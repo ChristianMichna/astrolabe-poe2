@@ -31,6 +31,8 @@ export interface AppDirs {
   readonly synergyConfigPath: string;
   /** Thresholds of the S7 synergy measurement (`config/synergy/discovery.json`). */
   readonly synergyDiscoveryConfigPath: string;
+  /** Weights of the alternatives catalog (`config/alternatives/similarity.json`). */
+  readonly alternativesConfigPath: string;
   /** Economy settings and item map (`config/economy`). */
   readonly economyConfigPath: string;
   readonly economyItemMapPath: string;
@@ -81,6 +83,7 @@ export function resolveAppDirs(opts: {
     reviewConfigPath: join(root, "config", "review", "upgrades.json"),
     synergyConfigPath: join(root, "config", "synergy", "candidates.json"),
     synergyDiscoveryConfigPath: join(root, "config", "synergy", "discovery.json"),
+    alternativesConfigPath: join(root, "config", "alternatives", "similarity.json"),
     economyConfigPath: join(root, "config", "economy", "economy.json"),
     economyItemMapPath: join(root, "config", "economy", "item-map.json"),
     economyCacheDir: join(opts.userData, "economy"),
