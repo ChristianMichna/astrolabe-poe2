@@ -24,6 +24,9 @@ export interface PoeAccountSettings {
   /** `https://www.pathofexile.com`; the only host the cookie is ever sent to. */
   readonly baseUrl: string;
   readonly realm: string;
+  /** Paths on `baseUrl` that list an account's characters and give one character's items. */
+  readonly charactersPath: string;
+  readonly itemsPath: string;
   readonly userAgent: string;
   readonly minRequestIntervalMs: number;
   readonly requestTimeoutMs: number;
@@ -189,7 +192,7 @@ export class PoeAccount {
   }
 
   async listCharacters(): Promise<PoeCharacter[]> {
-    const url = this.url("get-characters", { accountName: (await this.need()).accountName });
+    const url = this.url("characters", { accountName: (await this.need()).accountName });
     const body = await this.get(url);
     const parsed = z.array(RawCharacter).safeParse(body);
     if (!parsed.success) throw this.shapeError("character list", body);
@@ -211,7 +214,7 @@ export class PoeAccount {
     if (!named.success) throw new PoeAccountError("The character name is not valid.");
     const character = named.data;
     const { accountName } = await this.need();
-    const body = await this.get(this.url("get-items", { accountName, character }));
+    const body = await this.get(this.url("items", { accountName, character }));
     const parsed = z
       .object({ items: z.array(RawItem) })
       .loose()
@@ -286,9 +289,9 @@ export class PoeAccount {
     return { accountName: stored.accountName, sessionId };
   }
 
-  private url(path: "get-characters" | "get-items", query: Record<string, string>): URL {
-    const { baseUrl, realm } = this.deps.settings;
-    const url = new URL(`/character-window/${path}`, baseUrl);
+  private url(path: "characters" | "items", query: Record<string, string>): URL {
+    const { baseUrl, realm, charactersPath, itemsPath } = this.deps.settings;
+    const url = new URL(path === "characters" ? charactersPath : itemsPath, baseUrl);
     for (const [k, v] of Object.entries({ ...query, realm })) url.searchParams.set(k, v);
     return url;
   }

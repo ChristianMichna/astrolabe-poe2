@@ -60,6 +60,9 @@ export const DesktopConfig = z.object({
         message: "baseUrl must be an https URL",
       }),
       realm: z.string().regex(/^[a-z0-9]+$/),
+      /** Paths of the character list and of one character's items, on `baseUrl`. */
+      charactersPath: z.string().regex(/^\/[A-Za-z0-9/_-]+$/),
+      itemsPath: z.string().regex(/^\/[A-Za-z0-9/_-]+$/),
       /** Names the app and says it is not the game company's; no personal contact. */
       userAgent: z.string().min(1),
       minRequestIntervalMs: z.int().nonnegative(),

@@ -15,6 +15,8 @@ const SETTINGS = {
   enabled: true,
   baseUrl: "https://poe.example.test",
   realm: "fixture",
+  charactersPath: "/character-window/get-characters",
+  itemsPath: "/character-window/get-items",
   userAgent: "Fixture-UA",
   minRequestIntervalMs: 0,
   requestTimeoutMs: 1000,

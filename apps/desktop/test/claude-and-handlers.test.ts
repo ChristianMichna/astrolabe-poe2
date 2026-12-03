@@ -24,6 +24,8 @@ const config: DesktopConfig = {
     enabled: true,
     baseUrl: "https://example.test",
     realm: "fixture",
+    charactersPath: "/character-window/get-characters",
+    itemsPath: "/character-window/get-items",
     userAgent: "Fixture",
     minRequestIntervalMs: 0,
     requestTimeoutMs: 1000,

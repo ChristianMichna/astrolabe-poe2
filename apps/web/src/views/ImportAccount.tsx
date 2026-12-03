@@ -271,24 +271,7 @@ function Characters({
         </Callout>
       ) : null}
       {characters.status === "ready" ? (
-        characters.value.length === 0 ? (
-          <p className="catalog__note">pathofexile.com lists no characters for this account.</p>
-        ) : (
-          <ul className="import-result__list">
-            {characters.value.map((c) => (
-              <li key={c.name}>
-                <Button onClick={() => loadGear(c.name)}>{c.name}</Button>{" "}
-                {[
-                  c.className,
-                  c.level === undefined ? undefined : `level ${String(c.level)}`,
-                  c.league,
-                ]
-                  .filter((p) => p !== undefined)
-                  .join(" · ")}
-              </li>
-            ))}
-          </ul>
-        )
+        <CharacterPicker characters={characters.value} onPick={loadGear} />
       ) : null}
       {gear.status === "loading" ? <p role="status">Loading the gear …</p> : null}
       {gear.status === "error" ? (
@@ -327,6 +310,85 @@ function GearList({ gear }: { gear: PoeGear }) {
                 ))}
               </ul>
             )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The character as one short line: class, level, league. */
+function characterLine(c: PoeCharacter): string {
+  return [c.className, c.level === undefined ? undefined : `level ${String(c.level)}`, c.league]
+    .filter((p) => p !== undefined)
+    .join(" · ");
+}
+
+/**
+ * A dense, filterable list for accounts with many characters: text search, league and class
+ * filters, highest level first, in a box of fixed height instead of a page-long list.
+ */
+function CharacterPicker({
+  characters,
+  onPick,
+}: {
+  characters: readonly PoeCharacter[];
+  onPick: (name: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const [league, setLeague] = useState("");
+  const [className, setClassName] = useState("");
+  if (characters.length === 0) {
+    return <p className="catalog__note">pathofexile.com lists no characters for this account.</p>;
+  }
+  const options = (pick: (c: PoeCharacter) => string | undefined) =>
+    [...new Set(characters.map(pick).filter((v): v is string => v !== undefined))].sort();
+  const needle = text.trim().toLowerCase();
+  const shown = characters
+    .filter(
+      (c) =>
+        (needle === "" || c.name.toLowerCase().includes(needle)) &&
+        (league === "" || c.league === league) &&
+        (className === "" || c.className === className),
+    )
+    .sort((a, b) => (b.level ?? 0) - (a.level ?? 0) || a.name.localeCompare(b.name));
+  return (
+    <div className="import-account__picker">
+      <div className="import-account__filters">
+        <input
+          type="search"
+          aria-label="Search characters"
+          placeholder="Search by name"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <select aria-label="League" value={league} onChange={(e) => setLeague(e.target.value)}>
+          <option value="">All leagues</option>
+          {options((c) => c.league).map((l) => (
+            <option key={l}>{l}</option>
+          ))}
+        </select>
+        <select aria-label="Class" value={className} onChange={(e) => setClassName(e.target.value)}>
+          <option value="">All classes</option>
+          {options((c) => c.className).map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </div>
+      <p className="catalog__note" role="status">
+        {shown.length} of {characters.length} characters
+      </p>
+      <ul className="import-account__grid">
+        {shown.map((c) => (
+          <li key={c.name}>
+            <button
+              type="button"
+              className="import-account__character"
+              onClick={() => onPick(c.name)}
+            >
+              <strong>{c.name}</strong>
+              <span>{characterLine(c)}</span>
+            </button>
           </li>
         ))}
       </ul>

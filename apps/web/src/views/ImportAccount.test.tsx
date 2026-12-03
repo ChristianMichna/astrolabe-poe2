@@ -67,6 +67,32 @@ describe("ImportAccount", () => {
     expect(await screen.findByText(/looks like Name#1234/)).toBeTruthy();
   });
 
+  it("filters a long character list by name, league and class", async () => {
+    bridgeWith({
+      poeAccountStatus: () => Promise.resolve({ ...base, configured: true, accountName: "F#1234" }),
+      poeAccountCharacters: () =>
+        Promise.resolve([
+          { name: "Alpha", className: "ClassA", level: 10, league: "L1" },
+          { name: "Beta", className: "ClassB", level: 90, league: "L2" },
+          { name: "Gamma", className: "ClassA", level: 50, league: "L2" },
+        ]),
+    });
+    render(<ImportAccount />);
+    fireEvent.click(await screen.findByRole("button", { name: "Load my characters" }));
+    expect(await screen.findByText("3 of 3 characters")).toBeTruthy();
+    // highest level first
+    const order = screen
+      .getAllByRole("button", { name: /^(Alpha|Beta|Gamma)/ })
+      .map((b) => b.textContent?.replace(/ClassA.*|ClassB.*/, ""));
+    expect(order).toEqual(["Beta", "Gamma", "Alpha"]);
+    fireEvent.change(screen.getByLabelText("League"), { target: { value: "L2" } });
+    expect(screen.getByText("2 of 3 characters")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Class"), { target: { value: "ClassA" } });
+    expect(screen.getByText("1 of 3 characters")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search characters"), { target: { value: "zzz" } });
+    expect(screen.getByText("0 of 3 characters")).toBeTruthy();
+  });
+
   it("lets a damaged stored account be deleted", async () => {
     const clear = vi.fn(() => Promise.resolve({ ...base, configured: false }));
     bridgeWith({
@@ -118,7 +144,7 @@ describe("ImportAccount", () => {
     });
     render(<ImportAccount />);
     fireEvent.click(await screen.findByRole("button", { name: "Load my characters" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Hero" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Hero/ }));
     expect(await screen.findByText(/Fixture Crown, Fixture Helm/)).toBeTruthy();
     expect(screen.getByText("+5 to Life")).toBeTruthy();
     expect(screen.getByText(/Fixture Flask/)).toBeTruthy();
