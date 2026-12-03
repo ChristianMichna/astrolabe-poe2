@@ -7,7 +7,7 @@ import {
   TreeIconAtlas,
 } from "@astrolabe/contracts/guide";
 import type { TreeBackdropArt, TreeConnectorPicture, TreeIconSheet } from "@astrolabe/ui";
-import { ApiError } from "./client";
+import { ApiError, whileServerStarts } from "./client";
 
 /*
  * Saved guides from the local server: the list (GET /api/guides, `GuideListView`) and one guide
@@ -15,9 +15,19 @@ import { ApiError } from "./client";
  * checked against the contracts.
  */
 
-const ErrorBody = z.object({ error: z.object({ message: z.string() }) });
+const ErrorBody = z.object({
+  error: z.object({ message: z.string(), code: z.string().optional() }),
+});
 
-export async function get<T>(
+export function get<T>(
+  url: string,
+  schema: z.ZodType<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  return whileServerStarts(() => getOnce(url, schema, signal), signal);
+}
+
+async function getOnce<T>(
   url: string,
   schema: z.ZodType<T>,
   signal: AbortSignal | undefined,
@@ -29,6 +39,9 @@ export async function get<T>(
     throw new ApiError(
       parsed.success ? parsed.data.error.message : `The server answered HTTP ${response.status}.`,
       response.status,
+      parsed.success && parsed.data.error.code !== undefined
+        ? { code: parsed.data.error.code }
+        : undefined,
     );
   }
   const answer = schema.safeParse(body);

@@ -1,13 +1,15 @@
 import { z } from "zod";
 import { GuidePatchStatusView } from "@astrolabe/contracts/guide";
-import { ApiError } from "./client";
+import { ApiError, whileServerStarts } from "./client";
 
 /*
  * Check of the saved guides against the game data the app runs with
  * (server: GET /api/guides/patch-status, shape `GuidePatchStatusView` of the contracts).
  */
 
-const ErrorBody = z.object({ error: z.object({ message: z.string() }) });
+const ErrorBody = z.object({
+  error: z.object({ message: z.string(), code: z.string().optional() }),
+});
 
 async function call(
   method: "GET" | "POST",
@@ -21,6 +23,9 @@ async function call(
     throw new ApiError(
       parsed.success ? parsed.data.error.message : `The server answered HTTP ${response.status}.`,
       response.status,
+      parsed.success && parsed.data.error.code !== undefined
+        ? { code: parsed.data.error.code }
+        : undefined,
     );
   }
   const view = GuidePatchStatusView.safeParse(body);
@@ -33,7 +38,7 @@ async function call(
 }
 
 export const loadPatchCheck = (signal?: AbortSignal) =>
-  call("GET", "/api/guides/patch-status", signal);
+  whileServerStarts(() => call("GET", "/api/guides/patch-status", signal), signal);
 
 export const refreshPatchCheck = (signal?: AbortSignal) =>
   call("POST", "/api/guides/patch-status/refresh", signal);
