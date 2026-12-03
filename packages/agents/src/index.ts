@@ -109,6 +109,7 @@ export {
 } from "./stages/s10-validate.js";
 export { INDEPENDENT_REVIEW, S10_CRITIC, S10_QUALITY } from "./prompts.js";
 export { measureRubric } from "./quality/rubric.js";
+export { GuideStyle, plainText, styleFindings, withGuideStyle } from "./quality/style.js";
 export {
   caseProblems,
   CriticAnswer,

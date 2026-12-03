@@ -30,7 +30,8 @@ export const GuideSpec = z
   });
 export type GuideSpec = z.infer<typeof GuideSpec>;
 
-function matches(pattern: string, key: string): boolean {
+/** Whether a task key matches an `appliesTo` pattern; `*` matches any characters. */
+export function taskKeyMatches(pattern: string, key: string): boolean {
   const re = new RegExp(
     `^${pattern
       .split("*")
@@ -42,7 +43,7 @@ function matches(pattern: string, key: string): boolean {
 
 /** The items for a task key. */
 export function itemsFor(spec: GuideSpec, taskKey: string): GuideSpecItem[] {
-  return spec.items.filter((i) => i.appliesTo.some((p) => matches(p, taskKey)));
+  return spec.items.filter((i) => i.appliesTo.some((p) => taskKeyMatches(p, taskKey)));
 }
 
 /** Rubric ids named by the spec that the rubric does not have, and rubric ids no item names. */

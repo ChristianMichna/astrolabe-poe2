@@ -2,6 +2,7 @@ import { z } from "zod";
 import { GuideSpec, specRubricGaps } from "./guide-spec.js";
 import { ResearchConfig } from "./research-config.js";
 import { QualityRubric } from "./quality/rubric.js";
+import { GuideStyle } from "./quality/style.js";
 import { BudgetTierId, PriorityConfig, SkillSetup } from "@astrolabe/contracts/build";
 import { CalcProfileId } from "@astrolabe/contracts/common";
 import { CRITIC_ISSUE_KINDS } from "./critic-kinds.js";
@@ -459,6 +460,11 @@ export const StageConfig = z
         /** File with the research settings, next to this config; the loader reads it into `research`. */
         researchFile: z.string().min(1).optional(),
         research: ResearchConfig.optional(),
+        /**
+         * Style of the guide prose (gate G7, voice): phrasing patterns and redundancy limits each
+         * writing task's answer is held against. Absent: no style check.
+         */
+        style: GuideStyle.optional(),
         /**
          * Pressure scan before the writers (S9.pressure): which PoB stats show where a stage or gear
          * tier is short of attributes, spirit, resistances or mana. The tight margin is a quality bar

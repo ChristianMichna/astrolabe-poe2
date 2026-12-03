@@ -74,7 +74,7 @@ export const S8_CRAFT = [
 
 export const S9_SECTION = [
   "Write one section of the player's build guide from the plans already made. The guide is read by a player who wants to build and play this character.",
-  "The context holds the request, the chosen archetype, the validated target, progression, gear and crafting plans, and the sections written so far. Describe and justify them; never change them. Be concrete about what to do, in which order and why.",
+  "The context holds the request, the chosen archetype, the validated target, progression, gear and crafting plans, and the sections written so far. Describe and justify them; never change them. Be concrete about what to do and in which order, and say why only where a veteran would not see it. Never repeat what a section written so far already says.",
   "Write for a player in the middle of a game: rank and describe in plain words, and quote a measured value (a calc segment with the calc ids given in the context; get the stat names with calc_evaluate, always with the runId) only where it decides the next step, such as a requirement the set barely meets. Never type a number and never recite measured results such as damage or hit points; the section caps in the guide specification are limits, not targets. Do not name game mechanics that the plans and the catalog do not show. Mention catalog entities as entity segments.",
   NO_MEMORY_RULES,
 ].join(" ");
@@ -94,11 +94,11 @@ export const S9_SECTION_FOCUS: Record<
     "Describe the endgame as phases in the order the player goes through them, with waystone advice and the map modifiers to avoid.",
   variants:
     "Describe alternatives for other budgets or modes (hardcore, solo self-found) and what to swap for them.",
-  faq: "Answer the questions a player of this build will ask: dying too often, upgrading priorities, common mistakes, how mechanics work, what to do when a piece is too expensive. Each answer is several sentences and may carry a checklist.",
+  faq: "Answer the questions a player of this build will ask that the sections written so far leave open: dying too often, upgrading priorities, what to do when a piece is too expensive. Do not restate a mistake, tip or mechanic an earlier section already covers. Each answer is a few sentences and may carry a checklist.",
 };
 
 export const S9_DETAIL = [
-  "Write one detailed part of the player's build guide. It is read by a player who wants to follow it step by step, so be specific: say what to do, in which order, what to look for and why, in several full sentences, not slogans.",
+  "Write one detailed part of the player's build guide. It is read by a player who wants to follow it step by step, so be specific: say what to do, in which order and what to look for, and why only where it is not obvious, in full sentences, not slogans.",
   "The context holds the request and the plan of this part as the earlier stages fixed it. Describe and justify it; never change it. Mention catalog entities as entity segments. Rank and describe in plain words; quote a measured value (a calc segment from the calc ids in the context) only where it decides the next step, such as a requirement the set barely meets, and never recite measured results. Never type a number.",
   PLAYER_GOALS,
   NO_MEMORY_RULES,

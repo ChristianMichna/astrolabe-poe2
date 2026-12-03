@@ -11,6 +11,7 @@ import {
   sectionSchemas,
   walkSection,
 } from "../src/stages/s9-guide.js";
+import { GuideStyle } from "../src/quality/style.js";
 
 const text = (t: string) => ({ type: "text" as const, text: t });
 const entity = (id: string) => ({
@@ -147,6 +148,74 @@ describe("S9 summary check", () => {
       ctx,
     );
     expect(out.map((f) => f.code)).toEqual(["classifications_unchecked"]);
+  });
+
+  it("sends back a sentence that an earlier section already says", async () => {
+    const summary = { introduction: [[text("Keep the blue lantern lit during the night march.")]] };
+    const ctx = {
+      run: { request: { mode: { ssf: false, hardcore: false } }, interventions: [] },
+      catalog: { dataReleaseId: "poe2-1.0.0+r1" },
+      result: (k: string) => (k === sectionKey("summary") ? summary : undefined),
+    } as never as PipelineContext;
+    const style = GuideStyle.parse({
+      version: "t",
+      tasks: ["S9.*"],
+      rules: [],
+      redundancy: {
+        appliesTo: ["S9.*"],
+        stopWords: ["the"],
+        minWordLength: 3,
+        duplicate: { description: "Once.", minContentWords: 4, minShared: 3, overlap: 0.6 },
+        reasons: {
+          description: "Fewer.",
+          appliesTo: ["S9.*"],
+          pattern: "because",
+          maxShare: 0.25,
+          minSentences: 4,
+        },
+        sameOpener: { description: "Vary.", words: 2 },
+      },
+    });
+    const spec = sectionTask(
+      ctx,
+      {
+        promptVersion: "t",
+        s9: {
+          style,
+          depth: Object.fromEntries(
+            [
+              "introductionParagraphs",
+              "interactions",
+              "defences",
+              "gemSetups",
+              "rotationSteps",
+              "tips",
+              "commonMistakes",
+              "atlasPhases",
+              "waystoneTips",
+              "variants",
+              "faq",
+              "minTreeNotesPerStage",
+              "minStatPrioritiesPerSlot",
+            ].map((k) => [k, 0]),
+          ),
+        },
+      } as unknown as StageConfig,
+      "mechanics",
+      {
+        chosen: {} as never,
+        target: { calcs: {} } as never,
+        plans: { progression: null, gear: null, crafting: null },
+      },
+    ) as never as { check: (p: unknown, c: PipelineContext) => Promise<{ code: string }[]> };
+    const styleCodes = async (t: string) =>
+      (await spec.check({ explanation: [[text(t)]] }, ctx))
+        .map((f) => f.code)
+        .filter((c) => c.startsWith("style-"));
+    expect(await styleCodes("During the night march keep the blue lantern lit.")).toEqual([
+      "style-duplicate",
+    ]);
+    expect(await styleCodes("Swap boots once the trader restocks.")).toEqual([]);
   });
 
   it("fails loudly when an earlier section is missing", () => {

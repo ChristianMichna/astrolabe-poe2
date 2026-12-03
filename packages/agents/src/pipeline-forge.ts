@@ -43,6 +43,7 @@ import { isMinionSkill, minionStatName, withMinionStats } from "./minion-stats.j
 import { type ObjectiveWeights, requestWeights, withPriorityWeights } from "./priorities.js";
 import { S7_SYNERGY_KEY, synergyContext, synergyStepOf } from "./stages/s7-synergy.js";
 import { withGuideSpec } from "./guide-spec.js";
+import { withGuideStyle } from "./quality/style.js";
 import { S7_PLAN_KEY, planJob } from "./stages/s7-plan.js";
 import { gearKey, gearTask, resolveS7, tiersOf } from "./stages/s7-gear.js";
 import { CraftingPlan, GearPlan, ProgressionPlan } from "@astrolabe/contracts/build";
@@ -81,28 +82,39 @@ export const FORGE_PIPELINE_ID = "forge";
  */
 export function createForgePipeline(config: StageConfig): Pipeline {
   const pipeline = createPlainPipeline(config);
-  const spec = config.s9?.guideSpec;
-  if (spec === undefined) return pipeline;
-  // Every task gets the guide specification items that apply to it, and only those.
+  if (config.s9?.guideSpec === undefined && config.s9?.style === undefined) return pipeline;
+  // Every task gets the guide specification items and style rules that apply to it, and only those.
   return {
     ...pipeline,
     plan: (ctx) => {
       const step = pipeline.plan(ctx);
       if (step.kind !== "task") return step;
-      return {
-        ...step,
-        spec: {
-          ...step.spec,
-          instructions: withGuideSpec(
-            step.spec.instructions,
-            step.spec.key,
-            spec,
-            config.s9?.rubric,
-          ),
-          promptVersion: `${step.spec.promptVersion}+${spec.version}`,
-        },
-      };
+      return { ...step, spec: { ...step.spec, ...withGuideRules(step.spec, config.s9) } };
     },
+  };
+}
+
+/**
+ * A task's instructions with the guide specification items and the style rules that apply to it,
+ * and its prompt version with the versions of both, so a recorded answer never meets new rules.
+ */
+export function withGuideRules(
+  task: { key: string; instructions: string; promptVersion: string },
+  s9: StageConfig["s9"],
+): { instructions: string; promptVersion: string } {
+  const spec = s9?.guideSpec;
+  const style = s9?.style;
+  return {
+    instructions: withGuideStyle(
+      spec === undefined
+        ? task.instructions
+        : withGuideSpec(task.instructions, task.key, spec, s9?.rubric),
+      task.key,
+      style,
+    ),
+    promptVersion: [task.promptVersion, spec?.version, style?.version]
+      .filter((v): v is string => v !== undefined)
+      .join("+"),
   };
 }
 

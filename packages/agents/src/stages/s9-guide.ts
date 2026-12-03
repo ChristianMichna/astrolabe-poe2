@@ -18,6 +18,7 @@ import type { StageConfig } from "../config.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
 import { S9_SECTION, S9_SECTION_FOCUS } from "../prompts.js";
 import { partFindings } from "../quality/rubric.js";
+import { styleFindings } from "../quality/style.js";
 import { requestContext } from "./context.js";
 import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
 import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
@@ -329,6 +330,12 @@ export function sectionTask(
         config.s9?.rubric,
         { [section]: sectionDraftOf(section, payload) },
         `/${section}`,
+      ),
+      ...styleFindings(
+        config.s9?.style,
+        sectionKey(section),
+        walkSection(payload).texts,
+        written.map((w) => ({ label: w.section, texts: walkSection(w.content).texts })),
       ),
     ],
     allowedTools: ["catalog_search", "catalog_get", "calc_evaluate"],

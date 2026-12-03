@@ -1,6 +1,6 @@
 {
-  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md. Version 3 (29.11.2026): veteran questions. Version 4 (30.11.2026, product owner): readability. The guide is read by people during play, so measured results are not a table to recite; `calcs` rules cap the numbers quoted from a calculation per part of the text, and three questions ask whether the text ranks and explains in words and quotes a number only where it decides what the player does next. Version 5 (30.11.2026, product owner): brevity. Notes, tips and answers are one to three plain sentences; minimums are lowered, and crafting advice is out of scope until after the release, so the crafting rules ask for one short overview only. Version 6 (1.12.2026, product owner, from the detail analysis of the reference guide in docs/guide-critic/maxroll-struktur-und-kuerze.md): length caps (`max` now also for `count`, `words` and the new `wordsPerEntry`, the average words of a note) and questions about voice, stat cards, what may be skipped and one-line crafting. Rules with `appliesToShipped: false` bind newly written guides and the benchmark, not the example guides already shipped in examples/guides until those are rewritten on the product owner's instruction.",
-  "version": "guide-rubric-6",
+  "$comment": "Quality rubric of the guide (gate G7, depth). Derived on 27.11.2026 from the structure and level of detail of two reference build guides (a Path of Exile 1 league starter guide and a Path of Exile 2 minion guide): an introduction in several paragraphs, strengths and weaknesses, a skill section with progression and rotation for clearing and bossing, a passive tree section that explains its choices, gear per slot with priorities and alternatives, crafting, endgame advice, build variants, a question section and a short summary. No text of those guides is used. Thresholds are quality bars set by the developers, not game facts; the product owner can change them. `rules` are measured by the app on the finished guide (count of entries or words at a JSON pointer, * is every element); `questions` are judged by Claude in one task per section. Each criterion names the task that is sent back. Version 2 (28.11.2026, guide critic): questions on generic text, endgame and high-budget depth and agreement with the catalog, and calibration examples per question (invented passages with placeholders such as <MainSkill>, no game facts, no digits) so that every judge, Claude or another model, holds the same bar. The reference patterns behind them are in docs/guide-critic/reference-patterns.md. Version 3 (29.11.2026): veteran questions. Version 4 (30.11.2026, product owner): readability. The guide is read by people during play, so measured results are not a table to recite; `calcs` rules cap the numbers quoted from a calculation per part of the text, and three questions ask whether the text ranks and explains in words and quotes a number only where it decides what the player does next. Version 5 (30.11.2026, product owner): brevity. Notes, tips and answers are one to three plain sentences; minimums are lowered, and crafting advice is out of scope until after the release, so the crafting rules ask for one short overview only. Version 6 (1.12.2026, product owner, from the detail analysis of the reference guide in docs/guide-critic/maxroll-struktur-und-kuerze.md): length caps (`max` now also for `count`, `words` and the new `wordsPerEntry`, the average words of a note) and questions about voice, stat cards, what may be skipped and one-line crafting. Rules with `appliesToShipped: false` bind newly written guides and the benchmark, not the example guides already shipped in examples/guides until those are rewritten on the product owner's instruction. Version 7 (3.12.2026, product owner's blind test): `stage-voice` asks for a reason only where it is not obvious, and the passing calibration examples no longer use semicolons, in line with the style check (`s9.style`); a test holds every passing example to that check.",
+  "version": "guide-rubric-7",
   "rules": [
     {
       "id": "summary-intro-paragraphs",
@@ -641,7 +641,7 @@
       "examples": [
         {
           "met": true,
-          "text": "<MainSkill> spreads its effect to nearby enemies, so clearing is fast; the build stands on <DefenceLayer> from the passive tree and gains a second layer once <KeyUnique> is affordable. In the campaign it plays as a simpler self-cast version and turns into the full setup after <AscendancyNode>.",
+          "text": "<MainSkill> spreads its effect to nearby enemies, so clearing is fast. The build stands on <DefenceLayer> from the passive tree and gains a second layer once <KeyUnique> is affordable. In the campaign it plays as a simpler self-cast version and turns into the full setup after <AscendancyNode>.",
           "why": "Says what the build does, how it defends, how it changes, and names the items that matter."
         },
         {
@@ -677,7 +677,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Swap <OldSkill> for <MainSkill> as soon as it drops, because it hits several packs at once; move the support from the old skill over and take the <PassiveCluster> path next, since it is on the way to <KeyPassive>. Before moving on, check that you have the movement skill bound.",
+          "text": "Swap <OldSkill> for <MainSkill> as soon as it drops, because it hits several packs at once. Move the support from the old skill over and take the <PassiveCluster> path next, since it is on the way to <KeyPassive>. Before moving on, check that you have the movement skill bound.",
           "why": "Concrete action, order and reason for each change."
         },
         {
@@ -695,7 +695,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Look first for <StatA> on the helmet, then <StatB>; both come from rares sold at vendors or bought for little at trade. Until you find one, a <BaseType> with only <StatA> is fine. Upgrade when <KeyUnique> becomes affordable, because it replaces both stats.",
+          "text": "Look first for <StatA> on the helmet, then <StatB>. Both come from rares sold at vendors or bought for little at trade. Until you find one, a <BaseType> with only <StatA> is fine. Upgrade when <KeyUnique> becomes affordable, because it replaces both stats.",
           "why": "Priorities in order, a source, an alternative and an upgrade trigger."
         },
         {
@@ -713,7 +713,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Look for a <BaseType> with <ModA> and <ModB>; buy it on the trade site.",
+          "text": "Look for a <BaseType> with <ModA> and <ModB>. Buy it on the trade site.",
           "why": "Names the finished item and where it comes from."
         },
         {
@@ -731,7 +731,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Against a boss, place <Totem> first, then apply <Curse>, then use <MainSkill> while inside the area of <Totem>; step out when <BossTell> appears and place <Totem> again afterwards.",
+          "text": "Against a boss, place <Totem> first, then apply <Curse>, then use <MainSkill> while inside the area of <Totem>. Step out when <BossTell> appears and place <Totem> again afterwards.",
           "why": "Ordered actions tied to what the fight shows."
         },
         {
@@ -749,7 +749,7 @@
       "examples": [
         {
           "met": true,
-          "text": "First unlock the atlas passives that add <Mechanic>, because the build clears its packs fastest; once <Encounter> is unlocked, move on to <Encounter>, which the build can only start after <KeyUnique>.",
+          "text": "First unlock the atlas passives that add <Mechanic>, because the build clears its packs fastest. Once <Encounter> is unlocked, move on to <Encounter>, which the build can only start after <KeyUnique>.",
           "why": "Phases in order with a reason and a condition."
         },
         {
@@ -785,7 +785,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Q: My minions die on bosses. A: Check that <Buff> is active and that the minion gem is supported by <SupportGem>; if they still die, take <KeyPassive> before more damage nodes.",
+          "text": "Q: My minions die on bosses. A: Check that <Buff> is active and that the minion gem is supported by <SupportGem>. If they still die, take <KeyPassive> before more damage nodes.",
           "why": "A real problem of this build with steps in order."
         },
         {
@@ -857,7 +857,7 @@
       "examples": [
         {
           "met": true,
-          "text": "With the first real currency, buy the weapon before anything else, because <MainSkill> gains the most from the weapon slot; next the body armour for <DefenceLayer>; rings and amulet can stay as they are until <KeyUnique>.",
+          "text": "With the first real currency, buy the weapon before anything else, because <MainSkill> gains the most from the weapon slot. Next the body armour for <DefenceLayer>. Rings and amulet can stay as they are until <KeyUnique>.",
           "why": "Upgrade order with reasons specific to the build."
         },
         {
@@ -875,7 +875,7 @@
       "examples": [
         {
           "met": true,
-          "text": "In maps, open with <MovementSkill> into the pack, cast <MainSkill> once and keep moving; <SecondarySkill> is only for rares that survive the first cast.",
+          "text": "In maps, open with <MovementSkill> into the pack, cast <MainSkill> once and keep moving. <SecondarySkill> is only for rares that survive the first cast.",
           "why": "Own skills, used in order."
         },
         {
@@ -911,7 +911,7 @@
       "examples": [
         {
           "met": true,
-          "text": "The top tier is built around <ChaseUnique>, which gives <MainSkill> <EffectB>; buy it first, then <KeyUnique> for the defence it frees on the tree, and only then perfect the remaining slots.",
+          "text": "The top tier is built around <ChaseUnique>, which gives <MainSkill> <EffectB>. Buy it first, then <KeyUnique> for the defence it frees on the tree, and only then perfect the remaining slots.",
           "why": "Named chase items, what they add and the order."
         },
         {
@@ -929,7 +929,7 @@
       "examples": [
         {
           "met": true,
-          "text": "<MainSkill> comes in at once and runs with <SupportA>, which <effect on MainSkill>, and <SupportB>, which <effect>; <SupportC> waits for the next stage because its <attribute> requirement is above what the class has here. The tree heads for <Notable> first: it is the only <stat> source on the way to <KeyCluster>.",
+          "text": "<MainSkill> comes in at once and runs with <SupportA>, which <effect on MainSkill>, and <SupportB>, which <effect>. <SupportC> waits for the next stage because its <attribute> requirement is above what the class has here. The tree heads for <Notable> first: it is the only <stat> source on the way to <KeyCluster>.",
           "why": "Names the supports and what each does, why one waits, and why the first notable; nothing a veteran already knows."
         },
         {
@@ -947,7 +947,7 @@
       "examples": [
         {
           "met": true,
-          "text": "<SupportA> turns <MainSkill>'s <property> into <effect>, which matters because the build relies on <Mechanic>; <SupportB> was measured against <ExpectedSupport> and kept because <reason>, measured at <calc ref>.",
+          "text": "<SupportA> turns <MainSkill>'s <property> into <effect>, which matters because the build relies on <Mechanic>. <SupportB> was measured against <ExpectedSupport> and kept because <reason>, measured at <calc ref>.",
           "why": "Each support has its effect on this skill, the rejected alternative and a measured reason."
         },
         {
@@ -965,7 +965,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Between <StageA> and <StageB> the <Gem> needs more <Attribute> than the tree gives; you notice it when the gem stops working after a level-up. Take <Node> early or keep an <Attribute> line on <Slot> until <Notable> is allocated.",
+          "text": "Between <StageA> and <StageB> the <Gem> needs more <Attribute> than the tree gives. You notice it when the gem stops working after a level-up. Take <Node> early or keep an <Attribute> line on <Slot> until <Notable> is allocated.",
           "why": "A build-specific pitfall with its stage, the symptom and two concrete fixes."
         },
         {
@@ -983,7 +983,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Cast <SkillA> before <SkillB> because <SkillB> consumes <effect> that <SkillA> applies; against <EnemyType> the order flips, since <reason>.",
+          "text": "Cast <SkillA> before <SkillB> because <SkillB> consumes <effect> that <SkillA> applies. Against <EnemyType> the order flips, since <reason>.",
           "why": "Order with its reason and the build-specific exception."
         },
         {
@@ -1001,7 +1001,7 @@
       "examples": [
         {
           "met": true,
-          "text": "<StatA> comes first because <MainSkill> scales with it; <StatB> second, only to close the <Resistance> gap. A rare without <StatA> is not worth wearing here. If <StatB> is missing, take it from the <OtherSlot> instead.",
+          "text": "<StatA> comes first because <MainSkill> scales with it. <StatB> second, only to close the <Resistance> gap. A rare without <StatA> is not worth wearing here. If <StatB> is missing, take it from the <OtherSlot> instead.",
           "why": "A ranking with the reason and a fallback, in words a player can act on in a trade search."
         },
         {
@@ -1019,7 +1019,7 @@
       "examples": [
         {
           "met": true,
-          "text": "This tier is built around a crafted <Weapon>; everything else is a cheap rare. Spend the first currency on the <Weapon>, then on the <Armour> for <DefenceLayer>. The rings can wait.",
+          "text": "This tier is built around a crafted <Weapon>. Everything else is a cheap rare. Spend the first currency on the <Weapon>, then on the <Armour> for <DefenceLayer>. The rings can wait.",
           "why": "What is worn, what to buy first and why, with nothing to decode."
         },
         {
@@ -1055,7 +1055,7 @@
       "examples": [
         {
           "met": true,
-          "text": "<Skill> hits one pack leader hard and lets the rest die to the aftershock. Defence is <Layer> only; physical spikes are the weak spot. The ascendancy comes late and changes little until then.",
+          "text": "<Skill> hits one pack leader hard and lets the rest die to the aftershock. Defence is <Layer> only. Physical spikes are the weak spot. The ascendancy comes late and changes little until then.",
           "why": "Three short claims, each decides something."
         },
         {
@@ -1087,7 +1087,7 @@
       "id": "stage-voice",
       "section": "progression",
       "returnTo": "detail:stage",
-      "question": "Is every note, checklist item and gear note of the stage an instruction to the reader that starts with the verb or with what the reader needs, gives its reason in one clause and, where it applies, a fallback, a threshold with its consequence or a trigger, without describing what the catalog entry already shows?",
+      "question": "Is every note, checklist item and gear note of the stage an instruction to the reader that starts with the verb or with what the reader needs, gives a reason in one clause where it is not obvious and, where it applies, a fallback, a threshold with its consequence or a trigger, without describing what the catalog entry already shows?",
       "examples": [
         {
           "met": true,
@@ -1127,7 +1127,7 @@
       "examples": [
         {
           "met": true,
-          "text": "Only <ModA> is mandatory; the rest is irrelevant, and a weak roll of <ModB> does not break the build.",
+          "text": "Only <ModA> is mandatory. The rest is irrelevant, and a weak roll of <ModB> does not break the build.",
           "why": "Names what can be ignored, which saves currency."
         },
         {
