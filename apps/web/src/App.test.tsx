@@ -199,7 +199,7 @@ describe("game patch banner", () => {
     installBridge({ state: "stale", checkedAt: "2026-11-20T10:00:00Z" });
     window.location.hash = "#/";
     render(<App />);
-    expect(await screen.findByText("Patch check outdated")).toBeTruthy();
+    expect(await screen.findByText("Patch info not refreshed")).toBeTruthy();
   });
 });
 
