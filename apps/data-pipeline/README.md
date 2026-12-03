@@ -80,6 +80,13 @@ den Text auf Stat-IDs und Rohwerte zurück, ausschließlich mit PoB-Daten:
    oder nicht passende Zeilen bleiben je Mod in `unresolved` sichtbar, nichts
    wird geraten.
 
+Aufgelöste Hash-Gruppen landen zusätzlich als `Mod.tradeFilters` im Katalog
+(F-28): `hash` ist PoBs Trade-Hash, die offizielle Trade-Seite führt dieselbe
+Stat unter `explicit.stat_<hash>`. `min` steht nur bei einer Gruppe aus einer
+Zeile mit genau einem positiven Bereich und kommt aus dem Anzeigetext
+(`+(30-39)` → 30), nicht aus dem Rohwert. Gruppen ohne Treffer fehlen; die App
+lässt solche Mods in der Trade-Suche weg und sagt es.
+
 `astrolabe-data stat-coverage <snapshot> [--out unresolved.json]` meldet die
 Abdeckung. Stand PoB 0.23.1: 86,5 % der Zeilengruppen, 85,7 % der Mods voll
 aufgelöst. Offen: 741 `hidden` (Text ohne Zahl, z. B. reine Effekt-Zeilen; der

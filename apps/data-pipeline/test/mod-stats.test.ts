@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modLines, resolveModStats } from "../src/normalize/mod-stats.ts";
+import { modLines, resolveModStats, tradeFilterMin } from "../src/normalize/mod-stats.ts";
 import { StatMatcher } from "../src/normalize/stat-matcher.ts";
 
 // Synthetic data only (invented stat ids and texts).
@@ -48,24 +48,28 @@ describe("resolveModStats", () => {
         stats: [],
         unresolved: [{ lines: ["4% more Beta"], reason: "ambiguous" }],
         emptyGroupHashes: [],
+        tradeFilters: [],
       },
       {
         modId: "ModHash",
         stats: [{ statId: "fake_b_local", min: 1, max: 3 }],
         unresolved: [],
         emptyGroupHashes: [],
+        tradeFilters: [{ hash: "33", min: 1 }],
       },
       {
         modId: "ModText",
         stats: [{ statId: "fake_a", min: 5, max: 5 }],
         unresolved: [],
         emptyGroupHashes: [],
+        tradeFilters: [],
       },
       {
         modId: "ModUnknown",
         stats: [],
         unresolved: [{ lines: ["+(1-2) to Gamma"], reason: "unmatched" }],
         emptyGroupHashes: [],
+        tradeFilters: [],
       },
     ]);
     expect(summary).toEqual({
@@ -106,5 +110,20 @@ describe("resolveModStats", () => {
 
   it("rejects a mod that is not an object", () => {
     expect(() => resolveModStats({ M: "text" }, matcher, "s")).toThrow(/mod M/);
+  });
+});
+
+describe("tradeFilterMin", () => {
+  it("takes the start of the one positive range of a single line", () => {
+    expect(tradeFilterMin(["+(30-39) to Alpha"])).toBe(30);
+    expect(tradeFilterMin(["(1.5-2.5)% more Beta"])).toBe(1.5);
+  });
+
+  it("gives no value where the site could not filter by one number", () => {
+    expect(tradeFilterMin(["Adds (3-5) to (7-9) Damage"])).toBeUndefined();
+    expect(tradeFilterMin(["+(1-2) to Alpha", "+(3-4) to Beta"])).toBeUndefined();
+    expect(tradeFilterMin(["+5 to Alpha"])).toBeUndefined();
+    expect(tradeFilterMin(["(-10--5)% reduced Beta"])).toBeUndefined();
+    expect(tradeFilterMin([])).toBeUndefined();
   });
 });
