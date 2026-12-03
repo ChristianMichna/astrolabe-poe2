@@ -13876,6 +13876,25 @@
                           "type": "integer",
                           "exclusiveMinimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "tradeFilters": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "hash": {
+                                "type": "string",
+                                "pattern": "^\\d+$"
+                              },
+                              "min": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            },
+                            "required": [
+                              "hash"
+                            ]
+                          }
                         }
                       }
                     }
@@ -13903,6 +13922,25 @@
                           "type": "integer",
                           "exclusiveMinimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "tradeFilters": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "hash": {
+                                "type": "string",
+                                "pattern": "^\\d+$"
+                              },
+                              "min": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            },
+                            "required": [
+                              "hash"
+                            ]
+                          }
                         }
                       }
                     }
@@ -14053,6 +14091,25 @@
                           "type": "integer",
                           "exclusiveMinimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "tradeFilters": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "hash": {
+                                "type": "string",
+                                "pattern": "^\\d+$"
+                              },
+                              "min": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            },
+                            "required": [
+                              "hash"
+                            ]
+                          }
                         }
                       }
                     }
@@ -14080,6 +14137,25 @@
                           "type": "integer",
                           "exclusiveMinimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "tradeFilters": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "hash": {
+                                "type": "string",
+                                "pattern": "^\\d+$"
+                              },
+                              "min": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            },
+                            "required": [
+                              "hash"
+                            ]
+                          }
                         }
                       }
                     }
@@ -14232,6 +14308,25 @@
                             "type": "integer",
                             "exclusiveMinimum": 0,
                             "maximum": 9007199254740991
+                          },
+                          "tradeFilters": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "hash": {
+                                  "type": "string",
+                                  "pattern": "^\\d+$"
+                                },
+                                "min": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                }
+                              },
+                              "required": [
+                                "hash"
+                              ]
+                            }
                           }
                         }
                       }
@@ -14259,6 +14354,25 @@
                             "type": "integer",
                             "exclusiveMinimum": 0,
                             "maximum": 9007199254740991
+                          },
+                          "tradeFilters": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "hash": {
+                                  "type": "string",
+                                  "pattern": "^\\d+$"
+                                },
+                                "min": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                }
+                              },
+                              "required": [
+                                "hash"
+                              ]
+                            }
                           }
                         }
                       }
@@ -14444,6 +14558,25 @@
                           "type": "integer",
                           "exclusiveMinimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "tradeFilters": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "hash": {
+                                "type": "string",
+                                "pattern": "^\\d+$"
+                              },
+                              "min": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            },
+                            "required": [
+                              "hash"
+                            ]
+                          }
                         }
                       }
                     }
@@ -14471,6 +14604,25 @@
                           "type": "integer",
                           "exclusiveMinimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "tradeFilters": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "hash": {
+                                "type": "string",
+                                "pattern": "^\\d+$"
+                              },
+                              "min": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            },
+                            "required": [
+                              "hash"
+                            ]
+                          }
                         }
                       }
                     }
