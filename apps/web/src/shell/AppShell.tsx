@@ -125,9 +125,9 @@ function StatusBadges({ route }: { route: RouteId }) {
       ) : null}
       {patch.state === "stale" ? (
         <span
-          title={`The newest patch notice is from ${formatTime(patch.checkedAt)}; a newer game patch may be out.`}
+          title={`Astrolabe checks online whether a new game patch is out. The last answer is from ${formatTime(patch.checkedAt)}, so a newer patch may exist. This is not an error in your guides; the hint goes away once the next check arrives.`}
         >
-          <Badge tone="warning">Patch check outdated</Badge>
+          <Badge tone="warning">Patch info not refreshed</Badge>
         </span>
       ) : null}
     </>
