@@ -147,6 +147,28 @@ describe("guide style check", () => {
     expect(out[0]?.message).toContain("summary");
   });
 
+  it("needs more shared words against another part than within one answer", () => {
+    const strict = GuideStyle.parse({
+      ...style,
+      redundancy: {
+        ...style.redundancy,
+        duplicate: { ...style.redundancy.duplicate, minSharedAcrossParts: 4 },
+      },
+    });
+    // Three shared content words: lantern, night, march.
+    const a = "Carry the lantern during the night march.";
+    const b = "The night march needs one lantern.";
+    expect(codes(styleFindings(strict, "S9.playstyle", [at("/a", a), at("/b", b)]))).toEqual([
+      "style-duplicate",
+    ]);
+    const earlier = [{ label: "the summary section", texts: [at("/x", a)] }];
+    expect(styleFindings(strict, "S9.playstyle", [at("/b", b)], earlier)).toEqual([]);
+    const four = "During the night march carry one lantern.";
+    expect(codes(styleFindings(strict, "S9.playstyle", [at("/b", four)], earlier))).toEqual([
+      "style-duplicate",
+    ]);
+  });
+
   it("treats entity mentions as words, so two sentences about different entities differ", () => {
     const e = (id: string): RichText => [
       { type: "text", text: "Keep " },

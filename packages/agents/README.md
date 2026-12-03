@@ -173,7 +173,10 @@ Crafting-Pläne bekommen keine Aussagen.
 
 Jede Schreibaufgabe sieht dann im Kontext `outline.yours` (ihre Aussagen) und `outline.elsewhere`
 (die der anderen Teile). Geprüft wird, dass jede Entität ihrer Aussagen vorkommt
-(`outline_uncovered`) und dass keine fremde Aussage wiederholt wird (`style-duplicate`). Ohne
+(`outline_uncovered`) und dass keine fremde Aussage wiederholt wird (`style-duplicate`). Gegenüber
+anderen Teilen (früher geschriebene Abschnitte, fremde Aussagen) gilt ein Satz erst ab
+`duplicate.minSharedAcrossParts` gemeinsamen Inhaltswörtern als Wiederholung, weil dort viel mehr
+Sätze zufällig zusammentreffen; das gilt auch ohne `s9.outline`. Ohne
 `s9.outline` läuft alles wie bisher.
 
 ## Synergie-Entdeckung (F-26, ADR-0008)
