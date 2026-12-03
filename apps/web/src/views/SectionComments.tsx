@@ -158,6 +158,14 @@ export function CommentsBanner() {
   }
   if (api.state.status !== "ready") return null;
   const { view } = api.state;
+  // A guide from a file (example or import) has no run Claude could work in: say so, not silence.
+  if (view.runId === undefined && view.reason !== undefined) {
+    return (
+      <Callout tone="info" title="Comments are not available for this guide">
+        {view.reason}
+      </Callout>
+    );
+  }
   const waiting = view.comments.filter(isOpen).length;
   if (waiting === 0) return null;
   return (
