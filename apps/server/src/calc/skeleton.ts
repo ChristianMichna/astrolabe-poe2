@@ -419,11 +419,55 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
   }
 
   /**
+   * Names what asks for the attributes in `unmet` although no gem level can lower it: the support
+   * gems whose removal lowers PoB's requirement, else the equipped items (the placeholder weapon).
+   */
+  private async requirementCauses(
+    state: BuildState,
+    job: { request: SkeletonRequest["request"]; calcProfile: CalcProfileId },
+    unmet: readonly AttributeStat[],
+    stats: Record<string, number>,
+  ): Promise<string[]> {
+    const { catalog } = this.options;
+    const nameOf = (gemId: string): string => {
+      const entity = catalog.get({ kind: "gem", id: gemId })?.entity as
+        { name?: string } | undefined;
+      return entity?.name ?? gemId;
+    };
+    const causes: string[] = [];
+    for (const [skillIndex, skill] of state.skills.entries()) {
+      for (const [supportIndex, support] of skill.supports.entries()) {
+        const without = BuildState.parse({
+          ...state,
+          skills: state.skills.map((s, i) =>
+            i === skillIndex
+              ? { ...s, supports: s.supports.filter((_, j) => j !== supportIndex) }
+              : s,
+          ),
+        });
+        const { stats: lowered } = await this.measure(
+          without,
+          job,
+          "the skeleton without a support",
+        );
+        if (unmet.some((a) => (lowered[a.need] ?? 0) < (stats[a.need] ?? 0))) {
+          causes.push(`support gem ${nameOf(support.gemId)}`);
+        }
+      }
+    }
+    if (causes.length === 0) {
+      for (const { item } of state.items) {
+        causes.push(item.kind === "crafted" ? `item ${item.baseItemId}` : "an equipped item");
+      }
+    }
+    return causes;
+  }
+
+  /**
    * Lowers the skeleton's gem levels until PoB measures every attribute requirement as met: first to
    * the highest catalog level that fits the measured totals, then, while PoB still reports a gap,
-   * one level at a time for the gems that ask for the missing attribute. A gap no gem causes (or
-   * that remains with every gem at its lowest level) is an error, never a skeleton that cannot
-   * use its gems.
+   * one level at a time for the gems that ask for the missing attribute. A gap that remains with every
+   * gem at its lowest level is logged with its causes and kept (see below), never hidden.
    */
   private async fitGemsToAttributes(
     state: BuildState,
@@ -460,16 +504,25 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         );
       }
       if (sameGemLevels(next, current)) {
-        throw new Error(
-          `The skeleton of ${job.candidateKey} does not meet the requirement of ${unmet.map((a) => a.need).join(", ")}, and no gem level is left to lower: ${JSON.stringify(
-            Object.fromEntries(
+        // A gap no gem level causes: PoB also asks a flat amount per support gem of an attribute
+        // (CalcSetup "Support Gems"), whatever the level, which the catalog does not list. The
+        // skeleton is a measurement aid whose attributes come from tree and gear in later stages
+        // (gate G3 checks every stage), and PoB's damage does not depend on the requirement, so
+        // the measurement stays valid: it is kept and the gap is named, never hidden.
+        this.options.logger.warn(
+          "skeleton keeps an attribute requirement that no gem level can lower",
+          {
+            candidate: job.candidateKey,
+            attributes: Object.fromEntries(
               unmet.flatMap((a) => [
                 [a.have, stats[a.have]],
                 [a.need, stats[a.need]],
               ]),
             ),
-          )}`,
+            causes: await this.requirementCauses(current, job, unmet, stats),
+          },
         );
+        return current;
       }
       current = next;
     }

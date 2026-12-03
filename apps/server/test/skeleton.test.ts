@@ -1866,28 +1866,43 @@ describe("PobSkeleton S3: a skeleton per candidate", () => {
     expect(out.skeleton.skills[0]?.gem.level).toBe(2);
   });
 
-  it("fails visibly when a gap remains that no gem level causes", async () => {
-    const calc = engine(0);
-    calc.getResult.mockImplementation(() =>
-      Promise.resolve({
-        unsupportedMods: [],
-        warnings: [],
-        stats: { FullDPS: 1, FixAttr: 0, ReqFixAttr: 7 },
+  it("keeps the skeleton and names the support when only a flat per-support requirement remains", async () => {
+    // PoB asks a flat 5 per support gem whatever its level (ReqInt 10 for two blue supports in a
+    // real run); no gem level lowers it, so the skeleton must not fail but say what causes it.
+    const results = new Map<string, Record<string, number>>();
+    let n = 0;
+    const calc = {
+      calculate: vi.fn((input: { state: BuildState; profiles: string[] }) => {
+        const id = `calc-${String((n += 1))}`;
+        results.set(id, {
+          FullDPS: 1,
+          FixAttr: 3,
+          ReqFixAttr: 5 * input.state.skills.flatMap((s) => s.supports).length,
+        });
+        return Promise.resolve(
+          Object.fromEntries(input.profiles.map((p) => [p, { status: "ok", calcId: id }])),
+        );
       }),
-    );
-    const { skeleton } = setup(
+      getResult: vi.fn((id: string): Promise<object> =>
+        Promise.resolve({ unsupportedMods: [], warnings: [], stats: results.get(id) }),
+      ),
+    };
+    const { skeleton, logger } = setup(
       done,
       undefined,
       perCandidate,
       {},
-      {
-        calc,
-        settings: { level: 20, maxGemLevel: 5, attributes },
-      },
+      { calc, settings: { level: 20, maxGemLevel: 5, attributes } },
     );
-    await expect(
-      skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes }),
-    ).rejects.toThrow(/does not meet the requirement of ReqFixAttr/);
+    const out = await skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes });
+    expect(out.skeleton.skills[0]?.supports).toHaveLength(1);
+    expect(out.calcs["as-saved"]?.status).toBe("ok");
+    const warning = logger.records.find((r) => /no gem level can lower/.test(r.message));
+    expect(warning?.context).toMatchObject({
+      candidate: withKeyNodes.key,
+      attributes: { FixAttr: 3, ReqFixAttr: 5 },
+      causes: ["support gem Fixture FixGemSupport"],
+    });
   });
 
   it("refuses to guess attributes PoB did not report", async () => {
@@ -1983,7 +1998,7 @@ describe("PobSkeleton S3: a skeleton per candidate", () => {
             ]
           : perCandidate.list(kind as never),
     });
-    const { skeleton } = setup(
+    const made = setup(
       done,
       undefined,
       withBow,
@@ -1994,10 +2009,13 @@ describe("PobSkeleton S3: a skeleton per candidate", () => {
         settings: { level: 20, maxGemLevel: 3, attributes },
       },
     );
-    // the weapon is not left out; the gap then fails the skeleton visibly
-    await expect(
-      skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes }),
-    ).rejects.toThrow(/does not meet the requirement of ReqFixAttr/);
+    // the weapon is not left out; the gap that remains is kept and named, not an error
+    const { skeleton, logger } = made;
+    const out = await skeleton.evaluate({ request: REQUEST, profile, candidate: withKeyNodes });
+    expect(out.calcs["as-saved"]?.status).toBe("ok");
+    expect(
+      logger.records.find((r) => /no gem level can lower/.test(r.message))?.context,
+    ).toMatchObject({ causes: expect.arrayContaining(["item LowBow"]) as unknown });
     // the last measurement (the attribute check of the skeleton) still wears the bow
     const last = calc.calculate.mock.calls.at(-1)?.[0] as { state: BuildState };
     expect(last.state.items.map((i) => i.item)).toMatchObject([{ baseItemId: "LowBow" }]);

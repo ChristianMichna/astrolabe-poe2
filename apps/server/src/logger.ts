@@ -39,13 +39,18 @@ function describe(value: unknown): unknown {
   };
 }
 
-/** Logger for tests: keeps entries in memory. */
-export function createMemoryLogger(): Logger & { entries: { level: string; message: string }[] } {
+/** Logger for tests: keeps entries (and, separately, their context) in memory. */
+export function createMemoryLogger(): Logger & {
+  entries: { level: string; message: string }[];
+  records: { level: string; message: string; context?: Record<string, unknown> }[];
+} {
   const entries: { level: string; message: string }[] = [];
-  return {
-    entries,
-    info: (message) => entries.push({ level: "info", message }),
-    warn: (message) => entries.push({ level: "warn", message }),
-    error: (message) => entries.push({ level: "error", message }),
-  };
+  const records: { level: string; message: string; context?: Record<string, unknown> }[] = [];
+  const log =
+    (level: string) =>
+    (message: string, context?: Record<string, unknown>): void => {
+      entries.push({ level, message });
+      records.push({ level, message, ...(context === undefined ? {} : { context }) });
+    };
+  return { entries, records, info: log("info"), warn: log("warn"), error: log("error") };
 }
