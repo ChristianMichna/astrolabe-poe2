@@ -91,6 +91,21 @@ export const ArchetypeEvaluation = z.object({
 });
 export type ArchetypeEvaluation = z.infer<typeof ArchetypeEvaluation>;
 
+/**
+ * S3: a candidate whose skeleton could not be measured (since 0.56.0). The run goes on with the
+ * other candidates; the player sees the message and cannot pick this one. `message` names the
+ * cause as the engine reported it, nothing is made up.
+ */
+export const ArchetypeEvaluationFailure = z.object({
+  candidateKey: key,
+  failed: z.object({ message: z.string().min(1).max(2000) }),
+});
+export type ArchetypeEvaluationFailure = z.infer<typeof ArchetypeEvaluationFailure>;
+
+/** One entry of the stored S3 result: a measurement, or why there is none for that candidate. */
+export const CandidateEvaluation = z.union([ArchetypeEvaluation, ArchetypeEvaluationFailure]);
+export type CandidateEvaluation = z.infer<typeof CandidateEvaluation>;
+
 /** S5: validated endgame target. */
 export const TargetBuild = z.object({
   candidateKey: key,

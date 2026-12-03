@@ -8,7 +8,7 @@ import type { Pipeline, PipelineContext, PlanStep } from "./pipeline.js";
 import { S0_SKILL_KEY, SkillChoice, skillTask } from "./stages/s0-skill.js";
 import { profileBase, profileTask, S1_BASE_KEY, S1_PROFILE_KEY } from "./stages/s1-profile.js";
 import { candidatesOf, candidateTask } from "./stages/s2-candidates.js";
-import { evaluationsJob, S3_KEY } from "./stages/s3-evaluate.js";
+import { evaluationsJob, failedCandidates, S3_KEY } from "./stages/s3-evaluate.js";
 import { S4_KEY, selectionStep, selectionWait } from "./stages/s4-select.js";
 import {
   chosenEvaluation,
@@ -149,6 +149,12 @@ function createPlainPipeline(config: StageConfig): Pipeline {
         return "A variant is already chosen; redo stage S4 to choose again";
       }
       const keys = candidatesOf(ctx, config.s2.candidateCount).map((c) => c.key);
+      const failed = failedCandidates(ctx.result(S3_KEY)).find(
+        (f) => f.candidateKey === intervention.candidateKey,
+      );
+      if (failed !== undefined) {
+        return `Variant ${failed.candidateKey} could not be measured (${failed.failed.message}); choose another one`;
+      }
       return keys.includes(intervention.candidateKey)
         ? undefined
         : `Unknown variant ${intervention.candidateKey}`;
@@ -215,7 +221,8 @@ function createPlainPipeline(config: StageConfig): Pipeline {
       if (ctx.result(S3_KEY) === undefined) return evaluationsJob(ctx, parsed.data, candidates);
       if (ctx.result(S4_KEY) === undefined) {
         const choice = ctx.latest("chooseVariant");
-        if (choice === undefined) return selectionWait(candidates);
+        if (choice === undefined)
+          return selectionWait(candidates, failedCandidates(ctx.result(S3_KEY)));
         return selectionStep(choice.candidateKey);
       }
       return planTarget(ctx, config, parsed.data, candidates);

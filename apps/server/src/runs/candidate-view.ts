@@ -1,7 +1,9 @@
 import { FORGE_PIPELINE_ID, S3_KEY, S4_KEY } from "@astrolabe/agents";
 import {
   ArchetypeCandidate,
-  ArchetypeEvaluation,
+  type ArchetypeEvaluation,
+  type ArchetypeEvaluationFailure,
+  CandidateEvaluation,
   CandidateComparisonView,
   type CandidateUnresolved,
   unresolvedCalc,
@@ -64,15 +66,17 @@ export async function buildCandidateView(
   const evaluationKey = [S3_KEY, pocS3Key(candidates.map((c) => c.key))].find(
     (key) => run.results[key] !== undefined,
   );
-  const evaluations =
+  const stored =
     evaluationKey === undefined
       ? []
       : parseStored(
-          z.array(ArchetypeEvaluation),
+          z.array(CandidateEvaluation),
           run.results[evaluationKey]?.value,
           evaluationKey,
           "candidate measurements",
         );
+  const evaluations = stored.filter((e): e is ArchetypeEvaluation => "skeleton" in e);
+  const failures = stored.filter((e): e is ArchetypeEvaluationFailure => "failed" in e);
 
   const listed = new Set(candidates.map((c) => c.key));
   const selection = run.results[S4_KEY];
@@ -140,6 +144,7 @@ export async function buildCandidateView(
     current,
     candidates,
     evaluations,
+    failures,
     ...(chosenKey === undefined ? {} : { chosenKey }),
     names,
     results,

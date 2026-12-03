@@ -48,7 +48,7 @@ export type {
   TargetRequest,
   TargetTree,
 } from "./ports.js";
-export { evaluationsJob, S3_KEY } from "./stages/s3-evaluate.js";
+export { evaluationsJob, failedCandidates, S3_KEY } from "./stages/s3-evaluate.js";
 export { S4_KEY, selectionStep } from "./stages/s4-select.js";
 export { createForgePipeline, FORGE_PIPELINE_ID } from "./pipeline-forge.js";
 export { skillTask, SkillChoice } from "./stages/s0-skill.js";

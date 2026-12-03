@@ -2,7 +2,7 @@ import { z } from "zod";
 import { CalcResult } from "../calc/result.js";
 import { EntityKind } from "../common/ids.js";
 import { DataReleaseId } from "../common/version.js";
-import { ArchetypeCandidate, ArchetypeEvaluation } from "./stages.js";
+import { ArchetypeCandidate, ArchetypeEvaluation, ArchetypeEvaluationFailure } from "./stages.js";
 
 /**
  * One entry of `CandidateComparisonView.unresolved` (since 0.32.0 typed by its prefix):
@@ -61,6 +61,11 @@ export const CandidateComparisonView = z
     candidates: z.array(ArchetypeCandidate),
     /** The S3 measurements, one per candidate; empty until S3 is done. */
     evaluations: z.array(ArchetypeEvaluation),
+    /**
+     * Candidates S3 could not measure (since 0.56.0), each with the engine's message. They have no
+     * entry in `evaluations`, and the player cannot pick them.
+     */
+    failures: z.array(ArchetypeEvaluationFailure).default([]),
     /** The candidate the player picked (S4), once the pick is stored. */
     chosenKey: z.string().min(1).optional(),
     /** Display names by `<kind>:<id>` of the entity. */
@@ -94,6 +99,23 @@ export const CandidateComparisonView = z
       }
       seen.add(e.candidateKey);
     });
+    v.failures.forEach((f, i) => {
+      if (!keys.has(f.candidateKey) || seen.has(f.candidateKey)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["failures", i, "candidateKey"],
+          message: "each failure must belong to one listed candidate, once, without an evaluation",
+        });
+      }
+      seen.add(f.candidateKey);
+    });
+    if (v.chosenKey !== undefined && v.failures.some((f) => f.candidateKey === v.chosenKey)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["chosenKey"],
+        message: "chosenKey is a candidate that could not be measured",
+      });
+    }
     if (v.chosenKey !== undefined && !keys.has(v.chosenKey)) {
       ctx.addIssue({
         code: "custom",

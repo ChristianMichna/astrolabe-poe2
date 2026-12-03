@@ -859,6 +859,37 @@
         ]
       }
     },
+    "failures": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "candidateKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "failed": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "candidateKey",
+          "failed"
+        ]
+      }
+    },
     "chosenKey": {
       "type": "string",
       "minLength": 1
