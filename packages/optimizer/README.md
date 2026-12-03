@@ -111,7 +111,7 @@ const plan = await optimizeProgression({
      216 → 283 s. Der Lauf endet am Rechenbudget (`maxEvaluations` 2000,
      `truncated`, `exchangeStoppedBy: "evaluation_budget"`).
 6. Progression: `optimizeProgression` ordnet einen Ziel-Tree in verschachtelte
-   Stufen (jede Stufe ⊇ vorherige, damit ohne Respec), je Stufe mit eigener
+   Stufen (jede Stufe ⊇ vorherige, damit ohne Respec; ein Respec nur mit `respec`-Regel), je Stufe mit eigener
    Zielfunktion möglich; die Stufe nutzt ihre Punkte immer voll aus.
 
 ## Tempo: Kandidaten als kleine Änderung des Suchbaums
@@ -167,8 +167,8 @@ liefern gleiche Ergebnisse; Zustände werden je Lauf nur einmal berechnet
   wenn die Metrik um mindestens `respecMinGainRatio` der Stufe und der Zielwert insgesamt besser ist, keine Floor-Verletzung dazukommt, höchstens
   `maxRefund` Punkte zurückgegeben werden und weniger als `maxRespecs` Respecs
   vorher fielen (Vorgabe Christian 27.11.2026: selten, in der Kampagne nur bei
-  großem Gewinn). Die Standardconfig lässt `maxRespecs` bei 0, weil die Kosten
-  eines Respecs (`respecCost`, Gate G6) noch keine Datenquelle haben. Die
+  großem Gewinn). Die Standardconfig erlaubt `maxRespecs` 2 (Vorgabe Christian 30.11.2026:
+  Respec-Kosten sind egal, der Spielfluss zählt; Gate G6 verlangt keine Kosten mehr). Die
   freie Neuwahl ist eine zweite Suche je Stufe und zählt gegen dasselbe
   `maxEvaluations`-Budget wie die verschachtelte Suche. Kann sie nicht
   berechnet werden (Fehler oder Budget erschöpft), bleibt die Stufe

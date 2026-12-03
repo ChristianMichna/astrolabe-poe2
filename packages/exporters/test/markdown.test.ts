@@ -152,7 +152,7 @@ describe("guideToMarkdown", () => {
     expect(respecLines).toEqual([
       "**Respec:** none.",
       "**Respec:** none, this stage only adds points to the previous tree.",
-      "**Respec:** refund 2 points, cost not measured.",
+      "**Respec:** refund 2 points.",
       "**Respec:** refund 1 point, cost 3 Name of Orb.",
     ]);
   });
@@ -487,7 +487,7 @@ describe("guideToMarkdown", () => {
         { entityName: (r) => `Name of ${r.id}`, statValue: () => 7 },
       );
       expect(md).toBe(
-        "# Name of g guide\n\nClass Name of c, Name of a. Revision 0, data release poe2-1.0.0+r1, PoB 0.23.1.\n\n## Summary\n\nP\n\nScales with cold.\n\n### Strengths\n\n- Fast\n\n### Weaknesses\n\n- Fragile\n\n## How it works\n\nIt works.\n\n## Progression\n\n### Stage a (levels 1–10)\n\n**Respec:** none.\n\n- Go\n\n**Dangers**\n\n- Careful\n\n### Stage b (levels 1–10)\n\n**Respec:** none, this stage only adds points to the previous tree. Respec check could not be calculated for this stage (the evaluation budget ran out).\n\n- Go\n\n**Dangers**\n\n- Careful\n\n### Stage c (levels 1–10)\n\n**Respec:** refund 1 point, cost not measured.\n\n- Go\n\n**Dangers**\n\n- Careful\n\n## Gear\n\n## Playstyle\n\na\n\nb\n\nc\n\nd\n\n## Atlas\n\ne\n",
+        "# Name of g guide\n\nClass Name of c, Name of a. Revision 0, data release poe2-1.0.0+r1, PoB 0.23.1.\n\n## Summary\n\nP\n\nScales with cold.\n\n### Strengths\n\n- Fast\n\n### Weaknesses\n\n- Fragile\n\n## How it works\n\nIt works.\n\n## Progression\n\n### Stage a (levels 1–10)\n\n**Respec:** none.\n\n- Go\n\n**Dangers**\n\n- Careful\n\n### Stage b (levels 1–10)\n\n**Respec:** none, this stage only adds points to the previous tree. Respec check could not be calculated for this stage (the evaluation budget ran out).\n\n- Go\n\n**Dangers**\n\n- Careful\n\n### Stage c (levels 1–10)\n\n**Respec:** refund 1 point.\n\n- Go\n\n**Dangers**\n\n- Careful\n\n## Gear\n\n## Playstyle\n\na\n\nb\n\nc\n\nd\n\n## Atlas\n\ne\n",
       );
     });
   });

@@ -152,7 +152,7 @@ Ein Guide wird nur ausgeliefert, wenn er alle harten Gates besteht und einen Vol
 | G3 Machbarkeit | Attribut- und Level-Anforderungen erfüllt, Spirit nicht überzogen, Punkteanzahl passt zum Level, Tree-Pfad zusammenhängend |
 | G4 Defensiv-Minimum | Resistenzen ab definierter Stufe auf Cap; EHP- und Chaos-Res-Schwellen je Stufe aus Konfiguration |
 | G5 Offensiv-Minimum | DPS-Schwellen je Stufe aus Konfiguration (pro Patch kalibriert) |
-| G6 Kontinuität | Jede Stufe ist von der vorherigen erreichbar: keine verlorenen Gems, Respec-Kosten ausgewiesen |
+| G6 Kontinuität | Jede Stufe ist von der vorherigen erreichbar: keine verlorenen Gems; Respecs selten und nur bei großem Gewinn (Kosten werden nicht gefordert, Christian 30.11.2026) |
 | G7 Vollständigkeit | Alle Pflichtbausteine vorhanden; Crafting-Rezept für jeden Rare-Slot |
 | G8 Konsistenz | Text und Daten widersprechen sich nicht (Prüfung durch Critic-Agent plus Regelprüfer) |
 

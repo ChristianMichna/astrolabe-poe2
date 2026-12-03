@@ -44,14 +44,12 @@ describe("config/agents/stages.json", () => {
     expect(StageConfig.safeParse(raw).success).toBe(true);
   });
 
-  it("keeps maxRespecs at 0 while respec costs are not measured", () => {
+  it("allows a few respecs (maxRespecs above 0) without a measured respec cost", () => {
     const raw = JSON.parse(
       readFileSync(new URL("../../../config/agents/stages.json", import.meta.url), "utf8"),
     ) as { s6: { respec: { maxRespecs: number } } };
-    raw.s6.respec.maxRespecs = 1;
-    const parsed = StageConfig.safeParse(raw);
-    expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues[0]?.path).toEqual(["s6", "respec", "maxRespecs"]);
+    expect(raw.s6.respec.maxRespecs).toBeGreaterThan(0);
+    expect(StageConfig.safeParse(raw).success).toBe(true);
   });
 
   it("measures uber only on the endgame gear, and no gate reads or requires it", () => {

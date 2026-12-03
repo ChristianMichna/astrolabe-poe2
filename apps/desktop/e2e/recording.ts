@@ -261,6 +261,8 @@ export function rebindCalcRefs(
 ): unknown {
   const recorded = calcIdsIn(value);
   if (recorded.length === 0) return value;
+  const perStage = rebindPerStage(value, context, calcProfiles);
+  if (perStage !== undefined) return perStage;
   const offered = offeredCalcs(context);
   const map = new Map<string, string>();
   for (const id of recorded) {
@@ -277,6 +279,41 @@ export function rebindCalcRefs(
     map.set(id, now);
   }
   return replaceCalcIds(value, map);
+}
+
+/**
+ * An answer about several stages (`{ stages: [{ key, … }] }`, e.g. S6.notes) against a task
+ * context that lists the same stages with their own `calcs`: each stage's citations are rebound
+ * to the measurements of that stage, so "this stage reaches X" still points at this stage. A
+ * profile the stage lacks falls back to the first one the task offers. Undefined when the
+ * answer or the context has no such stage list.
+ */
+function rebindPerStage(
+  value: unknown,
+  context: Record<string, unknown> | undefined,
+  calcProfiles: Readonly<Record<string, string>>,
+): unknown {
+  const answered = (value as { stages?: unknown } | null)?.stages;
+  const listed = context?.stages;
+  if (!Array.isArray(answered) || !Array.isArray(listed)) return undefined;
+  const byKey = new Map<string, unknown>();
+  for (const stage of listed) {
+    const key = (stage as { key?: unknown } | null)?.key;
+    if (typeof key === "string") byKey.set(key, stage);
+  }
+  if (byKey.size === 0) return undefined;
+  return {
+    ...(value as Record<string, unknown>),
+    stages: answered.map((stage) => {
+      const key = (stage as { key?: unknown } | null)?.key;
+      const own = typeof key === "string" ? byKey.get(key) : undefined;
+      const stageContext =
+        own === undefined
+          ? context
+          : { calcs: (own as { calcs?: unknown }).calcs, fallback: context };
+      return rebindCalcRefs(stage, stageContext, calcProfiles);
+    }),
+  };
 }
 
 export class ReplayError extends Error {
@@ -304,6 +341,7 @@ export async function replay(
   const timeoutMs = options.timeoutMs ?? 4 * 3_600_000;
   const deadline = Date.now() + timeoutMs;
   let answerIndex = 0;
+  const used = new Set<number>();
   let interventionIndex = 0;
   let step = await port.next();
   for (;;) {
@@ -336,15 +374,14 @@ export async function replay(
         break;
       }
       case "task": {
-        const recorded = recording.answers[answerIndex];
+        // The server may hand out independent tasks (e.g. S9 research and writing) in another
+        // order than when recorded, so the answer is the next unused one of the same type.
+        const asked = step.task.type;
+        const at = recording.answers.findIndex((a, i) => !used.has(i) && a.type === asked);
+        const recorded = recording.answers[at];
         if (recorded === undefined) {
           throw new ReplayError(
-            `the run asks for ${step.task.type} but the recording has no answer left`,
-          );
-        }
-        if (recorded.type !== step.task.type) {
-          throw new ReplayError(
-            `answer ${answerIndex + 1} was recorded for ${recorded.type}, the run now asks for ${step.task.type}`,
+            `the run asks for ${step.task.type} but the recording has no unused answer for it (${answerIndex} of ${recording.answers.length} answers used)`,
           );
         }
         log(`${step.task.type} (answer ${answerIndex + 1} of ${recording.answers.length})`);
@@ -357,6 +394,7 @@ export async function replay(
             `${step.task.type} was rejected: ${JSON.stringify(outcome.findings ?? []).slice(0, 1500)}`,
           );
         }
+        used.add(at);
         answerIndex += 1;
         step = outcome.next;
         break;

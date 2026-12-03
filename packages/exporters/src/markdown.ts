@@ -145,7 +145,7 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
           ? `**Respec:** none.`
           : `**Respec:** none, this stage only adds points to the previous tree.`
         : `**Respec:** refund ${String(st.respecs.length)} point${st.respecs.length === 1 ? "" : "s"}${
-            st.respecCost === undefined ? ", cost not measured" : `, cost ${price(st.respecCost)}`
+            st.respecCost === undefined ? "" : `, cost ${price(st.respecCost)}`
           }.`;
     // A check that could not run is said, so the stage does not read as checked.
     out.push(

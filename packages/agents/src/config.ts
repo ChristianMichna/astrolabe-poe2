@@ -229,9 +229,10 @@ export const StageConfig = z
           floorsFromMetrics: z.record(z.string().min(1), z.string().min(1)).default({}),
         }),
         /**
-         * Respecs between stages. Absent or `maxRespecs: 0`: the stages only ever
-         * extend the previous one. A respec happens only when the freely
-         * re-picked tree gains `minGainRatio` (of its kind) on `metric`.
+         * Respecs between stages (at most one per stage boundary, `maxRespecs` in the whole guide).
+         * Absent or `maxRespecs: 0`: the stages only ever extend the previous one. A respec
+         * happens only when the freely re-picked tree gains `minGainRatio` (of its kind) on
+         * `metric`; its cost is not measured (it does not matter, play flow does).
          */
         respec: z
           .object({
@@ -250,13 +251,6 @@ export const StageConfig = z
               .refine((g) => g.campaign !== undefined || g.endgame !== undefined, {
                 message: "needs a gain for at least one stage kind",
               }),
-          })
-          // Gate G6 rejects every respec without a measured respec cost, and nothing
-          // measures that cost yet: a positive maxRespecs would fail every guide that respecs.
-          .refine((r) => r.maxRespecs === 0, {
-            message:
-              "maxRespecs must stay 0 until respec costs are measured (gate G6 needs one for every respec)",
-            path: ["maxRespecs"],
           })
           .optional(),
       })
