@@ -83,6 +83,8 @@ export interface PriceSource {
   price: EconomyPort;
   /** The league's price book for crafting costs, and whether it is older than a failed refresh allows. */
   book(league?: string): Promise<{ book: PriceBook; stale: boolean }>;
+  /** The league the prices are for, without fetching a price book. */
+  league(): Promise<string>;
 }
 
 /** Builds the market price service from config; prices come only from the provider, never from code. */
@@ -121,6 +123,7 @@ export async function createEconomy(
   };
   return {
     price: (input) => wrap(() => service.price(input)),
+    league: () => wrap(() => service.currentLeague()),
     book: (league) =>
       wrap(async () => {
         const result = await service.getBook(league);

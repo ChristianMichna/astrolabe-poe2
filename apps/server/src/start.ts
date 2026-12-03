@@ -496,7 +496,12 @@ async function startWithStores(
           importPobCode: pobCalc.importCode.bind(pobCalc),
         }),
     ...(craft === undefined ? {} : { craft }),
-    ...(economy === undefined ? {} : { economy: economy.price }),
+    ...(economy === undefined
+      ? {}
+      : {
+          economy: economy.price,
+          economyLeague: () => economy.league(),
+        }),
     ...(guideRevalidate === undefined ? {} : { guideRevalidate }),
     ...(sweeper === undefined ? {} : { guideSweep: sweeper }),
     ...(options.pobRoot === undefined

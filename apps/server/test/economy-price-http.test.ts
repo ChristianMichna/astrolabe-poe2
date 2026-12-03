@@ -94,4 +94,13 @@ describe("/api/economy/price", () => {
     expect(answer.statusCode).toBe(409);
     expect(answer.json<{ error: { code: string } }>().error.code).toBe("economy_failed");
   });
+
+  it("names the league of the trade links, or says prices are off", async () => {
+    const app = make({ economyLeague: () => Promise.resolve("Fixture League") });
+    const answer = await app.inject({ method: "GET", url: "/api/economy/league", headers });
+    expect(answer.statusCode).toBe(200);
+    expect(answer.json()).toEqual({ league: "Fixture League" });
+    const off = await make({}).inject({ method: "GET", url: "/api/economy/league", headers });
+    expect(off.statusCode).toBe(409);
+  });
 });

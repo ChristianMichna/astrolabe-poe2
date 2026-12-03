@@ -35,6 +35,9 @@ function modLine(catalog: CatalogPort, modId: string, unresolved: Set<string>): 
     ...(mod?.text === undefined ? {} : { text: mod.text }),
     ...(mod === undefined ? {} : { generationType: mod.generationType }),
     ...(mod?.tier === undefined ? {} : { tier: mod.tier }),
+    ...(mod === undefined || mod.tradeFilters.length === 0
+      ? {}
+      : { tradeFilters: mod.tradeFilters }),
   };
 }
 

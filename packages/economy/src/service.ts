@@ -72,6 +72,15 @@ export class EconomyService {
   }
 
   /**
+   * The league the prices are for (the provider's current challenge league), without fetching a
+   * price book: for links that only need the league's name. An unreachable provider falls back to
+   * the league of the last stored book; with none, the error is thrown.
+   */
+  async currentLeague(): Promise<string> {
+    return (await this.resolveLeague(undefined)).league;
+  }
+
+  /**
    * The price book of a league: from the local store if younger than the
    * configured TTL, else fetched. If the fetch fails and an older book exists
    * it is returned as "stale" with the error; with no book the error is thrown.
