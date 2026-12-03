@@ -76,6 +76,25 @@ describe("CandidateComparisonView", () => {
     expect(ok({ ...base, candidates: [], evaluations: [], results: {} })).toBe(true);
     expect(ok({ ...base, chosenKey: "c2" })).toBe(true);
   });
+  it("lists candidates S3 could not measure, once and without an evaluation", () => {
+    const failed = { candidateKey: "c2", failed: { message: "PoB could not measure it" } };
+    const withFailure = { ...base, evaluations: [base.evaluations[0]], failures: [failed] };
+    expect(ok(withFailure)).toBe(true);
+    // the field is optional for stored views of older servers and defaults to none
+    expect(CandidateComparisonView.parse(base).failures).toEqual([]);
+    expect(ok({ ...withFailure, failures: [failed, failed] })).toBe(false);
+    expect(ok({ ...withFailure, failures: [{ ...failed, candidateKey: "c1" }] })).toBe(false);
+    expect(ok({ ...withFailure, failures: [{ ...failed, candidateKey: "zz" }] })).toBe(false);
+    expect(ok({ ...withFailure, failures: [{ ...failed, failed: { message: "" } }] })).toBe(false);
+  });
+
+  it("rejects a pick of a candidate that could not be measured", () => {
+    const failed = { candidateKey: "c2", failed: { message: "PoB could not measure it" } };
+    const view = { ...base, evaluations: [base.evaluations[0]], failures: [failed] };
+    expect(ok({ ...view, chosenKey: "c1" })).toBe(true);
+    expect(ok({ ...view, chosenKey: "c2" })).toBe(false);
+  });
+
   it("requires the release flag", () => {
     const rest: Record<string, unknown> = { ...base };
     delete rest.current;

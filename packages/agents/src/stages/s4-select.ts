@@ -1,4 +1,4 @@
-import type { ArchetypeCandidate } from "@astrolabe/contracts/build";
+import type { ArchetypeCandidate, ArchetypeEvaluationFailure } from "@astrolabe/contracts/build";
 import type { PlanStep } from "../pipeline.js";
 
 export const S4_KEY = "S4.selection";
@@ -8,13 +8,20 @@ export const S4_KEY = "S4.selection";
  * `chooseVariant`). Until then the run waits; no candidate is chosen on the
  * player's behalf.
  */
-export function selectionWait(candidates: readonly ArchetypeCandidate[]): PlanStep {
+export function selectionWait(
+  candidates: readonly ArchetypeCandidate[],
+  failed: readonly ArchetypeEvaluationFailure[] = [],
+): PlanStep {
+  const measured = candidates.length - failed.length;
   return {
     kind: "wait_user",
     reason: [
       {
         type: "text",
-        text: `The ${candidates.length} candidate builds are measured. The player now picks one of them in the Astrolabe app; do not choose for them. Call forge_next again.`,
+        text:
+          failed.length === 0
+            ? `The ${candidates.length} candidate builds are measured. The player now picks one of them in the Astrolabe app; do not choose for them. Call forge_next again.`
+            : `${measured} of the ${candidates.length} candidate builds are measured; the engine could not measure ${failed.map((f) => f.candidateKey).join(", ")}, so the player cannot pick ${failed.length === 1 ? "it" : "them"}. The player now picks one of the measured builds in the Astrolabe app; do not choose for them. Call forge_next again.`,
       },
     ],
   };

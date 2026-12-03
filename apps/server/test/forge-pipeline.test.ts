@@ -271,6 +271,44 @@ describe("forge pipeline (agents)", () => {
       ).rejects.toMatchObject({ code: "invalid_intervention" });
     });
 
+    it("goes on without a candidate the engine cannot measure and refuses to pick it", async () => {
+      const failing = {
+        evaluate: (input: { candidate: { key: string } }) =>
+          input.candidate.key === "a"
+            ? Promise.reject(new Error("PoB crashed", { cause: new Error("worker exited") }))
+            : evaluation(input.candidate.key),
+      };
+      const { engine, runId } = await reachChoice(failing as typeof fastSkeleton);
+      const stored = (await engine.view(runId)).results["S3.evaluations"]?.value as {
+        candidateKey: string;
+        failed?: { message: string };
+      }[];
+      expect(stored.map((e) => e.candidateKey)).toEqual(["a", "b"]);
+      expect(stored[0]?.failed?.message).toBe("PoB crashed: worker exited");
+      await expect(
+        engine.intervene(runId, { kind: "chooseVariant", candidateKey: "a" }),
+      ).rejects.toMatchObject({
+        code: "invalid_intervention",
+        message: expect.stringContaining("PoB crashed: worker exited") as unknown,
+      });
+      await engine.intervene(runId, { kind: "chooseVariant", candidateKey: "b" });
+      expect(JSON.stringify(await engine.next(runId))).toContain("later stages");
+    });
+
+    it("fails the run when no candidate can be measured, naming every cause", async () => {
+      const broken = {
+        evaluate: (input: { candidate: { key: string } }) =>
+          Promise.reject(new Error(`no skeleton for ${input.candidate.key}`)),
+      };
+      const engine = setup(openEnded(createForgePipeline(STAGES)), broken);
+      const { runId } = await driveToS3(engine);
+      await vi.waitFor(async () => {
+        const step = await engine.next(runId);
+        expect(step).toMatchObject({ kind: "failed" });
+        expect(JSON.stringify(step)).toContain("a: no skeleton for a | b: no skeleton for b");
+      });
+    });
+
     it("rejects a choice while the candidates are still being measured", async () => {
       let release: () => void = () => undefined;
       const gate = new Promise<void>((resolve) => {

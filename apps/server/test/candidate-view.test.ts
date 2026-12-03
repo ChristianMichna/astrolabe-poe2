@@ -111,6 +111,31 @@ describe("buildCandidateView", () => {
     expect(view.unresolved).toEqual([]);
   });
 
+  it("lists a candidate the engine could not measure as a failure, not an evaluation", async () => {
+    const { catalog, calc } = setup();
+    const outcomes = await calc.calculate({ state, profiles: ["default"] });
+    const view = await buildCandidateView(
+      run({
+        results: {
+          "S2.candidate-1": stored("S2.candidate", candidate("a", "FixClassA", "FixAscA1")),
+          "S2.candidate-2": stored("S2.candidate", candidate("b", "FixClassB", "FixAscB1")),
+          "S3.evaluations": stored("S3.evaluate", [
+            { candidateKey: "a", failed: { message: "PoB crashed: worker exited" } },
+            { candidateKey: "b", skeleton: json(state), calcs: json(outcomes) },
+          ]),
+          "S4.selection": stored("S4.select", { candidateKey: "b" }),
+        },
+      }),
+      catalog,
+      calc,
+    );
+    expect(view.evaluations.map((e) => e.candidateKey)).toEqual(["b"]);
+    expect(view.failures).toEqual([
+      { candidateKey: "a", failed: { message: "PoB crashed: worker exited" } },
+    ]);
+    expect(view.chosenKey).toBe("b");
+  });
+
   it("reads the pick of the proof-of-concept pipeline from the interventions", async () => {
     const { catalog, calc } = setup();
     const results = {
