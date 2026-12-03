@@ -244,7 +244,7 @@ export function detailTask(
       const slot = tier?.slots.find((s) => s.slot === item.slot);
       return defineTask<SlotGuide>({
         ...common,
-        instructions: `${S9_DETAIL} Part to write: the guide of gear slot ${item.slot} in tier ${item.tier}. Explain why this item fits the build, which modifiers to look for in priority order (statPriorities, modId from the catalog), where to get it, and what to use instead (alternativesNotes).`,
+        instructions: `${S9_DETAIL} Part to write: the guide of gear slot ${item.slot} in tier ${item.tier}. Explain why this item fits the build, which modifiers to look for in priority order (statPriorities, modId from the catalog), where to get it, and what to use instead (alternativesNotes). Order statPriorities by the player's playstyle goals (request.preferences.goals) where they set an order.`,
         context: json({ ...base, tier: item.tier, slot }),
         schema: SlotGuide,
         check: (p: SlotGuide): Promise<Finding[]> =>

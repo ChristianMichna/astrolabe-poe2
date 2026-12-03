@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Badge, Button, Callout, Panel } from "@astrolabe/ui";
 import { BuildRequest } from "@astrolabe/contracts/build";
 import { ApiError, createRun, type CreatedRun } from "../api/client";
@@ -15,6 +15,12 @@ import { RunStatusPanel } from "./RunStatusPanel";
 import { RunTelemetryPanel } from "./RunTelemetryPanel";
 import { PrioritySliders } from "../intake/PrioritySliders";
 import { defaultPriorities, prioritySharesPercent } from "../intake/priorities";
+import { GoalPicker } from "../intake/GoalPicker";
+import { goalChoices, goalSettings } from "../intake/goals";
+import { searchCatalog } from "../api/catalog";
+import { useDebounced } from "../api/use-debounced";
+import { useLoaded } from "../api/use-loaded";
+import catalogBrowser from "../config/catalog-browser.json";
 
 const RUN_KEY = "astrolabe.activeRunId";
 
@@ -144,6 +150,19 @@ function Planner({
 type Focus = BuildRequest["preferences"]["focus"];
 type Level = BuildRequest["preferences"]["complexityTolerance"];
 
+/** Hits the skill field suggests while typing. */
+const SKILL_SUGGESTIONS = 20;
+
+/** The skill idea as the request carries it: the skill name and the player's own words. */
+export function skillIdeaText(skill: string, idea: string): string {
+  const parts = [skill.trim(), idea.trim()].filter((p) => p !== "");
+  return parts.join(". ");
+}
+
+/**
+ * The guide configurator (F-08): a skill, up to three playstyle goals and the budget are enough to
+ * start; the goals fill the sliders, focus and complexity, which "Fine-tune" still opens.
+ */
 function IntakeForm({
   dataReleaseId,
   onCreated,
@@ -151,7 +170,9 @@ function IntakeForm({
   dataReleaseId: string;
   onCreated: (run: CreatedRun) => void;
 }) {
+  const [skill, setSkill] = useState("");
   const [idea, setIdea] = useState("");
+  const [goals, setGoals] = useState<string[]>([]);
   const [focus, setFocus] = useState<Focus>("allround");
   const [priorities, setPriorities] = useState(defaultPriorities);
   const [complexity, setComplexity] = useState<Level>("medium");
@@ -161,6 +182,15 @@ function IntakeForm({
   const [ssf, setSsf] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const skillIdea = skillIdeaText(skill, idea);
+
+  const pickGoals = (next: string[]) => {
+    const settings = goalSettings(next);
+    setGoals(next);
+    setPriorities(settings.priorities);
+    setFocus(settings.focus);
+    setComplexity(settings.complexityTolerance);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -168,7 +198,7 @@ function IntakeForm({
     setError(undefined);
     const candidate = {
       dataReleaseId,
-      skillIdea: idea.trim(),
+      skillIdea,
       mode: { hardcore, ssf },
       budget: { leveling, endgame },
       preferences: {
@@ -177,6 +207,7 @@ function IntakeForm({
         complexityTolerance: complexity,
         defenceLayers: [],
         priorities,
+        goals: goalChoices(goals),
       },
       exclusions: [],
     };
@@ -200,41 +231,18 @@ function IntakeForm({
   return (
     <Panel kicker="Step 1" title="What do you want to play?">
       <form className="intake" onSubmit={(e) => void submit(e)}>
+        <SkillField value={skill} onChange={setSkill} />
         <label className="field">
-          <span className="field__label">Skill idea</span>
+          <span className="field__label">Anything else? (optional)</span>
           <textarea
-            required
-            minLength={3}
-            maxLength={2000}
-            rows={4}
+            maxLength={1500}
+            rows={2}
             value={idea}
             onChange={(e) => setIdea(e.target.value)}
-            placeholder="e.g. a fast fire caster that clears maps and still survives bosses"
+            placeholder="e.g. no minions, I like to stay at range"
           />
         </label>
-        <div className="intake__row">
-          <Select
-            label="Focus"
-            value={focus}
-            onChange={setFocus}
-            options={[
-              ["allround", "All-round"],
-              ["mapping", "Mapping"],
-              ["bossing", "Bossing"],
-            ]}
-          />
-          <Select
-            label="Complexity"
-            value={complexity}
-            onChange={setComplexity}
-            options={[
-              ["low", "Low"],
-              ["medium", "Medium"],
-              ["high", "High"],
-            ]}
-          />
-        </div>
-        <PrioritySliders value={priorities} onChange={setPriorities} />
+        <GoalPicker value={goals} onChange={pickGoals} />
         <div className="intake__row">
           <Select
             label="Leveling budget"
@@ -261,6 +269,34 @@ function IntakeForm({
             Solo self-found
           </label>
         </div>
+        <details className="intake__more">
+          <summary>Fine-tune focus, complexity and priorities</summary>
+          <div className="intake__more-body">
+            <div className="intake__row">
+              <Select
+                label="Focus"
+                value={focus}
+                onChange={setFocus}
+                options={[
+                  ["allround", "All-round"],
+                  ["mapping", "Mapping"],
+                  ["bossing", "Bossing"],
+                ]}
+              />
+              <Select
+                label="Complexity"
+                value={complexity}
+                onChange={setComplexity}
+                options={[
+                  ["low", "Low"],
+                  ["medium", "Medium"],
+                  ["high", "High"],
+                ]}
+              />
+            </div>
+            <PrioritySliders value={priorities} onChange={setPriorities} />
+          </div>
+        </details>
         {error ? (
           <Callout tone="danger" title="The run could not be created" live>
             {error}
@@ -271,13 +307,56 @@ function IntakeForm({
             type="submit"
             variant="primary"
             busy={busy}
-            disabled={idea.trim().length < 3 || prioritySharesPercent(priorities) === undefined}
+            disabled={skillIdea.length < 3 || prioritySharesPercent(priorities) === undefined}
           >
             Create run
           </Button>
         </div>
       </form>
     </Panel>
+  );
+}
+
+/**
+ * The skill to build around, with names from the loaded data release as suggestions. Free text is
+ * fine too: the first planning task resolves it against the catalog. A failed search shows why.
+ */
+function SkillField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const listId = useId();
+  const q = useDebounced(value, catalogBrowser.searchDelayMs).trim();
+  const hits = useLoaded(
+    (signal) =>
+      q.length < 2
+        ? Promise.resolve(undefined)
+        : searchCatalog({ q, kind: "gem", limit: SKILL_SUGGESTIONS }, signal),
+    `skill-${q}`,
+  );
+  const names =
+    hits.status === "ready" && hits.value !== undefined
+      ? [...new Set(hits.value.hits.flatMap((h) => (h.label === undefined ? [] : [h.label])))]
+      : [];
+  return (
+    <label className="field">
+      <span className="field__label">Skill</span>
+      <input
+        className="field__input"
+        type="text"
+        list={listId}
+        maxLength={200}
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Start typing a skill, or describe an idea"
+      />
+      <datalist id={listId}>
+        {names.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+      {hits.status === "error" ? (
+        <span className="field__note">Skill suggestions are unavailable: {hits.message}</span>
+      ) : null}
+    </label>
   );
 }
 

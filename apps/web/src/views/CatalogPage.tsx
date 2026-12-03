@@ -9,6 +9,7 @@ import {
 } from "@astrolabe/contracts/guide";
 import { loadCatalogEntry, searchCatalog } from "../api/catalog";
 import { useLoaded } from "../api/use-loaded";
+import { useDebounced } from "../api/use-debounced";
 import config from "../config/catalog-browser.json";
 import { useDesktopStatus } from "../desktop/useDesktopStatus";
 import { MentionCardView } from "../guide/EntityMention";
@@ -42,15 +43,6 @@ function sourceOf(entry: CatalogBrowseEntry): MentionSource {
 }
 
 /** The text after a pause in typing, so the search does not run on every key. */
-function useDebounced(value: string, delayMs: number): string {
-  const [later, setLater] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setLater(value), delayMs);
-    return () => window.clearTimeout(timer);
-  }, [value, delayMs]);
-  return later;
-}
-
 /**
  * The catalog of the loaded data release (F-05): search by name or text, filter by kind and open
  * an entry as the card the guide shows on hover. Names, texts and counts come from the release;

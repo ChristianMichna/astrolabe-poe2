@@ -69,3 +69,48 @@ describe("PriorityConfig", () => {
     ).toBe(false);
   });
 });
+
+describe("playstyle goals (0.53.0)", () => {
+  const slider = {
+    id: "damage",
+    label: "Damage",
+    description: "Raises damage.",
+    metrics: { CombinedDPS: 1 },
+    default: 100,
+  };
+  const goal = {
+    id: "fixture-goal",
+    label: "Fixture goal",
+    description: "A goal for the test.",
+    brief: "Weigh the fixture.",
+    priorities: { damage: 80 },
+    focus: "bossing",
+  };
+
+  it("parses goals and rejects duplicates or sliders the config lacks", () => {
+    const base = { version: "t", sliders: [slider] };
+    expect(PriorityConfig.parse(base).goals).toEqual([]);
+    expect(PriorityConfig.safeParse({ ...base, goals: [goal] }).success).toBe(true);
+    expect(PriorityConfig.safeParse({ ...base, goals: [goal, goal] }).success).toBe(false);
+    expect(
+      PriorityConfig.safeParse({ ...base, goals: [{ ...goal, priorities: { other: 10 } }] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("ships goals in the config", () => {
+    expect(PriorityConfig.parse(raw).goals.length).toBeGreaterThan(0);
+  });
+
+  it("records picked goals in the request, each once and at most three", () => {
+    const choice = (id: string) => ({ id, label: id, brief: "Brief." });
+    const withGoals = (goals: unknown[]) => ({
+      ...request,
+      preferences: { ...request.preferences, goals },
+    });
+    expect(BuildRequest.parse(request).preferences.goals).toEqual([]);
+    expect(BuildRequest.safeParse(withGoals([choice("a"), choice("b")])).success).toBe(true);
+    expect(BuildRequest.safeParse(withGoals([choice("a"), choice("a")])).success).toBe(false);
+    expect(BuildRequest.safeParse(withGoals(["a", "b", "c", "d"].map(choice))).success).toBe(false);
+  });
+});
