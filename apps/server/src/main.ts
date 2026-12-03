@@ -27,6 +27,7 @@ const { values } = parseArgs({
     "review-config": { type: "string", default: "config/review/upgrades.json" },
     "synergy-config": { type: "string", default: "config/synergy/candidates.json" },
     "synergy-discovery-config": { type: "string", default: "config/synergy/discovery.json" },
+    "alternatives-config": { type: "string", default: "config/alternatives/similarity.json" },
     economy: { type: "string" },
     "releases-dir": { type: "string" },
     origin: { type: "string", multiple: true, default: [] },
@@ -126,6 +127,7 @@ chooseCalc(catalogDir, poolTelemetry)
       reviewConfigPath: values["review-config"],
       synergyConfigPath: values["synergy-config"],
       synergyDiscoveryConfigPath: values["synergy-discovery-config"],
+      alternativesConfigPath: values["alternatives-config"],
       ...(values.economy === undefined
         ? {}
         : {

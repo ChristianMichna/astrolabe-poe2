@@ -675,6 +675,7 @@ Baum-Job hält sich daran (`TargetRequest.steer`), PoB misst neu; die Begründun
   nie als „unverändert": Die Notizen bleiben im alten Release, Log und Status nennen die Lücke.
   Der Ordner eines Vorgängers muss das Release enthalten, das sein Name nennt, und jeder Diff muss
   die beiden Releases verbinden.
+- **Alternativen (F-27)**: Mit `alternativesConfigPath` (`--alternatives-config`, Standard `config/alternatives/similarity.json`) gibt es das Werkzeug `alternatives_lookup` (packages/alternatives); es liest den Katalog und, falls geladen, den Mechanik-Index.
 - **Kandidatenquelle**: Mit `synergyConfigPath` (`--synergy-config`, Standard
   `config/synergy/candidates.json`) baut der Server die Quelle aus `packages/synergy`. Passen mehr
   Kandidaten als `maxCandidates`, antwortet das Tool mit `invalid_request` und der Bitte, den

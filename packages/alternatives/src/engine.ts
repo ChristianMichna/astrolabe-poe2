@@ -334,7 +334,9 @@ export function lookupAlternatives(
   return query.refs.map((ref) => {
     const subject = prepared.byRef.get(refKey(ref.kind, ref.id));
     if (subject === undefined) {
-      throw new AlternativesInputError(`No ${ref.kind} "${ref.id}" in the loaded data release`);
+      throw new AlternativesInputError(
+        `No ${ref.kind} "${ref.id}" with alternatives in the loaded data release (it is missing, or a base reserved for uniques)`,
+      );
     }
     const scored: Scored[] = [];
     for (const candidate of candidatesOf(subject, prepared)) {

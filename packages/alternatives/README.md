@@ -27,5 +27,5 @@ lookupAlternatives(prepared, { refs, crossKind, otherBases, limit, offset });
 - Ein unbekannter Eintrag ist ein Fehler (`AlternativesInputError`), nie eine leere Liste.
 - Ein Treffer ist ein Kandidat, kein Urteil: ob er gleich gut ist, misst PoB.
 
-Grenzen der ersten Fassung: Support-Gems kennen keine Kompatibilität mit dem Skill
+Grenzen der ersten Fassung: Uniques, die vor allem über einen gewährten Skill oder eine zugeteilte Passive wirken, finden ohne Mechanik-Index kaum Treffer (diese Zeilen tragen keine Stats); Support-Gems kennen keine Kompatibilität mit dem Skill
 (der Katalog bildet sie noch nicht ab); Passives und Affix-Mods haben keine Alternativen.
