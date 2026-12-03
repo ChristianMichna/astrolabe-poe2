@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-8",
+  "promptVersion": "forge-prompts-9",
   "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
@@ -201,7 +201,19 @@
     "researchFile": "research.json",
     "style": {
       "$comment": "Style of guide prose (product owner, 3.12.2026: must not read like machine text; blind test chose the pipeline style with every statement made once). Patterns describe English phrasing, not the game. Derived from five reference guides and the redundancy tests of 3.12.2026; tune here, not in code.",
-      "version": "guide-style-1",
+      "version": "guide-style-2",
+      "tasks": [
+        "S9.summary",
+        "S9.mechanics",
+        "S9.playstyle",
+        "S9.atlas",
+        "S9.variants",
+        "S9.faq",
+        "S9.stage-*",
+        "S9.tier-*",
+        "S9.slot-*",
+        "S9.craft-*"
+      ],
       "rules": [
         {
           "id": "not-x-contrast",
@@ -272,8 +284,6 @@
             "elevate",
             "elevates",
             "game-changer",
-            "unlock",
-            "unlocks",
             "this means"
           ]
         },
@@ -292,7 +302,7 @@
       ],
       "redundancy": {
         "appliesTo": ["S9.*"],
-        "exceptPath": "/question$",
+        "exceptPath": "/question$|/checklist/\\d+$",
         "stopWords": [
           "a",
           "an",
@@ -394,13 +404,13 @@
             "S9.playstyle",
             "S9.atlas",
             "S9.variants",
-            "S9.faq",
             "S9.stage-*",
             "S9.tier-*",
             "S9.slot-*",
             "S9.craft-*"
           ],
-          "pattern": "\\b(?:because|since|so that|which (?:is|are|means|gives|give|makes|lets)|as it|otherwise|this means|that way)\\b|, so ",
+          "pattern": "\\b(?:because|since|so that|which (?:means|gives|give|makes|lets)|as it|otherwise|this means|that way)\\b|, so ",
+          "exceptPath": "/reason$",
           "maxShare": 0.25,
           "minSentences": 4
         },

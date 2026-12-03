@@ -50,12 +50,18 @@ export const StyleRule = z
   });
 export type StyleRule = z.infer<typeof StyleRule>;
 
+/** Codes of the redundancy findings; a rule id must not take one of them. */
+const REDUNDANCY_IDS = ["duplicate", "reasons", "same-opener"];
+
 export const GuideStyle = z
   .object({
     version: z.string().min(1),
+    /** The writing tasks whose answers are checked; other tasks get neither the check nor the rules. */
+    tasks: AppliesTo,
     rules: z.array(StyleRule),
     redundancy: z.object({
       appliesTo: AppliesTo,
+      /** Texts left out of the comparison (e.g. FAQ questions, checklists that sum up an answer). */
       exceptPath: Pattern.optional(),
       /** Words that carry no content; the rest are compared between sentences. */
       stopWords: z.array(z.string().min(1)).min(1),
@@ -74,6 +80,8 @@ export const GuideStyle = z
         description: z.string().min(1).max(300),
         appliesTo: AppliesTo,
         pattern: Pattern,
+        /** Texts that are reasons by their place (e.g. a `reason` field) are not counted. */
+        exceptPath: Pattern.optional(),
         maxShare: z.number().gt(0).max(1),
         /** The allowance is rounded up; answers with fewer sentences are not measured. */
         minSentences: z.int().positive(),
@@ -87,6 +95,10 @@ export const GuideStyle = z
   })
   .refine((s) => new Set(s.rules.map((r) => r.id)).size === s.rules.length, {
     message: "style rule ids must be unique",
+    path: ["rules"],
+  })
+  .refine((s) => s.rules.every((r) => !REDUNDANCY_IDS.includes(r.id)), {
+    message: `style rule ids must not be one of ${REDUNDANCY_IDS.join(", ")}`,
     path: ["rules"],
   });
 export type GuideStyle = z.infer<typeof GuideStyle>;
@@ -103,15 +115,19 @@ export interface EarlierTexts {
   readonly texts: readonly LocatedText[];
 }
 
-/** The prose of a rich text; entities become `{kind:id}` words, calculations `{value}`. */
-export function plainText(text: RichText): string {
+/**
+ * The prose of a rich text; calculations become `{value}`. Entities become `{kind:id}` words, so
+ * redundancy can tell them apart, or `{entity}` with `masked`, so phrasing rules never see an id
+ * (ids come from the game data and may hold any word or character).
+ */
+export function plainText(text: RichText, masked = false): string {
   return text
     .map((seg) => {
       switch (seg.type) {
         case "text":
           return seg.text;
         case "entity":
-          return `{${seg.ref.kind}:${seg.ref.id}}`;
+          return masked ? "{entity}" : `{${seg.ref.kind}:${seg.ref.id}}`;
         case "calc":
           return "{value}";
         case "source":
@@ -119,6 +135,7 @@ export function plainText(text: RichText): string {
       }
     })
     .join("")
+    .replace(/[\u2018\u2019]/g, "'")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -128,18 +145,18 @@ interface Sentence {
   readonly text: string;
 }
 
-const SENTENCE_END = /(?<=[.!?])\s+(?=[\p{Lu}{"(])/u;
+const SENTENCE_END = /(?<=[.!?]["')\u201d]?)\s+(?=[\p{Lu}{"(\u201c])/u;
 /** Sentences shorter than this are labels or fragments; redundancy ignores them. */
 const MIN_SENTENCE_WORDS = 3;
 /** How many offending sentences a finding quotes. */
 const QUOTED_SENTENCES = 4;
 const QUOTE_CHARS = 220;
 
-const sentencesOf = (texts: readonly LocatedText[], except?: RegExp): Sentence[] =>
+const sentencesOf = (texts: readonly LocatedText[], except?: RegExp, masked = false): Sentence[] =>
   texts
     .filter((t) => except === undefined || !except.test(t.path))
     .flatMap((t) =>
-      plainText(t.text)
+      plainText(t.text, masked)
         .split(SENTENCE_END)
         .map((s) => s.trim())
         .filter((s) => s.length > 0)
@@ -171,6 +188,7 @@ function ruleFindings(rule: StyleRule, texts: readonly LocatedText[]): Finding[]
   const sentences = sentencesOf(
     texts,
     rule.exceptPath === undefined ? undefined : new RegExp(rule.exceptPath, "u"),
+    true,
   );
   const re = ruleRegex(rule);
   const hits = sentences.filter((s) => re.test(s.text));
@@ -272,7 +290,11 @@ function redundancyFindings(
     own.length >= reasons.minSentences
   ) {
     const re = new RegExp(reasons.pattern, "iu");
-    const withReason = own.filter((s) => re.test(s.text));
+    const exempt =
+      reasons.exceptPath === undefined ? undefined : new RegExp(reasons.exceptPath, "u");
+    const withReason = own.filter(
+      (s) => (exempt === undefined || !exempt.test(s.path)) && re.test(s.text),
+    );
     const allowed = Math.max(1, Math.ceil(own.length * reasons.maxShare));
     const first = withReason[0];
     if (first !== undefined && withReason.length > allowed) {
@@ -298,8 +320,12 @@ function redundancyFindings(
       .join(" ")
       .replace(/[^\p{L}\p{N}{}: ]/gu, "");
   const pair = own.findIndex(
+    // Within one text only: parallel openings of list entries are normal in a list.
     (s, k) =>
-      k > 0 && opening(s.text) === opening(own[k - 1]?.text ?? "") && wordCount(s.text) >= n,
+      k > 0 &&
+      own[k - 1]?.path === s.path &&
+      opening(s.text) === opening(own[k - 1]?.text ?? "") &&
+      wordCount(s.text) >= n,
   );
   const second = own[pair];
   if (second !== undefined) {
@@ -325,7 +351,7 @@ export function styleFindings(
   texts: readonly LocatedText[],
   earlier: readonly EarlierTexts[] = [],
 ): Finding[] {
-  if (style === undefined) return [];
+  if (style === undefined || !style.tasks.some((p) => taskKeyMatches(p, taskKey))) return [];
   const applies = (patterns: readonly string[]): boolean =>
     patterns.some((p) => taskKeyMatches(p, taskKey));
   return [
@@ -342,7 +368,9 @@ export function withGuideStyle(
   taskKey: string,
   style: GuideStyle | undefined,
 ): string {
-  if (style === undefined) return instructions;
+  if (style === undefined || !style.tasks.some((p) => taskKeyMatches(p, taskKey))) {
+    return instructions;
+  }
   const applies = (patterns: readonly string[]): boolean =>
     patterns.some((p) => taskKeyMatches(p, taskKey));
   const r = style.redundancy;

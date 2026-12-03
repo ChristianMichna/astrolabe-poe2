@@ -159,6 +159,7 @@ describe("S9 summary check", () => {
     } as never as PipelineContext;
     const style = GuideStyle.parse({
       version: "t",
+      tasks: ["S9.*"],
       rules: [],
       redundancy: {
         appliesTo: ["S9.*"],

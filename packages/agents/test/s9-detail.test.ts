@@ -268,6 +268,7 @@ describe("S9 detail pass", () => {
         ...config.s9,
         style: GuideStyle.parse({
           version: "t",
+          tasks: ["S9.*"],
           rules: [
             { id: "semicolon", description: "No semicolons.", appliesTo: ["S9.*"], pattern: ";" },
           ],

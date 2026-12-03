@@ -136,23 +136,28 @@ Critics (`evals/critic/`) wird mit `scoreCritic` gegen `config/agents/critic-eva
 
 ## Stilprüfung der Guide-Texte (G7, Stimme)
 
-`quality/style.ts` prüft die Antwort jeder S9-Schreibaufgabe (Abschnitte und Detailaufgaben) gegen
-`s9.style` in `config/agents/stages.json`. Grundlage ist Christians Blindvergleich vom 3.12.2026:
+`quality/style.ts` prüft die Antwort jeder S9-Schreibaufgabe, die `s9.style.tasks` in
+`config/agents/stages.json` nennt (Abschnitte und Detailaufgaben, nicht die Recherche). Grundlage ist Christians Blindvergleich vom 3.12.2026:
 Ein Guide klingt nicht nach KI, wenn jede Aussage einmal vorkommt, Begründungen nur dort stehen,
 wo ein erfahrener Spieler sie nicht selbst sieht, und typische KI-Wendungen fehlen.
 
 - `rules`: Muster (`pattern`, regulärer Ausdruck) oder Wortlisten (`words`) je Satz, z. B.
   „X, not Y“, Doppelpunkt-Enthüllung, Semikolon, Gedankenstrich, Selbstbezug auf den Guide,
   KI-Wörter. `allowPerWords` erlaubt einen Treffer je so vielen Wörtern, `exceptPath` nimmt Texte
-  aus (z. B. FAQ-Fragen).
+  aus (z. B. FAQ-Fragen). Entitäten sehen diese Regeln nur als `{entity}`, nie ihre ID, weil IDs
+  aus den Spieldaten jedes Wort und Zeichen enthalten können.
 - `redundancy`: fast gleiche Sätze in der Antwort und gegenüber früher geschriebenen Abschnitten
   (gemeinsame Inhaltswörter; Erwähnungen verschiedener Entitäten gelten als verschiedene Aussagen),
-  Anteil der Sätze mit Begründung (`reasons.maxShare`, aufgerundet) und zwei Sätze hintereinander
-  mit demselben Anfang.
+  Anteil der Sätze mit Begründung (`reasons.maxShare`, aufgerundet, mindestens einer; Felder, die
+  per Vertrag eine Begründung sind, zählen über `reasons.exceptPath` nicht) und zwei Sätze
+  hintereinander mit demselben Anfang innerhalb eines Textes (parallele Listeneinträge sind
+  erlaubt). `redundancy.exceptPath` nimmt FAQ-Fragen und Checklisten aus dem Vergleich.
 
 Befunde sind G7-Fehler mit Code `style-<id>` und zitieren die Sätze, die geändert werden müssen.
-`withGuideStyle` hängt die Regeln einer Aufgabe an ihre Anweisungen; die Stil-Version geht in die
-`promptVersion` ein. Ohne `s9.style` ist die Prüfung aus. Wiederholungen zwischen Detailaufgaben
+`withGuideRules` (pipeline-forge) hängt Guide-Spec und Stilregeln einer Aufgabe an ihre
+Anweisungen; beide Versionen gehen in die `promptVersion` ein. Ein Test hält alle bestandenen
+Kalibrierungsbeispiele der Rubrik gegen die Stilprüfung, damit der S10-Richter keinen Stil lobt,
+den S9 zurückweist. Ohne `s9.style` ist die Prüfung aus. Wiederholungen zwischen Detailaufgaben
 prüft das noch nicht (folgt in S10).
 
 ## Synergie-Entdeckung (F-26, ADR-0008)
