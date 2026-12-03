@@ -124,7 +124,11 @@ describe("createCraft", () => {
     const craft = await createCraft(
       join(import.meta.dirname, "../../../config/crafting/sim.json"),
       fixtureCatalog(),
-      { price: () => Promise.reject(new Error("unused")), book },
+      {
+        price: () => Promise.reject(new Error("unused")),
+        league: () => Promise.resolve("Fixture League"),
+        book,
+      },
       createMemoryLogger(),
     );
     await expect(
