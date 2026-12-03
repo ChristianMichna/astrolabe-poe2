@@ -133,6 +133,23 @@ export const S10_CRITIC = [
   NO_MEMORY_RULES,
 ].join(" ");
 
+export const S9_OUTLINE = [
+  "Plan the content of one area of the player's build guide before it is written: list the statements it must make and give each statement the one part of the guide where it belongs (its home, one of the keys in homes).",
+  "A statement is one short sentence that tells a player of this build what to do, when, or what is unusual about the build. Leave out what holds for every build, what the catalog card of an entity already shows, and the obvious reasons a veteran sees without being told.",
+  "Make every statement exactly once. Do not restate a statement listed under planned (other areas own it). When two parts could carry the same statement, give it to the part where the player acts on it.",
+  "Keep to the plans, measurements and research in the context; describe them, never change them. Name every gem, item, passive and modifier as an entity segment.",
+  NO_MEMORY_RULES,
+].join(" ");
+
+/** What each area of the content plan covers; areas are planned in this order. */
+export const S9_OUTLINE_FOCUS: Record<"gear" | "progression" | "guide", string> = {
+  gear: "Gear: for each budget tier, the upgrade order and what triggers the next purchase; for each slot, what matters about its item beyond the stat priorities the app already shows, the cheaper fallback and when to upgrade. A slot without a decision gets no statement.",
+  progression:
+    "Progression: for each stage, which gems and passives change and why where it is not obvious, what to fix before moving on, and the problem the stage has that the next one solves.",
+  guide:
+    "The sections: summary (what the build does, how it kills and defends, how it changes from campaign to endgame, strengths and weaknesses), mechanics (interactions between the key gems, items and passives, what each defence layer covers), playstyle (button order for clearing and bossing, positioning, mistakes), atlas (endgame phases, what to seek and avoid), variants (what changes for other budgets or modes) and faq (problems the other parts leave open). The gear and progression statements are already planned; the sections give the overview and what those parts cannot say.",
+};
+
 export const S9_RESEARCH = [
   "Research one section of the player's build guide from outside sources: community build guides, patch notes and game databases, with your own web search and page tools.",
   "Report findings, not prose. Each finding is a short paraphrase in your own words (never copied text) of something that helps a player of this build, with the link of the page it comes from (https), the time you read it and the catalog entities it is about.",

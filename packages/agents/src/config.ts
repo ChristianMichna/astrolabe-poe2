@@ -466,6 +466,26 @@ export const StageConfig = z
          */
         style: GuideStyle.optional(),
         /**
+         * Content plan before the writers (S9.outline-*): every statement of the guide once, with
+         * the one part it belongs to. Caps are the developers' brevity bar, not game facts.
+         * Absent: no content plan, the writers plan on their own.
+         */
+        outline: z
+          .object({
+            /** At most this many statements per part, by kind of part. */
+            maxFacts: z.object({
+              section: z.int().positive(),
+              stage: z.int().positive(),
+              tier: z.int().positive(),
+              slot: z.int().positive(),
+            }),
+            /** Every written section gets at least this many statements. */
+            minFactsPerSection: z.int().nonnegative(),
+            /** A statement is one sentence of at most this many words. */
+            maxClaimWords: z.int().positive(),
+          })
+          .optional(),
+        /**
          * Pressure scan before the writers (S9.pressure): which PoB stats show where a stage or gear
          * tier is short of attributes, spirit, resistances or mana. The tight margin is a quality bar
          * of the developers, not a game fact. Absent: no scan, the writers get no pressure points.

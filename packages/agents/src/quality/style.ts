@@ -237,9 +237,9 @@ function sameStatement(a: ReadonlySet<string>, b: ReadonlySet<string>, r: Redund
   return shared >= d.minShared && shared / Math.min(a.size, b.size) >= d.overlap;
 }
 
-function redundancyFindings(
+/** A statement made twice: within `texts`, or in `texts` and once more in `earlier`. */
+function duplicateFindings(
   r: Redundancy,
-  taskKey: string,
   texts: readonly LocatedText[],
   earlier: readonly EarlierTexts[],
 ): Finding[] {
@@ -247,42 +247,65 @@ function redundancyFindings(
   const stop = new Set(r.stopWords.map((w) => w.toLowerCase()));
   const own = sentencesOf(texts, except).filter((s) => wordCount(s.text) >= MIN_SENTENCE_WORDS);
   const words = own.map((s) => contentWords(s.text, r, stop));
-  const out: Finding[] = [];
-
+  const before = earlier.map((e) => ({
+    label: e.label,
+    sentences: sentencesOf(e.texts, except)
+      .filter((x) => wordCount(x.text) >= MIN_SENTENCE_WORDS)
+      .map((x) => ({ text: x.text, words: contentWords(x.text, r, stop) })),
+  }));
   const repeats: string[] = [];
   let repeatPath: string | undefined;
   own.forEach((s, j) => {
     const i = own.findIndex(
       (_, k) => k < j && sameStatement(words[k] ?? new Set(), words[j] ?? new Set(), r),
     );
-    const before = own[i];
-    if (before !== undefined) {
-      repeats.push(`${quote(s.text)} repeats ${quote(before.text)}`);
+    const first = own[i];
+    if (first !== undefined) {
+      repeats.push(`${quote(s.text)} repeats ${quote(first.text)}`);
       repeatPath ??= s.path;
       return;
     }
-    for (const e of earlier) {
-      const match = sentencesOf(e.texts, except).find(
-        (x) =>
-          wordCount(x.text) >= MIN_SENTENCE_WORDS &&
-          sameStatement(contentWords(x.text, r, stop), words[j] ?? new Set(), r),
-      );
+    for (const e of before) {
+      const match = e.sentences.find((x) => sameStatement(x.words, words[j] ?? new Set(), r));
       if (match !== undefined) {
-        repeats.push(`${quote(s.text)} repeats the ${e.label} section: ${quote(match.text)}`);
+        repeats.push(`${quote(s.text)} repeats ${e.label}: ${quote(match.text)}`);
         repeatPath ??= s.path;
         return;
       }
     }
   });
-  if (repeatPath !== undefined) {
-    out.push(
-      finding(
-        "duplicate",
-        `${r.duplicate.description} ${repeats.slice(0, QUOTED_SENTENCES).join(" | ")}`,
-        repeatPath,
-      ),
-    );
-  }
+  return repeatPath === undefined
+    ? []
+    : [
+        finding(
+          "duplicate",
+          `${r.duplicate.description} ${repeats.slice(0, QUOTED_SENTENCES).join(" | ")}`,
+          repeatPath,
+        ),
+      ];
+}
+
+/**
+ * Statements of `texts` made twice, or already made in `earlier`; for answers that are lists of
+ * statements rather than prose, such as the content plan. Without a style the check is off.
+ */
+export function repeatedStatements(
+  style: GuideStyle | undefined,
+  texts: readonly LocatedText[],
+  earlier: readonly EarlierTexts[] = [],
+): Finding[] {
+  return style === undefined ? [] : duplicateFindings(style.redundancy, texts, earlier);
+}
+
+function redundancyFindings(
+  r: Redundancy,
+  taskKey: string,
+  texts: readonly LocatedText[],
+  earlier: readonly EarlierTexts[],
+): Finding[] {
+  const except = r.exceptPath === undefined ? undefined : new RegExp(r.exceptPath, "u");
+  const own = sentencesOf(texts, except).filter((s) => wordCount(s.text) >= MIN_SENTENCE_WORDS);
+  const out: Finding[] = [...duplicateFindings(r, texts, earlier)];
 
   const reasons = r.reasons;
   if (

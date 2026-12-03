@@ -296,4 +296,38 @@ describe("S9 detail pass", () => {
     const out = await spec.check({ description: text("Buy the lantern; then the rope.") });
     expect(out.map((f) => [f.code, f.path])).toEqual([["style-semicolon", "/description"]]);
   });
+
+  it("writes a detail part against the content plan when one exists", async () => {
+    const item = detailItems(plans).find((i) => i.key === tierDetailKey("starter"));
+    if (item === undefined) throw new Error("tier item missing");
+    const results = {
+      "S9.outline-gear": {
+        facts: [
+          {
+            id: "t1",
+            home: tierDetailKey("starter"),
+            claim: [
+              { type: "text", text: "Buy " },
+              { type: "entity", ref: { kind: "baseItem", id: "Lantern" } },
+              { type: "text", text: " first." },
+            ],
+          },
+        ],
+      },
+    };
+    const spec = detailTask(ctx(results), config, item, { plans, target }) as never as {
+      instructions: string;
+      context: { outline?: { yours: unknown[] } };
+      check: (p: unknown) => Promise<{ code: string }[]>;
+    };
+    expect(spec.instructions).toContain("outline.yours");
+    expect(spec.context.outline?.yours).toHaveLength(1);
+    expect((await spec.check({ description: text("Buy rope first.") })).map((f) => f.code)).toEqual(
+      ["outline_uncovered"],
+    );
+    const plain = detailTask(ctx(), config, item, { plans, target }) as never as {
+      instructions: string;
+    };
+    expect(plain.instructions).not.toContain("outline.yours");
+  });
 });

@@ -22,6 +22,12 @@ import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
 import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
 import { slotSlug } from "./s8-craft.js";
 import { citableCalcs, walkSection } from "./s9-guide.js";
+import {
+  OUTLINE_WRITING,
+  outlineContext,
+  outlineElsewhere,
+  outlineFindings,
+} from "./s9-outline.js";
 
 /*
  * S9 detail pass: after the document-level sections, every progression stage, gear tier, gear slot
@@ -133,13 +139,24 @@ export function detailTask(
 ): AnyTaskSpec {
   const depth = config.s9?.depth;
   const rubric = config.s9?.rubric;
-  // The style rules for this task's own prose (G7, voice); cross-part repeats are S10's job.
-  const styled = (p: unknown): Finding[] =>
-    styleFindings(config.s9?.style, item.key, walkSection(p).texts);
+  // The style rules for this task's own prose (G7, voice) and the content plan: its own
+  // statements made, none that another part owns repeated.
+  const styled = (p: unknown): Finding[] => [
+    ...outlineFindings(ctx, item.key, walkSection(p).texts),
+    ...styleFindings(
+      config.s9?.style,
+      item.key,
+      walkSection(p).texts,
+      outlineElsewhere(ctx, item.key),
+    ),
+  ];
+  const outline = outlineContext(ctx, item.key);
   const base = {
     request: requestContext(ctx),
     calcs: citableCalcs(inputs.target),
+    ...(outline === undefined ? {} : { outline }),
   };
+  const planned = outline === undefined ? "" : ` ${OUTLINE_WRITING}`;
   const common = {
     key: item.key,
     type: item.key,
@@ -153,7 +170,7 @@ export function detailTask(
       const previous = inputs.plans.progression.stages[index - 1];
       return defineTask<StageGuide>({
         ...common,
-        instructions: `${S9_DETAIL} Part to write: the guide of progression stage ${stage.key} (${stage.label}). Cover what this stage is for, why its passive nodes were taken (treeNotes, subject = a notable or keystone from the new nodes), which gems the player adds, swaps or removes compared with the stage before (gemChanges), what to do about gear, and a checklist to complete before moving on. If a task or danger of the stage in the context is wrong, contradicts the plan or a finding names it, give the corrected full list in tasks or dangers; they replace the stage's own. Leave both out when the stage's lists are right.`,
+        instructions: `${S9_DETAIL} Part to write: the guide of progression stage ${stage.key} (${stage.label}). Cover what this stage is for, why its passive nodes were taken (treeNotes, subject = a notable or keystone from the new nodes), which gems the player adds, swaps or removes compared with the stage before (gemChanges), what to do about gear, and a checklist to complete before moving on. If a task or danger of the stage in the context is wrong, contradicts the plan or a finding names it, give the corrected full list in tasks or dangers; they replace the stage's own. Leave both out when the stage's lists are right.${planned}`,
         context: json({
           ...base,
           stage: {
@@ -209,7 +226,7 @@ export function detailTask(
       const tier = inputs.plans.gear.tiers.find((t) => t.budgetTier === item.tier);
       return defineTask<TierDescription>({
         ...common,
-        instructions: `${S9_DETAIL} Part to write: a description of the gear tier ${item.tier}: what a player at this budget wears, how the slots are obtained and in which order the upgrades make sense.`,
+        instructions: `${S9_DETAIL} Part to write: a description of the gear tier ${item.tier}: what a player at this budget wears, how the slots are obtained and in which order the upgrades make sense.${planned}`,
         context: json({
           ...base,
           tier: item.tier,
@@ -250,7 +267,7 @@ export function detailTask(
       const slot = tier?.slots.find((s) => s.slot === item.slot);
       return defineTask<SlotGuide>({
         ...common,
-        instructions: `${S9_DETAIL} Part to write: the guide of gear slot ${item.slot} in tier ${item.tier}. Explain why this item fits the build, which modifiers to look for in priority order (statPriorities, modId from the catalog), where to get it, and what to use instead (alternativesNotes). Order statPriorities by the player's playstyle goals (request.preferences.goals) where they set an order.`,
+        instructions: `${S9_DETAIL} Part to write: the guide of gear slot ${item.slot} in tier ${item.tier}. Explain why this item fits the build, which modifiers to look for in priority order (statPriorities, modId from the catalog), where to get it, and what to use instead (alternativesNotes). Order statPriorities by the player's playstyle goals (request.preferences.goals) where they set an order.${planned}`,
         context: json({ ...base, tier: item.tier, slot }),
         schema: SlotGuide,
         check: (p: SlotGuide): Promise<Finding[]> =>
@@ -289,7 +306,7 @@ export function detailTask(
     case "craft":
       return defineTask<CraftingGuide>({
         ...common,
-        instructions: `${S9_DETAIL} Part to write: the guide of the crafting plan for slot ${item.plan.slot}: an overview of the strategy, tips for doing it efficiently and the mistakes that waste currency.`,
+        instructions: `${S9_DETAIL} Part to write: the guide of the crafting plan for slot ${item.plan.slot}: an overview of the strategy, tips for doing it efficiently and the mistakes that waste currency.${planned}`,
         context: json({ ...base, plan: item.plan }),
         schema: CraftingGuide,
         check: (p: CraftingGuide): Promise<Finding[]> =>

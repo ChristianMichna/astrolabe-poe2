@@ -58,6 +58,8 @@ import {
   validateStep,
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
+import { OUTLINE_AREAS } from "./stages/s9-outline.js";
+import { contentPlanStep } from "./stages/s9-outline-step.js";
 import { S9_PRESSURE_KEY, pressureStep } from "./stages/s9-pressure.js";
 import { S9_SUPPORTS_KEY, gearedEndgame, supportsStep } from "./stages/support-contribution.js";
 import { judgedSections, qualityKey, qualityTask } from "./stages/s10-quality.js";
@@ -137,6 +139,7 @@ function createPlainPipeline(config: StageConfig): Pipeline {
       craftTaskCount(ctx) +
       S9_SECTIONS.length +
       researchSections(config).length +
+      (config.s9?.outline === undefined ? 0 : OUTLINE_AREAS.length) +
       detailTaskCount(ctx, config) +
       judgedSections(config.s9?.rubric).length +
       1,
@@ -539,14 +542,21 @@ function planGuide(
     gearedEndgame(target.state, gear.data),
   );
   if (supports !== undefined) return supports;
+  const plans = {
+    progression: JSON.parse(JSON.stringify(progression.data)) as JsonValue,
+    gear: JSON.parse(JSON.stringify(gear.data)) as JsonValue,
+    crafting: JSON.parse(JSON.stringify(crafting.data)) as JsonValue,
+  };
+  // The content plan comes before the first writer and after all research, which it builds on.
+  const planStep = contentPlanStep(ctx, config, {
+    chosen,
+    plans,
+    detailPlans: { progression: progression.data, gear: gear.data, crafting: crafting.data.plans },
+  });
+  if (planStep !== undefined) return planStep;
+  const research = config.s9?.research;
   if (open !== undefined) {
-    const plans = {
-      progression: JSON.parse(JSON.stringify(progression.data)) as JsonValue,
-      gear: JSON.parse(JSON.stringify(gear.data)) as JsonValue,
-      crafting: JSON.parse(JSON.stringify(crafting.data)) as JsonValue,
-    };
     // Research comes just before the section it serves, so the writer sees its findings (ADR-0006).
-    const research = config.s9?.research;
     if (
       research !== undefined &&
       isResearched(config, open) &&
