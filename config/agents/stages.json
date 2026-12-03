@@ -410,7 +410,7 @@
             "S9.craft-*"
           ],
           "pattern": "\\b(?:because|since|so that|which (?:means|gives|give|makes|lets)|as it|otherwise|this means|that way)\\b|, so ",
-          "exceptPath": "/reason$",
+          "exceptPath": "/reason$|^/why$",
           "maxShare": 0.25,
           "minSentences": 4
         },
