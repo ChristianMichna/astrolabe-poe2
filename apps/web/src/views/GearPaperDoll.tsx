@@ -10,7 +10,8 @@ import { SlotIcon } from "./SlotIcon";
  * The gear as it sits on a character: one framed cell per slot in the arrangement of
  * config/web/gear-layout.json. Hovering or focusing a cell shows the full item card; selecting it
  * opens the slot's notes below. Slots the layout does not know (charms, flasks) go to a strip
- * underneath. Item images come from the release; the credit is on the credits page. The hover card never takes
+ * underneath. Each cell carries the slot's priority (core, important, nice) of its tier as a small
+ * tag along the bottom edge. Item images come from the release; the credit is on the credits page. The hover card never takes
  * the pointer (CSS), so moving on to the next slot works at once.
  */
 
@@ -75,6 +76,7 @@ function Cell({
       data-size={
         area === undefined || (area.colSpan === 1 && area.rowSpan === 1) ? "small" : "large"
       }
+      {...(area !== undefined && area.rowSpan === 1 && area.colSpan > 1 ? { "data-flat": "" } : {})}
       {...(dismissed ? { "data-dismissed": "" } : {})}
       {...(selected ? { "data-selected": "" } : {})}
       onMouseLeave={() => setDismissed(false)}
@@ -87,7 +89,7 @@ function Cell({
         type="button"
         className="gear-cell__frame"
         aria-pressed={selected}
-        aria-label={`${entry.slot}: ${entry.target === null ? "not in game data" : `${rarity} ${entry.target.name ?? entry.target.baseName}`}${crafted ? ", crafted" : ""}${order === undefined ? "" : `, upgrade ${String(order)}`}`}
+        aria-label={`${entry.slot}: ${entry.target === null ? "not in game data" : `${rarity} ${entry.target.name ?? entry.target.baseName}`}${crafted ? ", crafted" : ""}${order === undefined ? "" : `, upgrade ${String(order)}`}${plan === undefined ? "" : `, ${plan.priority} priority`}`}
         {...(entry.target === null || selected ? {} : { "aria-describedby": tipId })}
         onClick={() => onSelect(entry.slot)}
       >
@@ -117,6 +119,16 @@ function Cell({
             ) : null}
           </span>
         ) : null}
+        {plan === undefined ? null : (
+          <span
+            className="gear-cell__priority"
+            data-priority={plan.priority}
+            title={`Slot priority: ${plan.priority}`}
+            aria-hidden="true"
+          >
+            {plan.priority}
+          </span>
+        )}
         {entry.target === null ? (
           <span className="gear-cell__name">Not in game data</span>
         ) : (
