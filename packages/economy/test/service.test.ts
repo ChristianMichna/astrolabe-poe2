@@ -204,6 +204,15 @@ describe("EconomyService, failure handling", () => {
     expect(result.warnings[0]?.code).toBe("cache_error");
   });
 
+  it("names the current league without fetching a price book", async () => {
+    const { service, requests } = setup({ leagues: [{ id: "Current", name: "Current" }] });
+    expect(await service.currentLeague()).toBe("Current");
+    expect(requests).toEqual(["leagues"]);
+    await expect(setup({ leagues: [] }).service.currentLeague()).rejects.toMatchObject({
+      code: "no_league",
+    });
+  });
+
   it("falls back to the last stored league, as stale, when the league list is unavailable", async () => {
     const { service, books, requests } = setup({ leaguesFail: true });
     await expect(service.getBook()).rejects.toMatchObject({ code: "network_error" });

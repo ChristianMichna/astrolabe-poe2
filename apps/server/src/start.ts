@@ -500,7 +500,7 @@ async function startWithStores(
       ? {}
       : {
           economy: economy.price,
-          economyLeague: async () => (await economy.book()).book.league,
+          economyLeague: () => economy.league(),
         }),
     ...(guideRevalidate === undefined ? {} : { guideRevalidate }),
     ...(sweeper === undefined ? {} : { guideSweep: sweeper }),

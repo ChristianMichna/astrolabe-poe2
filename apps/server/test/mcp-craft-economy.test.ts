@@ -103,6 +103,7 @@ describe("createCraft", () => {
       fixtureCatalog(),
       {
         price: () => Promise.reject(new Error("unused")),
+        league: () => Promise.resolve("Fixture League"),
         book: () => Promise.reject(new Error("offline")),
       },
       logger,
@@ -139,8 +140,10 @@ describe("createCraft", () => {
       fixtureCatalog(),
       {
         price: () => Promise.reject(new Error("unused")),
+        league: () => Promise.resolve("Fixture League"),
         book: () =>
           Promise.resolve({
+            league: () => Promise.resolve("Fixture League"),
             book: { league: "Old League", fetchedAt: "2026-01-01T00:00:00Z" } as never,
             stale: true,
           }),
