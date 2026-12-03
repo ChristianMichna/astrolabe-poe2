@@ -7,6 +7,10 @@
 export const NO_MEMORY_RULES =
   "Use only ids you found with catalog_search or catalog_get in this run's data release; never ids or game facts from memory. Text fields are rich text segments: never type numbers, reference calculation results instead or rephrase without the number.";
 
+/** The configurator's playstyle goals (request.preferences.goals, contracts 0.53.0). */
+export const PLAYER_GOALS =
+  "If request.preferences.goals is not empty, the player picked these playstyle goals: follow each goal's brief wherever it applies, and where two goals pull apart, balance them and say so.";
+
 export const S0_SKILL = [
   "The player described a skill idea but has not picked the main skill. Choose the one active skill gem that best matches the idea.",
   "Search the catalog (catalog_search with kind gem), exclude support gems, and explain the choice in the rationale.",
@@ -23,6 +27,7 @@ export const S2_CANDIDATE = (index: number, total: number): string =>
   [
     `Propose build archetype ${index} of ${total} for the player's skill idea and the mechanics profile.`,
     "It must differ clearly from the previous candidates (other class or other ascendancy) and respect the player's preferences and exclusions.",
+    PLAYER_GOALS,
     NO_MEMORY_RULES,
   ].join(" ");
 
@@ -94,6 +99,7 @@ export const S9_SECTION_FOCUS: Record<
 export const S9_DETAIL = [
   "Write one detailed part of the player's build guide. It is read by a player who wants to follow it step by step, so be specific: say what to do, in which order, what to look for and why, in several full sentences, not slogans.",
   "The context holds the request and the plan of this part as the earlier stages fixed it. Describe and justify it; never change it. Mention catalog entities as entity segments. Rank and describe in plain words; quote a measured value (a calc segment from the calc ids in the context) only where it decides the next step, such as a requirement the set barely meets, and never recite measured results. Never type a number.",
+  PLAYER_GOALS,
   NO_MEMORY_RULES,
 ].join(" ");
 

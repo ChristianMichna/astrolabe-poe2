@@ -1,34 +1,109 @@
 {
   "$comment": "DEFAULT sliders of the target build (intake form, F-08), editable by the product owner. Each slider weighs Path of Building outputs only (the stats PoB itself offers for its node power view, Modules/Data.lua powerStatList); what PoB cannot measure is no slider. metrics = PoB output name -> weight at the slider's highest position. The planner turns the player's positions into the objective weights of the tree search (S3, S5, S6) and of the gear stage (S7, also its upgrade lists): weight = sum over sliders of position * metric weight, divided by the highest position, so only the ratios count. Without positions in the request the objectives of config/agents/stages.json apply unchanged. The defaults reproduce those objectives (CombinedDPS 1, TotalEHP 0.4). Minion builds map the stat names with stages.json minion.statMap afterwards. Floors and gates are not touched by the sliders.",
-  "version": "priorities-1",
+  "version": "priorities-2",
   "sliders": [
     {
       "id": "damage",
       "label": "Damage",
       "description": "Damage per second of the main skill against the calc profile's enemy.",
-      "metrics": { "CombinedDPS": 1 },
+      "metrics": {
+        "CombinedDPS": 1
+      },
       "default": 100
     },
     {
       "id": "survivability",
       "label": "Survivability",
       "description": "Effective hit pool: how much damage the character takes before dying, after all mitigation.",
-      "metrics": { "TotalEHP": 1 },
+      "metrics": {
+        "TotalEHP": 1
+      },
       "default": 40
     },
     {
       "id": "big-hits",
       "label": "One-shot protection",
       "description": "The largest single hit the character survives, for the weakest damage types.",
-      "metrics": { "SecondMinimalMaximumHitTaken": 1 },
+      "metrics": {
+        "SecondMinimalMaximumHitTaken": 1
+      },
       "default": 0
     },
     {
       "id": "movement",
       "label": "Movement speed",
       "description": "Effective movement speed, for faster mapping and dodging.",
-      "metrics": { "EffectiveMovementSpeedMod": 1 },
+      "metrics": {
+        "EffectiveMovementSpeedMod": 1
+      },
       "default": 0
+    }
+  ],
+  "$goalsComment": "Playstyle goals of the guide configurator (contracts 0.53.0). One click sets the sliders (goals picked together are averaged), the focus and the complexity; the brief goes with the request to every planning task, also for the order of the stat priorities per slot. Briefs stay generic: no game entity names, no numbers.",
+  "goals": [
+    {
+      "id": "all-content",
+      "label": "All content viable",
+      "description": "One setup that clears maps and kills pinnacle bosses without swapping gear or skills.",
+      "brief": "The build must handle both map clearing and pinnacle bosses with the same gear and skills. Prefer balanced choices over specialised ones. In the stat priorities per slot, rank damage and defences that cover every damage type side by side; avoid stats that only help one kind of content.",
+      "priorities": {
+        "damage": 100,
+        "survivability": 60,
+        "big-hits": 40,
+        "movement": 20
+      },
+      "focus": "allround"
+    },
+    {
+      "id": "bossing",
+      "label": "Bossing",
+      "description": "Single-target damage and surviving big hits come first; clear speed is secondary.",
+      "brief": "Pinnacle and map bosses come first. Favour single-target damage and protection against large single hits over area coverage and speed. In the stat priorities per slot, rank single-target damage and big-hit protection highest; clear and movement stats may be optional.",
+      "priorities": {
+        "damage": 100,
+        "survivability": 40,
+        "big-hits": 70,
+        "movement": 0
+      },
+      "focus": "bossing"
+    },
+    {
+      "id": "mapping",
+      "label": "Map clearing",
+      "description": "Fast, smooth map clearing: area coverage and movement speed come first.",
+      "brief": "Fast map clearing comes first: area coverage, killing packs in passing and moving quickly. Single-target strength may be lower as long as map bosses stay comfortable. In the stat priorities per slot, rank clear and movement stats high.",
+      "priorities": {
+        "damage": 100,
+        "survivability": 30,
+        "big-hits": 10,
+        "movement": 70
+      },
+      "focus": "mapping"
+    },
+    {
+      "id": "few-buttons",
+      "label": "Button economy",
+      "description": "As few buttons to press as possible; permanent and automatic effects over manual ones.",
+      "brief": "Keep the number of buttons the player presses low: few active skills, prefer permanent, reserved or automatically triggered effects over skills that need regular pressing. When a stronger option costs an extra button, say so and offer the simpler one.",
+      "complexityTolerance": "low"
+    },
+    {
+      "id": "tanky",
+      "label": "Tanky / hardcore safe",
+      "description": "Defence first: never die to surprises, even at the cost of damage.",
+      "brief": "Survival comes first; accept lower damage for it. Cover every damage type and large single hits before adding damage. In the stat priorities per slot, rank defences and resistances first and damage after them.",
+      "priorities": {
+        "damage": 50,
+        "survivability": 100,
+        "big-hits": 100,
+        "movement": 10
+      }
+    },
+    {
+      "id": "budget",
+      "label": "Budget friendly",
+      "description": "Works on cheap, easy to find gear; expensive items are optional upgrades.",
+      "brief": "The build must work on cheap gear that is easy to find or craft. Avoid core items that are rare or expensive; name them only as optional upgrades. In the stat priorities per slot, mark only common stats as required."
     }
   ]
 }

@@ -2817,3 +2817,117 @@ code {
 .upgrade-review__content:focus {
   outline: none;
 }
+
+/* Guide configurator (F-08): skill field, playstyle goals, fine-tune drawer */
+.field input[type="text"] {
+  padding: var(--ef-space-2) var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: var(--ef-color-inset);
+  color: var(--ef-color-text);
+  font: inherit;
+}
+
+.field input[type="text"]:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+  outline-offset: 1px;
+}
+
+.field__note {
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-muted);
+}
+
+.goals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.goals__title {
+  padding: 0;
+  font-family: var(--ef-font-display);
+  font-size: var(--ef-text-lg);
+  color: var(--ef-color-text-strong);
+}
+
+.goals__hint {
+  margin: 0;
+  max-width: var(--ef-measure);
+  color: var(--ef-color-text-muted);
+}
+
+.goals__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: var(--ef-space-3);
+}
+
+.goal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ef-space-1);
+  padding: var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: var(--ef-color-inset);
+  color: var(--ef-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ef-duration-fast) var(--ef-ease);
+}
+
+.goal:hover:not(:disabled) {
+  border-color: var(--ef-color-verdigris-dim);
+}
+
+.goal:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+  outline-offset: 1px;
+}
+
+.goal:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.goal--on {
+  border-color: var(--ef-color-verdigris);
+  background: var(--ef-color-surface-3);
+}
+
+.goal__label {
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-strong);
+}
+
+.goal--on .goal__label {
+  color: var(--ef-color-verdigris);
+}
+
+.goal__desc {
+  font-size: var(--ef-text-sm);
+  color: var(--ef-color-text-muted);
+}
+
+.intake__more > summary {
+  cursor: pointer;
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-muted);
+}
+
+.intake__more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-4);
+  margin-top: var(--ef-space-3);
+}
