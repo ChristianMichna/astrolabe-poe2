@@ -13770,6 +13770,12 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "uniqueId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "description": "Unique item id – internal game id from the data release"
+                  },
                   "baseName": {
                     "type": "string",
                     "minLength": 1
@@ -13940,6 +13946,12 @@
                   "name": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "uniqueId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "description": "Unique item id – internal game id from the data release"
                   },
                   "baseName": {
                     "type": "string",
@@ -14113,6 +14125,12 @@
                     "name": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "uniqueId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512,
+                      "description": "Unique item id – internal game id from the data release"
                     },
                     "baseName": {
                       "type": "string",
@@ -14319,6 +14337,12 @@
                   "name": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "uniqueId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "description": "Unique item id – internal game id from the data release"
                   },
                   "baseName": {
                     "type": "string",
