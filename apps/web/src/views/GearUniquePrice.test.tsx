@@ -1,19 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import type { GuideItemCard } from "@astrolabe/contracts/guide";
+import { GuideItemCard } from "@astrolabe/contracts/guide";
 import { GearUniquePrice } from "./GearUniquePrice";
 
 // Fantasy values: the line is checked, not real prices or game data.
-const card = (extra: Partial<GuideItemCard> = {}): GuideItemCard => ({
-  kind: "unique",
-  uniqueId: "FixUnique",
-  name: "Fixture Unique",
-  baseName: "Fixture Base",
-  itemClass: "fixture_class",
-  implicits: [],
-  explicits: [],
-  ...extra,
-});
+const card = (extra: Partial<GuideItemCard> = {}): GuideItemCard =>
+  GuideItemCard.parse({
+    kind: "unique",
+    uniqueId: "FixUnique",
+    name: "Fixture Unique",
+    baseName: "Fixture Base",
+    itemClass: "fixture_class",
+    implicits: [],
+    explicits: [],
+    ...extra,
+  });
 const market = {
   kind: "market",
   provider: "fixture",
