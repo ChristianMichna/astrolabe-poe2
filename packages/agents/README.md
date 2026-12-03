@@ -160,6 +160,25 @@ Kalibrierungsbeispiele der Rubrik gegen die Stilprüfung, damit der S10-Richter 
 den S9 zurückweist. Ohne `s9.style` ist die Prüfung aus. Wiederholungen zwischen Detailaufgaben
 prüft das noch nicht (folgt in S10).
 
+## Inhaltsplan vor dem Schreiben (S9.outline-*)
+
+Mit `s9.outline` in `config/agents/stages.json` plant Claude den Inhalt, bevor ein Teil des Guides
+geschrieben wird (`stages/s9-outline.ts`, Ablauf in `stages/s9-outline-step.ts`): Zuerst laufen
+alle Recherche-Aufgaben, dann drei Planungsaufgaben in dieser Reihenfolge: `gear` (Stufen und
+Slots), `progression` (Stufen der Kampagne), `guide` (die Abschnitte). Jede Aussage ist ein Satz,
+steht genau einmal und hat genau ein Zuhause (den Schlüssel einer Schreibaufgabe). Die Prüfung
+verlangt gültige Zuhause, eindeutige IDs, höchstens `maxFacts` je Teil, mindestens
+`minFactsPerSection` je Abschnitt und keine Wiederholung, auch nicht gegenüber früheren Bereichen.
+Crafting-Pläne bekommen keine Aussagen.
+
+Jede Schreibaufgabe sieht dann im Kontext `outline.yours` (ihre Aussagen) und `outline.elsewhere`
+(die der anderen Teile). Geprüft wird, dass jede Entität ihrer Aussagen vorkommt
+(`outline_uncovered`) und dass keine fremde Aussage wiederholt wird (`style-duplicate`). Gegenüber
+anderen Teilen (früher geschriebene Abschnitte, fremde Aussagen) gilt ein Satz erst ab
+`duplicate.minSharedAcrossParts` gemeinsamen Inhaltswörtern als Wiederholung, weil dort viel mehr
+Sätze zufällig zusammentreffen; das gilt auch ohne `s9.outline`. Ohne
+`s9.outline` läuft alles wie bisher.
+
 ## Synergie-Entdeckung (F-26, ADR-0008)
 
 `discoverSynergies` misst Synergie-Kandidaten (aus `packages/synergy`) mit PoB. Je Kandidat und

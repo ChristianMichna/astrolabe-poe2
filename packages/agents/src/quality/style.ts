@@ -74,6 +74,12 @@ export const GuideStyle = z
         minShared: z.int().positive(),
         /** Shared content words over those of the shorter sentence. */
         overlap: z.number().gt(0).max(1),
+        /**
+         * Shared content words needed against another part's text (sections written before,
+         * statements of the content plan another part owns), where a coincidence is likelier
+         * because there are many more sentences to meet. Defaults to `minShared`.
+         */
+        minSharedAcrossParts: z.int().positive().optional(),
       }),
       /** At most this share of an answer's sentences may carry a reason clause. */
       reasons: z.object({
@@ -145,7 +151,8 @@ interface Sentence {
   readonly text: string;
 }
 
-const SENTENCE_END = /(?<=[.!?]["')\u201d]?)\s+(?=[\p{Lu}{"(\u201c])/u;
+/** Where one sentence ends and the next begins. */
+export const SENTENCE_END = /(?<=[.!?]["')\u201d]?)\s+(?=[\p{Lu}{"(\u201c])/u;
 /** Sentences shorter than this are labels or fragments; redundancy ignores them. */
 const MIN_SENTENCE_WORDS = 3;
 /** How many offending sentences a finding quotes. */
@@ -163,7 +170,9 @@ const sentencesOf = (texts: readonly LocatedText[], except?: RegExp, masked = fa
         .map((s) => ({ path: t.path, text: s })),
     );
 
-const wordCount = (s: string): number => s.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+/** Words of a plain text. */
+export const wordCount = (s: string): number =>
+  s.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
 const quote = (s: string): string =>
   `"${s.length > QUOTE_CHARS ? `${s.slice(0, QUOTE_CHARS - 1)}…` : s}"`;
@@ -224,7 +233,12 @@ function contentWords(sentence: string, r: Redundancy, stop: ReadonlySet<string>
 }
 
 /** Whether two sentences say the same: most content words shared and no entity told apart. */
-function sameStatement(a: ReadonlySet<string>, b: ReadonlySet<string>, r: Redundancy): boolean {
+function sameStatement(
+  a: ReadonlySet<string>,
+  b: ReadonlySet<string>,
+  r: Redundancy,
+  acrossParts = false,
+): boolean {
   const d = r.duplicate;
   if (a.size < d.minContentWords || b.size < d.minContentWords) return false;
   const entitiesA = [...a].filter((w) => ENTITY_WORD.test(w));
@@ -234,7 +248,68 @@ function sameStatement(a: ReadonlySet<string>, b: ReadonlySet<string>, r: Redund
     return false;
   }
   const shared = [...a].filter((w) => b.has(w)).length;
-  return shared >= d.minShared && shared / Math.min(a.size, b.size) >= d.overlap;
+  const minShared = acrossParts ? (d.minSharedAcrossParts ?? d.minShared) : d.minShared;
+  return shared >= minShared && shared / Math.min(a.size, b.size) >= d.overlap;
+}
+
+/** A statement made twice: within `texts`, or in `texts` and once more in `earlier`. */
+function duplicateFindings(
+  r: Redundancy,
+  texts: readonly LocatedText[],
+  earlier: readonly EarlierTexts[],
+): Finding[] {
+  const except = r.exceptPath === undefined ? undefined : new RegExp(r.exceptPath, "u");
+  const stop = new Set(r.stopWords.map((w) => w.toLowerCase()));
+  const own = sentencesOf(texts, except).filter((s) => wordCount(s.text) >= MIN_SENTENCE_WORDS);
+  const words = own.map((s) => contentWords(s.text, r, stop));
+  const before = earlier.map((e) => ({
+    label: e.label,
+    sentences: sentencesOf(e.texts, except)
+      .filter((x) => wordCount(x.text) >= MIN_SENTENCE_WORDS)
+      .map((x) => ({ text: x.text, words: contentWords(x.text, r, stop) })),
+  }));
+  const repeats: string[] = [];
+  let repeatPath: string | undefined;
+  own.forEach((s, j) => {
+    const i = own.findIndex(
+      (_, k) => k < j && sameStatement(words[k] ?? new Set(), words[j] ?? new Set(), r),
+    );
+    const first = own[i];
+    if (first !== undefined) {
+      repeats.push(`${quote(s.text)} repeats ${quote(first.text)}`);
+      repeatPath ??= s.path;
+      return;
+    }
+    for (const e of before) {
+      const match = e.sentences.find((x) => sameStatement(x.words, words[j] ?? new Set(), r, true));
+      if (match !== undefined) {
+        repeats.push(`${quote(s.text)} repeats ${e.label}: ${quote(match.text)}`);
+        repeatPath ??= s.path;
+        return;
+      }
+    }
+  });
+  return repeatPath === undefined
+    ? []
+    : [
+        finding(
+          "duplicate",
+          `${r.duplicate.description} ${repeats.slice(0, QUOTED_SENTENCES).join(" | ")}`,
+          repeatPath,
+        ),
+      ];
+}
+
+/**
+ * Statements of `texts` made twice, or already made in `earlier`; for answers that are lists of
+ * statements rather than prose, such as the content plan. Without a style the check is off.
+ */
+export function repeatedStatements(
+  style: GuideStyle | undefined,
+  texts: readonly LocatedText[],
+  earlier: readonly EarlierTexts[] = [],
+): Finding[] {
+  return style === undefined ? [] : duplicateFindings(style.redundancy, texts, earlier);
 }
 
 function redundancyFindings(
@@ -244,45 +319,8 @@ function redundancyFindings(
   earlier: readonly EarlierTexts[],
 ): Finding[] {
   const except = r.exceptPath === undefined ? undefined : new RegExp(r.exceptPath, "u");
-  const stop = new Set(r.stopWords.map((w) => w.toLowerCase()));
   const own = sentencesOf(texts, except).filter((s) => wordCount(s.text) >= MIN_SENTENCE_WORDS);
-  const words = own.map((s) => contentWords(s.text, r, stop));
-  const out: Finding[] = [];
-
-  const repeats: string[] = [];
-  let repeatPath: string | undefined;
-  own.forEach((s, j) => {
-    const i = own.findIndex(
-      (_, k) => k < j && sameStatement(words[k] ?? new Set(), words[j] ?? new Set(), r),
-    );
-    const before = own[i];
-    if (before !== undefined) {
-      repeats.push(`${quote(s.text)} repeats ${quote(before.text)}`);
-      repeatPath ??= s.path;
-      return;
-    }
-    for (const e of earlier) {
-      const match = sentencesOf(e.texts, except).find(
-        (x) =>
-          wordCount(x.text) >= MIN_SENTENCE_WORDS &&
-          sameStatement(contentWords(x.text, r, stop), words[j] ?? new Set(), r),
-      );
-      if (match !== undefined) {
-        repeats.push(`${quote(s.text)} repeats the ${e.label} section: ${quote(match.text)}`);
-        repeatPath ??= s.path;
-        return;
-      }
-    }
-  });
-  if (repeatPath !== undefined) {
-    out.push(
-      finding(
-        "duplicate",
-        `${r.duplicate.description} ${repeats.slice(0, QUOTED_SENTENCES).join(" | ")}`,
-        repeatPath,
-      ),
-    );
-  }
+  const out: Finding[] = [...duplicateFindings(r, texts, earlier)];
 
   const reasons = r.reasons;
   if (

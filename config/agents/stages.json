@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-9",
+  "promptVersion": "forge-prompts-10",
   "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
@@ -199,6 +199,12 @@
     "rubricFile": "guide-rubric.json",
     "guideSpecFile": "guide-spec.json",
     "researchFile": "research.json",
+    "outline": {
+      "$comment": "Content plan before the writers (product owner's blind test, 3.12.2026: every statement once, in the one part where the player acts on it). Caps are the developers' brevity bar, not game facts.",
+      "maxFacts": { "section": 10, "stage": 5, "tier": 2, "slot": 3 },
+      "minFactsPerSection": 2,
+      "maxClaimWords": 22
+    },
     "style": {
       "$comment": "Style of guide prose (product owner, 3.12.2026: must not read like machine text; blind test chose the pipeline style with every statement made once). Patterns describe English phrasing, not the game. Derived from five reference guides and the redundancy tests of 3.12.2026; tune here, not in code.",
       "version": "guide-style-2",
@@ -395,7 +401,8 @@
           "description": "Make each statement once. Delete the sentence that repeats an earlier one, in this answer or in a section written before; the reader has already read it.",
           "minContentWords": 4,
           "minShared": 3,
-          "overlap": 0.6
+          "overlap": 0.6,
+          "minSharedAcrossParts": 4
         },
         "reasons": {
           "description": "Give a reason only where a veteran would not see it; cut the obvious 'because', 'since' and 'so' clauses.",

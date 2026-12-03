@@ -23,6 +23,12 @@ import { requestContext } from "./context.js";
 import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
 import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
 import { researchContext } from "./s9-research.js";
+import {
+  OUTLINE_WRITING,
+  outlineContext,
+  outlineElsewhere,
+  outlineFindings,
+} from "./s9-outline.js";
 
 /** The sections Claude writes, in the order of the guide; the rest of the document is assembled by the app. */
 export const S9_SECTIONS = [
@@ -301,11 +307,12 @@ export function sectionTask(
     return { section: s, content };
   });
   const research = researchContext(ctx, section);
+  const outline = outlineContext(ctx, sectionKey(section));
   return defineTask<unknown>({
     key: sectionKey(section),
     type: sectionKey(section),
     promptVersion: config.promptVersion,
-    instructions: `${S9_SECTION} Section to write: ${section}. ${S9_SECTION_FOCUS[section]}`,
+    instructions: `${S9_SECTION} Section to write: ${section}. ${S9_SECTION_FOCUS[section]}${outline === undefined ? "" : ` ${OUTLINE_WRITING}`}`,
     context: {
       request: requestContext(ctx),
       chosen: JSON.parse(JSON.stringify(inputs.chosen)) as JsonValue,
@@ -319,6 +326,7 @@ export function sectionTask(
         ? {}
         : { supports: supportsContext(ctx.result(S9_SUPPORTS_KEY)) }),
       written,
+      ...(outline === undefined ? {} : { outline }),
     },
     schema: sectionSchemas[section],
     check: async (payload: unknown, pctx: PipelineContext): Promise<Finding[]> => [
@@ -331,12 +339,14 @@ export function sectionTask(
         { [section]: sectionDraftOf(section, payload) },
         `/${section}`,
       ),
-      ...styleFindings(
-        config.s9?.style,
-        sectionKey(section),
-        walkSection(payload).texts,
-        written.map((w) => ({ label: w.section, texts: walkSection(w.content).texts })),
-      ),
+      ...outlineFindings(pctx, sectionKey(section), walkSection(payload).entities),
+      ...styleFindings(config.s9?.style, sectionKey(section), walkSection(payload).texts, [
+        ...written.map((w) => ({
+          label: `the ${w.section} section`,
+          texts: walkSection(w.content).texts,
+        })),
+        ...outlineElsewhere(pctx, sectionKey(section)),
+      ]),
     ],
     allowedTools: ["catalog_search", "catalog_get", "calc_evaluate"],
     entities: (p) => walkSection(p).entities,
