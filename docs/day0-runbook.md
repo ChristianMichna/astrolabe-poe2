@@ -13,7 +13,7 @@ geändertem Pin.
 
 | Baustein | Wo | Was er tut |
 |---|---|---|
-| Patch-Watcher | `.github/workflows/patch-watch.yml`, stündlich | Vergleicht den Patch des Update-Servers mit den Daten-Releases und das neueste PoB-PoE2-Release mit dem Pin. Öffnet/aktualisiert das Issue mit Label `patch-watch`. Bei neuem PoB-Release: Branch `pob-bump/<tag>` mit neuem Pin, neu aufgezeichneten Golden Builds, Vergleichstabelle und PR. |
+| Patch-Watcher | `.github/workflows/patch-watch.yml`, stündlich geplant (in der Praxis seltener, siehe Bekannte Grenzen), von Hand startbar | Vergleicht den Patch des Update-Servers mit den Daten-Releases und das neueste PoB-PoE2-Release mit dem Pin. Öffnet/aktualisiert das Issue mit Label `patch-watch`. Bei neuem PoB-Release: Branch `pob-bump/<tag>` mit neuem Pin, neu aufgezeichneten Golden Builds, Vergleichstabelle und PR. |
 | Generalprobe | `.github/workflows/data-release.yml`, nachts (`schedule`) oder von Hand mit `dry-run` | Baut das Daten-Release komplett gegen den gerade angekündigten Patch, inklusive Spieldaten, Item-Bildern, Katalog und Diff zum neuesten veröffentlichten Release, veröffentlicht aber nichts. |
 | Daten-Release | `.github/workflows/data-release.yml`, von Hand von `main` | Veröffentlicht `poe2-<Spielversion>+r<n>` als Pre-Release. Unveränderlich. |
 | Installer | `.github/workflows/desktop.yml`, bei Push auf `main` | Baut die App mit dem gepinnten PoB und veröffentlicht sie; die App holt sich das Update selbst (`electron-updater`). Läuft auch bei geändertem PoB-Pin. |
@@ -30,11 +30,14 @@ geändertem Pin.
    PoB-Update Rechenänderungen sichtbar macht.
 3. Geplante Workflows schaltet GitHub nach 60 Tagen ohne Aktivität ab. Im Tab
    „Actions“ prüfen, dass Patch-Watcher und Generalprobe zuletzt gelaufen sind.
-4. Repo-Einstellung prüfen: Settings > Actions > General > „Allow GitHub
+4. Geplante Läufe von GitHub sind kein Zeitgeber: Zwischen dem 27. und 30.11.2026 kam der Watcher etwa alle 8 Stunden statt stündlich (10 Läufe in 3,5 Tagen). Am Release-Tag deshalb von Hand starten, nicht auf den Zeitplan warten.
+5. Repo-Einstellung prüfen: Settings > Actions > General > „Allow GitHub
    Actions to create and approve pull requests“. Ohne sie legt der Watcher nur
    den Branch an und schreibt den Vergleichslink ins Issue.
 
 ## Am Release-Tag
+
+Zuerst den Watcher von Hand starten (`gh workflow run patch-watch.yml` oder Actions > Patch watch > Run workflow) und danach jedes Mal, wenn sich etwas ändern kann: beim Spielpatch, beim PoB-PoE2-Release und nach jedem Merge, der den Pin berührt. Der Lauf dauert wenige Minuten. Die „stündlichen“ Läufe unten sind der Sollwert, nicht die Zusage von GitHub.
 
 Die Reihenfolge hängt davon ab, wann PoB-PoE2 sein 1.0-Release veröffentlicht.
 
@@ -58,10 +61,10 @@ Die Reihenfolge hängt davon ab, wann PoB-PoE2 sein 1.0-Release veröffentlicht.
 
 ### Fall B: PoB-Release für 1.0 ist da
 
-1. Beim nächsten stündlichen Lauf des Watchers baut er PoB und rechnet die
+1. Beim nächsten Lauf des Watchers (von Hand gestartet, sonst nach Zeitplan) baut er PoB und rechnet die
    Golden Builds (bis zu 40 Minuten), dann legt er `pob-bump/<tag>` und den PR
    an und kommentiert das Issue mit der Vergleichstabelle. Rechnen mit bis zu
-   zwei Stunden ab dem PoB-Release.
+   zwei Stunden ab dem PoB-Release, wenn der Watcher rechtzeitig läuft (Start von Hand, s. o.).
 2. Im PR prüfen:
    - Tabelle der Golden Builds gegen die Release Notes von PoB. Jede Änderung
      muss sich erklären lassen; Unerklärliches upstream melden.
@@ -172,6 +175,7 @@ Nicht nachspielbar (und woran man es sieht):
 
 ## Bekannte Grenzen
 
+- GitHub führt geplante Workflows nicht pünktlich aus. Gemessen (27. bis 30.11.2026): Der Patch-Watcher (Zeitplan `17 * * * *`) lief 10-mal in rund 3,5 Tagen. Das Banner in der App („Game patch X is out“) hängt an der Meldung dieses Watchers und kommt deshalb am Release-Tag verspätet, solange niemand ihn von Hand startet.
 - Ohne PoB-Release für 1.0 bleibt die App auf dem alten Patch. Sie sagt das mit
   dem Banner, rechnet aber weiter mit den alten Daten und erzeugt Guides für
   den alten Patch.
