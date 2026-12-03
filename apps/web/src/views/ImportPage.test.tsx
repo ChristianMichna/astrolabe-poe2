@@ -45,6 +45,8 @@ const json = (body: unknown, status = 200) =>
 beforeEach(() => {
   const bridge = {
     getStatus: () => Promise.resolve({ server: { state: "ready" } }),
+    poeAccountStatus: () =>
+      Promise.resolve({ enabled: false, encryptionAvailable: true, configured: false }),
     onStatus: () => () => undefined,
   } as unknown as DesktopBridge;
   Object.defineProperty(window, "astrolabe", { value: bridge, configurable: true });

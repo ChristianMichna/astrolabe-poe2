@@ -6,6 +6,7 @@ import { useDesktopStatus } from "../desktop/useDesktopStatus";
 import { reviewResult } from "../guide/import-review";
 import { resultStatState, shownResultStats } from "../guide/result-stats";
 import { PageHeader } from "../shell/PageHeader";
+import { ImportAccount } from "./ImportAccount";
 import { ImportUpgrades } from "./ImportUpgrades";
 
 type Imported =
@@ -33,7 +34,10 @@ export function ImportPage() {
           shortcut to import a build.
         </Callout>
       ) : (
-        <ImportForm />
+        <>
+          <ImportForm />
+          <ImportAccount />
+        </>
       )}
     </div>
   );

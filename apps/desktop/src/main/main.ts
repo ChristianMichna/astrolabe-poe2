@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   net,
+  safeStorage,
   Notification,
   protocol,
   session,
@@ -28,6 +29,7 @@ import { createAppProtocolHandler } from "./app-protocol.js";
 import { loadDesktopConfig, type DesktopConfig } from "./config.js";
 import { buildDiagnostics, openLogFile, readTail, teeStream, type LogFile } from "./diagnostics.js";
 import { createHandlers } from "./ipc-handlers.js";
+import { PoeAccount } from "./poe-account.js";
 import { buildMenuTemplate } from "./menu.js";
 import { focusWindow, showWindow } from "./window-guard.js";
 import { startDataSync, type DataSyncController } from "./data-sync.js";
@@ -213,6 +215,28 @@ async function boot(): Promise<void> {
     updates: () => updates,
     dataSync: () => dataSync,
     patchCheck: () => patchCheck,
+    ...(config.poeAccount.enabled
+      ? {
+          poeAccount: new PoeAccount({
+            settings: config.poeAccount,
+            storePath: join(app.getPath("userData"), "poe-account.json"),
+            cipher: {
+              // On Linux the "basic_text" backend keeps the secret readable: not encryption.
+              isAvailable: () =>
+                safeStorage.isEncryptionAvailable() &&
+                !(
+                  process.platform === "linux" &&
+                  safeStorage.getSelectedStorageBackend() === "basic_text"
+                ),
+              encrypt: (plain) => safeStorage.encryptString(plain),
+              decrypt: (data) => safeStorage.decryptString(data),
+            },
+            // Node's own fetch, not net.fetch: a hand-set Cookie header is plain there and no
+            // browser cookie jar is involved; the request goes to one host and never redirects.
+            fetch: (input, init) => fetch(input, init),
+          }),
+        }
+      : {}),
     relaunch: () => {
       app.relaunch();
       app.quit();
@@ -508,6 +532,26 @@ function registerIpc(handlers: ReturnType<typeof createHandlers>, status: Status
   ipcMain.handle(
     IPC.notify,
     guard((kind: unknown) => handlers.notify(kind)),
+  );
+  ipcMain.handle(
+    IPC.poeAccountStatus,
+    guard(() => handlers.poeAccountStatus()),
+  );
+  ipcMain.handle(
+    IPC.poeAccountSave,
+    guard((entry: unknown) => handlers.poeAccountSave(entry)),
+  );
+  ipcMain.handle(
+    IPC.poeAccountClear,
+    guard(() => handlers.poeAccountClear()),
+  );
+  ipcMain.handle(
+    IPC.poeAccountCharacters,
+    guard(() => handlers.poeAccountCharacters()),
+  );
+  ipcMain.handle(
+    IPC.poeAccountGear,
+    guard((character: unknown) => handlers.poeAccountGear(character)),
   );
 }
 

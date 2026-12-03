@@ -20,6 +20,16 @@ const config: DesktopConfig = {
   diagnostics: { logFileName: "astrolabe.log", maxLogKilobytes: 1, reportLogKilobytes: 1 },
   notifications: { enabled: true },
   economy: { enabled: true },
+  poeAccount: {
+    enabled: true,
+    baseUrl: "https://example.test",
+    realm: "fixture",
+    userAgent: "Fixture",
+    minRequestIntervalMs: 0,
+    requestTimeoutMs: 1000,
+    maxCharacters: 10,
+    maxItems: 10,
+  },
   citations: { allowedHosts: ["example.test"] },
   update: { enabled: true, firstCheckDelaySeconds: 1, checkIntervalHours: 1 },
   dataSync: {
