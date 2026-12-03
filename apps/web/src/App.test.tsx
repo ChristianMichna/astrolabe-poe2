@@ -128,6 +128,60 @@ describe("catalog-only mode", () => {
   });
 });
 
+describe("app update control", () => {
+  function installBridge(update: AppStatus["update"], actions: Record<string, unknown> = {}) {
+    const status: AppStatus = {
+      appVersion: "0.1.5",
+      server: { state: "ready", port: 1, calcEngine: "pob", dataReleaseId: "poe2-9.8.8+r1" },
+      update,
+      data: { state: "idle" },
+      patch: { state: "unknown" },
+    };
+    window.astrolabe = {
+      getStatus: () => Promise.resolve(status),
+      onStatus: () => () => undefined,
+      ...actions,
+    } as never;
+  }
+  afterEach(() => {
+    delete window.astrolabe;
+  });
+
+  it("shows the running version and checks on click", async () => {
+    const checkForUpdates = vi.fn(() => Promise.resolve({ ok: true, message: "Checking." }));
+    installBridge({ state: "idle", checkedAt: "2026-12-03T10:00:00Z" }, { checkForUpdates });
+    window.location.hash = "#/";
+    render(<App />);
+    expect(await screen.findByText(/v0\.1\.5 · up to date/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(checkForUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the version that is downloading", async () => {
+    installBridge({ state: "downloading", version: "0.1.9", percent: 42 });
+    window.location.hash = "#/";
+    render(<App />);
+    expect(await screen.findByText(/Downloading 0\.1\.9 \(42%\)/)).toBeTruthy();
+  });
+
+  it("offers the restart once the update is downloaded", async () => {
+    const installUpdate = vi.fn(() => Promise.resolve({ ok: true, message: "Restarting." }));
+    installBridge({ state: "ready", version: "0.1.9" }, { installUpdate });
+    window.location.hash = "#/";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Update to 0.1.9: restart now" }));
+    expect(installUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a failed check with a retry", async () => {
+    installBridge({ state: "failed", message: "offline" });
+    window.location.hash = "#/";
+    render(<App />);
+    expect(await screen.findByText(/Update check failed/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+});
+
 describe("game patch banner", () => {
   function installBridge(patch: AppStatus["patch"], actions: Record<string, unknown> = {}) {
     const status: AppStatus = {

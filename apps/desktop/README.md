@@ -101,9 +101,10 @@ automatisch: bei PRs als Artefakt zum Ausprobieren, per „Run workflow" mit
 
 ## Auto-Update
 
-`electron-updater` prüft GitHub Releases (15 s nach dem Start, dann alle 6 h,
+`electron-updater` prüft GitHub Releases (15 s nach dem Start, dann stündlich,
 einstellbar), lädt im Hintergrund und installiert nur per Knopf
-„Update … restart" in der Kopfzeile. Fehler erscheinen als Status, nie still.
+„Update to … restart now" in der Kopfzeile. Die Kopfzeile zeigt immer die laufende Version
+(„up to date", Download-Fortschritt, Fehler mit Retry) und den Knopf „Check for updates". Fehler erscheinen als Status, nie still.
 Für ein Release: Version in `apps/desktop/package.json` erhöhen, dann den
 Workflow mit `publish` starten.
 
@@ -173,10 +174,11 @@ mit. Die App fragt nie den Spielserver.
 
 ## Updates, Release und Selbsttest (F-09)
 
-- **Auto-Update:** Jeder Push auf `main`, der die App berührt, baut in `desktop.yml` den
+- **Auto-Update:** Jeder Push auf `main` (außer reinen Doku-/Agent-/Eval-/Fremd-Workflow-Änderungen,
+  `paths-ignore` in `desktop.yml`; also auch Änderungen in `packages/**`) baut in `desktop.yml` den
   Installer, prüft ihn (siehe unten) und veröffentlicht ihn als GitHub-Release `v<major>.<minor>.<Lauf-Nr.>`
   (kein Pre-Release; Daten-Releases sind Pre-Releases und stören nicht). Die installierte App
-  fragt über `electron-updater` das neueste Release ab (15 s nach dem Start, danach alle 6 Stunden),
+  fragt über `electron-updater` das neueste Release ab (15 s nach dem Start, danach stündlich),
   lädt es im Hintergrund und bietet „Restart to update“ an. Das Repository ist öffentlich, es
   braucht keinen Token. Neue Spieldaten kommen getrennt über Daten-Releases (`data-sync.ts`).
 - **Selbsttest (`e2e/run.ts`, Job „Windows end-to-end“):** installiert den echten Installer still

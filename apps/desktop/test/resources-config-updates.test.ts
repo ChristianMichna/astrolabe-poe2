@@ -195,6 +195,25 @@ describe("updates", () => {
     controller.stop();
   });
 
+  it("names the incoming version and marks an up-to-date check with its time", () => {
+    const { updater, emit } = fakeUpdater();
+    const states: Parameters<Parameters<typeof startUpdates>[0]["setState"]>[0][] = [];
+    const controller = startUpdates({
+      updater,
+      setState: (s) => states.push(s),
+      firstCheckDelayMs: 1e9,
+      intervalMs: 1e9,
+    });
+    emit("update-available", { version: "0.1.9" });
+    emit("download-progress", { percent: 10 });
+    expect(states.at(-1)).toEqual({ state: "downloading", version: "0.1.9", percent: 10 });
+    emit("update-not-available");
+    const last = states.at(-1);
+    expect(last).toMatchObject({ state: "idle" });
+    expect(Number.isNaN(Date.parse((last as { checkedAt?: string }).checkedAt ?? ""))).toBe(false);
+    controller.stop();
+  });
+
   it("shows a failed check instead of hiding it", async () => {
     const { updater } = fakeUpdater();
     updater.checkForUpdates.mockRejectedValueOnce(new Error("offline"));

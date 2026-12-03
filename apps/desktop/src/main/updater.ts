@@ -37,14 +37,21 @@ export interface UpdateOptions {
 export function startUpdates(opts: UpdateOptions): UpdateController {
   const { updater, setState } = opts;
   let downloaded = false;
+  // The version being downloaded, so the progress state can name it.
+  let incoming = "";
   updater.autoDownload = true;
   // Without a code signature nothing is installed unasked: only the explicit restart button installs.
   updater.autoInstallOnAppQuit = false;
   updater.on("checking-for-update", () => setState({ state: "checking" }));
-  updater.on("update-not-available", () => setState({ state: "idle" }));
-  updater.on("update-available", () => setState({ state: "downloading", percent: 0 }));
+  updater.on("update-not-available", () =>
+    setState({ state: "idle", checkedAt: new Date().toISOString() }),
+  );
+  updater.on("update-available", (info) => {
+    incoming = info.version;
+    setState({ state: "downloading", version: incoming, percent: 0 });
+  });
   updater.on("download-progress", (p) =>
-    setState({ state: "downloading", percent: Math.round(p.percent) }),
+    setState({ state: "downloading", version: incoming, percent: Math.round(p.percent) }),
   );
   updater.on("update-downloaded", (info) => {
     downloaded = true;

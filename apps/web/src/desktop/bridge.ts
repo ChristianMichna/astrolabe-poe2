@@ -18,9 +18,9 @@ export type ServerState =
 
 export type UpdateState =
   | { readonly state: "disabled"; readonly reason: string }
-  | { readonly state: "idle" }
+  | { readonly state: "idle"; readonly checkedAt?: string }
   | { readonly state: "checking" }
-  | { readonly state: "downloading"; readonly percent: number }
+  | { readonly state: "downloading"; readonly version: string; readonly percent: number }
   | { readonly state: "ready"; readonly version: string }
   | { readonly state: "failed"; readonly message: string };
 

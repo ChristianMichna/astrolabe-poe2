@@ -1,7 +1,7 @@
 # Windows installer of the desktop app (apps/desktop, ADR-0004).
 # - Pull requests that touch the app: build the unsigned installer, install it on a clean
 #   Windows runner and check it end to end (apps/desktop/e2e), attach it as an artifact.
-# - Push to main (same paths) or "Run workflow" with publish=true: the checked installer is
+# - Every push to main (except documentation and other workflows) or "Run workflow" with publish=true: the checked installer is
 #   published as a GitHub release (Astrolabe-Setup-<version>.exe + latest.yml). Installed apps
 #   update themselves from the latest release (electron-updater), so nobody installs by hand again.
 # The installer bundles the newest published data release (data-release.yml).
@@ -10,6 +10,10 @@ name: Desktop installer
 on:
   pull_request:
     paths:
+      # code the installer bundles (apps, shared packages, dependencies)
+      - "packages/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
       - "apps/desktop/**"
       - "apps/web/**"
       - "apps/server/**"
@@ -34,29 +38,23 @@ on:
       - ".github/workflows/desktop.yml"
   push:
     branches: [main]
-    paths:
-      - "apps/desktop/**"
-      - "apps/web/**"
-      - "apps/server/**"
-      - "apps/calc/**"
-      - "config/calc/**"
-      - "config/calc-profiles/**"
-      - "config/optimizer/**"
-      - "apps/mcp-bridge/**"
-      - "config/desktop/**"
-      - "config/forge/**"
-      # further config folders the installer ships (electron-builder.yml extraResources)
-      - "config/agents/**"
-      - "config/crafting/**"
-      - "config/economy/**"
-      - "config/review/**"
-      - "config/synergy/**"
-      - "config/alternatives/**"
-      # the example guides the installer ships as example-guides/ (electron-builder.yml)
-      - "examples/guides/**"
-      # the PoB pin: a bump must ship a new installer with the new PoB (docs/day0-runbook.md)
-      - "tools/setup_pob.sh"
-      - ".github/workflows/desktop.yml"
+    # Every merge to main becomes a release, so the newest build is always the newest main. Only
+    # changes that cannot reach the installer (documentation, agent setup, evals, other workflows)
+    # are left out.
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - ".claude/**"
+      - "evals/**"
+      - ".github/workflows/calc.yml"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/data-release.yml"
+      - ".github/workflows/data-snapshot.yml"
+      - ".github/workflows/golden-builds.yml"
+      - ".github/workflows/patch-watch.yml"
+      - ".github/workflows/price-book.yml"
+      - ".github/workflows/real-builds.yml"
+      - ".github/workflows/windows-pob.yml"
   schedule:
     # Nightly: the whole recorded run S0 to S11 with the real tree search (takes hours).
     - cron: "17 2 * * *"
