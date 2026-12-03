@@ -67,6 +67,23 @@ describe("ImportAccount", () => {
     expect(await screen.findByText(/looks like Name#1234/)).toBeTruthy();
   });
 
+  it("lets a damaged stored account be deleted", async () => {
+    const clear = vi.fn(() => Promise.resolve({ ...base, configured: false }));
+    bridgeWith({
+      poeAccountStatus: () =>
+        Promise.resolve({
+          ...base,
+          configured: false,
+          storeProblem: "The stored account is damaged.",
+        }),
+      poeAccountClear: clear,
+    });
+    render(<ImportAccount />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete stored account" }));
+    expect(clear).toHaveBeenCalled();
+    expect(await screen.findByLabelText("Account name")).toBeTruthy();
+  });
+
   it("offers no setup where the system cannot encrypt", async () => {
     bridgeWith({
       poeAccountStatus: () =>
@@ -95,7 +112,7 @@ describe("ImportAccount", () => {
               implicit: [],
               explicit: ["+5 to Life"],
             },
-            { slot: "Flask", baseType: "not a worn slot", implicit: [], explicit: [] },
+            { slot: "Flask", baseType: "Fixture Flask", implicit: [], explicit: [] },
           ],
         }),
     });
@@ -104,6 +121,6 @@ describe("ImportAccount", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Hero" }));
     expect(await screen.findByText(/Fixture Crown, Fixture Helm/)).toBeTruthy();
     expect(screen.getByText("+5 to Life")).toBeTruthy();
-    expect(screen.queryByText(/not a worn slot/)).toBeNull();
+    expect(screen.getByText(/Fixture Flask/)).toBeTruthy();
   });
 });

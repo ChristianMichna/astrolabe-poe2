@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -85,6 +86,15 @@ const RawItem = z
   })
   .loose();
 
+const READ_MOD_KEYS: ReadonlySet<string> = new Set([
+  "implicitMods",
+  "explicitMods",
+  "enchantMods",
+  "runeMods",
+  "craftedMods",
+  "fracturedMods",
+  "desecratedMods",
+]);
 const RARITY = ["normal", "magic", "rare", "unique"] as const;
 
 /** "[Fire|Fire Damage]" and "[Fire]" in a mod line read as their shown word. */
@@ -100,6 +110,7 @@ export class PoeAccountError extends Error {
 export class PoeAccount {
   private blockedUntil = 0;
   private lastRequestAt = 0;
+  private pending = 0;
   /** Requests go one after the other, so the spacing holds however often the page asks. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -121,15 +132,23 @@ export class PoeAccount {
 
   async status(): Promise<PoeAccountStatus> {
     const encryptionAvailable = this.deps.cipher.isAvailable();
-    const stored = await this.readStored();
+    let stored: z.infer<typeof StoredAccount> | undefined;
+    let storeProblem: string | undefined;
+    try {
+      stored = await this.readStored();
+    } catch (error) {
+      // A damaged store must stay visible and deletable, not lock the page out.
+      if (!(error instanceof PoeAccountError)) throw error;
+      storeProblem = error.message;
+    }
+    const blockedUntil = await this.loadBlockedUntil();
     return {
       enabled: this.deps.settings.enabled,
       encryptionAvailable,
       configured: stored !== undefined,
       ...(stored === undefined ? {} : { accountName: stored.accountName }),
-      ...(this.blockedUntil > this.now()
-        ? { blockedUntil: new Date(this.blockedUntil).toISOString() }
-        : {}),
+      ...(storeProblem === undefined ? {} : { storeProblem }),
+      ...(blockedUntil > this.now() ? { blockedUntil: new Date(blockedUntil).toISOString() } : {}),
     };
   }
 
@@ -147,15 +166,26 @@ export class PoeAccount {
     }
     const encrypted = this.deps.cipher.encrypt(parsed.data.sessionId).toString("base64");
     const body = JSON.stringify({ accountName: parsed.data.accountName, cookie: encrypted });
-    await mkdir(dirname(this.deps.storePath), { recursive: true });
-    const tmp = `${this.deps.storePath}.tmp`;
-    await writeFile(tmp, body, { encoding: "utf8", mode: 0o600 });
-    await rename(tmp, this.deps.storePath);
+    const tmp = `${this.deps.storePath}.${randomBytes(4).toString("hex")}.tmp`;
+    try {
+      await mkdir(dirname(this.deps.storePath), { recursive: true });
+      await writeFile(tmp, body, { encoding: "utf8", mode: 0o600 });
+      await rename(tmp, this.deps.storePath);
+    } catch (error) {
+      await rm(tmp, { force: true }).catch(() => undefined);
+      throw new PoeAccountError("The cookie could not be stored on this computer.", {
+        cause: error,
+      });
+    }
   }
 
   /** Deletes the stored cookie and account name. */
   async clear(): Promise<void> {
-    await rm(this.deps.storePath, { force: true });
+    try {
+      await rm(this.deps.storePath, { force: true });
+    } catch (error) {
+      throw new PoeAccountError("The stored account could not be deleted.", { cause: error });
+    }
   }
 
   async listCharacters(): Promise<PoeCharacter[]> {
@@ -163,7 +193,12 @@ export class PoeAccount {
     const body = await this.get(url);
     const parsed = z.array(RawCharacter).safeParse(body);
     if (!parsed.success) throw this.shapeError("character list", body);
-    return parsed.data.slice(0, this.deps.settings.maxCharacters).map((c) => ({
+    if (parsed.data.length > this.deps.settings.maxCharacters) {
+      throw new PoeAccountError(
+        `The account has more than ${String(this.deps.settings.maxCharacters)} characters; Astrolabe does not show a partial list.`,
+      );
+    }
+    return parsed.data.map((c) => ({
       name: c.name,
       ...(c.league === undefined ? {} : { league: c.league }),
       ...(c.class === undefined ? {} : { className: c.class }),
@@ -172,7 +207,9 @@ export class PoeAccount {
   }
 
   async gear(characterArg: unknown): Promise<PoeGear> {
-    const character = CharacterNameArg.parse(characterArg);
+    const named = CharacterNameArg.safeParse(characterArg);
+    if (!named.success) throw new PoeAccountError("The character name is not valid.");
+    const character = named.data;
     const { accountName } = await this.need();
     const body = await this.get(this.url("get-items", { accountName, character }));
     const parsed = z
@@ -180,7 +217,16 @@ export class PoeAccount {
       .loose()
       .safeParse(body);
     if (!parsed.success) throw this.shapeError("gear", body);
-    const items = parsed.data.items.slice(0, this.deps.settings.maxItems).map(toGearItem);
+    if (parsed.data.items.length > this.deps.settings.maxItems) {
+      throw new PoeAccountError(
+        `${character} has more than ${String(this.deps.settings.maxItems)} items; Astrolabe does not show a partial list.`,
+      );
+    }
+    // An item without any base name is a shape this version does not know, not a blank to fill.
+    if (parsed.data.items.some((i) => i.baseType === undefined && i.typeLine === undefined)) {
+      throw this.shapeError("gear (an item has no base type)", body);
+    }
+    const items = parsed.data.items.map(toGearItem);
     return { character, items };
   }
 
@@ -194,11 +240,29 @@ export class PoeAccount {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
       throw new PoeAccountError("The stored account could not be read.", { cause: error });
     }
-    const parsed = StoredAccount.safeParse(JSON.parse(raw));
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      throw new PoeAccountError("The stored account is damaged. Delete it and enter it again.");
+    }
+    const parsed = StoredAccount.safeParse(json);
     if (!parsed.success) {
       throw new PoeAccountError("The stored account is damaged. Delete it and enter it again.");
     }
     return parsed.data;
+  }
+
+  /** The pause GGG asked for survives a restart: it is kept next to the store. */
+  private async loadBlockedUntil(): Promise<number> {
+    if (this.blockedUntil > this.now()) return this.blockedUntil;
+    try {
+      const value = Number((await readFile(`${this.deps.storePath}.pause`, "utf8")).trim());
+      if (Number.isFinite(value)) this.blockedUntil = value;
+    } catch {
+      // No pause file: nothing was asked for.
+    }
+    return this.blockedUntil;
   }
 
   private async need(): Promise<{ accountName: string; sessionId: string }> {
@@ -242,9 +306,18 @@ export class PoeAccount {
 
   /** One GET with the cookie; one at a time, spaced, never retried, never redirected. */
   private get(url: URL): Promise<unknown> {
+    if (this.pending >= MAX_PENDING) {
+      return Promise.reject(new PoeAccountError("Too many requests at once. Wait a moment."));
+    }
+    this.pending++;
     const run = this.queue.then(() => this.request(url));
-    this.queue = run.catch(() => undefined);
-    return run;
+    this.queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run.finally(() => {
+      this.pending--;
+    });
   }
 
   private async request(url: URL): Promise<unknown> {
@@ -254,7 +327,7 @@ export class PoeAccount {
       throw new PoeAccountError("Refused: the request does not go to the configured site.");
     }
     const { sessionId } = await this.need();
-    const wait = this.blockedUntil - this.now();
+    const wait = (await this.loadBlockedUntil()) - this.now();
     if (wait > 0) {
       throw new PoeAccountError(
         `pathofexile.com asked for a pause. Try again in ${String(Math.ceil(wait / 1000))} seconds.`,
@@ -275,14 +348,18 @@ export class PoeAccount {
         redirect: "error",
         signal: AbortSignal.timeout(settings.requestTimeoutMs),
       });
-    } catch {
-      // The cause is left out on purpose: a network error's text could carry the request.
-      throw new PoeAccountError("Could not reach pathofexile.com.");
+    } catch (error) {
+      // The cause is left out on purpose (its text could carry the request); only a fixed
+      // wording per kind of failure is given.
+      throw new PoeAccountError(networkFailure(error));
     }
     if (response.status === 429) {
-      const seconds = Number(response.headers.get("retry-after"));
-      const pause = Number.isFinite(seconds) && seconds > 0 ? seconds : 60;
+      const pause = retryAfterSeconds(response.headers.get("retry-after"), this.now());
       this.blockedUntil = this.now() + pause * 1000;
+      // Best effort: without the file the pause still holds until the app is closed.
+      await writeFile(`${this.deps.storePath}.pause`, String(this.blockedUntil), "utf8").catch(
+        () => undefined,
+      );
       throw new PoeAccountError(
         `pathofexile.com is limiting requests. Astrolabe waits ${String(Math.ceil(pause))} seconds before asking again.`,
       );
@@ -300,16 +377,54 @@ export class PoeAccount {
     }
     try {
       return (await response.json()) as unknown;
-    } catch {
-      throw new PoeAccountError("pathofexile.com sent an answer that is not JSON.");
+    } catch (error) {
+      const kind = networkFailure(error);
+      throw new PoeAccountError(
+        kind === GENERIC_FAILURE ? "pathofexile.com sent an answer that is not JSON." : kind,
+      );
     }
   }
 }
 
+const MAX_PENDING = 3;
+const GENERIC_FAILURE = "Could not reach pathofexile.com.";
+
+/** A fixed, cookie-free wording for a failed request; the error itself is never repeated. */
+function networkFailure(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  const message = error instanceof Error ? error.message : "";
+  const code = (error as { cause?: { code?: unknown } } | undefined)?.cause?.code;
+  if (name === "TimeoutError" || name === "AbortError") {
+    return "pathofexile.com did not answer in time.";
+  }
+  if (/redirect/i.test(message)) {
+    return "pathofexile.com redirected the request, which usually means the session cookie was not accepted (it may have expired).";
+  }
+  if (code === "ENOTFOUND" || code === "ECONNREFUSED" || code === "ENETUNREACH") {
+    return "There is no connection to pathofexile.com. Check the internet connection.";
+  }
+  return GENERIC_FAILURE;
+}
+
+/** Retry-After as seconds or as an HTTP date; 60 seconds where it is missing or unreadable. */
+export function retryAfterSeconds(header: string | null, nowMs: number): number {
+  const MAX_PAUSE_SECONDS = 3600;
+  let seconds = 60;
+  if (header !== null) {
+    const asNumber = Number(header);
+    const at = Date.parse(header);
+    if (Number.isFinite(asNumber) && asNumber > 0) seconds = asNumber;
+    else if (Number.isFinite(at) && at > nowMs) seconds = Math.ceil((at - nowMs) / 1000);
+  }
+  return Math.min(Math.ceil(seconds), MAX_PAUSE_SECONDS);
+}
+
 function toGearItem(raw: z.infer<typeof RawItem>): PoeGearItem {
   const name = raw.name === undefined || raw.name === "" ? undefined : plainModLine(raw.name);
-  const baseType = plainModLine(raw.baseType ?? raw.typeLine ?? "Unknown base");
+  const baseType = plainModLine(raw.baseType ?? raw.typeLine ?? "");
   const lines = (list: string[] | undefined) => (list ?? []).map(plainModLine);
+  // Mod lists this version does not read are named, so the gear never looks complete when it is not.
+  const unreadKeys = Object.keys(raw).filter((k) => /Mods$/.test(k) && !READ_MOD_KEYS.has(k));
   return {
     slot: raw.inventoryId,
     ...(name === undefined ? {} : { name }),
@@ -318,6 +433,7 @@ function toGearItem(raw: z.infer<typeof RawItem>): PoeGearItem {
       ? { rarity: RARITY[raw.frameType] }
       : {}),
     ...(raw.ilvl === undefined ? {} : { itemLevel: raw.ilvl }),
+    ...(unreadKeys.length === 0 ? {} : { unreadKeys }),
     implicit: [...lines(raw.implicitMods), ...lines(raw.enchantMods), ...lines(raw.runeMods)],
     explicit: [
       ...lines(raw.explicitMods),

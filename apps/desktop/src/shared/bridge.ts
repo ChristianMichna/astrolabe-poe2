@@ -100,6 +100,8 @@ export interface PoeAccountStatus {
   readonly accountName?: string;
   /** Set while pathofexile.com asked for a pause. */
   readonly blockedUntil?: string;
+  /** Set when the stored account cannot be read; it can then only be deleted. */
+  readonly storeProblem?: string;
 }
 
 export interface PoeCharacter {
@@ -118,6 +120,8 @@ export interface PoeGearItem {
   readonly itemLevel?: number;
   readonly implicit: readonly string[];
   readonly explicit: readonly string[];
+  /** Mod lists of the item this version does not read (the gear is then incomplete). */
+  readonly unreadKeys?: readonly string[];
 }
 
 export interface PoeGear {

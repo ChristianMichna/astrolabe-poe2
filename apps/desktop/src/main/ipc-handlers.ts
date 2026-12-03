@@ -224,7 +224,11 @@ export function createHandlers(deps: HandlerDeps) {
     },
 
     poeAccountStatus(): Promise<PoeAccountStatus> {
-      return poeAccount().status();
+      // Switched off in the config: the page then shows nothing (no error).
+      if (deps.poeAccount === undefined) {
+        return Promise.resolve({ enabled: false, encryptionAvailable: false, configured: false });
+      }
+      return deps.poeAccount.status();
     },
     async poeAccountSave(entry: unknown): Promise<PoeAccountStatus> {
       await poeAccount().save(entry);

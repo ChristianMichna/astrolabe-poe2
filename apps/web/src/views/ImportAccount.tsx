@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Callout } from "@astrolabe/ui";
 import {
   getDesktopBridge,
@@ -76,15 +76,44 @@ function AccountPanel({ bridge }: { bridge: DesktopBridge }) {
   }
   const status = account.value;
   if (!status.enabled) return null;
+  const setAccount2 = setAccountReady(setAccount);
   return (
     <section className="import-result" aria-label="Your Path of Exile account">
       <h2 className="catalog__label">Your current gear</h2>
+      {status.storeProblem === undefined ? null : (
+        <DamagedStore bridge={bridge} problem={status.storeProblem} onChange={setAccount2} />
+      )}
       {status.configured ? (
-        <Characters bridge={bridge} status={status} onChange={setAccountReady(setAccount)} />
+        <Characters bridge={bridge} status={status} onChange={setAccount2} />
       ) : (
-        <SetupForm bridge={bridge} status={status} onChange={setAccountReady(setAccount)} />
+        <SetupForm bridge={bridge} status={status} onChange={setAccount2} />
       )}
     </section>
+  );
+}
+
+function DamagedStore({
+  bridge,
+  problem,
+  onChange,
+}: {
+  bridge: DesktopBridge;
+  problem: string;
+  onChange: (status: PoeAccountStatus) => void;
+}) {
+  const [error, setError] = useState<string | undefined>();
+  return (
+    <Callout live tone="danger" title="The stored account cannot be used">
+      {problem}{" "}
+      <Button
+        onClick={() =>
+          bridge.poeAccountClear().then(onChange, (e: unknown) => setError(reasonOf(e)))
+        }
+      >
+        Delete stored account
+      </Button>
+      {error === undefined ? null : <p>{error}</p>}
+    </Callout>
   );
 }
 
@@ -117,6 +146,8 @@ function SetupForm({
         onChange(next);
       },
       (e: unknown) => {
+        // The cookie does not stay in the page after a failed try either.
+        setSessionId("");
         setSaving(false);
         setError(reasonOf(e));
       },
@@ -190,20 +221,28 @@ function Characters({
   const [characters, setCharacters] = useState<Load<PoeCharacter[]>>({ status: "idle" });
   const [gear, setGear] = useState<Load<PoeGear>>({ status: "idle" });
   const [removeError, setRemoveError] = useState<string | undefined>();
+  // Only the newest request of each kind may set its answer.
+  const latest = useRef({ characters: 0, gear: 0 });
 
   const loadCharacters = () => {
+    const mine = ++latest.current.characters;
+    latest.current.gear++;
     setCharacters({ status: "loading" });
     setGear({ status: "idle" });
     bridge.poeAccountCharacters().then(
-      (value) => setCharacters({ status: "ready", value }),
-      (e: unknown) => setCharacters({ status: "error", message: reasonOf(e) }),
+      (value) => mine === latest.current.characters && setCharacters({ status: "ready", value }),
+      (e: unknown) =>
+        mine === latest.current.characters &&
+        setCharacters({ status: "error", message: reasonOf(e) }),
     );
   };
   const loadGear = (name: string) => {
+    const mine = ++latest.current.gear;
     setGear({ status: "loading" });
     bridge.poeAccountGear(name).then(
-      (value) => setGear({ status: "ready", value }),
-      (e: unknown) => setGear({ status: "error", message: reasonOf(e) }),
+      (value) => mine === latest.current.gear && setGear({ status: "ready", value }),
+      (e: unknown) =>
+        mine === latest.current.gear && setGear({ status: "error", message: reasonOf(e) }),
     );
   };
   const remove = () => {
@@ -263,28 +302,28 @@ function Characters({
 }
 
 function GearList({ gear }: { gear: PoeGear }) {
-  const slotted = gear.items.filter((i) => i.slot in SLOT_NAMES);
-  if (slotted.length === 0) {
-    return (
-      <p className="catalog__note">{gear.character} wears no gear that pathofexile.com lists.</p>
-    );
+  if (gear.items.length === 0) {
+    return <p className="catalog__note">pathofexile.com lists no items for {gear.character}.</p>;
   }
   return (
     <div aria-label={`Gear of ${gear.character}`}>
       <p className="catalog__note">
-        Worn by {gear.character}, as pathofexile.com lists it. It is not used for the upgrade review
-        yet.
+        Items of {gear.character} as pathofexile.com lists them (slots without a known name show
+        their id). It is not used for the upgrade review yet.
       </p>
       <ul className="import-result__list">
-        {slotted.map((item) => (
-          <li key={item.slot}>
-            <strong>{SLOT_NAMES[item.slot]}: </strong>
+        {gear.items.map((item, i) => (
+          <li key={`${item.slot}:${i}`}>
+            <strong>{SLOT_NAMES[item.slot] ?? item.slot}: </strong>
             {item.name === undefined ? item.baseType : `${item.name}, ${item.baseType}`}
             {item.rarity === undefined ? "" : ` (${item.rarity})`}
+            {item.unreadKeys === undefined ? null : (
+              <em> · not read: {item.unreadKeys.join(", ")}</em>
+            )}
             {[...item.implicit, ...item.explicit].length === 0 ? null : (
               <ul>
-                {[...item.implicit, ...item.explicit].map((line, i) => (
-                  <li key={`${i}:${line}`}>{line}</li>
+                {[...item.implicit, ...item.explicit].map((line, j) => (
+                  <li key={`${j}:${line}`}>{line}</li>
                 ))}
               </ul>
             )}

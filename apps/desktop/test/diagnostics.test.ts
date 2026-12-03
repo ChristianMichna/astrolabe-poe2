@@ -86,6 +86,16 @@ describe("diagnostics text", () => {
     }
   });
 
+  it("removes the game account's session cookie in a header, an assignment or a JSON field", () => {
+    const text = redact(
+      'cookie: POESESSID=0123456789abcdef0123456789abcdef; other POESESSID=fedcba9876543210fedcba9876543210 {"POESESSID":"aaaabbbbccccddddaaaabbbbccccdddd"}',
+      "C:\\Users\\Friend",
+    );
+    for (const leaked of ["0123456789abcdef", "fedcba9876543210", "aaaabbbbcccc"]) {
+      expect(text).not.toContain(leaked);
+    }
+  });
+
   it("holds versions, the status and the log end", () => {
     const text = buildDiagnostics({
       now: new Date("2026-11-30T12:00:00Z"),

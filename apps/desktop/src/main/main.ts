@@ -221,7 +221,13 @@ async function boot(): Promise<void> {
             settings: config.poeAccount,
             storePath: join(app.getPath("userData"), "poe-account.json"),
             cipher: {
-              isAvailable: () => safeStorage.isEncryptionAvailable(),
+              // On Linux the "basic_text" backend keeps the secret readable: not encryption.
+              isAvailable: () =>
+                safeStorage.isEncryptionAvailable() &&
+                !(
+                  process.platform === "linux" &&
+                  safeStorage.getSelectedStorageBackend() === "basic_text"
+                ),
               encrypt: (plain) => safeStorage.encryptString(plain),
               decrypt: (data) => safeStorage.decryptString(data),
             },

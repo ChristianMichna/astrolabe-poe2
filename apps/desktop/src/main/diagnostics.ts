@@ -115,6 +115,9 @@ export function redact(text: string, homeDir: string): string {
   let out = text
     .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 <redacted>")
     .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, "<redacted>")
+    // the game account's session cookie (F-29), as header, assignment or JSON field
+    .replace(/(POESESSID["']?\s*[=:]\s*["']?)[^\s;"',}]+/gi, "$1<redacted>")
+    .replace(/(\bcookie["']?\s*[:=]\s*["']?)[^\r\n"',}]+/gi, "$1<redacted>")
     .replace(
       /(["']?(?:access[_-]?)?(?:token|api[_-]?key|x-api-key|password|secret)["']?\s*[:=]\s*["']?)[^\s"',&}]+/gi,
       "$1<redacted>",

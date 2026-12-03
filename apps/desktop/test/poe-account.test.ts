@@ -1,8 +1,13 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PoeAccount, plainModLine, type SecretCipher } from "../src/main/poe-account.js";
+import {
+  PoeAccount,
+  plainModLine,
+  retryAfterSeconds,
+  type SecretCipher,
+} from "../src/main/poe-account.js";
 
 // Fantasy account, cookie and items: behaviour is checked, not real data.
 const COOKIE = "abcdef0123456789abcdef0123456789";
@@ -143,7 +148,6 @@ describe("asking pathofexile.com", () => {
               explicitMods: ["+5 to [Life]"],
             },
             { inventoryId: "Boots", typeLine: "Fixture Boots", frameType: 9 },
-            { inventoryId: "Belt", baseType: "cut by maxItems" },
           ],
         }),
       ),
@@ -214,6 +218,77 @@ describe("asking pathofexile.com", () => {
     const unset = make(() => Promise.resolve(json([])));
     await expect(unset.account.listCharacters()).rejects.toThrow(/No account/);
     expect(unset.fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("failure paths", () => {
+  it("reports a damaged store in the status instead of failing, and deleting clears it", async () => {
+    const { account } = make(() => Promise.resolve(json([])));
+    await writeFile(join(dir, "acct.json"), "{ truncated", "utf8");
+    const status = await account.status();
+    expect(status.configured).toBe(false);
+    expect(status.storeProblem).toMatch(/damaged/);
+    expect(status.storeProblem).not.toContain("truncated");
+    await account.clear();
+    expect((await account.status()).storeProblem).toBeUndefined();
+  });
+
+  it("calls a redirect a probably rejected cookie and a timeout a timeout", async () => {
+    const redirect = make(() => Promise.reject(new TypeError("fetch failed: unexpected redirect")));
+    await redirect.account.save(entry);
+    expect((await failure(redirect.account.listCharacters())).message).toMatch(/not accepted/);
+    const slow = make(() => Promise.reject(new DOMException("t", "TimeoutError")));
+    await slow.account.save(entry);
+    expect((await failure(slow.account.listCharacters())).message).toMatch(/in time/);
+  });
+
+  it("does not show a partial list when there are more characters or items than the limit", async () => {
+    const many = make(() => Promise.resolve(json([{ name: "A" }, { name: "B" }, { name: "C" }])));
+    await many.account.save(entry);
+    expect((await failure(many.account.listCharacters())).message).toMatch(/more than 2/);
+    const items = [1, 2, 3].map((n) => ({ inventoryId: `S${String(n)}`, baseType: "B" }));
+    const gear = make(() => Promise.resolve(json({ items })));
+    await gear.account.save(entry);
+    expect((await failure(gear.account.gear("Hero"))).message).toMatch(/more than 2 items/);
+  });
+
+  it("names mod lists it does not read and refuses an item without a base", async () => {
+    const some = make(() =>
+      Promise.resolve(json({ items: [{ inventoryId: "Helm", baseType: "B", futureMods: ["x"] }] })),
+    );
+    await some.account.save(entry);
+    expect((await some.account.gear("Hero")).items[0]?.unreadKeys).toEqual(["futureMods"]);
+    const none = make(() => Promise.resolve(json({ items: [{ inventoryId: "Helm" }] })));
+    await none.account.save(entry);
+    expect((await failure(none.account.gear("Hero"))).message).toMatch(/does not understand/);
+  });
+
+  it("keeps the 429 pause across a restart", async () => {
+    const clock = 5_000_000;
+    let calls = 0;
+    const first = make(
+      () => {
+        calls++;
+        return Promise.resolve(json({}, 429, { "retry-after": "120" }));
+      },
+      { now: () => clock },
+    );
+    await first.account.save(entry);
+    await failure(first.account.listCharacters());
+    const restarted = make(() => Promise.resolve(json([])), { now: () => clock });
+    await expect(restarted.account.listCharacters()).rejects.toThrow(/asked for a pause/);
+    expect(restarted.fetchMock).not.toHaveBeenCalled();
+    expect(calls).toBe(1);
+  });
+});
+
+describe("retryAfterSeconds", () => {
+  it("reads seconds and dates, caps the pause and falls back to a minute", () => {
+    expect(retryAfterSeconds("30", 0)).toBe(30);
+    expect(retryAfterSeconds("999999", 0)).toBe(3600);
+    expect(retryAfterSeconds(new Date(90_000).toUTCString(), 30_000)).toBe(60);
+    expect(retryAfterSeconds(null, 0)).toBe(60);
+    expect(retryAfterSeconds("soon", 0)).toBe(60);
   });
 });
 
