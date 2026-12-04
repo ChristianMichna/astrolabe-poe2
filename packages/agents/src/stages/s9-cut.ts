@@ -380,8 +380,11 @@ export function cutTask(
 export interface VoiceRules {
   /** At most this many words in all, as a share of the text worked on (1 = not longer). */
   readonly maxGrowth: number;
-  /** A text keeps at least this share of its content words (of four or more). */
+  /** A text keeps at least this share of its content words; below `minContentWords`, all of them. */
   readonly minOverlap: number;
+  readonly minContentWords: number;
+  /** At most this share of a text's content words may be new (not in the text worked on). */
+  readonly maxNewContent: number;
   readonly keepWords: readonly string[];
   /** Words that carry no content (the style config's stop words), lower case. */
   readonly stopWords: readonly string[];
@@ -397,6 +400,22 @@ const words = (text: readonly Record<string, Json>[]): string[] =>
           .match(new RegExp(`${WORD}+`, "gu")) ?? [])
       : [],
   );
+
+/**
+ * A rough English stem, so a reworded form still counts as the same word (swapping, swap; lanterns,
+ * lantern). Language, not game knowledge.
+ */
+function stem(word: string): string {
+  let w = word.replace(/'s$/, "");
+  for (const suffix of ["ingly", "edly", "ing", "ed", "ly", "es", "s"]) {
+    if (w.endsWith(suffix) && w.length - suffix.length >= 3) {
+      w = w.slice(0, -suffix.length);
+      break;
+    }
+  }
+  if (w.endsWith("e") && w.length > 3) w = w.slice(0, -1);
+  return /([b-df-hj-np-tv-z])\1$/.test(w) ? w.slice(0, -1) : w;
+}
 
 const segmentsOf = (text: readonly Record<string, Json>[]): string[] =>
   text
@@ -425,20 +444,33 @@ export function voiceProblems(
     if (JSON.stringify(segmentsOf(source)) !== JSON.stringify(segmentsOf(voiced))) {
       out.push(`${here}: keep every entity, calc and source segment, none added`);
     }
-    const before = words(source);
-    const after = new Set(words(voiced));
-    const stop = new Set([...rules.stopWords, ...rules.keepWords]);
-    const content = [...new Set(before)].filter(
-      (w) => w.length >= rules.minWordLength && !stop.has(w),
-    );
-    const kept = content.filter((w) => after.has(w)).length;
-    if (content.length >= 4 && kept / content.length < rules.minOverlap) {
+    const keep = new Set(rules.keepWords);
+    const isNegation = (w: string) => keep.has(w) || w.endsWith("n't");
+    const stop = new Set(rules.stopWords);
+    const contentOf = (t: readonly Record<string, Json>[]) => [
+      ...new Set(
+        words(t)
+          .filter((w) => w.length >= rules.minWordLength && !stop.has(w) && !isNegation(w))
+          .map(stem),
+      ),
+    ];
+    const before = contentOf(source);
+    const after = contentOf(voiced);
+    const kept = before.filter((w) => after.includes(w)).length;
+    const needed =
+      before.length < rules.minContentWords
+        ? before.length
+        : Math.ceil(before.length * rules.minOverlap);
+    if (kept < needed) {
       out.push(`${here}: reword less; keep the words that carry the statement`);
     }
-    const keep = new Set(rules.keepWords);
-    const negations = (ws: readonly string[]) => ws.filter((w) => keep.has(w)).length;
-    if (negations(words(voiced)) < negations(before)) {
-      out.push(`${here}: keep every negation or limit such as not, never or only`);
+    const added = after.filter((w) => !before.includes(w)).length;
+    if (after.length > 0 && added / after.length > rules.maxNewContent) {
+      out.push(`${here}: say nothing new; reword what is there`);
+    }
+    const negations = (t: readonly Record<string, Json>[]) => words(t).filter(isNegation).length;
+    if (negations(voiced) !== negations(source)) {
+      out.push(`${here}: keep each negation or limit such as not, never or only, and add none`);
     }
     return out;
   }

@@ -496,8 +496,12 @@ export const StageConfig = z
             tasks: z.array(z.string().min(1)).min(1),
             /** At most this many words, as a share of the text worked on (1 = not longer). */
             maxGrowth: z.number().positive(),
-            /** A text keeps at least this share of its content words. */
+            /** A text keeps at least this share of its content words (style stop words aside). */
             minOverlap: z.number().min(0).max(1),
+            /** A text with fewer content words than this keeps all of them. */
+            minContentWords: z.int().positive(),
+            /** At most this share of a reworded text's content words may be new. */
+            maxNewContent: z.number().min(0).max(1),
           })
           .optional(),
         /**
@@ -580,6 +584,10 @@ export const StageConfig = z
       })
       .refine((s9) => s9.voice === undefined || s9.cut !== undefined, {
         message: "s9.voice needs s9.cut: the voice round rewords the cut and keeps its keep words",
+        path: ["voice"],
+      })
+      .refine((s9) => s9.voice === undefined || s9.style !== undefined, {
+        message: "s9.voice needs s9.style: its content-word check uses the style's stop words",
         path: ["voice"],
       })
       .optional(),

@@ -208,14 +208,20 @@ die Form (`voiceProblems`):
 
 - dieselben Felder und Listeneinträge in derselben Reihenfolge, andere Werte unverändert
 - dieselben Entitäts-, Calc- und Quellsegmente (innerhalb eines Textes verschiebbar)
-- je Text mindestens `minOverlap` der Inhaltswörter (ohne Stoppwörter aus `s9.style`)
-- keine Verneinung oder Einschränkung weniger (`s9.cut.keepWords`)
+- je Text mindestens `minOverlap` der Inhaltswörter (ohne Stoppwörter aus `s9.style`, grob auf
+  den Wortstamm gebracht), bei weniger als `minContentWords` alle
+- höchstens `maxNewContent` neue Inhaltswörter je Text, damit kein neuer Rat dazukommt
+- gleich viele Verneinungen und Einschränkungen je Text (`s9.cut.keepWords` und jedes „n't")
 - insgesamt höchstens `maxGrowth` mal so viele Wörter (1 = nicht länger)
 
 Danach gelten alle Prüfungen der Schreibaufgabe erneut. Die Runde wird mit dem Fingerabdruck der
 Kürzung gespeichert, auf der sie arbeitet; `writtenResult` nimmt die Stimm-Fassung, sonst die
 Kürzung, sonst den Teil. `nextRound` fragt je Teil erst die Kürzung, dann die Stimm-Runde, bevor
 der nächste Teil geschrieben wird. Ein Kommentar auf den Teil verwirft beide Runden.
+
+Grenze: Die Prüfung sieht Wörter, nicht ihre Reihenfolge. Eine vertauschte Aussage („A vor B"
+statt „B vor A") fällt ihr nicht auf; das muss der Critic in S10 finden. Der Prompt verbietet,
+Spielbegriffe abzukürzen oder umzubenennen (kein Jargon aus dem Modellgedächtnis).
 
 ## Synergie-Entdeckung (F-26, ADR-0008)
 

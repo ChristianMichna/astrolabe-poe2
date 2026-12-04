@@ -20,6 +20,8 @@ const gem = (id: string) => ({ type: "entity" as const, ref: { kind: "gem" as co
 const rules = {
   maxGrowth: 1,
   minOverlap: 0.5,
+  minContentWords: 4,
+  maxNewContent: 0.5,
   keepWords: ["not", "never", "only", "don't"],
   stopWords: ["the", "a", "you", "to", "and", "is", "at", "it", "your"],
   minWordLength: 3,
@@ -90,6 +92,46 @@ describe("voice check", () => {
     ]);
   });
 
+  it("keeps every content word of a short text, and reads word forms as one", () => {
+    const short = { intro: text("Lantern beats torch.") };
+    expect(voiceProblems(short, { intro: text("Lantern beats sword.") }, rules)).toEqual([
+      "/intro: reword less; keep the words that carry the statement",
+    ]);
+    const long = {
+      intro: text("Swapping lanterns improves survival during night encounters considerably."),
+    };
+    expect(
+      voiceProblems(
+        long,
+        { intro: text("Swap lanterns. You survive night encounters much better.") },
+        rules,
+      ),
+    ).toEqual([]);
+  });
+
+  it("adds no new advice and no negation", () => {
+    const well = { intro: text("Keep the lantern lit at night near the old well.") };
+    expect(
+      voiceProblems(
+        well,
+        { intro: text("Lantern lit near the well. Ignore swamp spiders, sell torches.") },
+        rules,
+      ),
+    ).toEqual(["/intro: say nothing new; reword what is there"]);
+    expect(
+      voiceProblems(
+        well,
+        { intro: text("Never keep the lantern lit at night near the old well.") },
+        rules,
+      ),
+    ).toEqual(["/intro: keep each negation or limit such as not, never or only, and add none"]);
+    // Contractions outside the keep words still count as negations.
+    const did = { intro: text("The trader did not restock the lantern oil.") };
+    expect(
+      voiceProblems(did, { intro: text("The trader didn't restock lantern oil.") }, rules),
+    ).toEqual([]);
+  });
+
   it("keeps the words that carry a statement and every negation", () => {
     const other = {
       ...voiced,
@@ -97,10 +139,11 @@ describe("voice check", () => {
     };
     expect(voiceProblems(cut, other, rules)).toEqual([
       "/notes/0/reason: reword less; keep the words that carry the statement",
+      "/notes/0/reason: say nothing new; reword what is there",
     ]);
     const flipped = { ...voiced, notes: [voiced.notes[0], { reason: text("Rest at the inn.") }] };
     expect(voiceProblems(cut, flipped, rules)).toEqual([
-      "/notes/1/reason: keep every negation or limit such as not, never or only",
+      "/notes/1/reason: keep each negation or limit such as not, never or only, and add none",
     ]);
   });
 });
@@ -132,6 +175,13 @@ describe("rounds of a part", () => {
     expect(writtenResult(ctx(rewritten), "S9.summary")).toEqual({ ...part, kind: "endgame" });
     expect(needsCut(ctx(rewritten), "S9.summary")).toBe(true);
     expect(needsVoice(ctx(rewritten), "S9.summary")).toBe(true);
+    // Only the cut is made again: the voiced text was made from the old cut and no longer fits.
+    const recut = {
+      ...withVoice,
+      "S9.cut-summary": stored(part, { ...cut, kind: "campaign", notes: [cut.notes[0]] }),
+    };
+    expect(needsVoice(ctx(recut), "S9.summary")).toBe(true);
+    expect(writtenResult(ctx(recut), "S9.summary")).toEqual({ ...cut, notes: [cut.notes[0]] });
     // A voice round made from the part itself (no cut round for it) fits the part.
     expect(
       writtenResult(ctx({ ...written, "S9.voice-summary": stored(part, voiced) }), "S9.summary"),

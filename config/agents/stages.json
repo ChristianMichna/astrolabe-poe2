@@ -246,7 +246,9 @@
         "S9.slot-*"
       ],
       "maxGrowth": 1,
-      "minOverlap": 0.5
+      "minOverlap": 0.5,
+      "minContentWords": 4,
+      "maxNewContent": 0.5
     },
     "outline": {
       "$comment": "Content plan before the writers (product owner's blind test, 3.12.2026: every statement once, in the one part where the player acts on it). Caps are the developers' brevity bar, not game facts.",

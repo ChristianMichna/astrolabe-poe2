@@ -159,7 +159,7 @@ export const S9_CUT = [
 export const S9_VOICE = [
   "Reword one part of the player's build guide (context.draft) so it reads like an experienced community guide writer wrote it, then return the whole part in the same shape.",
   "Keep every statement exactly once: add no fact, claim or advice, drop none, and keep every field, every list entry in its order, and every entity, calc and source segment. Keep negations and limits such as not, never and only. Keep what the player's comments under context.comments ask for.",
-  "Write like a player for players: the short forms players use for stats and mechanics where they are common, plain statements and instructions, blunt and specific verdicts. Remove stock emphasis (a massive gain, a significant step, is important for damage). No staged casual words (heads up, honestly, pretty much, basically), no rhetorical questions, no not-this-but-that contrasts, no semicolons or dashes, no bold in running text, no talk about the guide itself.",
+  "Write like a player for players: plain statements and instructions, blunt and specific verdicts. Keep game terms as the draft names them: do not shorten or rename a skill, item, stat or mechanic. Remove stock emphasis (a massive gain, a significant step, is important for damage). No staged casual words (heads up, honestly, pretty much, basically), no rhetorical questions, no not-this-but-that contrasts, no semicolons or dashes, no bold in running text, no talk about the guide itself.",
   "Vary the rhythm: some sentences of four to seven words, now and then a longer one. Do not make the part longer. The checks of the original task apply again.",
 ].join(" ");
 

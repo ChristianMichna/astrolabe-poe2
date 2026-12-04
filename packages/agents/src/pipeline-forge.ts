@@ -606,8 +606,9 @@ function planGuide(
       roundTasks,
       items.map((i) => i.key),
     );
-    const item = items.find((i) => i.key === detailRound?.key);
-    if (detailRound !== undefined && item !== undefined) {
+    if (detailRound !== undefined) {
+      const item = items.find((i) => i.key === detailRound.key);
+      if (item === undefined) throw new Error(`${detailRound.key} is no detail part`);
       const writing = detailTask(ctx, config, item, { plans: detailPlans, target });
       return { kind: "task", spec: roundSpec(detailRound.round, writing) };
     }
@@ -703,19 +704,22 @@ function voiceRules(config: StageConfig): VoiceRules {
   const voice = config.s9?.voice;
   if (voice === undefined) throw new Error("voice round without s9.voice");
   const redundancy = config.s9?.style?.redundancy;
+  if (redundancy === undefined) throw new Error("voice round without s9.style (stop words)");
   return {
     maxGrowth: voice.maxGrowth,
     minOverlap: voice.minOverlap,
+    minContentWords: voice.minContentWords,
+    maxNewContent: voice.maxNewContent,
     keepWords: config.s9?.cut?.keepWords ?? [],
-    stopWords: (redundancy?.stopWords ?? []).map((w) => w.toLowerCase()),
-    minWordLength: redundancy?.minWordLength ?? 1,
+    stopWords: redundancy.stopWords.map((w) => w.toLowerCase()),
+    minWordLength: redundancy.minWordLength,
   };
 }
 
 /** Cut and voice tasks of S9: one per section and detail part each round names. */
 function cutTaskCount(ctx: PipelineContext, config: StageConfig): number {
   const tasks = [config.s9?.cut?.tasks ?? [], config.s9?.voice?.tasks ?? []];
-  // A run that wrote a section without a content plan gets no cuts (see `nextCut`).
+  // A run that wrote a section without a content plan gets no rounds (see `nextRound`).
   if (
     plannedFacts(ctx).length === 0 &&
     S9_SECTIONS.some((s) => ctx.result(sectionKey(s)) !== undefined)
