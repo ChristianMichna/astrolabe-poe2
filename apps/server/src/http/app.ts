@@ -130,7 +130,7 @@ export interface AppOptions extends ForgeMcpDeps {
   exportPobCode?: (
     state: BuildState,
     settings?: PobExportSettings,
-  ) => Promise<{ code: string; calcId?: CalcId }>;
+  ) => Promise<{ code: string; calcId?: CalcId; result?: CalcResult }>;
   /**
    * Loads a pasted Path of Building code and calculates it for the given profiles
    * (`PobCalc.importCode`); absent without PoB, then the import route says so.
@@ -707,7 +707,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     stage: ProgressionStage,
     profile: CalcProfileId,
     guideId: string,
-  ): Promise<{ settings: PobExportSettings; calcId: CalcId }> => {
+  ): Promise<{ settings: PobExportSettings; calcId: CalcId; result: CalcResult }> => {
     const outcome = stage.calcs[profile];
     if (outcome === undefined) {
       throw new ForgeError(
@@ -742,6 +742,7 @@ export function createApp(options: AppOptions): FastifyInstance {
         ...(result.overrides === undefined ? {} : { overrides: result.overrides }),
       },
       calcId: outcome.calcId,
+      result,
     };
   };
 
@@ -1064,7 +1065,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     const shown =
       profile === undefined ? undefined : await stageCalcSettings(stage, profile, guideId);
     const settings = shown?.settings;
-    let exported: { code: string; calcId?: CalcId };
+    let exported: { code: string; calcId?: CalcId; result?: CalcResult };
     try {
       exported = await options.exportPobCode(stage.state, settings);
     } catch (cause) {
@@ -1075,19 +1076,28 @@ export function createApp(options: AppOptions): FastifyInstance {
         { cause },
       );
     }
-    // The code must open with the guide's numbers: PoB must calculate the same result now.
-    if (shown !== undefined && exported.calcId !== shown.calcId) {
-      logger.error("PoB code would not show the guide's numbers", {
-        guideId,
-        stageKey,
-        stored: shown.calcId,
-        now: exported.calcId,
-        pobVersion: guide.metadata.pobVersion,
-      });
-      throw new ForgeError(
-        "calc_unavailable",
-        `Path of Building now calculates stage ${stage.label} differently from the guide (the calc profile, the game data or Path of Building changed). Revalidate the guide to get a matching code.`,
-      );
+    // The code must open with the guide's numbers: PoB must calculate the same result now. The
+    // results are compared, not their ids: an id also hashes PoB's saved XML, whose order differs
+    // from one PoB start to the next, so ids of the same build never match across restarts.
+    if (shown !== undefined) {
+      const difference =
+        exported.result === undefined
+          ? "no result"
+          : differenceFromStored(shown.result, exported.result);
+      if (difference !== undefined) {
+        logger.error("PoB code would not show the guide's numbers", {
+          guideId,
+          stageKey,
+          stored: shown.calcId,
+          now: exported.calcId,
+          difference,
+          pobVersion: guide.metadata.pobVersion,
+        });
+        throw new ForgeError(
+          "calc_unavailable",
+          `Path of Building now calculates stage ${stage.label} differently from the guide (the calc profile, the game data or Path of Building changed). Revalidate the guide to get a matching code.`,
+        );
+      }
     }
     const code = exported.code;
     return {
@@ -1335,4 +1345,22 @@ const TELEMETRY_REPORT_RUNS = 3;
 /** Fixed-length digest so timingSafeEqual never sees different lengths. */
 function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
+}
+
+/**
+ * What differs between the result a guide stored and the one PoB gives now for the same build
+ * and settings, or undefined when they agree (PoB version, game data, profile, main skill, overrides, stats).
+ */
+function differenceFromStored(stored: CalcResult, now: CalcResult): string | undefined {
+  for (const key of ["pobVersion", "dataReleaseId", "calcProfile", "mainSkill"] as const) {
+    if (stored[key] !== now[key]) return key;
+  }
+  if (JSON.stringify(stored.overrides ?? {}) !== JSON.stringify(now.overrides ?? {})) {
+    return "overrides";
+  }
+  const names = new Set([...Object.keys(stored.stats), ...Object.keys(now.stats)]);
+  for (const name of [...names].sort()) {
+    if (stored.stats[name] !== now.stats[name]) return `stat ${name}`;
+  }
+  return undefined;
 }
