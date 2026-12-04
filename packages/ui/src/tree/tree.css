@@ -754,6 +754,18 @@
   color: var(--ef-color-verdigris-dim);
 }
 
+.ef-tree__side-kicker--planned {
+  margin-top: var(--ef-space-4);
+}
+
+.ef-tree__list--planned {
+  opacity: 0.75;
+}
+
+.ef-tree__point--planned {
+  opacity: 0.55;
+}
+
 .ef-tree__side-kicker--gap {
   margin-top: var(--ef-space-4);
 }
