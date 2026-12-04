@@ -163,9 +163,10 @@ export interface ProgressionRequest {
   onProgress?: () => void;
   /**
    * Finishes a measured stage before anything builds on it, e.g. the attribute choice (F-08).
-   * Called once per stage, in stage order. The stage keeps the returned state and calcs, and a
-   * declined re-pick is measured from the returned state, so the gain compares the calculation the
-   * stage stores with a re-pick measured the same way.
+   * When set, every implementation must call it once per stage, in stage order, and keep the
+   * returned state and calcs. A declined re-pick is measured from the returned state (nodes it
+   * shares with the stage keep their attribute choice), so the gain is derived from the
+   * calculation the stage stores.
    */
   finishStage?: (measured: FinishableStage) => Promise<FinishableStage>;
 }

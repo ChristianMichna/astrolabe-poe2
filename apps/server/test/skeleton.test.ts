@@ -16,6 +16,7 @@ import { PersistedCalc } from "../src/calc/persisted-calc.js";
 import { RunStore } from "../src/store/run-store.js";
 import { PobSkeleton, connectedPart, type SkeletonSettings } from "../src/calc/skeleton.js";
 import { createMemoryLogger } from "../src/logger.js";
+import type { FinishableStage } from "@astrolabe/agents";
 import { RELEASE, REQUEST, SHARDS, candidate } from "./fixtures.js";
 
 const node = (id: string, connections: string[], extra: object = {}) => ({
@@ -1105,22 +1106,20 @@ describe("PobSkeleton", () => {
           { calc },
         );
         // Like the attribute choice: every node gets a choice and the stage is measured again.
-        const finishStage = vi.fn(
-          async (m: { state: BuildState; calcs: Record<string, unknown> }) => {
-            const state = BuildState.parse({
-              ...m.state,
-              tree: {
-                ...m.state.tree,
-                allocated: m.state.tree.allocated.map((n) => ({ ...n, attribute: "int" })),
-              },
-            });
-            return {
-              state,
-              calcs: await calc.calculate({ state, profiles: Object.keys(m.calcs), overrides: {} }),
-            };
-          },
-        );
-        const out = await skeleton.optimizeProgression({ ...input, finishStage } as never);
+        const finishStage = vi.fn(async (m: FinishableStage): Promise<FinishableStage> => {
+          const state = BuildState.parse({
+            ...m.state,
+            tree: {
+              ...m.state.tree,
+              allocated: m.state.tree.allocated.map((n) => ({ ...n, attribute: "int" })),
+            },
+          });
+          return {
+            state,
+            calcs: await calc.calculate({ state, profiles: Object.keys(m.calcs), overrides: {} }),
+          };
+        });
+        const out = await skeleton.optimizeProgression({ ...input, finishStage });
         expect(finishStage).toHaveBeenCalledTimes(2);
         const late = out[1];
         expect(late?.state.tree.allocated.every((n) => n.attribute === "int")).toBe(true);
@@ -1144,6 +1143,24 @@ describe("PobSkeleton", () => {
         expect(repick.length).toBeGreaterThan(0);
         expect(repick.map((st) => st.tree.allocated[0]?.attribute)).toEqual(
           repick.map(() => "int"),
+        );
+      });
+
+      it("fails visibly when the finished stage cannot be measured", async () => {
+        const { calc } = persisted();
+        const { skeleton } = setup({}, wrap(stages), undefined, {}, { calc });
+        const finishStage = (m: FinishableStage): Promise<FinishableStage> =>
+          Promise.resolve({
+            state: m.state,
+            calcs: Object.fromEntries(
+              Object.keys(m.calcs).map((p) => [
+                p,
+                { status: "failed", error: { code: "x", message: "after the choice" } },
+              ]),
+            ) as FinishableStage["calcs"],
+          });
+        await expect(skeleton.optimizeProgression({ ...input, finishStage })).rejects.toThrow(
+          /could not measure stage early .*after the choice/,
         );
       });
 
