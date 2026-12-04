@@ -162,3 +162,70 @@ describe("import page", () => {
     await waitFor(() => expect(screen.getByText(/does not understand/)).toBeTruthy());
   });
 });
+
+describe("import from Path of Building", () => {
+  const withBridge = (extra: object) => {
+    const bridge = {
+      getStatus: () => Promise.resolve({ server: { state: "ready" } }),
+      onStatus: () => () => undefined,
+      ...extra,
+    } as unknown as DesktopBridge;
+    Object.defineProperty(window, "astrolabe", { value: bridge, configurable: true });
+  };
+
+  it("imports the newest saved build in one click", async () => {
+    const read = vi.fn((id: string) =>
+      Promise.resolve({ id, name: "Newest", code: "FixtureCode123" }),
+    );
+    withBridge({
+      pobBuildsList: () =>
+        Promise.resolve({
+          found: true,
+          truncated: false,
+          builds: [
+            { id: "Newest.xml", name: "Newest", modified: "2026-12-03T10:00:00Z" },
+            { id: "Older.xml", name: "Older", modified: "2026-12-01T10:00:00Z" },
+          ],
+        }),
+      pobBuildsRead: read,
+    });
+    const fetchMock = vi.fn(() => json(view));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ImportPage />);
+    fireEvent.click(screen.getByRole("button", { name: /latest Path of Building build/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(read).toHaveBeenCalledWith("Newest.xml");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ code: "FixtureCode123" });
+  });
+
+  it("says when there is no builds folder and offers to choose one", async () => {
+    withBridge({
+      pobBuildsList: () => Promise.resolve({ found: false, truncated: false, builds: [] }),
+    });
+    render(<ImportPage />);
+    fireEvent.click(screen.getByRole("button", { name: /latest Path of Building build/ }));
+    expect(await screen.findByText(/No Path of Building builds folder found/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choose the builds folder" })).toBeTruthy();
+  });
+
+  it("shows why a build could not be read", async () => {
+    withBridge({
+      pobBuildsList: () =>
+        Promise.resolve({
+          found: true,
+          truncated: false,
+          builds: [{ id: "A.xml", name: "A", modified: "2026-12-03T10:00:00Z" }],
+        }),
+      pobBuildsRead: () =>
+        Promise.reject(
+          new Error(
+            "Error invoking remote method 'x': PobBuildsError: This file is not a Path of Building build.",
+          ),
+        ),
+    });
+    render(<ImportPage />);
+    fireEvent.click(screen.getByRole("button", { name: /latest Path of Building build/ }));
+    expect(await screen.findByText("This file is not a Path of Building build.")).toBeTruthy();
+  });
+});
