@@ -129,6 +129,10 @@ describe("a gate returns one guide section", () => {
         if (cut?.of !== summary.text) {
           return write("S9.cut-summary", z.object({ of: z.string().min(1) }));
         }
+        const voice = ctx.result("S9.voice-summary") as { of: string } | undefined;
+        if (voice?.of !== summary.text) {
+          return write("S9.voice-summary", z.object({ of: z.string().min(1) }));
+        }
         if (ctx.result("S9.faq") === undefined) return write("S9.faq", text);
         if (ctx.result("S10.report") === undefined) {
           return {
@@ -177,10 +181,11 @@ describe("a gate returns one guide section", () => {
     };
   }
 
-  it("shows the findings of a returned part to its cut, and to no later task", async () => {
+  it("shows the findings of a returned part to its cut and voice rounds, and to no later task", async () => {
     const run = await driver(cutRun(false));
     await run.answer({ text: "s1" });
     expect(task(run.step()).findings).toEqual([]);
+    await run.answer({ of: "s1" });
     await run.answer({ of: "s1" });
     await run.answer({ text: "faq" });
     // Returned: the summary is written again, then cut again, both with the findings.
@@ -199,6 +204,11 @@ describe("a gate returns one guide section", () => {
     expect(task(run.step()).findings.map((f) => f.code)).toContain("critic_issue");
     expect(task(run.step()).findings.length).toBeGreaterThan(1);
     await run.answer({ of: "s2" });
+    // The voice round comes next and still has them; it is told it may only reword.
+    const voice = task(run.step());
+    expect(voice).toMatchObject({ type: "S9.voice-summary", findings: [{ code: "critic_issue" }] });
+    expect(voice.instructions).toContain("may only reword");
+    await run.answer({ of: "s2" });
     expect(task(run.step())).toMatchObject({ type: "S9.after", findings: [] });
     await run.answer({ text: "after" });
     expect(run.step()).toMatchObject({ kind: "done" });
@@ -208,11 +218,114 @@ describe("a gate returns one guide section", () => {
     const run = await driver(cutRun(true));
     await run.answer({ text: "s1" });
     await run.answer({ of: "s1" });
+    await run.answer({ of: "s1" });
     await run.answer({ text: "faq" });
     await run.answer({ text: "s2" });
     expect(task(run.step())).toMatchObject({ type: "S9.between", findings: [] });
     await run.answer({ text: "between" });
     expect(task(run.step())).toMatchObject({ type: "S9.cut-summary", findings: [] });
+    await run.answer({ of: "s2" });
+    expect(task(run.step())).toMatchObject({ type: "S9.voice-summary", findings: [] });
+  });
+
+  it("drops carried findings when the part is written anew after a comment", async () => {
+    let reports = 0;
+    const write = (key: string, schema: z.ZodType<object>) => ({
+      kind: "task" as const,
+      spec: defineTask<object>({
+        key,
+        type: key,
+        instructions: `Do ${key}.`,
+        promptVersion: "t",
+        context: {},
+        schema,
+        allowedTools: [],
+      }),
+    });
+    const round = z.object({ of: z.string().min(1) });
+    const pipeline: Pipeline = {
+      id: "section-cut-comment",
+      plan: (ctx) => {
+        const summary = ctx.result("S9.summary") as { text: string } | undefined;
+        if (summary === undefined) return write("S9.summary", z.object({ text: z.string() }));
+        const cut = ctx.result("S9.cut-summary") as { of: string } | undefined;
+        if (cut?.of !== summary.text) return write("S9.cut-summary", round);
+        const voice = ctx.result("S9.voice-summary") as { of: string } | undefined;
+        if (voice?.of !== summary.text) return write("S9.voice-summary", round);
+        if (ctx.result("S10.report") === undefined) {
+          return {
+            kind: "server",
+            key: "S10.report",
+            type: "S10",
+            run: async () => ({ n: ++reports }),
+          };
+        }
+        // The second report (after the first comment) returns the summary.
+        if (reports === 2 && summary.text === "s2") {
+          return {
+            kind: "return",
+            stage: "S9.summary",
+            findings: [finding],
+            maxReturns: 2,
+            summary: "x",
+          };
+        }
+        if (ctx.result("S11.guide") === undefined) {
+          return {
+            kind: "server",
+            key: "S11.guide",
+            type: "S11",
+            run: async () => ({ metadata: { guideId: ctx.run.runId, revision: 0 } }),
+          };
+        }
+        return { kind: "done" };
+      },
+    };
+    const store = new RunStore(":memory:");
+    const engine = new ForgeEngine({
+      store,
+      catalog: fixtureCatalog(),
+      calc: new PersistedCalc(new CalcFake({ dataReleaseId: RELEASE }), store),
+      config: CONFIG,
+      pipelines: [pipeline],
+      calcProfiles: CONFIG.pipelines.poc.calcProfiles,
+    });
+    const { runId, sessionCode } = await engine.createRun(REQUEST, "section-cut-comment");
+    let step = (await engine.attach(sessionCode)).next;
+    const answer = async (payload: Record<string, string>) => {
+      const t = task(step);
+      const out = await engine.submit({ runId, taskId: t.taskId, attempt: t.attempt, payload });
+      if (out.result !== "accepted") throw new Error("rejected");
+      step = out.next;
+    };
+    const comment = async (id: string) => {
+      await engine.intervene(runId, {
+        kind: "comment",
+        commentId: id,
+        section: "S9.summary",
+        text: "x",
+      });
+      step = await engine.next(runId);
+    };
+    for (const p of [{ text: "s1" }, { of: "s1" }, { of: "s1" }]) await answer(p);
+    expect(step).toMatchObject({ kind: "done" });
+    await comment("c1");
+    for (const p of [{ text: "s2" }, { of: "s2" }, { of: "s2" }]) await answer(p);
+    // Returned: the summary is written again with the findings, and its cut takes them.
+    expect(task(step)).toMatchObject({ type: "S9.summary", findings: [{ code: "critic_issue" }] });
+    await answer({ text: "s3" });
+    expect(task(step)).toMatchObject({
+      type: "S9.cut-summary",
+      findings: [{ code: "critic_issue" }],
+    });
+    // The player comments on the summary before the rounds are through: its text is gone, and
+    // so are the findings carried to its rounds.
+    await comment("c2");
+    expect(task(step)).toMatchObject({ type: "S9.summary", findings: [] });
+    await answer({ text: "s4" });
+    expect(task(step)).toMatchObject({ type: "S9.cut-summary", findings: [] });
+    await answer({ of: "s4" });
+    expect(task(step)).toMatchObject({ type: "S9.voice-summary", findings: [] });
   });
 
   it("counts the returns of each part, so pairing parts does not stretch the budget", async () => {

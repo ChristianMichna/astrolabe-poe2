@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineTask, type Pipeline } from "@astrolabe/agents";
+import { defineTask, fingerprint, type Pipeline } from "@astrolabe/agents";
 import type { ForgeStep } from "@astrolabe/contracts/forge";
 import { CalcFake } from "../src/calc/calc-fake.js";
 import { PersistedCalc } from "../src/calc/persisted-calc.js";
@@ -83,6 +83,66 @@ async function finishedRun() {
 }
 
 describe("section comments", () => {
+  it("gives Claude the part as the player read it, after the cut round", async () => {
+    const written = { text: "first summary, long and generic" };
+    const cut = { text: "first summary" };
+    const plan: Pipeline = {
+      id: "comment-cut",
+      plan: (ctx) => {
+        const ask = (key: string) => ({
+          kind: "task" as const,
+          spec: defineTask<object>({
+            key,
+            type: key,
+            instructions: `Do ${key}.`,
+            promptVersion: "t",
+            context: {},
+            schema: z.looseObject({}),
+            allowedTools: [],
+          }),
+        });
+        if (ctx.result("S9.summary") === undefined) return ask("S9.summary");
+        if (ctx.result("S9.cut-summary") === undefined) return ask("S9.cut-summary");
+        if (ctx.result("S11.guide") === undefined) {
+          return {
+            kind: "server",
+            key: "S11.guide",
+            type: "S11",
+            run: async () => ({ metadata: { guideId: ctx.run.runId, revision: 0 } }),
+          };
+        }
+        return { kind: "done" };
+      },
+    };
+    const store = new RunStore(":memory:");
+    const engine = new ForgeEngine({
+      store,
+      catalog: fixtureCatalog(),
+      calc: new PersistedCalc(new CalcFake({ dataReleaseId: RELEASE }), store),
+      config: CONFIG,
+      pipelines: [plan],
+      calcProfiles: CONFIG.pipelines.poc.calcProfiles,
+    });
+    const { runId, sessionCode } = await engine.createRun(REQUEST, "comment-cut");
+    let t = task((await engine.attach(sessionCode)).next);
+    let out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: written });
+    if (out.result !== "accepted") throw new Error("rejected");
+    t = task(out.next);
+    // The cut as the rounds store it: tied to the fingerprint of the part it shortened.
+    const stored = { of: fingerprint(written), part: cut };
+    out = await engine.submit({ runId, taskId: t.taskId, attempt: 1, payload: stored });
+    if (out.next.kind !== "done") throw new Error("expected done");
+    await engine.intervene(runId, {
+      kind: "comment",
+      commentId: "cc",
+      section: "S9.summary",
+      text: "Name the gem.",
+    });
+    t = task(await engine.next(runId));
+    expect(t.type).toBe("S9.summary");
+    expect(t.feedback).toEqual([expect.objectContaining({ commentId: "cc", previous: cut })]);
+  });
+
   it("redoes only the commented section and publishes the guide as a new revision", async () => {
     const { engine, store, runId } = await finishedRun();
     await engine.intervene(runId, {
