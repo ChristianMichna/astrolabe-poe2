@@ -8,7 +8,7 @@ import type {
   RichText,
 } from "@astrolabe/contracts/build";
 import type { CalcRef, EntityRef } from "@astrolabe/contracts/common";
-import { furtherReading, type PublishedGuide } from "@astrolabe/contracts/guide";
+import { furtherReading, withoutCitations, type PublishedGuide } from "@astrolabe/contracts/guide";
 
 /** What the exporter cannot know itself: catalog names and numbers of stored calculations. */
 export interface MarkdownResolvers {
@@ -37,8 +37,16 @@ const RESPEC_DECLINE_TEXT: Readonly<Record<RespecDeclineReason, string>> = {
   refund_too_large: "the re-pick would refund more points than allowed",
 };
 
-/** A page title as Markdown link text: brackets and backslashes escaped. */
-const linkText = (title: string): string => title.replace(/[\\[\]]/g, (c) => `\\${c}`);
+/**
+ * Text from a web page (a title or topic) as plain Markdown on one line: runs of whitespace become
+ * one space and every ASCII punctuation mark is escaped, so no code span, link, emphasis or HTML
+ * can start in it.
+ */
+const plainText = (value: string): string =>
+  value
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[!-/:-@[-`{-~]/g, (c) => `\\${c}`);
 
 /** A link as Markdown link target: characters that would end it are percent-encoded. */
 const linkTarget = (url: string): string =>
@@ -62,7 +70,7 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
     return v === undefined ? ref.stat : formatNumber(v);
   };
   const text = (t: RichText): string =>
-    t
+    withoutCitations(t)
       .map((seg) => {
         if (seg.type === "text") return seg.text;
         if (seg.type === "entity") return name(seg.ref);
@@ -260,7 +268,10 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
     h(2, "Further reading");
     out.push(
       reading
-        .map((l) => `- [${linkText(l.title)}](${linkTarget(l.url)}): ${l.topics.join(", ")}`)
+        .map(
+          (l) =>
+            `- [${plainText(l.title)}](${linkTarget(l.url)}): ${l.topics.map(plainText).join(", ")}`,
+        )
         .join("\n"),
     );
   }

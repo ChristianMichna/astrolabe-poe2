@@ -401,6 +401,41 @@ describe("guide page", () => {
     expect(screen.getByRole("tab", { name: /Level 1–10/ })).toBeTruthy();
   });
 
+  it("lists Further reading in the section rail only for a guide with research", async () => {
+    const finding = {
+      id: "fixture-page",
+      section: "faq",
+      topic: "Fixture topic",
+      claim: [{ type: "text", text: "Fixture claim." }],
+      source: {
+        url: "https://example.test/page",
+        title: "Fixture page",
+        retrievedAt: "2026-12-01T00:00:00Z",
+      },
+      entities: [],
+    };
+    const researched = { ...view, guide: { ...publishedGuide, research: [finding] } };
+    vi.stubGlobal("fetch", () => json(researched));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container, unmount } = render(<App />);
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    const rail = screen.getByRole("navigation", { name: "Guide sections" });
+    expect(
+      within(rail)
+        .getByRole("link", { name: /Further reading/ })
+        .getAttribute("href"),
+    ).toBe("#guide-further-reading");
+    expect(container.querySelector("#guide-further-reading")?.textContent).toContain(
+      "Fixture page",
+    );
+    unmount();
+    vi.stubGlobal("fetch", () => json(view));
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    const plain = screen.getByRole("navigation", { name: "Guide sections" });
+    expect(within(plain).queryByRole("link", { name: /Further reading/ })).toBeNull();
+  });
+
   it("puts the numbers of the chosen stage under the stage dial, outside the stage text", async () => {
     vi.stubGlobal("fetch", () => json(view));
     window.location.hash = `#/guide/${GUIDE_ID}`;

@@ -1,5 +1,5 @@
 import type { RichText } from "@astrolabe/contracts/build";
-import type { GuideView } from "@astrolabe/contracts/guide";
+import { withoutCitations, type GuideView } from "@astrolabe/contracts/guide";
 import { EntityMention } from "./EntityMention";
 
 const WHOLE = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -39,13 +39,13 @@ export function RichTextView({
 }) {
   return (
     <>
-      {text.map((segment, i) => {
+      {withoutCitations(text).map((segment, i) => {
         if (segment.type === "text") return <span key={i}>{segment.text}</span>;
         if (segment.type === "entity") {
           return <EntityMention key={i} view={view} entity={segment.ref} card={cards} />;
         }
-        // The text does not cite the research (product owner, 4.12.2026): the pages are listed
-        // once under Further reading. Older guides still carry source segments; they show nothing.
+        // The text does not cite the research (product owner, 4.12.2026): withoutCitations drops
+        // the source segments of older guides; the pages are listed once under Further reading.
         if (segment.type === "source") return null;
         const result = view.results[segment.ref.calcId];
         const value = result?.stats[segment.ref.stat];

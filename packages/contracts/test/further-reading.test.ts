@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { furtherReading, type ResearchFinding } from "../src/guide/research.js";
+import type { TextSegment } from "../src/build/text.js";
+import { furtherReading, withoutCitations, type ResearchFinding } from "../src/guide/research.js";
 
 const finding = (
   id: string,
@@ -45,5 +46,34 @@ describe("further reading", () => {
 
   it("is empty for a guide written without research", () => {
     expect(furtherReading([])).toEqual([]);
+  });
+});
+
+describe("text without citations", () => {
+  const t = (text: string): TextSegment => ({ type: "text", text });
+  const cite: TextSegment = { type: "source", id: "fa" };
+  const plain = (segs: TextSegment[]): string =>
+    segs.map((s) => (s.type === "text" ? s.text : `<${s.type}>`)).join("");
+
+  it("drops the citation and the space before a following punctuation mark", () => {
+    expect(plain(withoutCitations([t("Reach the fourth act "), cite, t(".")]))).toBe(
+      "Reach the fourth act.",
+    );
+    expect(plain(withoutCitations([t("It does not shock "), cite, t(", and it")]))).toBe(
+      "It does not shock, and it",
+    );
+  });
+
+  it("keeps the space between words and drops one before a citation at the end", () => {
+    expect(plain(withoutCitations([t("Before "), cite, t("after.")]))).toBe("Before after.");
+    expect(plain(withoutCitations([t("Before "), cite, t(" after.")]))).toBe("Before after.");
+    expect(plain(withoutCitations([t("The end. "), cite]))).toBe("The end.");
+  });
+
+  it("leaves other segments alone and does not change the input", () => {
+    const entity: TextSegment = { type: "entity", ref: { kind: "gem", id: "Fixture" } };
+    const input = [t("Use "), entity, t(" "), cite, t(".")];
+    expect(withoutCitations(input)).toEqual([t("Use "), entity, t(".")]);
+    expect(input[2]).toEqual(t(" "));
   });
 });

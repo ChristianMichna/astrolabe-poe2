@@ -58,4 +58,18 @@ describe("further reading of a guide", () => {
     expect(container.textContent).toBe("Fixture sentence.");
     expect(screen.queryByRole("link")).toBeNull();
   });
+
+  it("closes up the space a dropped citation leaves before punctuation", () => {
+    const { container } = render(
+      <RichTextView
+        view={viewWith([finding])}
+        text={[
+          { type: "text", text: "Reach the fourth act " },
+          { type: "source", id: "boss-order" },
+          { type: "text", text: "." },
+        ]}
+      />,
+    );
+    expect(container.textContent).toBe("Reach the fourth act.");
+  });
 });

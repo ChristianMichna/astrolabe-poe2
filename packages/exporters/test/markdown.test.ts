@@ -116,6 +116,52 @@ describe("guideToMarkdown", () => {
     expect(guideToMarkdown(guide, resolvers)).not.toContain("Further reading");
   });
 
+  it("closes up the space a dropped citation leaves before punctuation", () => {
+    const old = {
+      ...guide,
+      summary: {
+        ...guide.summary,
+        scalingAxes: [
+          { type: "text", text: "Reach the fourth act " },
+          { type: "source", id: "boss-order" },
+          { type: "text", text: "." },
+        ],
+      },
+    } as never as PublishedGuide;
+    const md = guideToMarkdown(old, {
+      entityName: (r: { id: string }) => r.id,
+      statValue: () => 1,
+    });
+    expect(md).toContain("Reach the fourth act.\n");
+  });
+
+  it("keeps a page title or topic from breaking the list", () => {
+    const odd = {
+      ...guide,
+      research: [
+        {
+          id: "odd-page",
+          section: "faq",
+          topic: "One `tick and *stars*",
+          claim: t("c"),
+          source: {
+            url: "https://example.test/x",
+            title: "A `title`\n\nwith <b>html</b>",
+            retrievedAt: "2026-11-28T00:00:00Z",
+          },
+          entities: [],
+        },
+      ],
+    } as never as PublishedGuide;
+    const md = guideToMarkdown(odd, {
+      entityName: (r: { id: string }) => r.id,
+      statValue: () => 1,
+    });
+    expect(md).toContain(
+      "- [A \\`title\\` with \\<b\\>html\\<\\/b\\>](https://example.test/x): One \\`tick and \\*stars\\*\n",
+    );
+  });
+
   it("states per stage whether the tree is respecced", () => {
     const stage = (key: string, respecs: string[], respecCost?: unknown): unknown => ({
       key,
