@@ -238,6 +238,7 @@ describe("S6 and S5 jobs", () => {
       { ...ctxOf(port), progression: { optimizeProgression } } as never,
       {
         stages: [],
+        ascendancyUnlocks: [],
         calcProfiles: [],
         objective: { weights: {}, floors: {}, floorsFromMetrics: {} },
       },

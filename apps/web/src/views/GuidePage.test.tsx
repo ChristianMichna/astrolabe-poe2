@@ -792,6 +792,43 @@ describe("guide page", () => {
     expect(screen.queryByText(/Respec ·/)).toBeNull();
   });
 
+  it("names the ascendancy nodes a stage adds as its trial, in order", async () => {
+    const stage = publishedGuide.progression.stages[0];
+    if (stage === undefined) throw new Error("the fixture guide has no stage");
+    const guide = {
+      ...publishedGuide,
+      progression: {
+        stages: [
+          {
+            ...stage,
+            state: {
+              ...stage.state,
+              tree: { ...stage.state.tree, ascendancy: ["asc_a", "asc_b"] },
+            },
+          },
+        ],
+      },
+    };
+    vi.stubGlobal("fetch", () =>
+      json({
+        ...view,
+        guide,
+        names: {
+          ...view.names,
+          "passiveNode:asc_a": "First Ascendancy Node",
+          "passiveNode:asc_b": "Second Ascendancy Node",
+        },
+        unresolved: [],
+      }),
+    );
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    const line = await screen.findByTestId("stage-ascendancy");
+    expect(line.textContent).toBe(
+      "Ascendancy trial: take First Ascendancy Node, then Second Ascendancy Node (2 ascendancy points so far).",
+    );
+  });
+
   it("marks a result of another release as outdated and shows the cost of a respec", async () => {
     const stage = publishedGuide.progression.stages[0];
     const guide = {

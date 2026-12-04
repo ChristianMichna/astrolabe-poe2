@@ -52,6 +52,7 @@ export const S5_STEER = [
 export const S6_NOTES = [
   "For each progression stage, write what the player does in it (tasks), what can go wrong (dangers) and why the stage looks as it does (rationale).",
   "Use exactly the stage keys given in the context, each once. The passive allocations and their measurements are fixed and come from Path of Building; you only describe them.",
+  "A stage whose newAscendancyNodes is not empty is the stage in which the player does an ascendancy trial: say so in its tasks and name each of those nodes in the order given, with one clause for what it does for this build (entity segment with its catalog id). Stages without new ascendancy nodes say nothing about the ascendancy.",
   NO_MEMORY_RULES,
 ].join(" ");
 

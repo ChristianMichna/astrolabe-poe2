@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Badge, Button, Callout, GuideNotes, Panel, Tabs } from "@astrolabe/ui";
 import type { ProgressionStage, RichText } from "@astrolabe/contracts/build";
 import {
@@ -657,6 +665,9 @@ function StageView({
   guideId: string;
 }) {
   const { state } = stage;
+  // The ascendancy nodes this stage adds to the stage before it (its trial), in allocation order.
+  const before = new Set<string>(previous?.state.tree.ascendancy ?? []);
+  const newAscendancy = state.tree.ascendancy.filter((id) => !before.has(id));
   // Without tree notes or decisions the skills take the second column, so no column stays empty.
   const hasSide = stage.guide !== undefined || stage.rationale.length > 0;
   const stagePanel = (
@@ -680,6 +691,19 @@ function StageView({
           </li>
         ))}
       </ul>
+      {newAscendancy.length > 0 ? (
+        <p className="guide-ascendancy" data-testid="stage-ascendancy">
+          <strong>Ascendancy trial: </strong>
+          take{" "}
+          {newAscendancy.map((id, i) => (
+            <Fragment key={id}>
+              {i > 0 ? ", then " : ""}
+              <EntityName view={view} entity={{ kind: "passiveNode", id }} />
+            </Fragment>
+          ))}{" "}
+          ({state.tree.ascendancy.length} ascendancy points so far).
+        </p>
+      ) : null}
       {stage.dangers.length > 0 ? (
         <>
           <h3>Dangers</h3>

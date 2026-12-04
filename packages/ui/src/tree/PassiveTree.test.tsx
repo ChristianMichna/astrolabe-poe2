@@ -153,6 +153,58 @@ describe("PassiveTree", () => {
     expect(calls.pans.at(-1)).toEqual([80, 0]);
   });
 
+  it("lists the ascendancy nodes of a stage as their own trial, numbered from 1 in order", async () => {
+    const nodes = sampleTree();
+    const ascendancy = {
+      name: "Fake Ascendancy",
+      view: buildTreeView(nodes, GROUPS, { include: (n) => n.ascendancyId === "Fake1" }),
+    };
+    const stages = buildTimeline([
+      {
+        key: "s1",
+        label: "Campaign",
+        levelRange: [1, 10],
+        allocationOrder: ids(["a", "b"]),
+        respecs: ids([]),
+      },
+      {
+        key: "s2",
+        label: "Trial",
+        levelRange: [11, 20],
+        allocationOrder: ids(["n", "x2"]),
+        respecs: ids([]),
+      },
+    ]);
+    render(
+      <PassiveTree
+        view={view}
+        ascendancy={ascendancy}
+        timeline={stages}
+        initialStage={1}
+        provenance={{ kind: "gamedata", dataRelease: "fake+r1" }}
+        allocationSource="Allocation: test fixture"
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const order = screen.getByRole("region", { name: "Trial" });
+    expect(within(order).getByText("Ascendancy trial · take in this order")).toBeTruthy();
+    const [trial, main] = within(order).getAllByRole("list");
+    expect(
+      within(trial as HTMLElement)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["01Node x2Passive"]);
+    expect(
+      within(main as HTMLElement)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["01Made-up NotableNotable"]);
+    // the ascendancy has its own count, apart from the main tree's
+    expect(screen.getByText("Ascendancy · 1 point · 1 new")).toBeTruthy();
+  });
+
   it("names passives of the plan that the data release does not have", async () => {
     const broken = buildTimeline([
       {

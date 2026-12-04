@@ -146,8 +146,19 @@ export interface ProgressionRequest {
   profile: SkillProfile;
   candidate: ArchetypeCandidate;
   target: TargetBuild;
-  /** `level` is the stage's character level; each stage is measured at it. */
-  stages: readonly { key: string; budget: number; level: number; respecMinGainRatio?: number }[];
+  /**
+   * `level` is the stage's character level; each stage is measured at it. `ascendancyPoints` is
+   * how many of the target's ascendancy nodes the character has by the end of the stage (the
+   * stage's trial is done); absent: the stage carries the whole target ascendancy only at the
+   * target level, none before.
+   */
+  stages: readonly {
+    key: string;
+    budget: number;
+    level: number;
+    respecMinGainRatio?: number;
+    ascendancyPoints?: number;
+  }[];
   /** Called while the search runs, so the run knows the job is alive. */
   onProgress?: () => void;
 }

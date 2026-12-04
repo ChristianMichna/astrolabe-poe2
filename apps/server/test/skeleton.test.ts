@@ -761,6 +761,131 @@ describe("PobSkeleton", () => {
       expect(out.map((s) => s.state.level)).toEqual([10, 20]);
     });
 
+    /** A catalog whose ascendancy is a chain start - Asc1 - Asc2 - Asc3 (the target lists them out of order). */
+    const ascendancyCatalog = () => {
+      const ascShard = (shard: (typeof SHARDS)[number]): unknown =>
+        shard.kind === "ascendancy"
+          ? {
+              ...shard,
+              entities: shard.entities.map((e) =>
+                e.id === "FixAscA1"
+                  ? {
+                      ...e,
+                      startNodeId: "FixAscStart",
+                      nodeIds: ["FixAscStart", "FixAsc1", "FixAsc2", "FixAsc3"],
+                    }
+                  : e,
+              ),
+            }
+          : shard;
+      return new MemoryCatalog(RELEASE, [
+        ...(SHARDS.map(ascShard) as never as typeof SHARDS),
+        CatalogShard.parse({
+          schemaVersion: 1,
+          dataReleaseId: RELEASE,
+          kind: "passiveNode",
+          entities: [
+            node("FixStartA", ["FixN1"], { classStartFor: ["FixClassA"] }),
+            node("FixN1", ["FixStartA", "FixN2"]),
+            node("FixN2", ["FixN1"]),
+            node("FixAscStart", ["FixAsc1"], { ascendancyId: "FixAscA1" }),
+            node("FixAsc1", ["FixAscStart", "FixAsc2"], { ascendancyId: "FixAscA1" }),
+            node("FixAsc2", ["FixAsc1", "FixAsc3"], { ascendancyId: "FixAscA1" }),
+            node("FixAsc3", ["FixAsc2"], { ascendancyId: "FixAscA1" }),
+          ],
+        }),
+      ]);
+    };
+    const withAscendancyNodes = (ascendancy: string[]) =>
+      ({
+        ...(target as object),
+        state: BuildState.parse({
+          ...(target as { state: object }).state,
+          tree: { allocated: [{ nodeId: "FixN1" }, { nodeId: "FixN2" }], ascendancy },
+        }),
+      }) as never;
+
+    it("gives the stages their ascendancy points in an order PoB can allocate, each extending the one before", async () => {
+      const three = [
+        stage("early", ["FixN1"]),
+        stage("mid", ["FixN1", "FixN2"]),
+        stage("late", ["FixN1", "FixN2"]),
+      ];
+      const { skeleton, calculate } = setup({}, wrap(three), ascendancyCatalog());
+      const out = await skeleton.optimizeProgression({
+        ...input,
+        // the search listed the chain out of order
+        target: withAscendancyNodes(["FixAsc2", "FixAsc3", "FixAsc1"]),
+        stages: [
+          { key: "early", budget: 1, level: 5, ascendancyPoints: 0 },
+          { key: "mid", budget: 2, level: 10, ascendancyPoints: 2 },
+          { key: "late", budget: 2, level: 20, ascendancyPoints: 2 },
+        ],
+      });
+      expect(out.map((s) => [s.key, s.state.tree.ascendancy])).toEqual([
+        ["early", []],
+        ["mid", ["FixAsc1", "FixAsc2"]],
+        // the stage at the target level takes all of the target's nodes, in the same order
+        ["late", ["FixAsc1", "FixAsc2", "FixAsc3"]],
+      ]);
+      // each stage is measured with its own ascendancy nodes
+      const measured = (calculate.mock.calls as unknown as [{ state: BuildState }][]).map(
+        (c) => c[0].state.tree.ascendancy,
+      );
+      expect(measured).toEqual([[], ["FixAsc1", "FixAsc2"], ["FixAsc1", "FixAsc2", "FixAsc3"]]);
+    });
+
+    it("leaves the start node out of the stages: it is no point", async () => {
+      const { skeleton } = setup(
+        {},
+        wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+        ascendancyCatalog(),
+      );
+      const out = await skeleton.optimizeProgression({
+        ...input,
+        target: withAscendancyNodes(["FixAsc1", "FixAscStart", "FixAsc2"]),
+        stages: [
+          { key: "early", budget: 1, level: 10, ascendancyPoints: 1 },
+          { key: "late", budget: 2, level: 20 },
+        ],
+      });
+      expect(out.map((o) => o.state.tree.ascendancy)).toEqual([
+        ["FixAsc1"],
+        ["FixAsc1", "FixAsc2"],
+      ]);
+    });
+
+    it("keeps the target's own list for the target level stage when no trial schedule is given", async () => {
+      const { skeleton } = setup(
+        {},
+        wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+        ascendancyCatalog(),
+      );
+      const out = await skeleton.optimizeProgression({
+        ...input,
+        target: withAscendancyNodes(["FixAsc2", "FixAsc1"]),
+      });
+      expect(out.map((o) => o.state.tree.ascendancy)).toEqual([[], ["FixAsc2", "FixAsc1"]]);
+    });
+
+    it("fails visibly when the target's ascendancy does not connect to its start", async () => {
+      const { skeleton } = setup(
+        {},
+        wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+        ascendancyCatalog(),
+      );
+      await expect(
+        skeleton.optimizeProgression({
+          ...input,
+          target: withAscendancyNodes(["FixAsc3"]),
+          stages: [
+            { key: "early", budget: 1, level: 10, ascendancyPoints: 1 },
+            { key: "late", budget: 2, level: 20 },
+          ],
+        }),
+      ).rejects.toThrow(/not connected/);
+    });
+
     it("gives the stages at the target level the target's ascendancy, earlier ones none", async () => {
       const withAscendancy = {
         ...(target as object),
@@ -775,6 +900,7 @@ describe("PobSkeleton", () => {
       const { skeleton, calculate } = setup(
         {},
         wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+        ascendancyCatalog(),
       );
       const out = await skeleton.optimizeProgression({ ...input, target: withAscendancy });
       expect(out.map((s) => [s.key, s.state.tree.ascendancy])).toEqual([
@@ -799,6 +925,7 @@ describe("PobSkeleton", () => {
       const { skeleton } = setup(
         {},
         wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+        ascendancyCatalog(),
       );
       await expect(
         skeleton.optimizeProgression({

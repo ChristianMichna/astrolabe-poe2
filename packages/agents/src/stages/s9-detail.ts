@@ -181,6 +181,10 @@ export function detailTask(
             act: stage.act ?? null,
             levelRange: stage.levelRange,
             newNodes: stage.allocationOrder,
+            // The stage's trial: ascendancy nodes it adds to the stage before, in allocation order.
+            newAscendancyNodes: stage.state.tree.ascendancy.filter(
+              (id) => previous?.state.tree.ascendancy.includes(id) !== true,
+            ),
             respecs: stage.respecs,
             // Why the stage stays nested; absent keys keep the context of stages without them.
             ...(stage.respecSkipped === undefined ? {} : { respecSkipped: stage.respecSkipped }),

@@ -1,6 +1,6 @@
 {
   "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here. Version 5 (30.11.2026, product owner): the guide is read for decisions during play, not as a table of measurements; see item `readable`. Version 6 (30.11.2026, product owner): item `concise`, short Maxroll-style text and no crafting advice until after the release. Version 7 (1.12.2026, product owner): the voice and length of the reference guide (docs/guide-critic/maxroll-struktur-und-kuerze.md): items `voice`, `bullets`, `stat-priority`, `link-basics`; caps live in the rubric, never here. Version 8 (3.12.2026, product owner's blind test of three styles): every statement once and reasons only where they are not obvious; items `why-and-what`, `concise`, `voice`; the phrasing rules the app checks live in `s9.style` of stages.json.",
-  "version": "guide-spec-8",
+  "version": "guide-spec-9",
   "items": [
     {
       "id": "depth",
@@ -66,6 +66,12 @@
       "title": "Few respecs in the campaign",
       "appliesTo": ["S6.notes", "S9.stage-*"],
       "text": "A player should not have to rebuild the passive tree again and again while levelling. Describe each tree change as growth from the previous stage, and when a point has to be moved, say which one and why it cannot wait. Do not propose respecs the plan does not contain."
+    },
+    {
+      "id": "ascendancy-trials",
+      "title": "Ascendancy points, trial by trial",
+      "appliesTo": ["S6.notes", "S9.stage-*"],
+      "text": "The ascendancy is part of the plan. A stage whose context lists new ascendancy nodes is the stage of a trial: say that the player does the trial there and name each node to take, in the order given, with one clause for what it does for this build. Name the nodes as passive entity segments; do not give a different order or other nodes than the plan lists. Stages without new ascendancy nodes say nothing about the ascendancy, and no stage mentions ascendancy points the plan does not give it."
     },
     {
       "id": "gear-display",

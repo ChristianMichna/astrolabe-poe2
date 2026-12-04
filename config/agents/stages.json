@@ -67,6 +67,11 @@
   },
   "s6": {
     "$comment": "Calc profiles and tree objective of the progression, same as the skeleton's until the product owner sets other ones. The stage table (acts, level bands, passive points) is derived from the data release; a `stages` list here would override it.",
+    "ascendancyUnlocksComment": "When the character has how many ascendancy points (cumulative by the end of the stage; the stage keys come from the release's act table). The data release knows only the total (passivePoints.ascendancy, PoB's limit) and PoB has no split, so this schedule is set by the product owner and not read from game data: the first two trials are campaign content (Trial of the Sekhemas in act 2, Trial of Chaos in act 3, 2 points each), the other two pairs are endgame trials, so the endgame stage (target level) takes all the rest. Sources (checked 4.12.2026; they disagree on details, so the schedule is a planning approximation): https://maxroll.gg/poe2/getting-started/trials-of-ascendancy and https://timesaver.gg/tools/poe-2/ascendancy/points. Maxroll says a trial key for points 5-6 can drop at the end of the campaign; this schedule puts it in the endgame. Check it after every patch. A stage carries the target's ascendancy nodes in allocation order up to its points; the stage at the target level carries all of them. Remove the list to put all points into the last stage.",
+    "ascendancyUnlocks": [
+      { "stage": "act-2", "points": 2 },
+      { "stage": "act-3", "points": 4 }
+    ],
     "calcProfiles": ["mapping", "pinnacle"],
     "objective": {
       "weights": {

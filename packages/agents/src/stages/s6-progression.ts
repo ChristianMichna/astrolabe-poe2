@@ -62,6 +62,33 @@ function respecGain(s6: S6Config, kind: "campaign" | "endgame"): { respecMinGain
   return gain === undefined ? {} : { respecMinGainRatio: gain };
 }
 
+/**
+ * The ascendancy points each stage has by its end, from `s6.ascendancyUnlocks`: the points of the
+ * last unlock at or before the stage (0 before the first unlock); with no unlocks the map is empty. A message names an unlock for a stage that is not in
+ * the table, never a silent skip.
+ */
+export function ascendancyPointsByStage(s6: S6Config): Map<string, number> | string {
+  const keys = s6.stages.map((s) => s.key);
+  for (const u of s6.ascendancyUnlocks) {
+    if (!keys.includes(u.stage)) {
+      return `s6.ascendancyUnlocks names stage ${u.stage}, which is not a stage of the progression (${keys.join(", ")}).`;
+    }
+  }
+  const out = new Map<string, number>();
+  if (s6.ascendancyUnlocks.length === 0) return out;
+  let points = 0;
+  for (const key of keys) {
+    const unlock = s6.ascendancyUnlocks.find((u) => u.stage === key);
+    if (unlock !== undefined) points = unlock.points;
+    out.set(key, points);
+  }
+  const rising = [...out.values()].every((p, i, all) => i === 0 || p >= (all[i - 1] as number));
+  if (!rising) {
+    return "s6.ascendancyUnlocks must follow the stage order: points rise from stage to stage.";
+  }
+  return out;
+}
+
 /** S6 part 1: orders the target tree into nested stages (PoB optimiser, background job). */
 export function stagesJob(
   ctx: PipelineContext,
@@ -82,6 +109,10 @@ export function stagesJob(
       },
     };
   }
+  const unlocked = ascendancyPointsByStage(s6);
+  if (typeof unlocked === "string") {
+    return { kind: "blocked", error: { code: "ascendancy_unlocks_invalid", message: unlocked } };
+  }
   return {
     kind: "job",
     key: S6_STAGES_KEY,
@@ -98,6 +129,7 @@ export function stagesJob(
           budget: s.passivePoints,
           level: s.levelRange[1],
           ...respecGain(s6, s.kind),
+          ...(unlocked.has(s.key) ? { ascendancyPoints: unlocked.get(s.key) as number } : {}),
         })),
         ...(runCtx.progress === undefined ? {} : { onProgress: () => runCtx.progress?.() }),
       });
@@ -132,8 +164,16 @@ export function notesTask(
       request: requestContext(ctx),
       stages: JSON.parse(
         JSON.stringify(
-          s6.stages.map((s) => {
+          s6.stages.map((s, index) => {
             const tree = trees.find((t) => t.key === s.key);
+            // Ascendancy nodes the stage adds to the stage before it, in allocation order: the
+            // trial of the stage, so the tasks can name which node to take.
+            const earlier = new Set<string>(
+              trees.find((t) => t.key === s6.stages[index - 1]?.key)?.state.tree.ascendancy ?? [],
+            );
+            const newAscendancyNodes = (tree?.state.tree.ascendancy ?? []).filter(
+              (id) => !earlier.has(id),
+            );
             // The respec outcome goes along, so the notes can say why a stage stays nested or tell
             // the player to respec (refunded nodes) and why it pays off.
             return {
@@ -143,6 +183,7 @@ export function notesTask(
               act: s.act,
               levelRange: s.levelRange,
               newNodes: tree?.allocationOrder,
+              newAscendancyNodes,
               respecs: tree?.respecs,
               // measured per profile, so the notes cite this stage's numbers by reference
               calcs: tree?.calcs,

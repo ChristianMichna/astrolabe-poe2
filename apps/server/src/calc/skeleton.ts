@@ -97,10 +97,10 @@ export interface ProgressionSettings {
   respec?: RespecRule;
 }
 
-/** Settings of the endgame target tree (config/agents/stages.json → s5, without level and points). */
 /** Upper bound of ascendancy search rounds that ban nodes PoB does not calculate. */
 const DEFAULT_UNSUPPORTED_ROUNDS = 4;
 
+/** Settings of the endgame target tree (config/agents/stages.json → s5, without level and points). */
 export interface TargetSettings {
   calcProfiles: readonly CalcProfileId[];
   objective: {
@@ -693,6 +693,12 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         `No progression stage reaches the target level ${String(targetLevel)}, so the target's ascendancy nodes would be missing from every stage; extend the last stage`,
       );
     }
+    // With a trial schedule the stages carry prefixes of one allocation order; without it the
+    // target's own list (the search's order) goes to the stages at the target level as before.
+    const scheduled = input.stages.some((s) => (s.ascendancyPoints ?? 0) > 0);
+    const orderedAscendancy = scheduled
+      ? this.orderedAscendancy(input.candidate.ascendancyId, input.target.state.tree.ascendancy)
+      : input.target.state.tree.ascendancy;
     const out: ProgressionStageTree[] = [];
     let declinedMeasurements = 0;
     for (const stage of result.stages) {
@@ -706,10 +712,15 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         );
       }
       // The gems of a stage are at the level its character level allows, not at the target's.
-      // The release only knows the ascendancy points in total, not when they are granted, so the
-      // target's ascendancy nodes belong to the stages at the target level and to no earlier one.
+      // The release only knows the ascendancy points in total, not when they are granted: the
+      // stage's `ascendancyPoints` (the product owner's trial schedule, s6.ascendancyUnlocks) say
+      // how many of the target's ascendancy nodes it carries, the first ones of an order PoB can
+      // allocate one by one, so every stage extends the one before. Without them the nodes belong
+      // to the stages at the target level and to no earlier one. The target level takes them all.
       const ascendancy =
-        level >= input.target.state.level ? input.target.state.tree.ascendancy : [];
+        level >= input.target.state.level
+          ? [...orderedAscendancy]
+          : orderedAscendancy.slice(0, Math.max(0, stageInput?.ascendancyPoints ?? 0));
       const state = scaleGemLevels(
         BuildState.parse({
           ...base,
@@ -1124,6 +1135,36 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       });
     }
     return result;
+  }
+
+  /**
+   * The target's ascendancy nodes in an order PoB can allocate one by one (each next to the start
+   * or to an earlier one), keeping the search's own order where it already works. A prefix of it
+   * is a valid allocation, which the stages' nesting relies on. The start node is no point and is
+   * left out where the target lists it.
+   */
+  private orderedAscendancy(
+    ascendancyId: string,
+    nodeIds: readonly PassiveNodeId[],
+  ): readonly PassiveNodeId[] {
+    if (nodeIds.length === 0) return nodeIds;
+    const entry = this.options.catalog.get({ kind: "ascendancy", id: ascendancyId });
+    if (entry === undefined) throw new Error(`Ascendancy ${ascendancyId} is not in the catalog`);
+    const startNodeId = (entry.entity as Ascendancy).startNodeId;
+    if (startNodeId === undefined) {
+      throw new Error(`Ascendancy ${ascendancyId} has no start node in the catalog`);
+    }
+    const nodes = this.options.catalog.list("passiveNode").map((e) => e.entity as PassiveNode);
+    const graph = TreeGraph.buildAscendancy(nodes, ascendancyId as AscendancyId, startNodeId);
+    const ordered = graph.allocationOrder(
+      nodeIds.filter((id) => id !== startNodeId),
+    ) as PassiveNodeId[];
+    if (!graph.isConnected(new Set(ordered))) {
+      throw new Error(
+        `The target's ascendancy nodes of ${ascendancyId} are not connected to the ascendancy start`,
+      );
+    }
+    return ordered;
   }
 
   /**

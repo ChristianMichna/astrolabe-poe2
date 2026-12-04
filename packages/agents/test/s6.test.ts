@@ -4,6 +4,7 @@ import { StageConfig } from "../src/config.js";
 import type { PipelineContext } from "../src/pipeline.js";
 import type { ProgressionStageTree } from "../src/ports.js";
 import {
+  ascendancyPointsByStage,
   type S6Config,
   StoredStages,
   notesTask,
@@ -23,6 +24,7 @@ const s6: S6Config = {
     },
     { key: "late", label: "Late", kind: "endgame", levelRange: [11, 20], passivePoints: 2 },
   ],
+  ascendancyUnlocks: [],
   calcProfiles: ["default"],
   objective: { weights: { FakeMetric: 1 }, floors: {}, floorsFromMetrics: {} },
 };
@@ -65,6 +67,91 @@ describe("s6 config", () => {
     expect(parse([stage("a", [5, 1], 1)])).toBe(false);
     expect(parse([stage("a", [1, 5], 1), stage("b", [5, 9], 2)])).toBe(false);
     expect(parse([stage("a", [1, 5], 3), stage("b", [6, 9], 2)])).toBe(false);
+  });
+});
+
+describe("s6 ascendancy unlocks", () => {
+  const base = { calcProfiles: ["default"], objective: { weights: { M: 1 } } };
+  const parse = (ascendancyUnlocks: unknown[]) =>
+    StageConfig.shape.s6.safeParse({ ...base, ascendancyUnlocks }).success;
+
+  it("needs points that rise along the list and a stage only once", () => {
+    expect(parse([])).toBe(true);
+    expect(
+      parse([
+        { stage: "act-2", points: 2 },
+        { stage: "act-3", points: 4 },
+      ]),
+    ).toBe(true);
+    expect(
+      parse([
+        { stage: "act-2", points: 4 },
+        { stage: "act-3", points: 2 },
+      ]),
+    ).toBe(false);
+    expect(
+      parse([
+        { stage: "act-2", points: 2 },
+        { stage: "act-2", points: 4 },
+      ]),
+    ).toBe(false);
+  });
+
+  it("gives each stage the points of the last unlock up to it", () => {
+    const unlocks = [{ stage: "early", points: 2 }];
+    expect([
+      ...(ascendancyPointsByStage({ ...s6, ascendancyUnlocks: unlocks }) as Map<string, number>),
+    ]).toEqual([
+      ["early", 2],
+      ["late", 2],
+    ]);
+    expect(ascendancyPointsByStage(s6)).toEqual(new Map());
+  });
+
+  it("names an unlock for a stage that is not in the table, or out of order", () => {
+    expect(
+      ascendancyPointsByStage({ ...s6, ascendancyUnlocks: [{ stage: "act-9", points: 2 }] }),
+    ).toMatch(/act-9/);
+    expect(
+      ascendancyPointsByStage({
+        ...s6,
+        ascendancyUnlocks: [
+          { stage: "late", points: 2 },
+          { stage: "early", points: 4 },
+        ],
+      }),
+    ).toMatch(/rise/);
+  });
+
+  it("blocks the job on an invalid schedule and hands the points to the progression port", async () => {
+    const optimizeProgression = vi.fn<(input: unknown) => Promise<never>>(() =>
+      Promise.resolve([] as never),
+    );
+    const ctx = { ...(noProgressionCtx as object), progression: { optimizeProgression } } as never;
+    const bad = stagesJob(
+      ctx,
+      { ...s6, ascendancyUnlocks: [{ stage: "nope", points: 2 }] },
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    expect(bad).toMatchObject({ kind: "blocked", error: { code: "ascendancy_unlocks_invalid" } });
+    const step = stagesJob(
+      ctx,
+      { ...s6, ascendancyUnlocks: [{ stage: "early", points: 2 }] },
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    if (step.kind !== "job") throw new Error(`expected a job, got ${step.kind}`);
+    await step.run({ run: { request: {} } } as never);
+    const call = optimizeProgression.mock.calls[0]?.[0] as {
+      stages: { key: string; ascendancyPoints?: number }[];
+    };
+    expect(call.stages.map((s) => [s.key, s.ascendancyPoints])).toEqual([
+      ["early", 2],
+      ["late", 2],
+    ]);
   });
 });
 
@@ -242,6 +329,30 @@ describe("S6 stages", () => {
     expect(context.stages.map((s) => [s.key, s.respecs])).toEqual([
       ["early", []],
       ["late", ["a"]],
+    ]);
+  });
+  it("tells Claude which ascendancy nodes each stage adds (its trial)", () => {
+    const withAscendancy = (key: string, nodes: string[], ascendancy: string[]) => {
+      const t = tree(key, nodes);
+      return {
+        ...t,
+        state: BuildState.parse({ ...t.state, tree: { ...t.state.tree, ascendancy } }),
+      };
+    };
+    const stages = [
+      withAscendancy("early", ["a"], []),
+      withAscendancy("late", ["a", "b"], ["AscStart", "Asc1"]),
+    ];
+    const spec = notesTask(
+      { run: { request: {} }, result: () => undefined, catalog: {} } as never,
+      config,
+      s6,
+      stages as ProgressionStageTree[],
+    );
+    const context = spec.context as { stages: { key: string; newAscendancyNodes?: string[] }[] };
+    expect(context.stages.map((s) => [s.key, s.newAscendancyNodes])).toEqual([
+      ["early", []],
+      ["late", ["AscStart", "Asc1"]],
     ]);
   });
 });

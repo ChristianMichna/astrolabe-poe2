@@ -222,6 +222,41 @@ export const StageConfig = z
             });
           })
           .optional(),
+        /**
+         * When ascendancy points become available: the stage in which a trial is done and the
+         * points the character has by the end of that stage (cumulative, rising along the list).
+         * The data release only knows the total (`passivePoints.ascendancy`), not the split, so
+         * this is a product-owner setting (see the comment in config/agents/stages.json). A stage
+         * keeps the points of the last entry up to it; the stage at the target level always
+         * carries the whole target ascendancy. Empty: all points belong to that last stage.
+         */
+        ascendancyUnlocks: z
+          .array(
+            z.object({
+              stage: z.string().regex(/^[a-z][a-z0-9-]*$/),
+              points: z.int().positive(),
+            }),
+          )
+          .default([])
+          .superRefine((unlocks, ctx) => {
+            unlocks.forEach((u, i) => {
+              const prev = unlocks[i - 1];
+              if (prev !== undefined && u.points <= prev.points) {
+                ctx.addIssue({
+                  code: "custom",
+                  message: "ascendancy points must rise along the list",
+                  path: [i, "points"],
+                });
+              }
+              if (unlocks.findIndex((o) => o.stage === u.stage) !== i) {
+                ctx.addIssue({
+                  code: "custom",
+                  message: `stage ${u.stage} is listed twice`,
+                  path: [i, "stage"],
+                });
+              }
+            });
+          }),
         calcProfiles: z.array(CalcProfileId).min(1),
         objective: z.object({
           weights: z.record(z.string().min(1), z.number()),

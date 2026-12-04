@@ -33,7 +33,7 @@ const stage = (key: string, skills: ReturnType<typeof skill>[]) =>
     label: key,
     kind: "campaign",
     levelRange: [1, 5],
-    state: { skills },
+    state: { skills, tree: { allocated: [], ascendancy: [] } },
     calcs: {},
     tasks: [text(`${key} task`)],
     dangers: [text(`${key} danger`)],
@@ -146,6 +146,34 @@ describe("S9 detail pass", () => {
     expect(contextOf("s-two")).toMatchObject({ respecDeclined });
     expect(contextOf("s-two")).not.toHaveProperty("respecSkipped");
     expect(contextOf("s-three")).not.toHaveProperty("respecDeclined");
+  });
+
+  it("tells the stage writer which ascendancy nodes the stage adds to the one before", () => {
+    const withTree = (key: string, ascendancy: string[]) => {
+      const s = stage(key, [skill("a", "GemA")]) as unknown as { state: { tree: object } };
+      return { ...s, state: { ...s.state, tree: { allocated: [], ascendancy } } };
+    };
+    const staged = {
+      ...plans,
+      progression: {
+        stages: [
+          withTree("s-one", []),
+          withTree("s-two", ["AscA", "AscB"]),
+          withTree("s-three", ["AscA", "AscB", "AscC"]),
+        ],
+      } as never as ProgressionPlan,
+    };
+    const contextOf = (key: string) => {
+      const item = detailItems(staged).find((i) => i.key === stageDetailKey(key));
+      if (item === undefined) throw new Error("stage item missing");
+      const spec = detailTask(ctx(), config, item, { plans: staged, target }) as never as {
+        context: { stage: { newAscendancyNodes: string[] } };
+      };
+      return spec.context.stage.newAscendancyNodes;
+    };
+    expect(contextOf("s-one")).toEqual([]);
+    expect(contextOf("s-two")).toEqual(["AscA", "AscB"]);
+    expect(contextOf("s-three")).toEqual(["AscC"]);
     expect(contextOf("s-three")).not.toHaveProperty("respecSkipped");
   });
 
