@@ -8,6 +8,7 @@ import { buildTimeline } from "./tree-timeline";
 // WebGL is not available in jsdom: the renderer is replaced by a recorder.
 const calls = vi.hoisted(() => ({
   highlights: [] as unknown[],
+  views: [] as unknown[],
   fits: [] as unknown[],
   focus: [] as unknown[],
   pans: [] as unknown[],
@@ -16,7 +17,8 @@ const calls = vi.hoisted(() => ({
 }));
 vi.mock("./renderer", () => ({
   TreeRenderer: {
-    create: (_host: unknown, opts: { onError?: (e: Error) => void }) => {
+    create: (_host: unknown, opts: { view?: unknown; onError?: (e: Error) => void }) => {
+      calls.views.push(opts.view);
       if (calls.fail)
         return Promise.reject(
           new Error("Tree renderer could not start", { cause: new Error("WebGL unavailable") }),
@@ -71,6 +73,7 @@ async function renderTree(initialStage = 1) {
 afterEach(() => {
   cleanup();
   calls.highlights = [];
+  calls.views = [];
   calls.fits = [];
   calls.focus = [];
   calls.pans = [];
@@ -201,8 +204,17 @@ describe("PassiveTree", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual(["01Made-up NotableNotable"]);
-    // the ascendancy has its own count, apart from the main tree's
-    expect(screen.getByText("Ascendancy · 1 point · 1 new")).toBeTruthy();
+    // the ascendancy has its own count, apart from the main tree's; it flies to the ascendancy,
+    // whose nodes are drawn in the main tree
+    const show = screen.getByRole("button", {
+      name: "Show the Fake Ascendancy ascendancy, 1 points",
+    });
+    expect(show.textContent).toBe("1");
+    fireEvent.click(show);
+    expect(calls.fits.at(-1)).toEqual([["x1", "x2"], 0.12, 2400]);
+    const drawn = calls.views.at(-1) as { nodes: Map<string, unknown> };
+    expect(drawn.nodes.has("x2")).toBe(true);
+    expect(drawn.nodes.has("a")).toBe(true);
   });
 
   it("shows ascendancy points that later stages take as planned, with the stage that takes them", async () => {

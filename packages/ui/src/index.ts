@@ -63,7 +63,7 @@ export type {
   TreeFrameCells,
   TreeIconSheet,
 } from "./tree/renderer";
-export { buildTreeView, arcBetween } from "./tree/tree-model";
+export { buildTreeView, mergeTreeViews, arcBetween } from "./tree/tree-model";
 export type {
   PassiveTreeView,
   TreeArc,
