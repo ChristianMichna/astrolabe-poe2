@@ -84,7 +84,9 @@ function Compare() {
   const shown: readonly Pick[] = useMemo(
     () =>
       picks ??
-      guides.slice(0, 3).map((g, i) => ({ id: -(i + 1), guideId: g.guideId, stageKey: undefined })),
+      guides
+        .slice(0, COMPARE_RADAR.defaultSeries)
+        .map((g, i) => ({ id: -(i + 1), guideId: g.guideId, stageKey: undefined })),
     [picks, guides],
   );
   const views = useGuideViews(shown.map((p) => p.guideId));
@@ -161,13 +163,16 @@ function useGuideViews(guideIds: readonly string[]): ReadonlyMap<string, LoadedV
       loadGuideView(guideId).then(
         (view) =>
           setLoaded((previous) => new Map(previous).set(guideId, { status: "ready", view })),
-        (error: unknown) =>
+        (error: unknown) => {
+          // A failed guide is asked again when the player picks it again or changes the list.
+          asked.current.delete(guideId);
           setLoaded((previous) =>
             new Map(previous).set(guideId, {
               status: "error",
               message: error instanceof Error ? error.message : "The guide could not be loaded.",
             }),
-          ),
+          );
+        },
       );
     }
   }, [wanted]);
@@ -257,32 +262,35 @@ function Comparison({
   guides: readonly GuideListItem[];
   views: ReadonlyMap<string, LoadedView>;
 }) {
-  const ready = picks.flatMap((pick) => {
+  const ready = picks.flatMap((pick, slot) => {
     const loaded = views.get(pick.guideId);
     const item = guides.find((g) => g.guideId === pick.guideId);
     if (loaded?.status !== "ready" || item === undefined) return [];
     const stage = stageOf(pick, loaded.view);
-    return stage === undefined ? [] : [{ pick, item, view: loaded.view, stage }];
+    return stage === undefined ? [] : [{ pick, slot, item, view: loaded.view, stage }];
   });
   const waiting = ready.length < picks.length;
-  const uniqueIds = [...new Set(ready.flatMap((r) => uniqueIdsOf(r.view, r.stage)))].sort();
-  const book = usePrices(waiting ? [] : uniqueIds);
+  const uniqueIds = [...new Set(ready.flatMap((r) => uniqueIdsOf(r.view, r.stage) ?? []))].sort();
+  const book = usePrices(uniqueIds);
 
   if (ready.length === 0) return <p role="status">Loading the guides …</p>;
 
-  const inputs: RadarInput[] = ready.map((r, index) => {
+  const inputs: RadarInput[] = ready.map((r) => {
     const ids = uniqueIdsOf(r.view, r.stage);
-    const cost: CostLookup | undefined =
-      book.status === "ready"
-        ? costOf(ids, book.prices, book.origin)
-        : book.status === "error"
-          ? { status: "missing", reason: `The price lookup failed: ${book.message}` }
-          : ids.length === 0 && book.status === "idle"
-            ? costOf(ids, new Map(), "Market prices")
-            : undefined;
+    let cost: CostLookup | undefined;
+    if (ids === undefined) {
+      cost = { status: "missing", reason: "The gear plan has no gear tier for this stage." };
+    } else if (ids.length === 0) {
+      cost = costOf(ids, new Map(), "Market prices");
+    } else if (book.status === "ready") {
+      cost = costOf(ids, book.prices, book.origin);
+    } else if (book.status === "error") {
+      cost = { status: "missing", reason: `The price lookup failed: ${book.message}` };
+    }
     return {
       key: String(r.pick.id),
-      label: `${String(index + 1)}. ${guideTitle(r.item)} · ${r.stage.label}`,
+      slot: r.slot,
+      label: `${String(r.slot + 1)}. ${guideTitle(r.item)} · ${r.stage.label}`,
       values: COMPARE_RADAR.axes.map((axis) => axisValue(axis, r.view, r.stage, cost)),
     };
   });
@@ -324,10 +332,10 @@ function Comparison({
             </p>
           )}
           <ul className="compare__legend">
-            {inputs.map((input, index) => (
+            {inputs.map((input) => (
               <li key={input.key}>
                 <span
-                  className={`compare__swatch compare-radar__series--${String(seriesStyle(index))}`}
+                  className={`compare__swatch compare-radar__series--${String(seriesStyle(input.slot))}`}
                   aria-hidden="true"
                 />
                 {input.label}
@@ -340,9 +348,9 @@ function Comparison({
             <thead>
               <tr>
                 <th scope="col">Axis</th>
-                {inputs.map((input, index) => (
-                  <th key={input.key} scope="col">
-                    {index + 1}
+                {inputs.map((input) => (
+                  <th key={input.key} scope="col" title={input.label} aria-label={input.label}>
+                    {input.slot + 1}
                   </th>
                 ))}
               </tr>

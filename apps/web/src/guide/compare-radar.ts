@@ -31,6 +31,8 @@ export type RadarAxis = z.infer<typeof Axis>;
 export const CompareRadarConfig = z
   .object({
     maxSeries: z.int().min(2).max(8),
+    /** How many of the newest guides the page compares when it opens. */
+    defaultSeries: z.int().min(2).max(8),
     costFloor: z.number().positive(),
     complexityScores: z.object({
       low: z.number().gt(0).max(1),
@@ -41,6 +43,10 @@ export const CompareRadarConfig = z
   })
   .refine((c) => new Set(c.axes.map((a) => a.id)).size === c.axes.length, {
     message: "each axis id is used once",
+  })
+  .refine((c) => c.defaultSeries <= c.maxSeries, {
+    message: "defaultSeries fits maxSeries",
+    path: ["defaultSeries"],
   });
 export type CompareRadarConfig = z.infer<typeof CompareRadarConfig>;
 
@@ -73,10 +79,13 @@ export function defaultStage(stages: readonly ProgressionStage[]): ProgressionSt
   return [...stages].reverse().find((s) => s.kind === "endgame") ?? stages[stages.length - 1];
 }
 
-/** The unique items of the stage's gear tier (one entry per catalog id), for the price lookup. */
-export function uniqueIdsOf(view: GuideView, stage: ProgressionStage): string[] {
+/**
+ * The unique items of the stage's gear tier (one entry per catalog id), for the price lookup;
+ * undefined when the gear plan has no tier for the stage (the cost is then not known).
+ */
+export function uniqueIdsOf(view: GuideView, stage: ProgressionStage): string[] | undefined {
   const tier = budgetTierOf(stage, view);
-  if (tier === undefined) return [];
+  if (tier === undefined) return undefined;
   const ids = new Set<string>();
   for (const entry of view.gear) {
     if (entry.budgetTier !== tier) continue;
@@ -153,12 +162,15 @@ export function axisValue(
 /** One compared build with its axis values, in the order of the configured axes. */
 export interface RadarInput {
   readonly key: string;
+  /** Place of the build among the player's picks; its number and colour in chart and table. */
+  readonly slot: number;
   readonly label: string;
   readonly values: readonly AxisValue[];
 }
 
 export interface RadarSeries {
   readonly key: string;
+  readonly slot: number;
   readonly label: string;
   /** Position on each plotted axis, 0 (centre) to 1 (outer edge). */
   readonly positions: readonly number[];
@@ -218,6 +230,7 @@ export function planRadar(
 
   const series = inputs.map((input) => ({
     key: input.key,
+    slot: input.slot,
     label: input.label,
     positions: plotted.map((axis) => {
       const all = inputs.flatMap((i) => {

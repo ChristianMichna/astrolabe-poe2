@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { ProgressionStage } from "@astrolabe/contracts/build";
+import type { GuideView } from "@astrolabe/contracts/guide";
 import {
   COMPARE_RADAR,
   costOf,
   planRadar,
+  uniqueIdsOf,
   type AxisValue,
   type CompareRadarConfig,
   type RadarInput,
@@ -12,6 +15,7 @@ import {
 
 const config: CompareRadarConfig = {
   maxSeries: 4,
+  defaultSeries: 3,
   costFloor: 1,
   complexityScores: { low: 1, medium: 0.6, high: 0.3 },
   axes: [
@@ -23,7 +27,12 @@ const config: CompareRadarConfig = {
 };
 const ok = (value: number): AxisValue => ({ status: "ok", value, origin: "test" });
 const missing = (reason: string): AxisValue => ({ status: "missing", reason });
-const input = (label: string, values: AxisValue[]): RadarInput => ({ key: label, label, values });
+const input = (label: string, values: AxisValue[], slot = 0): RadarInput => ({
+  key: label,
+  slot,
+  label,
+  values,
+});
 
 describe("planRadar", () => {
   it("draws stats as the share of the best, cost as cheapest over own and complexity as its score", () => {
@@ -105,5 +114,30 @@ describe("costOf", () => {
 describe("configuration", () => {
   it("is valid and lists each axis once", () => {
     expect(COMPARE_RADAR.axes.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("uniqueIdsOf", () => {
+  const view = {
+    guide: {
+      request: { budget: { leveling: "start", endgame: "end" } },
+      gear: { tiers: [{ budgetTier: "end" }] },
+    },
+    gear: [
+      { budgetTier: "end", target: { kind: "unique", uniqueId: "u1" } },
+      { budgetTier: "end", target: { kind: "unique", uniqueId: "u1" } },
+      { budgetTier: "end", target: { kind: "crafted" } },
+      { budgetTier: "start", target: { kind: "unique", uniqueId: "u2" } },
+    ],
+  } as unknown as GuideView;
+
+  it("lists each unique of the stage's tier once and leaves out crafted items", () => {
+    const stage = { kind: "endgame" } as unknown as ProgressionStage;
+    expect(uniqueIdsOf(view, stage)).toEqual(["u1"]);
+  });
+
+  it("is undefined, not an empty list, when the gear plan has no tier for the stage", () => {
+    const stage = { kind: "campaign" } as unknown as ProgressionStage;
+    expect(uniqueIdsOf(view, stage)).toBeUndefined();
   });
 });

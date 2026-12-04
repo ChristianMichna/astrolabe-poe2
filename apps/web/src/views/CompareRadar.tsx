@@ -86,19 +86,19 @@ export function CompareRadarChart({
           </g>
         );
       })}
-      {series.map((s, index) => {
+      {series.map((s) => {
         const points = s.positions.map((position, axis) => corner(axis, count, position));
         return (
           <g
             key={s.key}
-            className={`compare-radar__series compare-radar__series--${String(seriesStyle(index))}`}
+            className={`compare-radar__series compare-radar__series--${String(seriesStyle(s.slot))}`}
           >
             <polygon points={points.map((p) => `${p.x},${p.y}`).join(" ")}>
               <title>{s.label}</title>
             </polygon>
             {points.map((p, axis) => (
               <circle key={axes[axis]} cx={p.x} cy={p.y} r={3}>
-                <title>{`${s.label}, ${axes[axis] ?? ""}: ${String(Math.round((s.positions[axis] ?? 0) * 100))} % relative position`}</title>
+                <title>{`${s.label}, ${axes[axis] ?? ""}: ${String(Math.round((s.positions[axis] ?? 0) * 100))}% relative position`}</title>
               </circle>
             ))}
           </g>

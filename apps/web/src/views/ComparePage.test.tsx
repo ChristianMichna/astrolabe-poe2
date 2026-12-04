@@ -153,6 +153,18 @@ describe("ComparePage", () => {
     expect(radar.getAttribute("aria-label")).toContain("Damage, Defence, Skill speed");
   });
 
+  it("still prices the builds that loaded when another guide cannot be read", async () => {
+    const original = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation((url, init) =>
+      url === `/api/guides/${GUIDE_B}/view`
+        ? json({ error: { message: "Fixture: unreadable" } }, 500)
+        : (original?.(url, init) as Promise<Response>),
+    );
+    render(<ComparePage />);
+    expect(await screen.findByText("5 for 1 unique item")).toBeTruthy();
+    expect(screen.getByText("Fixture: unreadable")).toBeTruthy();
+  });
+
   it("asks the market for each unique once, in one request", async () => {
     render(<ComparePage />);
     await screen.findByText("5 for 1 unique item");
