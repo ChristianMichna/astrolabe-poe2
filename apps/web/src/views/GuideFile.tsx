@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Callout } from "@astrolabe/ui";
-import { importGuideFile, loadGuideFileText } from "../api/guide-file";
+import type { ExampleGuidesReloadView, ExampleGuidesSource } from "@astrolabe/contracts/guide";
+import { importGuideFile, loadGuideFileText, reloadExampleGuides } from "../api/guide-file";
 
 /** Characters that are not safe in a file name. */
 const UNSAFE_FILE_CHARS = /[^\p{L}\p{N} _-]+/gu;
@@ -116,6 +117,107 @@ export function GuideFileExportButton({ guideId }: { guideId: string }) {
       {problem === undefined ? null : (
         <Callout tone="danger" title="The guide file could not be created" live>
           {problem}
+        </Callout>
+      )}
+    </div>
+  );
+}
+
+const SOURCE_LABEL: Record<ExampleGuidesSource, string> = {
+  installed: "From this installation",
+  github: "From GitHub (newest)",
+};
+
+/**
+ * Puts the example guides back as they ship: from the installation (no network) or from GitHub
+ * (only when the player presses it). Says what was replaced and why a file failed.
+ */
+export function ExampleGuidesReload({ onReloaded }: { onReloaded: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [clearNotes, setClearNotes] = useState(false);
+  const [busy, setBusy] = useState<ExampleGuidesSource | undefined>(undefined);
+  const [result, setResult] = useState<ExampleGuidesReloadView | undefined>(undefined);
+  const [problem, setProblem] = useState<string | undefined>(undefined);
+  const request = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => request.current?.abort(), []);
+
+  const run = (source: ExampleGuidesSource) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(source);
+    setProblem(undefined);
+    setResult(undefined);
+    reloadExampleGuides({ source, clearNotes }, controller.signal)
+      .then((view) => {
+        if (controller.signal.aborted) return;
+        setBusy(undefined);
+        setResult(view);
+        onReloaded();
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setBusy(undefined);
+        setProblem(
+          error instanceof Error ? error.message : "The example guides were not reloaded.",
+        );
+      });
+  };
+
+  return (
+    <div>
+      <Button size="sm" variant="ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        Reload example guides
+      </Button>
+      {open ? (
+        <div className="example-reload">
+          <p>
+            Puts the example guides back as they ship. Your own guides are not touched. GitHub is
+            asked only when you press its button.
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={clearNotes}
+              onChange={(e) => setClearNotes(e.target.checked)}
+            />{" "}
+            Also delete my notes on the example guides
+          </label>
+          <div>
+            {(["installed", "github"] as const).map((source) => (
+              <Button
+                key={source}
+                size="sm"
+                busy={busy === source}
+                disabled={busy !== undefined}
+                onClick={() => run(source)}
+              >
+                {SOURCE_LABEL[source]}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {problem === undefined ? null : (
+        <Callout tone="danger" title="The example guides were not reloaded" live>
+          {problem}
+        </Callout>
+      )}
+      {result === undefined ? null : (
+        <Callout
+          tone={result.failed.length > 0 ? "warning" : "success"}
+          title="Example guides reloaded"
+          live
+        >
+          {result.replaced === 0
+            ? "Every example guide was already as it ships."
+            : `${String(result.replaced)} example ${result.replaced === 1 ? "guide was" : "guides were"} put back.`}
+          {result.notesCleared > 0 ? ` ${String(result.notesCleared)} notes deleted.` : ""}
+          {result.failed.map((f) => (
+            <p key={f.file}>
+              {f.file}: {f.message}
+            </p>
+          ))}
         </Callout>
       )}
     </div>

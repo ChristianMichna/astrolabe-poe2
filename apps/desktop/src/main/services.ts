@@ -51,6 +51,8 @@ export interface StartServicesOptions {
   releasesDir?: string;
   /** Folder of example guide files the server imports on start (see `StartOptions.exampleGuidesDir`). */
   exampleGuidesDir?: string;
+  /** Where the player's "reload from GitHub" reads the example guides; absent = not offered. */
+  exampleGuidesGithub?: NonNullable<Parameters<typeof startServer>[0]["exampleGuidesGithub"]>;
   /** Crafting simulator settings; enables craft_simulate. */
   craftConfigPath?: string;
   /** Tolerances for measuring stored guides again after a Path of Building update; without them the patch check skips that. */
@@ -183,6 +185,9 @@ export async function startServices(options: StartServicesOptions): Promise<Serv
       ...(options.exampleGuidesDir === undefined
         ? {}
         : { exampleGuidesDir: options.exampleGuidesDir }),
+      ...(options.exampleGuidesGithub === undefined
+        ? {}
+        : { exampleGuidesGithub: options.exampleGuidesGithub }),
       ...(options.craftConfigPath === undefined
         ? {}
         : { craftConfigPath: options.craftConfigPath }),

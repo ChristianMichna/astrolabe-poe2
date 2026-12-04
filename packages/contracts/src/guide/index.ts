@@ -7,3 +7,4 @@ export * from "./file.js";
 export * from "./comments.js";
 export * from "./research.js";
 export * from "./catalog-browse.js";
+export * from "./example-reload.js";

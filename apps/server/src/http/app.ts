@@ -33,6 +33,8 @@ import {
   CatalogBrowseQuery,
   GuideCommentRequest,
   type GuideCommentsView,
+  ExampleGuidesReloadRequest,
+  type ExampleGuidesReloadView,
   GUIDE_FILE_FORMAT,
   GuideFile,
   type GuideListItem,
@@ -144,6 +146,8 @@ export interface AppOptions extends ForgeMcpDeps {
     add(guideId: string, note: GuideNote): void;
     remove(guideId: string, noteId: string): boolean;
   };
+  /** Puts the example guides back from the installation or GitHub (POST /api/guides/examples/reload); absent = route says so. */
+  reloadExampleGuides?: (request: ExampleGuidesReloadRequest) => Promise<ExampleGuidesReloadView>;
   /** Ids of all stored guides, newest first (see `RunStore.listGuideIds`). */
   listGuideIds?: () => string[];
   /** Where a stored guide comes from (see `RunStore.guideOrigin`); needed to list guides. */
@@ -526,6 +530,15 @@ export function createApp(options: AppOptions): FastifyInstance {
     }
     return buildNotesView(guideId, guide, options.guideNotes.list(guideId));
   };
+
+  // Registered before the `:guideId` routes: "examples" is not a guide id.
+  app.post("/api/guides/examples/reload", async (request) => {
+    const body = ExampleGuidesReloadRequest.parse(request.body);
+    if (options.reloadExampleGuides === undefined) {
+      throw new ForgeError("invalid_request", "This server cannot reload example guides.");
+    }
+    return options.reloadExampleGuides(body);
+  });
 
   app.get("/api/guides/:guideId/comments", async (request) => {
     const { guideId } = GuideParams.parse(request.params);

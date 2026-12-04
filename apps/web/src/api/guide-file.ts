@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  ExampleGuidesReloadView,
+  type ExampleGuidesReloadRequest,
+} from "@astrolabe/contracts/guide";
 import { ApiError } from "./client";
 
 /*
@@ -51,4 +55,25 @@ export async function loadGuideFileText(guideId: string, signal?: AbortSignal): 
   });
   if (!response.ok) throw await failure(response);
   return response.text();
+}
+
+/** Puts the example guides back from the installation or GitHub (server: POST /api/guides/examples/reload). */
+export async function reloadExampleGuides(
+  request: ExampleGuidesReloadRequest,
+  signal?: AbortSignal,
+): Promise<ExampleGuidesReloadView> {
+  const response = await fetch("/api/guides/examples/reload", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(request),
+    ...(signal ? { signal } : {}),
+  });
+  if (!response.ok) throw await failure(response);
+  const answer = ExampleGuidesReloadView.safeParse(await response.json().catch(() => undefined));
+  if (!answer.success) {
+    throw new ApiError("The server sent an answer this app version does not understand.", 502, {
+      cause: answer.error,
+    });
+  }
+  return answer.data;
 }

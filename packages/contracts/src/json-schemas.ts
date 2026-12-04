@@ -14,6 +14,7 @@ import { GuideDocument } from "./guide/document.js";
 import { GuideView } from "./guide/view.js";
 import { PassiveTreeData, TreeBackdrop, TreeIconAtlas } from "./guide/tree.js";
 import { GuideCommentRequest, GuideCommentsView } from "./guide/comments.js";
+import { ExampleGuidesReloadRequest, ExampleGuidesReloadView } from "./guide/example-reload.js";
 import { GuideFile } from "./guide/file.js";
 import { CatalogBrowseEntry, CatalogBrowseList } from "./guide/catalog-browse.js";
 import { GuideListView } from "./guide/list.js";
@@ -72,6 +73,8 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
   "guide/list": GuideListView,
   "guide/comment-request": GuideCommentRequest,
   "guide/comments-view": GuideCommentsView,
+  "guide/example-reload-request": ExampleGuidesReloadRequest,
+  "guide/example-reload-view": ExampleGuidesReloadView,
   "guide/view": GuideView,
   "guide/catalog-browse-list": CatalogBrowseList,
   "guide/catalog-browse-entry": CatalogBrowseEntry,

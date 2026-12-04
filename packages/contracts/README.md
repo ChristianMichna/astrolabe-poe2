@@ -308,6 +308,8 @@ Spielwissen.
 
 `GuideCommentStatus` kennt seit 0.58.0 auch `note`: Der Kommentar eines Guides aus einer Datei (Beispiel oder Import) ist eine lokale Notiz des Spielers; es gibt keinen Lauf, der ihn überarbeitet (`GuideCommentsView.runId` fehlt, `reason` sagt es).
 
+`ExampleGuidesReloadRequest` und `ExampleGuidesReloadView` (seit 0.59.0, `guide/example-reload.ts`): Die Beispiel-Guides werden auf Wunsch des Spielers neu eingespielt, aus dem Installer-Ordner (`installed`, kein Netz) oder von GitHub (`github`); die Antwort zählt ersetzte und unveränderte Guides, gelöschte Notizen und listet jede Datei, die nicht geladen werden konnte, mit Grund.
+
 `StatPriority.need` (`required` | `optional`, Standard `required`, seit 0.52.0, F-08) trennt je Slot die Pflicht-Stats von den Zusatz-Stats (je Gruppe wichtigster zuerst, wie die „Stat Priority"-Karten der Referenz-Guides); `StatPriority.reason` ist jetzt optional, ein Kurzsatz nur dort, wo der Grund nicht offensichtlich ist. Alte Guides ohne `need` lesen sich als lauter Pflicht-Stats.
 
 `PlaystyleGoal` (seit 0.53.0, F-08) beschreibt die Spielstil-Ziele des Guide-Konfigurators in `config/agents/priorities.json` (`goals`: Label, Kurzbeschreibung, `brief` für die Planungsaufgaben, Slider-Stellungen, optional Fokus und Komplexität). Der Antrag speichert die gewählten Ziele als `BuildRequest.preferences.goals` (`PlaystyleGoalChoice`: id, Label, Brief, höchstens drei, je Ziel einmal), damit ein gespeicherter Lauf seine Bedeutung behält, wenn die Config sich ändert. Die Ziele setzen im Formular nur Slider, Fokus und Komplexität vor; der Brief steht über den Antrag in jedem Aufgabenkontext (u. a. Reihenfolge der Stat-Prioritäten je Slot in S9).

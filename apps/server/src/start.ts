@@ -21,6 +21,7 @@ import { createItemRenderer } from "./calc/item-text.js";
 import { fakeItemPower, ItemPowerService } from "./calc/item-power.js";
 import { PobSkeleton } from "./calc/skeleton.js";
 import { importExampleGuides } from "./guides/example-guides.js";
+import { reloadExampleGuides, type ExampleGuidesGithub } from "./guides/example-reload.js";
 import {
   createCraft,
   createEconomy,
@@ -121,6 +122,8 @@ export interface StartOptions {
   pobRoot?: string;
   /** Folder of guide files (`GuideFile`) imported on start when the store lacks them (example guides). */
   exampleGuidesDir?: string;
+  /** Lets the player reload the example guides from GitHub on request; absent = only from `exampleGuidesDir`. */
+  exampleGuidesGithub?: ExampleGuidesGithub;
   /**
    * Synergy candidate generation (packages/synergy, ADR-0008). Without it synergy_lookup still
    * exists and answers that candidates cannot be generated.
@@ -518,6 +521,14 @@ async function startWithStores(
     listGuideIds: () => store.listGuideIds(),
     guideOrigin: (id) => store.guideOrigin(id),
     importGuide: (file, at) => store.importGuide(file, at),
+    reloadExampleGuides: (request) =>
+      reloadExampleGuides(request, {
+        store,
+        logger: options.logger,
+        now: () => new Date(),
+        installedDir: options.exampleGuidesDir,
+        github: options.exampleGuidesGithub,
+      }),
     guideNotes: {
       list: (id) => store.listGuideNotes(id),
       add: (id, note) => store.addGuideNote(id, note),
