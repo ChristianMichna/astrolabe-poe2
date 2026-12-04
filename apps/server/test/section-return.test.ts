@@ -129,6 +129,10 @@ describe("a gate returns one guide section", () => {
         if (cut?.of !== summary.text) {
           return write("S9.cut-summary", z.object({ of: z.string().min(1) }));
         }
+        const voice = ctx.result("S9.voice-summary") as { of: string } | undefined;
+        if (voice?.of !== summary.text) {
+          return write("S9.voice-summary", z.object({ of: z.string().min(1) }));
+        }
         if (ctx.result("S9.faq") === undefined) return write("S9.faq", text);
         if (ctx.result("S10.report") === undefined) {
           return {
@@ -177,10 +181,11 @@ describe("a gate returns one guide section", () => {
     };
   }
 
-  it("shows the findings of a returned part to its cut, and to no later task", async () => {
+  it("shows the findings of a returned part to its cut and voice rounds, and to no later task", async () => {
     const run = await driver(cutRun(false));
     await run.answer({ text: "s1" });
     expect(task(run.step()).findings).toEqual([]);
+    await run.answer({ of: "s1" });
     await run.answer({ of: "s1" });
     await run.answer({ text: "faq" });
     // Returned: the summary is written again, then cut again, both with the findings.
@@ -199,6 +204,11 @@ describe("a gate returns one guide section", () => {
     expect(task(run.step()).findings.map((f) => f.code)).toContain("critic_issue");
     expect(task(run.step()).findings.length).toBeGreaterThan(1);
     await run.answer({ of: "s2" });
+    // The voice round comes next and still has them; it is told it may only reword.
+    const voice = task(run.step());
+    expect(voice).toMatchObject({ type: "S9.voice-summary", findings: [{ code: "critic_issue" }] });
+    expect(voice.instructions).toContain("may only reword");
+    await run.answer({ of: "s2" });
     expect(task(run.step())).toMatchObject({ type: "S9.after", findings: [] });
     await run.answer({ text: "after" });
     expect(run.step()).toMatchObject({ kind: "done" });
@@ -208,11 +218,14 @@ describe("a gate returns one guide section", () => {
     const run = await driver(cutRun(true));
     await run.answer({ text: "s1" });
     await run.answer({ of: "s1" });
+    await run.answer({ of: "s1" });
     await run.answer({ text: "faq" });
     await run.answer({ text: "s2" });
     expect(task(run.step())).toMatchObject({ type: "S9.between", findings: [] });
     await run.answer({ text: "between" });
     expect(task(run.step())).toMatchObject({ type: "S9.cut-summary", findings: [] });
+    await run.answer({ of: "s2" });
+    expect(task(run.step())).toMatchObject({ type: "S9.voice-summary", findings: [] });
   });
 
   it("counts the returns of each part, so pairing parts does not stretch the budget", async () => {

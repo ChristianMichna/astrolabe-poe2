@@ -29,12 +29,17 @@ Frontend (Frage „Retry the task" / „Abort the run"). Deterministische Schrit
 
 Gibt eine Prüfung (S10) einen Guide-Teil zurück, bekommt die Aufgabe, die ihn
 neu schreibt, die Befunde in `findings`. Dieselben Befunde gehen an die
-Kürzungsaufgabe des Teils (`S9.cut-*`), die direkt danach kommt, damit sie
-nicht streicht, was die Befunde beantwortet; ihr Hinweistext sagt, dass sie
-weiter nur streichen darf. Weitergereichte Befunde gelten nur bis zum Start der
+Kürzungs- und die Stimm-Runde des Teils (`S9.cut-*`, `S9.voice-*`), die direkt
+danach kommen, damit sie nicht streichen oder umformulieren, was die Befunde
+beantwortet; ihr Hinweistext sagt, dass sie weiter nur streichen bzw. nur
+umformulieren dürfen. Weitergereichte Befunde gelten nur bis zum Start der
 nächsten Aufgabe (kommt etwa nach einem Kommentar erst ein anderer Teil, kürzt
 die Kürzung ohne sie, wie vorher). Wird ein Versuch abgelehnt, bleiben die
 zurückgegebenen Befunde (mit `returnTo`) neben den neuen Prüfbefunden stehen.
+
+Ein Kommentar auf einen Guide-Teil gibt Claude als `previous` die Fassung, die
+der Spieler gelesen hat (nach Kürzung und Stimm-Runde, `writtenResult` aus
+`@astrolabe/agents`), nicht den ursprünglich geschriebenen Teil.
 
 | MCP-Werkzeug                    | Vertrag          | Zweck                                                                                                                                                                                                          |
 | ------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

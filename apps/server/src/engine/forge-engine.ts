@@ -18,7 +18,10 @@ import type { ForgeConfig } from "../config/forge-config.js";
 import {
   commentEffect,
   CUT_KEY_PREFIX,
+  VOICE_KEY_PREFIX,
   cutKey,
+  voiceKey,
+  writtenResult,
   type CraftSimPort,
   type ItemPowerPort,
   type PricePort,
@@ -66,6 +69,22 @@ const RETURNED_INSTRUCTIONS =
  */
 const CUT_RETURNED_INSTRUCTIONS =
   "This part was returned by the validation gates, or your last answer failed its checks: the problems are listed in `findings` (message and path). You still may only delete. Keep every passage that answers a returned finding, and answer a check finding by deleting less or differently.";
+/** The same for a voice task (S9.voice-*): it may only reword. */
+const VOICE_RETURNED_INSTRUCTIONS =
+  "This part was returned by the validation gates, or your last answer failed its checks: the problems are listed in `findings` (message and path). You still may only reword. Keep every passage that answers a returned finding, and answer a check finding by rewording differently.";
+
+/** Whether a task key is a round over a written part (S9 cut or voice round). */
+const isRoundKey = (key: string): boolean =>
+  key.startsWith(CUT_KEY_PREFIX) || key.startsWith(VOICE_KEY_PREFIX);
+
+/** The part a guide task belongs to (`S9.cut-faq`, `S9.voice-faq` and `S9.faq` give `faq`). */
+function partOf(key: string): string | undefined {
+  for (const prefix of [CUT_KEY_PREFIX, VOICE_KEY_PREFIX, "S9."]) {
+    if (key.startsWith(prefix)) return key.slice(prefix.length);
+  }
+  return undefined;
+}
+
 /**
  * Added to the instructions of a task the player commented on (the comment is in `feedback`).
  * The rules of the task stay: ids from the catalog, numbers only as calculation references.
@@ -762,12 +781,16 @@ export class ForgeEngine {
    * cut task, which comes right after the part. Carried findings last until the next task starts.
    */
   private startFindings(r: RunRecord, type: string): Finding[] {
+    // Carried findings of other parts go; the rounds of this part keep theirs.
+    const part = partOf(type);
     r.returned = Object.fromEntries(
-      Object.entries(r.returned).filter(([key]) => !key.startsWith(CUT_KEY_PREFIX) || key === type),
+      Object.entries(r.returned).filter(
+        ([key]) => !isRoundKey(key) || (part !== undefined && partOf(key) === part),
+      ),
     );
     const findings = this.takeReturned(r, type);
-    if (findings.length > 0 && type.startsWith("S9.") && !type.startsWith(CUT_KEY_PREFIX)) {
-      r.returned = { ...r.returned, [cutKey(type)]: findings };
+    if (findings.length > 0 && type.startsWith("S9.") && !isRoundKey(type)) {
+      r.returned = { ...r.returned, [cutKey(type)]: findings, [voiceKey(type)]: findings };
     }
     return findings;
   }
@@ -795,7 +818,9 @@ export class ForgeEngine {
           : [
               spec.type.startsWith(CUT_KEY_PREFIX)
                 ? CUT_RETURNED_INSTRUCTIONS
-                : RETURNED_INSTRUCTIONS,
+                : spec.type.startsWith(VOICE_KEY_PREFIX)
+                  ? VOICE_RETURNED_INSTRUCTIONS
+                  : RETURNED_INSTRUCTIONS,
             ]),
         ...(r.current.feedback.some((f) => f.kind === "comment") ? [COMMENT_INSTRUCTIONS] : []),
       ].join(" "),
@@ -1065,7 +1090,11 @@ export class ForgeEngine {
     if (stored === undefined && earlier === undefined && !treeSteerable) {
       throw new ForgeError("invalid_intervention", `The guide has no section ${comment.section}.`);
     }
-    const previous = stored?.value ?? (earlier?.kind === "comment" ? earlier.previous : undefined);
+    // The player read the part as the guide shows it: after the cut and voice rounds, if any.
+    const shown = comment.section.startsWith("S9.")
+      ? writtenResult({ result: (key) => r.results[key]?.value }, comment.section)
+      : stored?.value;
+    const previous = shown ?? (earlier?.kind === "comment" ? earlier.previous : undefined);
     if (r.phase === "done") {
       const guide = r.results["S11.guide"]?.value;
       if (guide !== undefined) r.revisions.push(guide);
