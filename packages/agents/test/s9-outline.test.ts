@@ -279,7 +279,7 @@ describe("content plan step", () => {
     expect(commentEffect("S9.outline-gear")).toBeUndefined();
     expect(commentEffect("S9.summary")).toEqual({
       effect: "rewrite",
-      drop: ["S9.summary", "S9.cut-summary"],
+      drop: ["S9.summary", "S9.cut-summary", "S9.voice-summary"],
     });
   });
 

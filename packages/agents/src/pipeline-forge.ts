@@ -4,7 +4,7 @@ import { type ArchetypeCandidate, SkillProfile } from "@astrolabe/contracts/buil
 import type { JsonValue } from "@astrolabe/contracts/common";
 import type { UserIntervention } from "@astrolabe/contracts/forge";
 import type { StageConfig } from "./config.js";
-import type { Pipeline, PipelineContext, PlanStep } from "./pipeline.js";
+import type { AnyTaskSpec, Pipeline, PipelineContext, PlanStep } from "./pipeline.js";
 import { S0_SKILL_KEY, SkillChoice, skillTask } from "./stages/s0-skill.js";
 import { profileBase, profileTask, S1_BASE_KEY, S1_PROFILE_KEY } from "./stages/s1-profile.js";
 import { candidatesOf, candidateTask } from "./stages/s2-candidates.js";
@@ -59,7 +59,7 @@ import {
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
 import { contentPlanStep, outlineAreas } from "./stages/s9-outline-step.js";
-import { cutTask, nextCut } from "./stages/s9-cut.js";
+import { cutTask, nextRound, voiceTask, type VoiceRules } from "./stages/s9-cut.js";
 import { plannedFacts } from "./stages/s9-outline.js";
 import { taskKeyMatches } from "./guide-spec.js";
 import { S9_PRESSURE_KEY, pressureStep } from "./stages/s9-pressure.js";
@@ -564,16 +564,22 @@ function planGuide(
     detailPlans: { progression: progression.data, gear: gear.data, crafting: crafting.data.plans },
   });
   if (planStep !== undefined) return planStep;
-  // The cut round: each written part is shortened by deletion before the next one is written.
-  const cut = config.s9?.cut;
-  const cutTasks = cut?.tasks ?? [];
-  const cutRules = { keepWords: cut?.keepWords ?? [] };
-  const sectionToCut = nextCut(ctx, cutTasks, S9_SECTIONS.map(sectionKey));
-  if (sectionToCut !== undefined) {
-    const section = S9_SECTIONS.find((s) => sectionKey(s) === sectionToCut);
-    if (section === undefined) throw new Error(`${sectionToCut} is no section`);
+  // The cut and voice rounds: each written part is shortened by deletion, then reworded, before
+  // the next one is written.
+  const roundTasks = {
+    cut: config.s9?.cut?.tasks ?? [],
+    voice: config.s9?.voice?.tasks ?? [],
+  };
+  const roundSpec = (round: "cut" | "voice", writing: AnyTaskSpec): AnyTaskSpec =>
+    round === "cut"
+      ? cutTask(ctx, writing, config.promptVersion, { keepWords: config.s9?.cut?.keepWords ?? [] })
+      : voiceTask(ctx, writing, config.promptVersion, voiceRules(config));
+  const sectionRound = nextRound(ctx, roundTasks, S9_SECTIONS.map(sectionKey));
+  if (sectionRound !== undefined) {
+    const section = S9_SECTIONS.find((s) => sectionKey(s) === sectionRound.key);
+    if (section === undefined) throw new Error(`${sectionRound.key} is no section`);
     const writing = sectionTask(ctx, config, section, { chosen, target, plans });
-    return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion, cutRules) };
+    return { kind: "task", spec: roundSpec(sectionRound.round, writing) };
   }
   const research = config.s9?.research;
   if (open !== undefined) {
@@ -595,15 +601,16 @@ function planGuide(
       crafting: crafting.data.plans,
     };
     const items = detailItems(detailPlans);
-    const detailToCut = nextCut(
+    const detailRound = nextRound(
       ctx,
-      cutTasks,
+      roundTasks,
       items.map((i) => i.key),
     );
-    const toCut = items.find((i) => i.key === detailToCut);
-    if (toCut !== undefined) {
-      const writing = detailTask(ctx, config, toCut, { plans: detailPlans, target });
-      return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion, cutRules) };
+    if (detailRound !== undefined) {
+      const item = items.find((i) => i.key === detailRound.key);
+      if (item === undefined) throw new Error(`${detailRound.key} is no detail part`);
+      const writing = detailTask(ctx, config, item, { plans: detailPlans, target });
+      return { kind: "task", spec: roundSpec(detailRound.round, writing) };
     }
     const next = detailItems(detailPlans).find((i) => ctx.result(i.key) === undefined);
     if (next !== undefined) {
@@ -692,11 +699,27 @@ function craftTaskCount(ctx: PipelineContext): number {
   return typeof slots === "string" ? 0 : slots.length;
 }
 
-/** Cut tasks of S9: one per section and detail part the cut round names. */
+/** The voice round's check rules, from its config, the cut's keep words and the style's stop words. */
+function voiceRules(config: StageConfig): VoiceRules {
+  const voice = config.s9?.voice;
+  if (voice === undefined) throw new Error("voice round without s9.voice");
+  const redundancy = config.s9?.style?.redundancy;
+  if (redundancy === undefined) throw new Error("voice round without s9.style (stop words)");
+  return {
+    maxGrowth: voice.maxGrowth,
+    minOverlap: voice.minOverlap,
+    minContentWords: voice.minContentWords,
+    maxNewContent: voice.maxNewContent,
+    keepWords: config.s9?.cut?.keepWords ?? [],
+    stopWords: redundancy.stopWords.map((w) => w.toLowerCase()),
+    minWordLength: redundancy.minWordLength,
+  };
+}
+
+/** Cut and voice tasks of S9: one per section and detail part each round names. */
 function cutTaskCount(ctx: PipelineContext, config: StageConfig): number {
-  const tasks = config.s9?.cut?.tasks;
-  if (tasks === undefined) return 0;
-  // A run that wrote a section without a content plan gets no cuts (see `nextCut`).
+  const tasks = [config.s9?.cut?.tasks ?? [], config.s9?.voice?.tasks ?? []];
+  // A run that wrote a section without a content plan gets no rounds (see `nextRound`).
   if (
     plannedFacts(ctx).length === 0 &&
     S9_SECTIONS.some((s) => ctx.result(sectionKey(s)) !== undefined)
@@ -714,9 +737,11 @@ function cutTaskCount(ctx: PipelineContext, config: StageConfig): number {
           gear: gear.data,
           crafting: crafting.data.plans,
         }).map((i) => i.key);
-  return [...S9_SECTIONS.map(sectionKey), ...details].filter((k) =>
-    tasks.some((p) => taskKeyMatches(p, k)),
-  ).length;
+  const parts = [...S9_SECTIONS.map(sectionKey), ...details];
+  return tasks.reduce(
+    (n, patterns) => n + parts.filter((k) => patterns.some((p) => taskKeyMatches(p, k))).length,
+    0,
+  );
 }
 
 /** Content plan tasks of S9, known once the plans of S6 to S8 are stored. */

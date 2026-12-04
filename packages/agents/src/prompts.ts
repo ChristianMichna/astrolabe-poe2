@@ -156,6 +156,13 @@ export const S9_CUT = [
   "Never add, reorder or reword: every text must read as the original with words or segments removed, and list entries keep their order. Fix capital letters, and add a full stop or comma only where a deletion needs it. A negation or limit such as not, never or only goes only with its whole sentence. The checks of the original task apply again, so keep the least number of entries and words they ask for.",
 ].join(" ");
 
+export const S9_VOICE = [
+  "Reword one part of the player's build guide (context.draft) so it reads like an experienced community guide writer wrote it, then return the whole part in the same shape.",
+  "Keep every statement exactly once: add no fact, claim or advice, drop none, and keep every field, every list entry in its order, and every entity, calc and source segment. Keep negations and limits such as not, never and only. Keep what the player's comments under context.comments ask for.",
+  "Write like a player for players: plain statements and instructions, blunt and specific verdicts. Keep game terms as the draft names them: do not shorten or rename a skill, item, stat or mechanic. Remove stock emphasis (a massive gain, a significant step, is important for damage). No staged casual words (heads up, honestly, pretty much, basically), no rhetorical questions, no not-this-but-that contrasts, no semicolons or dashes, no bold in running text, no talk about the guide itself.",
+  "Vary the rhythm: some sentences of four to seven words, now and then a longer one. Do not make the part longer. The checks of the original task apply again.",
+].join(" ");
+
 export const S9_RESEARCH = [
   "Research one section of the player's build guide from outside sources: community build guides, patch notes and game databases, with your own web search and page tools.",
   "Report findings, not prose. Each finding is a short paraphrase in your own words (never copied text) of something that helps a player of this build, with the link of the page it comes from (https), the time you read it and the catalog entities it is about.",

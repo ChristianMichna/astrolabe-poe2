@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-11",
+  "promptVersion": "forge-prompts-12",
   "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
@@ -231,6 +231,24 @@
         "unless",
         "except"
       ]
+    },
+    "voice": {
+      "$comment": "Voice round after the cut (product owner's blind test, 3.12.2026, version B): a third task rewords the cut part like an experienced guide writer; the app keeps shape, segments, length (not longer) and at least half of each text's content words.",
+      "tasks": [
+        "S9.summary",
+        "S9.mechanics",
+        "S9.playstyle",
+        "S9.atlas",
+        "S9.variants",
+        "S9.faq",
+        "S9.stage-*",
+        "S9.tier-*",
+        "S9.slot-*"
+      ],
+      "maxGrowth": 1,
+      "minOverlap": 0.5,
+      "minContentWords": 4,
+      "maxNewContent": 0.5
     },
     "outline": {
       "$comment": "Content plan before the writers (product owner's blind test, 3.12.2026: every statement once, in the one part where the player acts on it). Caps are the developers' brevity bar, not game facts.",
