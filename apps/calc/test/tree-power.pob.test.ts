@@ -108,6 +108,19 @@ describe.skipIf(!havePob)("tree editor methods with a real build", () => {
     );
   }, 60_000);
 
+  it("measures a fresh class build without skills or items", async () => {
+    const empty = await pool.baseBuild(tree.classId);
+    const handle = (await pool.request("build.load", empty)).handle;
+    const bare = await pool.request("calc.treePower", {
+      handle,
+      profile: "as-saved",
+      metrics: ["Life"],
+    });
+    expect(bare.nodes.length).toBeGreaterThan(100);
+    expect(bare.nodes.some((n) => n.defence > 0)).toBe(true);
+    expect(bare.nodes.every((n) => n.change === "allocate")).toBe(true);
+  }, 60_000);
+
   it("fails for a metric the build does not report instead of giving zeros", async () => {
     await expect(
       pool.request("calc.treePower", {

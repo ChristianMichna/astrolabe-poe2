@@ -1322,6 +1322,8 @@ methods["calc.treePower"] = function(params)
 		end
 		baseValues[metric] = value
 	end
+	-- the damage PoB's offence power is relative to (CalculateCombinedOffDefStat)
+	local baseDamage = (calcBase.CombinedDPS or 0) + (type(calcBase.Minion) == "table" and calcBase.Minion.CombinedDPS or 0)
 	local spec = build.spec
 	local ascendancyName = spec.curAscendClassId and spec.curAscendClassId ~= 0 and spec.curAscendClass and spec.curAscendClass.name or nil
 	local granted = calcsTab.mainEnv and calcsTab.mainEnv.grantedPassives or {}
@@ -1333,7 +1335,11 @@ methods["calc.treePower"] = function(params)
 		end
 		local output = calcFunc(override, false)
 		local offence, defence = calcsTab:CalculateCombinedOffDefStat(output, calcBase)
-		if not isFiniteNumber(offence) or not isFiniteNumber(defence) then
+		-- PoB divides by the build's damage: without damage the relative change has no value
+		if baseDamage == 0 and not isFiniteNumber(offence) then
+			offence = nil
+		end
+		if (offence ~= nil and not isFiniteNumber(offence)) or not isFiniteNumber(defence) then
 			fail("calc_failed", "Path of Building's power report gave no finite value", key)
 		end
 		local deltas = {}
@@ -1378,7 +1384,7 @@ methods["calc.treePower"] = function(params)
 				if node.path and dist < 1000 then
 					entry.distance = dist
 					if not node.ascendancyName then
-						maxOffence = math.max(maxOffence, measured.offence)
+						maxOffence = math.max(maxOffence, measured.offence or 0)
 						maxDefence = math.max(maxDefence, measured.defence)
 					end
 				end

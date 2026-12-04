@@ -377,7 +377,6 @@
             "required": [
               "nodeId",
               "change",
-              "offence",
               "defence",
               "deltas"
             ]

@@ -154,8 +154,9 @@ export const TreePowerNode = z.object({
   /**
    * PoB's offence power of the change (CalcsTab:CalculateCombinedOffDefStat): the relative change of
    * the combined damage per second, minions included (0.1 = 10 % more). Negative = less damage.
+   * Absent when the build deals no damage in PoB (a relative change of zero has no value).
    */
-  offence: z.number(),
+  offence: z.number().optional(),
   /**
    * PoB's defence power of the change (same function): PoB's weighted sum of the changes in life,
    * armour, energy shield, evasion and their regeneration. A score, not a stat; negative = less.
