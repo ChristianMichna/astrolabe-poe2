@@ -180,14 +180,20 @@ eine Notiz.
 - `S7.gear-*` nennt je Slot `alternatives` (Item-Spezifikationen wie das Ziel-Item). Sie werden wie das
   Ziel geprüft: Katalog-IDs (G1), Seltenheit, Item-Klasse des Slots.
 - Mit dem Block `s7.alternatives` in `config/agents/stages.json` (`min`, `max`, `minUniques`,
-  `examples`) prüft `alternativeFindings` zusätzlich:
+  `examples`, `exemptSlots`) prüft `alternativeFindings` zusätzlich:
   - die Anzahl (`too_few_alternatives`, `too_many_alternatives`),
   - Wiederholungen des Ziels oder einer früheren Alternative (`alternative_repeated`),
-  - mindestens `minUniques` Uniques, aber nur, wenn der Katalog ein Unique hat, dessen Basis der Slot
-    annimmt und das nicht schon gewählt ist (`alternative_unique_missing`; der Befund nennt bis zu
-    `examples` solche Uniques als Beispiele).
-- Die Aufgabe bekommt die Zahlen als `context.alternatives`. Ohne den Block verlangt S7 keine
-  Alternativen.
+  - mindestens `minUniques` Uniques, aber nur, wenn der Katalog ein offenes Unique in der Item-Klasse
+    des Ziel-Items hat, das der Slot annimmt (`alternative_unique_missing`; der Befund nennt bis zu
+    `examples` solche Uniques). Offen heißt: nicht das Ziel, nicht vom Spieler ausgeschlossen, nicht
+    das Ziel eines anderen Slots. Liegt das Ziel auf einer Basis aus `partialBases`, zählen nur
+    Uniques auf diesen Basen.
+  - Slots mit `dependsOnSlot` (Nebenhand) brauchen kein Unique, weil dort das Item des anderen Slots
+    bestimmt, was passt. Slots in `exemptSlots` (Charms, Flasks) sind von allen drei Regeln frei,
+    damit „die meisten Slots" gilt und nicht jeder Nebenslot Pflicht-Alternativen bekommt.
+- Die Aufgabe bekommt die Zahlen und `exemptSlots` als `context.alternatives`. Ohne den Block verlangt
+  S7 keine Alternativen. Ein Konfig-Test hält `max` unter der Rubrik-Grenze
+  `slot-alternatives-count-max`.
 - `S7.plan` übernimmt die Alternativen in `GearSlotPlan.alternatives`. Ältere Antworten ohne das Feld
   ergeben eine leere Liste.
 - `S9.slot-*` muss jede Alternative des Plans in `alternativesNotes` als Entität nennen

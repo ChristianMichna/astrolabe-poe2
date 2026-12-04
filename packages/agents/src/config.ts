@@ -355,6 +355,8 @@ export const StageConfig = z
             minUniques: z.int().nonnegative(),
             /** How many fitting uniques a `minUniques` finding names as examples. */
             examples: z.int().positive(),
+            /** Slots without alternatives rules (minor slots such as charms and flasks). */
+            exemptSlots: z.array(z.string().min(1)).default([]),
           })
           .refine((a) => a.min <= a.max && a.minUniques <= a.max, {
             message: "alternatives needs min <= max and minUniques <= max",

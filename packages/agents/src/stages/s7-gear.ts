@@ -14,7 +14,7 @@ import type { StageConfig } from "../config.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
 import { S7_GEAR } from "../prompts.js";
 import { requestContext } from "./context.js";
-import { rejectedFindings } from "./s2-candidates.js";
+import { rejectedFindings, userEntities } from "./s2-candidates.js";
 
 export const S7_GEAR_PREFIX = "S7.gear-";
 
@@ -120,28 +120,37 @@ function itemKey(item: ItemSpec): string {
         .join(",")}`;
 }
 
-/** Uniques of the catalog whose base the slot accepts, by name order of the catalog. */
-function uniquesFitting(rule: SlotRule, ctx: PipelineContext): { id: string; name: string }[] {
-  const classes = rule.classes;
-  if (classes === undefined) return [];
+/**
+ * Uniques of the catalog in the target's item class that the slot accepts. Bounded by the
+ * target's class so a one-handed slot is not asked for a shield, or a ring for an amulet.
+ */
+function uniquesFitting(
+  rule: SlotRule,
+  itemClass: string,
+  ctx: PipelineContext,
+): { id: string; name: string }[] {
+  // A target whose class the slot takes only for some bases (partialBases) opens only those bases.
+  const wholeClass = rule.classes === undefined || rule.classes.includes(itemClass);
+  const partial = rule.partialBases ?? [];
   return ctx.catalog.list("uniqueItem").flatMap((entry) => {
     const unique = entry.entity as { id?: string; name?: string; baseItemId?: string };
     if (unique.id === undefined || unique.baseItemId === undefined) return [];
-    const itemClass = (
+    const uniqueClass = (
       ctx.catalog.get({ kind: "baseItem", id: unique.baseItemId })?.entity as
         { itemClass?: string } | undefined
     )?.itemClass;
-    if (itemClass === undefined) return [];
-    const fits =
-      classes.includes(itemClass) || (rule.partialBases ?? []).includes(unique.baseItemId);
+    const fits = uniqueClass === itemClass && (wholeClass || partial.includes(unique.baseItemId));
     return fits ? [{ id: unique.id, name: unique.name ?? unique.id }] : [];
   });
 }
 
 /**
  * The alternatives of each slot (`s7.alternatives`): between `min` and `max`, none equal to the
- * target or to each other, and at least `minUniques` uniques where the catalog has a unique the
- * slot accepts that is not already the target. The finding names a few such uniques.
+ * target or to each other, and at least `minUniques` uniques where the catalog has a unique of
+ * the target's item class that the slot accepts and that is still open: not the target, not
+ * excluded by the player, not the target of another slot. The finding names a few such uniques.
+ * Slots in `exemptSlots` are free; a slot that depends on another slot (off-hand) is not asked
+ * for uniques, because what fits there follows from the other slot.
  */
 export function alternativeFindings(
   choice: GearChoice,
@@ -151,6 +160,12 @@ export function alternativeFindings(
   const rules = s7.alternatives;
   if (rules === undefined) return [];
   const findings: Finding[] = [];
+  const exempt = new Set(rules.exemptSlots);
+  const rejected = new Set(
+    userEntities(ctx)
+      .rejected.filter((r) => r.kind === "uniqueItem")
+      .map((r) => `unique:${r.id}`),
+  );
   choice.slots.forEach((s, i) => {
     const path = `/slots/${i}/alternatives`;
     const alternatives = s.alternatives ?? [];
@@ -168,6 +183,7 @@ export function alternativeFindings(
       }
       seen.add(key);
     });
+    if (exempt.has(s.slot)) return;
     const count = alternatives.length;
     if (count < rules.min || count > rules.max) {
       findings.push({
@@ -181,9 +197,15 @@ export function alternativeFindings(
     const uniques = alternatives.filter((a) => a.kind === "unique").length;
     if (uniques >= rules.minUniques) return;
     const rule = s7.slots.find((x) => x.id === s.slot);
-    if (rule === undefined) return;
-    const taken = new Set([s.target, ...alternatives].map(itemKey));
-    const open = uniquesFitting(rule, ctx).filter((u) => !taken.has(`unique:${u.id}`));
+    if (rule === undefined || rule.dependsOnSlot !== undefined) return;
+    const itemClass = baseOf(s.target, ctx)?.itemClass;
+    if (itemClass === undefined) return;
+    const taken = new Set([
+      ...choice.slots.map((x) => itemKey(x.target)),
+      ...alternatives.map(itemKey),
+      ...rejected,
+    ]);
+    const open = uniquesFitting(rule, itemClass, ctx).filter((u) => !taken.has(`unique:${u.id}`));
     if (open.length === 0) return;
     findings.push({
       gate: "G7",
@@ -194,7 +216,7 @@ export function alternativeFindings(
         .map((u) => u.name)
         .join(
           ", ",
-        )}. Use alternatives_lookup with the target to find the closest ones, and pick those that suit this build.`,
+        )}. Use alternatives_lookup with the target to find the closest ones (without it, search the catalog for uniques of this item class), and pick those that suit this build.`,
       path,
     });
   });
@@ -315,6 +337,7 @@ export function gearTask(
               min: s7.alternatives.min,
               max: s7.alternatives.max,
               minUniques: s7.alternatives.minUniques,
+              exemptSlots: [...s7.alternatives.exemptSlots],
             },
           }),
       earlierTiers: earlier as unknown as JsonValue,

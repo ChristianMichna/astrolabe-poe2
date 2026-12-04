@@ -58,7 +58,6 @@ export interface DetailPlans {
   crafting: readonly CraftingPlan[];
 }
 
-/** All detail tasks of a guide, in the order they are asked. */
 /** The catalog entity an alternative item is named by in text: its unique, or its base. */
 const alternativeRef = (item: ItemSpec): EntityRef =>
   item.kind === "unique"
@@ -95,6 +94,7 @@ export function alternativesUnmentioned(
   });
 }
 
+/** All detail tasks of a guide, in the order they are asked. */
 export function detailItems(plans: DetailPlans): DetailItem[] {
   return [
     ...plans.progression.stages.map((stage): DetailItem => ({

@@ -223,7 +223,7 @@
       "id": "slot",
       "title": "A gear slot",
       "appliesTo": ["S9.slot-*"],
-      "text": "For this slot give the reason in one short sentence, the stat priorities as required and optional (see 'Stat priorities as cards'), where to get it in one sentence, one alternatives note for each alternative item the gear plan names (slot.alternatives), naming the item as an entity with its condition (cheaper, earlier, or what it trades away), and the trigger to upgrade.",
+      "text": "For this slot give the reason in one short sentence, the stat priorities as required and optional (see 'Stat priorities as cards'), where to get it in one sentence, one alternatives note for each alternative item the gear plan names (slot.alternatives), naming the item as an entity with its condition (cheaper, earlier, or what it trades away), or, when the plan names none, at least one acceptable substitute, and the trigger to upgrade.",
       "rubric": [
         "slot-why",
         "slot-where",

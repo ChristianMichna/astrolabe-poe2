@@ -296,19 +296,28 @@ describe("S7 gear", () => {
 });
 
 describe("S7 alternatives", () => {
-  const rules = { ...s7, alternatives: { min: 2, max: 3, minUniques: 1, examples: 2 } };
+  const rules = {
+    ...s7,
+    slots: [...s7.slots, { id: "SlotC", dependsOnSlot: "SlotA" }, { id: "Minor" }],
+    alternatives: { min: 2, max: 3, minUniques: 1, examples: 2, exemptSlots: ["Minor"] },
+  };
   const entities: Record<
     string,
     { id?: string; name?: string; itemClass?: string; baseItemId?: string }
   > = {
     FixBase: { itemClass: "ClassX" },
     OtherBase: { itemClass: "ClassY" },
+    PartialBase: { itemClass: "ClassZ" },
+    FixPartial: { itemClass: "ClassZ" },
     FixUnique: { id: "FixUnique", name: "Fix Unique", baseItemId: "FixBase" },
     U2: { id: "U2", name: "Second Unique", baseItemId: "FixBase" },
     U3: { id: "U3", name: "Third Unique", baseItemId: "OtherBase" },
+    U4: { id: "U4", name: "Fourth Unique", baseItemId: "FixPartial" },
+    U5: { id: "U5", name: "Fifth Unique", baseItemId: "PartialBase" },
   };
-  const ctx = (uniques = ["FixUnique", "U2", "U3"]) =>
+  const ctx = (uniques = ["FixUnique", "U2", "U3"], exclusions: object[] = []) =>
     ({
+      run: { request: { exclusions }, interventions: [] },
       catalog: {
         get: (r: { id: string }) =>
           entities[r.id] === undefined ? undefined : { entity: entities[r.id] },
@@ -361,6 +370,68 @@ describe("S7 alternatives", () => {
     expect(found[0]?.message).not.toContain("Third Unique");
     expect(found[0]?.message).not.toContain("Fix Unique,");
     expect(codes(rares, ctx(["FixUnique", "U3"]))).toEqual([]);
+  });
+
+  const rares = [{ ...crafted, baseItemId: "OtherBase" as never }, crafted];
+
+  it("offers only uniques of the target's item class", () => {
+    // Target in ClassY: U3 is the only unique of that class, so it is the example, not U2.
+    const other = {
+      slots: [
+        {
+          ...choice("SlotB", { ...crafted, baseItemId: "OtherBase" as never }),
+          alternatives: [crafted, { ...crafted, mods: [] }],
+        },
+      ],
+    };
+    const found = alternativeFindings(other as never, rules, ctx());
+    expect(found.map((f) => f.code)).toEqual(["alternative_unique_missing"]);
+    expect(found[0]?.message).toContain("Third Unique");
+    expect(found[0]?.message).not.toContain("Second Unique");
+    // A target on a partial base opens only the uniques on the slot's partial bases.
+    const partial = withAlts({ ...crafted, baseItemId: "FixPartial" as never }, rares);
+    const msg = alternativeFindings(partial as never, rules, ctx(["U4", "U5"]))[0]?.message;
+    expect(msg).toContain("Fourth Unique");
+    expect(msg).not.toContain("Fifth Unique");
+  });
+
+  it("leaves out uniques the player excluded and targets of other slots", () => {
+    const one = withAlts(u("FixUnique"), rares);
+    expect(codes(one, ctx(["FixUnique", "U2"], [{ kind: "uniqueItem", id: "U2" }]))).toEqual([]);
+    const two = {
+      slots: [...one.slots, { ...choice("SlotB", u("U2")), alternatives: rares }],
+    };
+    expect(codes(two, ctx(["FixUnique", "U2"]))).toEqual([]);
+  });
+
+  it("tells the task how many alternatives and which slots are exempt", () => {
+    const task = gearTask(
+      {
+        run: { request: {}, interventions: [] },
+        result: () => undefined,
+        latest: () => undefined,
+      } as never as PipelineContext,
+      { promptVersion: "t" } as StageConfig,
+      rules,
+      { id: "low", label: "Low" },
+      {} as never,
+      { state: { items: [] } } as never,
+      [],
+      { status: "notMeasured", note: "n" },
+    );
+    expect((task.context as { alternatives?: unknown }).alternatives).toEqual({
+      min: 2,
+      max: 3,
+      minUniques: 1,
+      exemptSlots: ["Minor"],
+    });
+  });
+
+  it("asks a dependent slot for no unique and an exempt slot for nothing", () => {
+    expect(codes({ slots: [{ ...choice("SlotC", u("FixUnique")), alternatives: rares }] })).toEqual(
+      [],
+    );
+    expect(codes({ slots: [choice("Minor", crafted)] })).toEqual([]);
   });
 });
 
