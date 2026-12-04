@@ -132,6 +132,7 @@ const STATUS_TEXT: Record<GuideComment["status"], string> = {
   applied: "Applied",
   failed: "Stopped",
   note: "Note",
+  reverted: "Undone",
 };
 const STATUS_TONE = {
   queued: "warning",
@@ -139,6 +140,7 @@ const STATUS_TONE = {
   applied: "success",
   failed: "danger",
   note: "neutral",
+  reverted: "neutral",
 } as const;
 
 /** What a comment sets off beyond rewriting text, by effect (rewrite needs no hint). */

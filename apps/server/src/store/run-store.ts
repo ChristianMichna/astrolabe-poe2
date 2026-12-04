@@ -10,6 +10,14 @@ import { RunRecord } from "../engine/run-record.js";
 import type { Logger } from "../logger.js";
 import { GuidePatchCheck, PatchCheckOutcome, RemeasureOutcome } from "@astrolabe/contracts";
 
+/** The results of a run when one guide revision was replaced (`results` is JSON text). */
+export interface RevisionSnapshot {
+  readonly revision: number;
+  readonly results: string;
+  /** What replaced the revision, shown in the version list. */
+  readonly replacedBy: string;
+}
+
 /** A player's note on a section of a guide from a file. */
 export interface GuideNote {
   readonly noteId: string;
@@ -40,6 +48,14 @@ export class RunStore {
         updated_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS runs_session_code ON runs(session_code);
+      -- Results of a run at the moment a guide revision was replaced, so that revision can be put back.
+      CREATE TABLE IF NOT EXISTS run_snapshots (
+        run_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        results TEXT NOT NULL,
+        replaced_by TEXT NOT NULL,
+        PRIMARY KEY (run_id, revision)
+      );
       CREATE TABLE IF NOT EXISTS calc_results (
         calc_id TEXT PRIMARY KEY,
         result TEXT NOT NULL
@@ -418,7 +434,12 @@ export class RunStore {
   }
 
   /** Saves the run and its new events in one transaction. */
-  save(record: RunRecord, events: readonly RunEvent[]): void {
+  save(
+    record: RunRecord,
+    events: readonly RunEvent[],
+    snapshots: readonly RevisionSnapshot[] = [],
+    keepSnapshots = Number.MAX_SAFE_INTEGER,
+  ): void {
     const upsert = this.db.prepare(
       `INSERT INTO runs (run_id, session_code, record, updated_at) VALUES (?, ?, ?, ?)
        ON CONFLICT(run_id) DO UPDATE SET session_code = excluded.session_code,
@@ -436,6 +457,26 @@ export class RunStore {
       for (const event of events) {
         insertEvent.run(event.runId, event.seq, JSON.stringify(event));
       }
+      if (snapshots.length > 0) {
+        const insertSnapshot = this.db.prepare(
+          "INSERT OR REPLACE INTO run_snapshots (run_id, revision, results, replaced_by) VALUES (?, ?, ?, ?)",
+        );
+        for (const snapshot of snapshots) {
+          insertSnapshot.run(
+            record.runId,
+            snapshot.revision,
+            snapshot.results,
+            snapshot.replacedBy,
+          );
+        }
+        // Only the newest revisions keep their results (see `ForgeConfig.restorableRevisions`).
+        this.db
+          .prepare(
+            `DELETE FROM run_snapshots WHERE run_id = ? AND revision NOT IN
+             (SELECT revision FROM run_snapshots WHERE run_id = ? ORDER BY revision DESC LIMIT ?)`,
+          )
+          .run(record.runId, record.runId, keepSnapshots);
+      }
       this.db.exec("COMMIT");
     } catch (error) {
       let rollbackNote = "";
@@ -446,6 +487,27 @@ export class RunStore {
       }
       throw new Error(`Saving run ${record.runId} failed${rollbackNote}`, { cause: error });
     }
+  }
+
+  /** What replaced each kept revision of a run, by revision (the results themselves stay in the table). */
+  listSnapshots(runId: string): Map<number, string> {
+    const rows = this.db
+      .prepare("SELECT revision, replaced_by FROM run_snapshots WHERE run_id = ?")
+      .all(runId);
+    return new Map(rows.map((row) => [Number(row["revision"]), String(row["replaced_by"])]));
+  }
+
+  /** The run results kept for a revision, parsed from the stored text; undefined if none were kept. */
+  loadSnapshotResults(runId: string, revision: number): RunRecord["results"] | undefined {
+    const row = this.db
+      .prepare("SELECT results FROM run_snapshots WHERE run_id = ? AND revision = ?")
+      .get(runId, revision);
+    if (row === undefined) return undefined;
+    return parseRow(
+      RunRecord.shape.results,
+      row["results"],
+      `snapshot ${String(revision)} of run ${runId}`,
+    );
   }
 
   /** Events with seq greater than `afterSeq` (use -1 for all), in order. */

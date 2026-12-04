@@ -50,6 +50,7 @@ import { MarkdownExportButton } from "./MarkdownExport";
 import { ExampleGuidesReload, GuideFileExportButton, GuideImportButton } from "./GuideFile";
 import { CommentsBanner, GuideCommentsProvider, SectionComments } from "./SectionComments";
 import { RevisionDiffPanel } from "./RevisionDiffPanel";
+import { GuideVersions } from "./GuideVersions";
 import { PageHeader } from "../shell/PageHeader";
 import { useGuideId } from "../shell/route";
 import { splitReleaseId } from "../guide/release-id";
@@ -283,6 +284,12 @@ function GuideDetail({ guideId }: { guideId: string }) {
     `${guideId}-${String(revisionReads)}`,
   );
   const reread = useCallback(() => setRevisionReads((n) => n + 1), []);
+  // A restored version changes the comment states too: the comments are read again.
+  const [restores, setRestores] = useState(0);
+  const restored = useCallback(() => {
+    setRevisionReads((n) => n + 1);
+    setRestores((n) => n + 1);
+  }, []);
   if (loaded.status === "loading") {
     return (
       <div className="page">
@@ -303,8 +310,8 @@ function GuideDetail({ guideId }: { guideId: string }) {
     );
   }
   return (
-    <GuideCommentsProvider guideId={guideId} onApplied={reread}>
-      <GuideBody view={loaded.value} guideId={guideId} />
+    <GuideCommentsProvider key={restores} guideId={guideId} onApplied={reread}>
+      <GuideBody view={loaded.value} guideId={guideId} onRestored={restored} />
     </GuideCommentsProvider>
   );
 }
@@ -322,7 +329,15 @@ function releaseVersions(id: string): { label: string; value: string }[] {
   ];
 }
 
-function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
+function GuideBody({
+  view,
+  guideId,
+  onRestored,
+}: {
+  view: GuideView;
+  guideId: string;
+  onRestored: () => void;
+}) {
   const desktop = useDesktopStatus();
   const { guide } = view;
   const { summary, mechanics } = guide;
@@ -403,6 +418,7 @@ function GuideBody({ view, guideId }: { view: GuideView; guideId: string }) {
         <GuideStatus view={view} />
         <CommentsBanner />
         <RevisionDiffPanel guideId={guideId} view={view} />
+        <GuideVersions guideId={guideId} onRestored={onRestored} />
         {view.current ? null : view.carriedOver !== undefined ? (
           <Callout
             tone={view.carriedOver.verdict === "unaffected" ? "info" : "warning"}

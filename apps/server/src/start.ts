@@ -518,6 +518,7 @@ async function startWithStores(
     ...(alternatives === undefined ? {} : { alternatives }),
     findGuide: (id) => store.findGuide(id),
     findRunByGuide: (id) => store.findRunByGuideId(id),
+    listSnapshots: (runId) => store.listSnapshots(runId),
     listGuideIds: () => store.listGuideIds(),
     guideOrigin: (id) => store.guideOrigin(id),
     importGuide: (file, at) => store.importGuide(file, at),

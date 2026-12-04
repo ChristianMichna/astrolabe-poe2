@@ -80,7 +80,8 @@
               "working",
               "applied",
               "failed",
-              "note"
+              "note",
+              "reverted"
             ]
           }
         },

@@ -34,6 +34,7 @@ import {
   GuideCommentRequest,
   type GuideCommentsView,
   ExampleGuidesReloadRequest,
+  GuideRestoreRequest,
   type ExampleGuidesReloadView,
   GUIDE_FILE_FORMAT,
   GuideFile,
@@ -47,7 +48,7 @@ import {
   PublishedGuide,
 } from "@astrolabe/contracts/guide";
 import { guideToBuildFile, guideToMarkdown } from "@astrolabe/exporters";
-import { buildCommentsView, buildNotesView } from "../guides/comments.js";
+import { buildCommentsView, buildNotesView, buildVersionsView } from "../guides/comments.js";
 import type { GuideNote } from "../store/run-store.js";
 import type { RunRecord } from "../engine/run-record.js";
 import { CatalogBrowser } from "../guides/catalog-browse.js";
@@ -140,6 +141,8 @@ export interface AppOptions extends ForgeMcpDeps {
   reviewUnavailableReason?: string;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
   findRunByGuide?: (guideId: string) => RunRecord | undefined;
+  /** What replaced each kept revision of a run (see `RunStore.listSnapshots`); enables the version list. */
+  listSnapshots?: (runId: string) => Map<number, string>;
   /** Local notes on guides from a file (see `RunStore.listGuideNotes`); enables notes on examples and imports. */
   guideNotes?: {
     list(guideId: string): GuideNote[];
@@ -571,6 +574,36 @@ export function createApp(options: AppOptions): FastifyInstance {
     });
     // The run has a new open task; the app shows its session code for Claude.
     return reply.code(201).send(buildCommentsView(guideId, commentRun(guideId) ?? run));
+  });
+
+  /** The versions of a guide a run made (empty for a guide from a file), newest first. */
+  app.get("/api/guides/:guideId/versions", async (request) => {
+    const { guideId } = GuideParams.parse(request.params);
+    const run = commentRun(guideId);
+    if (run === undefined && options.findGuide?.(guideId) === undefined) {
+      throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
+    }
+    return buildVersionsView(
+      guideId,
+      run,
+      run === undefined ? new Map() : (options.listSnapshots?.(run.runId) ?? new Map()),
+    );
+  });
+
+  /** Puts an earlier version back; the guide shown now is kept as a version of its own. */
+  app.post("/api/guides/:guideId/versions/restore", async (request) => {
+    const { guideId } = GuideParams.parse(request.params);
+    const body = GuideRestoreRequest.parse(request.body);
+    const run = commentRun(guideId);
+    if (run === undefined) {
+      throw new ForgeError(
+        "invalid_request",
+        "Only a guide made in this app has versions to put back.",
+      );
+    }
+    await engine.restoreRevision(run.runId, body.revision);
+    const after = commentRun(guideId) ?? run;
+    return buildVersionsView(guideId, after, options.listSnapshots?.(after.runId) ?? new Map());
   });
 
   /** Removes a local note; comments handed to a run cannot be taken back. */
