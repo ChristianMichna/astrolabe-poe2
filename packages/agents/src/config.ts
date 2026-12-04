@@ -466,6 +466,26 @@ export const StageConfig = z
          */
         style: GuideStyle.optional(),
         /**
+         * Cut round after each written part (S9.cut-*): a second task shortens the part by deleting
+         * only, checked by the app. `tasks` names the writing tasks that get one. Absent: no cut.
+         * Needs the content plan (`outline`): only runs with a plan get cuts.
+         */
+        cut: z
+          .object({
+            tasks: z.array(z.string().min(1)).min(1),
+            /**
+             * Words a cut may drop only with their whole sentence (negations and limits such as
+             * "not" or "only"), in lower case. Language, not game knowledge.
+             */
+            keepWords: z.array(
+              z
+                .string()
+                .min(1)
+                .regex(/^[^A-Z\s]+$/),
+            ),
+          })
+          .optional(),
+        /**
          * Content plan before the writers (S9.outline-*): every statement of the guide once, with
          * the one part it belongs to. Caps are the developers' brevity bar, not game facts.
          * Absent: no content plan, the writers plan on their own.
@@ -538,6 +558,10 @@ export const StageConfig = z
       .refine((s9) => s9.rubric !== undefined || s9.rubricFile !== undefined, {
         message: "s9 needs the quality rubric (rubricFile): the quality gate must not be off",
         path: ["rubricFile"],
+      })
+      .refine((s9) => s9.cut === undefined || s9.outline !== undefined, {
+        message: "s9.cut needs s9.outline: only runs with a content plan get cuts",
+        path: ["cut"],
       })
       .optional(),
     s2: z.object({

@@ -23,6 +23,7 @@ import { requestContext } from "./context.js";
 import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
 import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
 import { researchContext } from "./s9-research.js";
+import { writtenResult } from "./s9-cut.js";
 import {
   OUTLINE_WRITING,
   outlineContext,
@@ -302,7 +303,7 @@ export function sectionTask(
   inputs: S9Inputs,
 ): AnyTaskSpec {
   const written = S9_SECTIONS.slice(0, S9_SECTIONS.indexOf(section)).map((s) => {
-    const content = ctx.result(sectionKey(s));
+    const content = writtenResult(ctx, sectionKey(s));
     if (content === undefined) throw new Error(`Section ${s} is missing before ${section}`);
     return { section: s, content };
   });

@@ -59,6 +59,9 @@ import {
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
 import { contentPlanStep, outlineAreas } from "./stages/s9-outline-step.js";
+import { cutTask, nextCut } from "./stages/s9-cut.js";
+import { plannedFacts } from "./stages/s9-outline.js";
+import { taskKeyMatches } from "./guide-spec.js";
 import { S9_PRESSURE_KEY, pressureStep } from "./stages/s9-pressure.js";
 import { S9_SUPPORTS_KEY, gearedEndgame, supportsStep } from "./stages/support-contribution.js";
 import { judgedSections, qualityKey, qualityTask } from "./stages/s10-quality.js";
@@ -139,6 +142,7 @@ function createPlainPipeline(config: StageConfig): Pipeline {
       S9_SECTIONS.length +
       researchSections(config).length +
       outlineTaskCount(ctx, config) +
+      cutTaskCount(ctx, config) +
       detailTaskCount(ctx, config) +
       judgedSections(config.s9?.rubric).length +
       1,
@@ -560,6 +564,17 @@ function planGuide(
     detailPlans: { progression: progression.data, gear: gear.data, crafting: crafting.data.plans },
   });
   if (planStep !== undefined) return planStep;
+  // The cut round: each written part is shortened by deletion before the next one is written.
+  const cut = config.s9?.cut;
+  const cutTasks = cut?.tasks ?? [];
+  const cutRules = { keepWords: cut?.keepWords ?? [] };
+  const sectionToCut = nextCut(ctx, cutTasks, S9_SECTIONS.map(sectionKey));
+  if (sectionToCut !== undefined) {
+    const section = S9_SECTIONS.find((s) => sectionKey(s) === sectionToCut);
+    if (section === undefined) throw new Error(`${sectionToCut} is no section`);
+    const writing = sectionTask(ctx, config, section, { chosen, target, plans });
+    return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion, cutRules) };
+  }
   const research = config.s9?.research;
   if (open !== undefined) {
     // Research comes just before the section it serves, so the writer sees its findings (ADR-0006).
@@ -579,6 +594,17 @@ function planGuide(
       gear: gear.data,
       crafting: crafting.data.plans,
     };
+    const items = detailItems(detailPlans);
+    const detailToCut = nextCut(
+      ctx,
+      cutTasks,
+      items.map((i) => i.key),
+    );
+    const toCut = items.find((i) => i.key === detailToCut);
+    if (toCut !== undefined) {
+      const writing = detailTask(ctx, config, toCut, { plans: detailPlans, target });
+      return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion, cutRules) };
+    }
     const next = detailItems(detailPlans).find((i) => ctx.result(i.key) === undefined);
     if (next !== undefined) {
       return { kind: "task", spec: detailTask(ctx, config, next, { plans: detailPlans, target }) };
@@ -664,6 +690,33 @@ function craftTaskCount(ctx: PipelineContext): number {
   if (!gear.success) return 0;
   const slots = craftSlotsOf(gear.data);
   return typeof slots === "string" ? 0 : slots.length;
+}
+
+/** Cut tasks of S9: one per section and detail part the cut round names. */
+function cutTaskCount(ctx: PipelineContext, config: StageConfig): number {
+  const tasks = config.s9?.cut?.tasks;
+  if (tasks === undefined) return 0;
+  // A run that wrote a section without a content plan gets no cuts (see `nextCut`).
+  if (
+    plannedFacts(ctx).length === 0 &&
+    S9_SECTIONS.some((s) => ctx.result(sectionKey(s)) !== undefined)
+  ) {
+    return 0;
+  }
+  const progression = ProgressionPlan.safeParse(ctx.result(S6_PLAN_KEY));
+  const gear = GearPlan.safeParse(ctx.result(S7_PLAN_KEY));
+  const crafting = z.object({ plans: z.array(CraftingPlan) }).safeParse(ctx.result(S8_PLAN_KEY));
+  const details =
+    !progression.success || !gear.success || !crafting.success
+      ? []
+      : detailItems({
+          progression: progression.data,
+          gear: gear.data,
+          crafting: crafting.data.plans,
+        }).map((i) => i.key);
+  return [...S9_SECTIONS.map(sectionKey), ...details].filter((k) =>
+    tasks.some((p) => taskKeyMatches(p, k)),
+  ).length;
 }
 
 /** Content plan tasks of S9, known once the plans of S6 to S8 are stored. */

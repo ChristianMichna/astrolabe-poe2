@@ -10,6 +10,14 @@ describe("config/agents/stages.json", () => {
     expect(StageConfig.safeParse(raw).success).toBe(true);
   });
 
+  it("rejects a cut round without the content plan it relies on", () => {
+    const raw = JSON.parse(
+      readFileSync(new URL("../../../config/agents/stages.json", import.meta.url), "utf8"),
+    ) as { s9: { outline?: unknown } };
+    delete raw.s9.outline;
+    expect(StageConfig.safeParse(raw).success).toBe(false);
+  });
+
   it("rejects gates that read another calc profile than the gear is measured with", () => {
     const raw = JSON.parse(
       readFileSync(new URL("../../../config/agents/stages.json", import.meta.url), "utf8"),

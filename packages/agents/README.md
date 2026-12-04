@@ -179,6 +179,26 @@ anderen Teilen (früher geschriebene Abschnitte, fremde Aussagen) gilt ein Satz 
 Sätze zufällig zusammentreffen; das gilt auch ohne `s9.outline`. Ohne
 `s9.outline` läuft alles wie bisher.
 
+## Kürzungsrunde (S9.cut-*)
+
+Mit `s9.cut` bekommt jede genannte Schreibaufgabe nach ihrer Abgabe eine zweite Aufgabe, die den
+Teil nur durch Streichen kürzt (`stages/s9-cut.ts`), bevor der nächste Teil geschrieben wird.
+`deletionProblems` prüft, dass die Antwort das Original mit weggelassenen Wörtern, Segmenten oder
+Listeneinträgen ist. Groß-/Kleinschreibung zählt nicht, hinzukommen dürfen nur Punkt und Komma.
+Felder bleiben erhalten (nur kürzen) und Listen mit Einträgen werden nicht leer, weil ein fehlendes
+Korrekturfeld sonst auf den Plan zurückfällt.
+Wörter aus `s9.cut.keepWords` (Verneinungen, Einschränkungen wie „only") dürfen nur mit ihrem
+ganzen Satz wegfallen. Danach gelten alle Prüfungen der Schreibaufgabe erneut (Mindesttiefe,
+Rubrik, Inhaltsplan, Stil); Spielerkommentare zum Teil stehen als `comments` im Kontext.
+
+Die Kürzung wird mit dem Fingerabdruck des Teils gespeichert, aus dem sie entstand (`{ of, part }`;
+Claude sieht und schickt nur den Teil). Der Guide nutzt sie (`writtenResult`), solange der Teil
+unverändert ist. Wird er nach einer Rückgabe oder einem Kommentar neu geschrieben, nimmt der Guide
+wieder den Teil und die Kürzung wird neu angefragt (`nextCut`); ein Kommentar auf den Teil
+verwirft dessen Kürzung gleich mit. Kürzungen gibt es nur in Läufen mit
+Inhaltsplan (`s9.cut` verlangt `s9.outline`), damit ältere Guides beim ersten Kommentar nicht alle
+Teile auf einmal kürzen; Teile hinter dem ersten ungeschriebenen warten.
+
 ## Synergie-Entdeckung (F-26, ADR-0008)
 
 `discoverSynergies` misst Synergie-Kandidaten (aus `packages/synergy`) mit PoB. Je Kandidat und

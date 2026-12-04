@@ -42,6 +42,7 @@ import {
   tierDetailKey,
   withDetails,
 } from "./s9-detail.js";
+import { writtenResult } from "./s9-cut.js";
 import { type S9Section, sectionKey, sectionSchemas, walkSection } from "./s9-guide.js";
 import { allFindings, researchAnswer } from "./s9-research.js";
 
@@ -280,7 +281,7 @@ export function assembleDraft(ctx: PipelineContext, inputs: S10Inputs): GuideDra
   const part = <K extends S9Section>(
     k: K,
     schema: z.ZodType<z.infer<(typeof sectionSchemas)[K]>>,
-  ) => stored(schema, ctx.result(sectionKey(k)), `${k} section (S9)`);
+  ) => stored(schema, writtenResult(ctx, sectionKey(k)), `${k} section (S9)`);
   const progression = stored(ProgressionPlan, ctx.result(S6_PLAN_KEY), "progression plan (S6)");
   const gear = stored(GearPlan, ctx.result(S7_PLAN_KEY), "gear plan (S7)");
   const crafting = stored(

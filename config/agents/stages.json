@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-10",
+  "promptVersion": "forge-prompts-11",
   "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
@@ -199,6 +199,39 @@
     "rubricFile": "guide-rubric.json",
     "guideSpecFile": "guide-spec.json",
     "researchFile": "research.json",
+    "cut": {
+      "$comment": "Cut round after each written part (product owner's blind test, 3.12.2026): a second task shortens the part by deleting only; the app checks it. Crafting guides are one line and get none. keepWords go only with their whole sentence (language, not game knowledge). Needs the content plan.",
+      "tasks": [
+        "S9.summary",
+        "S9.mechanics",
+        "S9.playstyle",
+        "S9.atlas",
+        "S9.variants",
+        "S9.faq",
+        "S9.stage-*",
+        "S9.tier-*",
+        "S9.slot-*"
+      ],
+      "keepWords": [
+        "not",
+        "no",
+        "never",
+        "nor",
+        "none",
+        "cannot",
+        "can't",
+        "don't",
+        "doesn't",
+        "isn't",
+        "aren't",
+        "won't",
+        "shouldn't",
+        "without",
+        "only",
+        "unless",
+        "except"
+      ]
+    },
     "outline": {
       "$comment": "Content plan before the writers (product owner's blind test, 3.12.2026: every statement once, in the one part where the player acts on it). Caps are the developers' brevity bar, not game facts.",
       "maxFacts": { "section": 10, "stage": 5, "tier": 2, "slot": 3 },
