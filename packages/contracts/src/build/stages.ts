@@ -147,6 +147,12 @@ export const StageGuide = z.object({
    * deliberately removes them.
    */
   dangers: z.array(RichText).optional(),
+  /**
+   * Since 0.63.0: corrected stage rationale (why each notable was taken). When present it replaces
+   * the S6 rationale, so a gate finding about it can be fixed by redoing only this stage's detail
+   * task instead of the S6 notes (which would also redo gear and everything after it).
+   */
+  rationale: z.array(Rationale).optional(),
 });
 export type StageGuide = z.infer<typeof StageGuide>;
 

@@ -4600,6 +4600,168 @@
                             ]
                           }
                         }
+                      },
+                      "rationale": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "subject": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "baseItem",
+                                    "mod",
+                                    "uniqueItem",
+                                    "gem",
+                                    "passiveNode",
+                                    "passiveGroup",
+                                    "characterClass",
+                                    "ascendancy",
+                                    "craftingAction",
+                                    "statTranslation",
+                                    "keyword"
+                                  ],
+                                  "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 512
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id"
+                              ]
+                            },
+                            "reason": {
+                              "minItems": 1,
+                              "maxItems": 200,
+                              "type": "array",
+                              "items": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "const": "text"
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4000
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "text"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "const": "calc"
+                                      },
+                                      "ref": {
+                                        "type": "object",
+                                        "properties": {
+                                          "calcId": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 128,
+                                            "description": "Id of a single PoB calculation"
+                                          },
+                                          "stat": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          }
+                                        },
+                                        "required": [
+                                          "calcId",
+                                          "stat"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "ref"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "const": "entity"
+                                      },
+                                      "ref": {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "baseItem",
+                                              "mod",
+                                              "uniqueItem",
+                                              "gem",
+                                              "passiveNode",
+                                              "passiveGroup",
+                                              "characterClass",
+                                              "ascendancy",
+                                              "craftingAction",
+                                              "statTranslation",
+                                              "keyword"
+                                            ],
+                                            "description": "Kind of catalog entity (Astrolabe's own grouping, not a game concept)"
+                                          },
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 512
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "id"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "ref"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "const": "source"
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "id"
+                                    ]
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "reason"
+                          ]
+                        }
                       }
                     },
                     "required": [
