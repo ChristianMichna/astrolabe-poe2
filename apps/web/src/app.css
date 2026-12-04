@@ -2304,6 +2304,8 @@ code {
 }
 
 .gear-upgrade {
+  /* One line and the fold-out summary: the same height with or without an entry. */
+  min-height: 4.25rem;
   padding: var(--ef-space-2) var(--ef-space-3);
   border-left: 2px solid var(--ef-color-verdigris);
   background: var(--ef-color-surface-3);

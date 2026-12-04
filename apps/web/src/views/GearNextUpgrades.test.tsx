@@ -189,6 +189,16 @@ describe("upgrade order and slot upgrade", () => {
     expect(belt.querySelector(".gear-mark--order")).toBeNull();
   });
 
+  it("keeps a box for a slot without an entry, so nothing jumps", () => {
+    render(<SlotUpgrade list={list} slot="Chest" view={view} />);
+    expect(screen.getByRole("group", { name: "Chest: next upgrade" }).textContent).toBe(
+      "No upgrade planned for this slot.",
+    );
+    cleanup();
+    const { container } = render(<SlotUpgrade list={undefined} slot="Chest" view={view} />);
+    expect(container.textContent).toBe("");
+  });
+
   it("says a failed calculation instead of showing a zero change", () => {
     render(<SlotUpgrade list={list} slot="Gloves" view={view} />);
     const gloves = screen.getByRole("group", { name: "Gloves: next upgrade" });

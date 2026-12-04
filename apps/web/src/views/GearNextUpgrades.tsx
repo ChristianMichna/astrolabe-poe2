@@ -141,7 +141,16 @@ export function SlotUpgrade({
   if (list?.status !== "ok") return null;
   const ranks = upgradeRanks(list);
   const entries = list.entries.filter((u) => u.slot === slot);
-  if (entries.length === 0) return null;
+  // A slot without an entry keeps the same box, so the item card never jumps between slots.
+  if (entries.length === 0) {
+    return (
+      <div className="gear-upgrades" aria-label={`${slot}: next upgrade`} role="group">
+        <section className="gear-upgrade" data-skip="">
+          <p className="gear-upgrade__line">No upgrade planned for this slot.</p>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className="gear-upgrades" aria-label={`${slot}: next upgrade`} role="group">
       {entries.map((u) => {

@@ -295,6 +295,16 @@ test.describe("what to improve next sits in the gear view", () => {
     await expect(page.getByRole("group", { name: "Boots: next upgrade" })).toContainText(
       "+410 effective health",
     );
+    // the item card keeps its place between a slot with an upgrade line and one without
+    const cardTop = () =>
+      page.locator(".gear-item__card").evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    const withUpgrade = await cardTop();
+    await order.getByRole("button", { name: /Weapon 1/ }).click();
+    await page.locator(".gear-cell", { hasText: "Gloves" }).first().locator("button").click();
+    await expect(page.getByRole("group", { name: "Gloves: next upgrade" })).toContainText(
+      "No upgrade planned",
+    );
+    expect(await cardTop()).toBeCloseTo(withUpgrade, 0);
     const dir = process.env["UPGRADE_SHOT_DIR"];
     if (dir !== undefined) {
       const size = page.viewportSize()?.width ?? 0;
