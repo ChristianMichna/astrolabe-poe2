@@ -23,7 +23,7 @@ import { requestContext } from "./context.js";
 import { S9_PRESSURE_KEY, pressureContext } from "./s9-pressure.js";
 import { S9_SUPPORTS_KEY, supportsContext } from "./support-contribution.js";
 import { researchContext } from "./s9-research.js";
-import { writtenResult } from "./s9-cut.js";
+import { CITATION_IN_TEXT, LINK_IN_TEXT, writtenResult } from "./s9-cut.js";
 import {
   OUTLINE_WRITING,
   outlineContext,
@@ -264,8 +264,25 @@ export function depthCheck(section: S9Section, depth: Depth) {
   };
 }
 
-/** A citation must name a finding that was handed to this section; nothing else may be cited. */
-export function citationCheck(payload: unknown, research: JsonValue | undefined): Finding[] {
+/** How the text may refer to the research: cite findings or not, and the hosts of their pages. */
+export interface CitationRules {
+  readonly citeInText: boolean;
+  readonly hosts: readonly string[];
+}
+
+const LINK_PATTERN = /https?:\/\/|\bwww\./i;
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A citation must name a finding that was handed to this section; nothing else may be cited. With
+ * `citeInText` off, the text cites nothing and names no page or research host: the guide lists the
+ * pages once under Further reading. Without rules, citations are checked as before.
+ */
+export function citationCheck(
+  payload: unknown,
+  research: JsonValue | undefined,
+  rules?: CitationRules,
+): Finding[] {
   const known = new Set(
     research !== null &&
       typeof research === "object" &&
@@ -278,20 +295,59 @@ export function citationCheck(payload: unknown, research: JsonValue | undefined)
         )
       : [],
   );
+  const noCitations = rules !== undefined && !rules.citeInText;
+  // A research host by its address or by its site name (the first label, e.g. a site called
+  // "example" for example.org), as a whole word.
+  const hosts = noCitations
+    ? rules.hosts.flatMap((h) =>
+        [h, h.split(".")[0] ?? h].map(
+          (name) => new RegExp(`(^|[^a-z0-9.-])${escapeRegExp(name)}($|[^a-z0-9-])`, "i"),
+        ),
+      )
+    : [];
+  const finding = (code: string, message: string, path: string): Finding => ({
+    gate: "G7",
+    severity: "error",
+    code,
+    message,
+    path,
+  });
   return walkSection(payload).texts.flatMap(({ path, text }) =>
-    text.flatMap((seg, i) =>
-      seg.type === "source" && !known.has(seg.id)
-        ? [
-            {
-              gate: "G7" as const,
-              severity: "error" as const,
-              code: "citation_unknown",
-              message: `The citation ${seg.id} is not one of the findings you were given${known.size === 0 ? " (there are none for this section)" : `: ${[...known].join(", ")}`}.`,
-              path: `${path}/${String(i)}`,
-            },
-          ]
-        : [],
-    ),
+    text.flatMap((seg, i): Finding[] => {
+      const at = `${path}/${String(i)}`;
+      if (seg.type === "source") {
+        if (noCitations) {
+          return [
+            finding(
+              CITATION_IN_TEXT,
+              `Remove the source segment ${seg.id}: the guide text does not cite research, the guide lists the pages under Further reading.`,
+              at,
+            ),
+          ];
+        }
+        return known.has(seg.id)
+          ? []
+          : [
+              finding(
+                "citation_unknown",
+                `The citation ${seg.id} is not one of the findings you were given${known.size === 0 ? " (there are none for this section)" : `: ${[...known].join(", ")}`}.`,
+                at,
+              ),
+            ];
+      }
+      if (seg.type === "text" && noCitations) {
+        if (LINK_PATTERN.test(seg.text) || hosts.some((h) => h.test(seg.text))) {
+          return [
+            finding(
+              LINK_IN_TEXT,
+              "Do not name or link a website in the guide text: the guide lists the pages under Further reading.",
+              at,
+            ),
+          ];
+        }
+      }
+      return [];
+    }),
   );
 }
 
@@ -334,7 +390,10 @@ export function sectionTask(
       ...(section === "summary" ? await summaryCheck(payload, pctx) : []),
       ...(section === "mechanics" ? layerCheck(payload, pctx) : []),
       ...(config.s9 === undefined ? [] : depthCheck(section, config.s9.depth)(payload)),
-      ...citationCheck(payload, research),
+      ...citationCheck(payload, research, {
+        citeInText: config.s9?.research?.citeInText ?? false,
+        hosts: config.s9?.research?.hostAllowlist ?? [],
+      }),
       ...partFindings(
         config.s9?.rubric,
         { [section]: sectionDraftOf(section, payload) },

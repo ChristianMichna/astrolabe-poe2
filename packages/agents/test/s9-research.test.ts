@@ -109,18 +109,15 @@ describe("research context of a writing task", () => {
       result: (key: string) => (key === researchKey("playstyle") ? stored : undefined),
     }) as never as PipelineContext;
 
-  it("is absent before the research is done, and shows id, topic, claim and source after", () => {
+  it("is absent before the research is done, and shows id, topic and claim after, without the link", () => {
     expect(researchContext(ctxWith(undefined), "playstyle")).toBeUndefined();
     const out = researchContext(
       ctxWith({ webAccess: true, findings: [finding("aa")] }),
       "playstyle",
-    ) as { available: boolean; findings: { id: string; source: object }[] };
+    ) as { available: boolean; findings: Record<string, unknown>[] };
     expect(out.available).toBe(true);
-    expect(out.findings[0]?.id).toBe("aa");
-    expect(out.findings[0]?.source).toEqual({
-      title: "Fixture page",
-      url: "https://maxroll.gg/guide",
-    });
+    expect(Object.keys(out.findings[0] ?? {}).sort()).toEqual(["claim", "id", "topic"]);
+    expect(JSON.stringify(out)).not.toContain("https://");
   });
 
   it("tells the writer that research was not available", () => {

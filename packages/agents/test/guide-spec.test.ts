@@ -57,7 +57,7 @@ describe("guide specification", () => {
       "concise",
       "entity-mentions",
       "summary",
-      "citations",
+      "research-use",
       "voice",
       "bullets",
       "link-basics",

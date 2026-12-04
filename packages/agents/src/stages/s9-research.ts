@@ -55,7 +55,10 @@ export function allFindings(ctx: PipelineContext): ResearchFinding[] {
   return ResearchSection.options.flatMap((s) => researchAnswer(ctx, s)?.findings ?? []);
 }
 
-/** What the writing task of a section gets to see; undefined when the section is not researched. */
+/**
+ * What the writing task of a section gets to see; undefined when the section is not researched.
+ * No links: the text does not cite, the guide lists the pages once under Further reading.
+ */
 export function researchContext(
   ctx: PipelineContext,
   section: ResearchSection,
@@ -68,7 +71,6 @@ export function researchContext(
       id: f.id,
       topic: f.topic,
       claim: JSON.parse(JSON.stringify(f.claim)) as JsonValue,
-      source: { title: f.source.title, url: f.source.url },
     })),
   };
 }
