@@ -48,6 +48,19 @@ export const DesktopConfig = z.object({
   notifications: z.object({ $comment: z.string().optional(), enabled: z.boolean() }).strict(),
   /** Market prices from poe.ninja for crafting costs and start costs (F-14). */
   economy: z.object({ enabled: z.boolean() }),
+  /**
+   * Builds saved by Path of Building (F-29): where to look (relative to Documents, first existing
+   * folder wins) and how much to read. Read only.
+   */
+  pobBuilds: z
+    .object({
+      $comment: z.string().optional(),
+      folders: z.array(z.string().min(1)).min(1),
+      maxFiles: z.int().positive(),
+      maxDepth: z.int().nonnegative(),
+      maxFileMegabytes: z.int().positive(),
+    })
+    .strict(),
   /** Links in guide text (research citations, ADR-0006) open in the browser only for these hosts. */
   citations: z.object({ allowedHosts: z.array(z.string().min(1)).min(1) }),
   /** New game patches arrive as data releases from GitHub Releases (F-01). */

@@ -6,6 +6,7 @@ import { useDesktopStatus } from "../desktop/useDesktopStatus";
 import { reviewResult } from "../guide/import-review";
 import { resultStatState, shownResultStats } from "../guide/result-stats";
 import { PageHeader } from "../shell/PageHeader";
+import { ImportFromPob } from "./ImportFromPob";
 import { ImportUpgrades } from "./ImportUpgrades";
 
 type Imported =
@@ -49,11 +50,14 @@ function ImportForm() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    startImport(code.trim());
+  };
+
+  const startImport = (pasted: string) => {
     latest.current?.abort();
     const controller = new AbortController();
     latest.current = controller;
     setImported({ status: "running" });
-    const pasted = code.trim();
     importPobCode(pasted, controller.signal).then(
       (view) => {
         if (!controller.signal.aborted) setImported({ status: "ready", view, code: pasted });
@@ -70,6 +74,13 @@ function ImportForm() {
 
   return (
     <>
+      <ImportFromPob
+        busy={imported.status === "running"}
+        onCode={(fromPob) => {
+          setCode(fromPob);
+          startImport(fromPob);
+        }}
+      />
       <form className="import-form" onSubmit={submit}>
         <label className="catalog__label" htmlFor="import-code">
           Path of Building code

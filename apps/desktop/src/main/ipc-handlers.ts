@@ -1,6 +1,13 @@
 import { join } from "node:path";
 import { z } from "zod";
-import type { ActionResult, AppStatus, OpenClaudeResult } from "../shared/bridge.js";
+import type {
+  ActionResult,
+  AppStatus,
+  OpenClaudeResult,
+  PobBuildFile,
+  PobBuildList,
+} from "../shared/bridge.js";
+import type { PobBuilds } from "./pob-builds.js";
 import { buildClaudeCodeCommand, buildStartSentence, openClaudeDesktop } from "./claude.js";
 import type { DesktopConfig } from "./config.js";
 import type { DataSyncController } from "./data-sync.js";
@@ -45,12 +52,18 @@ export interface HandlerDeps {
   showNotification?(title: string, body: string): void;
   /** Whether the app window is in front. */
   windowFocused?(): boolean;
+  /** Path of Building's saved builds (F-29). */
+  pobBuilds?: Pick<PobBuilds, "list" | "chooseFolder" | "read">;
   /** Restarts the whole app (the new data release is read at start). */
   relaunch?(): void;
 }
 
 /** The actions the renderer may trigger. Arguments are validated here, not trusted. */
 export function createHandlers(deps: HandlerDeps) {
+  const pobBuilds = () => {
+    if (deps.pobBuilds === undefined) throw new Error("Path of Building builds are not available.");
+    return deps.pobBuilds;
+  };
   return {
     getStatus: (): AppStatus => deps.getStatus(),
 
@@ -202,6 +215,16 @@ export function createHandlers(deps: HandlerDeps) {
       if (!deps.config.notifications.enabled) return;
       if (deps.windowFocused?.() ?? false) return;
       deps.showNotification?.("Astrolabe", NOTIFICATION_TEXT[kind]);
+    },
+
+    pobBuildsList(): Promise<PobBuildList> {
+      return pobBuilds().list();
+    },
+    pobBuildsChooseFolder(): Promise<PobBuildList> {
+      return pobBuilds().chooseFolder();
+    },
+    pobBuildsRead(id: unknown): Promise<PobBuildFile> {
+      return pobBuilds().read(id);
     },
 
     restartForData(): ActionResult {

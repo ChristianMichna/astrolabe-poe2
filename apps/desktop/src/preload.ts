@@ -22,6 +22,9 @@ const bridge: DesktopBridge = {
   checkForData: () => ipcRenderer.invoke(IPC.checkForData),
   restartForData: () => ipcRenderer.invoke(IPC.restartForData),
   notify: (kind) => ipcRenderer.invoke(IPC.notify, kind),
+  pobBuildsList: () => ipcRenderer.invoke(IPC.pobBuildsList),
+  pobBuildsChooseFolder: () => ipcRenderer.invoke(IPC.pobBuildsChooseFolder),
+  pobBuildsRead: (id) => ipcRenderer.invoke(IPC.pobBuildsRead, id),
 };
 
 contextBridge.exposeInMainWorld("astrolabe", bridge);

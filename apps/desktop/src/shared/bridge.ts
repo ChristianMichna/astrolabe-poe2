@@ -92,6 +92,30 @@ export interface ActionResult {
 /** What a notification is about. The text is fixed in the main process; the page sends only the kind. */
 export type NotifyKind = "run-finished" | "run-question" | "run-failed";
 
+/** One build saved by Path of Building (F-29). */
+export interface PobBuildEntry {
+  /** Path inside the builds folder with forward slashes, e.g. `Mine/Witch.xml`. */
+  readonly id: string;
+  readonly name: string;
+  /** When the file was last written (ISO). */
+  readonly modified: string;
+}
+
+export interface PobBuildList {
+  /** False when no builds folder was found; `builds` is then empty. */
+  readonly found: boolean;
+  readonly builds: readonly PobBuildEntry[];
+  /** More builds than the app lists. */
+  readonly truncated: boolean;
+}
+
+export interface PobBuildFile {
+  readonly id: string;
+  readonly name: string;
+  /** The build as Path of Building code, ready for the import. */
+  readonly code: string;
+}
+
 export interface DesktopBridge {
   getStatus(): Promise<AppStatus>;
   /** Subscribes to status changes; returns the unsubscribe function. */
@@ -110,6 +134,12 @@ export interface DesktopBridge {
   restartForData(): Promise<ActionResult>;
   /** Shows a Windows notification when the window is in the background (nothing otherwise). */
   notify(kind: NotifyKind): Promise<void>;
+  /** Builds saved by Path of Building, newest first (read only). */
+  pobBuildsList(): Promise<PobBuildList>;
+  /** Lets the player pick the builds folder (when it is not in the usual place), then lists it. */
+  pobBuildsChooseFolder(): Promise<PobBuildList>;
+  /** One saved build as a code; the id comes from `pobBuildsList`. */
+  pobBuildsRead(id: string): Promise<PobBuildFile>;
 }
 
 export const IPC = {
@@ -123,4 +153,7 @@ export const IPC = {
   checkForData: "astrolabe:data:check",
   restartForData: "astrolabe:data:restart",
   notify: "astrolabe:notify",
+  pobBuildsList: "astrolabe:pob-builds:list",
+  pobBuildsChooseFolder: "astrolabe:pob-builds:choose-folder",
+  pobBuildsRead: "astrolabe:pob-builds:read",
 } as const;

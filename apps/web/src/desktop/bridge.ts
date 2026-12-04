@@ -83,6 +83,26 @@ export interface ActionResult {
 
 export type NotifyKind = "run-finished" | "run-question" | "run-failed";
 
+/** One build saved by Path of Building (F-29). */
+export interface PobBuildEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly modified: string;
+}
+
+export interface PobBuildList {
+  readonly found: boolean;
+  readonly builds: readonly PobBuildEntry[];
+  readonly truncated: boolean;
+}
+
+export interface PobBuildFile {
+  readonly id: string;
+  readonly name: string;
+  /** The build as Path of Building code. */
+  readonly code: string;
+}
+
 export interface DesktopBridge {
   getStatus(): Promise<AppStatus>;
   onStatus(listener: (status: AppStatus) => void): () => void;
@@ -94,6 +114,9 @@ export interface DesktopBridge {
   checkForData(): Promise<ActionResult>;
   restartForData(): Promise<ActionResult>;
   notify(kind: NotifyKind): Promise<void>;
+  pobBuildsList(): Promise<PobBuildList>;
+  pobBuildsChooseFolder(): Promise<PobBuildList>;
+  pobBuildsRead(id: string): Promise<PobBuildFile>;
 }
 
 declare global {

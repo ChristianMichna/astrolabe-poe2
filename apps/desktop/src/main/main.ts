@@ -12,7 +12,7 @@ import {
   shell,
 } from "electron";
 import { autoUpdater } from "electron-updater";
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir, release } from "node:os";
 import { dirname, join } from "node:path";
 import { createStderrLogger } from "@astrolabe/server";
@@ -29,6 +29,7 @@ import { loadDesktopConfig, type DesktopConfig } from "./config.js";
 import { buildDiagnostics, openLogFile, readTail, teeStream, type LogFile } from "./diagnostics.js";
 import { createHandlers } from "./ipc-handlers.js";
 import { purgeLegacyAccountStore } from "./legacy-account.js";
+import { PobBuilds } from "./pob-builds.js";
 import { buildMenuTemplate } from "./menu.js";
 import { focusWindow, showWindow } from "./window-guard.js";
 import { startDataSync, type DataSyncController } from "./data-sync.js";
@@ -194,6 +195,7 @@ async function boot(): Promise<void> {
   });
   protocol.handle(APP_SCHEME, (request) => handleApp(request));
 
+  const pobFolderFile = join(app.getPath("userData"), "pob-builds-folder.json");
   const handlers = createHandlers({
     config,
     getStatus: () => status.get(),
@@ -221,6 +223,37 @@ async function boot(): Promise<void> {
     updates: () => updates,
     dataSync: () => dataSync,
     patchCheck: () => patchCheck,
+    pobBuilds: new PobBuilds({
+      settings: {
+        folders: config.pobBuilds.folders,
+        maxFiles: config.pobBuilds.maxFiles,
+        maxDepth: config.pobBuilds.maxDepth,
+        maxFileBytes: config.pobBuilds.maxFileMegabytes * 1024 * 1024,
+      },
+      documentsDir: () => app.getPath("documents"),
+      readChosen: async () => {
+        try {
+          const raw: unknown = JSON.parse(await readFile(pobFolderFile, "utf8"));
+          const folder = (raw as { folder?: unknown }).folder;
+          return typeof folder === "string" ? folder : undefined;
+        } catch {
+          // Nothing chosen yet, or the note is unreadable: the usual place is tried.
+          return undefined;
+        }
+      },
+      writeChosen: async (folder) => {
+        await mkdir(dirname(pobFolderFile), { recursive: true });
+        await writeFile(pobFolderFile, JSON.stringify({ folder }), "utf8");
+      },
+      pickFolder: async (defaultPath) => {
+        const result = await dialog.showOpenDialog({
+          title: "Choose the Path of Building builds folder",
+          defaultPath,
+          properties: ["openDirectory"],
+        });
+        return result.canceled ? undefined : result.filePaths[0];
+      },
+    }),
     relaunch: () => {
       app.relaunch();
       app.quit();
@@ -516,6 +549,18 @@ function registerIpc(handlers: ReturnType<typeof createHandlers>, status: Status
   ipcMain.handle(
     IPC.notify,
     guard((kind: unknown) => handlers.notify(kind)),
+  );
+  ipcMain.handle(
+    IPC.pobBuildsList,
+    guard(() => handlers.pobBuildsList()),
+  );
+  ipcMain.handle(
+    IPC.pobBuildsChooseFolder,
+    guard(() => handlers.pobBuildsChooseFolder()),
+  );
+  ipcMain.handle(
+    IPC.pobBuildsRead,
+    guard((id: unknown) => handlers.pobBuildsRead(id)),
   );
 }
 

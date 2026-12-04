@@ -23,6 +23,13 @@
     "$comment": "Market prices (poe.ninja) for crafting and start costs. Off = no prices, crafting costs stay uncalibrated. Provider, endpoints and limits are in config/economy.",
     "enabled": true
   },
+  "pobBuilds": {
+    "$comment": "Builds saved by Path of Building (F-29): the player imports a character there once, Astrolabe lists the saved builds and reviews one. Folders are relative to Documents; the first that exists wins, otherwise the player chooses a folder. Read only.",
+    "folders": ["Path of Building (PoE2)/Builds", "Path of Building Community (PoE2)/Builds"],
+    "maxFiles": 500,
+    "maxDepth": 3,
+    "maxFileMegabytes": 8
+  },
   "citations": {
     "$comment": "Hosts a citation link in a guide may open in the browser (exact host or subdomain). The same list is the research allowlist in config/agents/research.json.",
     "allowedHosts": ["maxroll.gg", "poe2db.tw", "pathofexile.com"]
