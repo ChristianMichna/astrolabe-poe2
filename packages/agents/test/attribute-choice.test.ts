@@ -9,7 +9,7 @@ import {
   type AttributeChoiceConfig,
 } from "../src/attribute-choice.js";
 import type { PipelineContext } from "../src/pipeline.js";
-import type { CalcPort, CatalogPort } from "../src/ports.js";
+import type { CalcPort, CatalogPort, ProgressionRequest } from "../src/ports.js";
 import { stagesJob } from "../src/stages/s6-progression.js";
 import { treeJob, type GemSetupSubmission } from "../src/stages/s5-target.js";
 
@@ -228,12 +228,19 @@ describe("S6 and S5 jobs", () => {
     const { port } = fakeCalc();
     const early = await measure(port, state([{ nodeId: "a3" }]));
     const late = await measure(port, state([{ nodeId: "a3" }, { nodeId: "a1" }, { nodeId: "a2" }]));
-    const optimizeProgression = vi.fn(() =>
-      Promise.resolve([
-        { key: "early", allocationOrder: ["a3"], respecs: [], unspent: 0, ...early },
-        { key: "late", allocationOrder: ["a1"], respecs: [], unspent: 0, ...late },
-      ]),
-    );
+    // Like the server: each measured stage is finished in order before it is kept.
+    const optimizeProgression = vi.fn(async (input: ProgressionRequest) => {
+      const out = [];
+      for (const [key, order, measured] of [
+        ["early", ["a3"], early],
+        ["late", ["a1"], late],
+      ] as const) {
+        const finished =
+          input.finishStage === undefined ? measured : await input.finishStage(measured);
+        out.push({ key, allocationOrder: [...order], respecs: [], unspent: 0, ...finished });
+      }
+      return out;
+    });
     const step = stagesJob(
       { ...ctxOf(port), progression: { optimizeProgression } } as never,
       {

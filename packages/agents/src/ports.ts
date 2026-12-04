@@ -161,6 +161,19 @@ export interface ProgressionRequest {
   }[];
   /** Called while the search runs, so the run knows the job is alive. */
   onProgress?: () => void;
+  /**
+   * Finishes a measured stage before anything builds on it, e.g. the attribute choice (F-08).
+   * Called once per stage, in stage order. The stage keeps the returned state and calcs, and a
+   * declined re-pick is measured from the returned state, so the gain compares the calculation the
+   * stage stores with a re-pick measured the same way.
+   */
+  finishStage?: (measured: FinishableStage) => Promise<FinishableStage>;
+}
+
+/** A stage's state with its measurement per profile, as `finishStage` gets and returns it. */
+export interface FinishableStage {
+  state: BuildState;
+  calcs: Record<CalcProfileId, CalcOutcome>;
 }
 
 /** One stage of the progression: nested tree, allocation order and a measurement per profile. */
