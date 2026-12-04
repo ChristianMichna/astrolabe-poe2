@@ -271,6 +271,21 @@ describe("S9 detail pass", () => {
     expect(StageGuide.safeParse({ intro: text("x"), tasks: [] }).success).toBe(false);
   });
 
+  it("lets a stage detail replace the stage's rationale", () => {
+    const fixed = [{ subject: { kind: "passiveNode", id: "n1" }, reason: text("fixed reason") }];
+    const results = {
+      [stageDetailKey("s-one")]: { intro: text("one"), rationale: fixed },
+      [stageDetailKey("s-two")]: { intro: text("two") },
+      [tierDetailKey("starter")]: { description: text("tier") },
+      [slotDetailKey("starter", "Helmet")]: { why: text("w"), whereToGet: text("g") },
+      [craftDetailKey("S8.craft-starter-helmet")]: { overview: text("o") },
+    };
+    const merged = withDetails(ctx(results), true, plans);
+    expect(merged.progression.stages[0]?.rationale).toEqual(fixed);
+    expect(merged.progression.stages[0]?.guide).not.toHaveProperty("rationale");
+    expect(merged.progression.stages[1]?.rationale).toEqual([]);
+  });
+
   it("holds sections to the configured depth", () => {
     const depth = { rotationSteps: 2, tips: 1, commonMistakes: 0 } as never;
     const check = depthCheck("playstyle", depth);
