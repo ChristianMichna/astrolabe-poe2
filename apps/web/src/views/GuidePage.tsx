@@ -51,6 +51,7 @@ import { ExampleGuidesReload, GuideFileExportButton, GuideImportButton } from ".
 import { CommentsBanner, GuideCommentsProvider, SectionComments } from "./SectionComments";
 import { RevisionDiffPanel } from "./RevisionDiffPanel";
 import { GuideVersions } from "./GuideVersions";
+import { SetupOffer } from "./SetupOffer";
 import { PageHeader } from "../shell/PageHeader";
 import { useGuideId } from "../shell/route";
 import { splitReleaseId } from "../guide/release-id";
@@ -97,6 +98,7 @@ function GuideList() {
         title="Saved guides"
         subtitle="Guides Claude finished for you on this computer."
       />
+      <SetupOffer />
       <GuideImportButton
         onImported={(guideId) => {
           setImported(guideId);
