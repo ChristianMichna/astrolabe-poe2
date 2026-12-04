@@ -204,12 +204,12 @@ describe("PassiveTree", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual(["01Made-up NotableNotable"]);
-    // the ascendancy has its own count, apart from the main tree's; it flies to the ascendancy,
+    // the ascendancy has its own button, which flies to it;
     // whose nodes are drawn in the main tree
     const show = screen.getByRole("button", {
-      name: "Show the Fake Ascendancy ascendancy, 1 points",
+      name: "Show ascendancy · Fake Ascendancy",
     });
-    expect(show.textContent).toBe("1");
+    expect(show).toBeTruthy();
     fireEvent.click(show);
     expect(calls.fits.at(-1)).toEqual([["x1", "x2"], 0.12, 2400]);
     const drawn = calls.views.at(-1) as { nodes: Map<string, unknown> };

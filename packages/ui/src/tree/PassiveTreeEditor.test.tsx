@@ -46,6 +46,23 @@ const view = buildTreeView(
   GROUPS,
 );
 
+// A made-up ascendancy in its own part of the plane (far from the main tree).
+const ascendancyView = buildTreeView(
+  [
+    node({
+      id: "a1",
+      x: 0,
+      y: -5000,
+      ascendancyId: "Asc",
+      kind: "ascendancyStart",
+      connections: ["a2"],
+    }),
+    node({ id: "a2", x: 100, y: -5000, ascendancyId: "Asc", connections: ["a3"] }),
+    node({ id: "a3", x: 200, y: -5000, ascendancyId: "Asc", kind: "notable" }),
+  ],
+  GROUPS,
+);
+
 // Made-up power values; only the page logic is checked.
 const power: TreeEditorPowerView = {
   max: { offence: 0.2, defence: 0.1 },
@@ -87,12 +104,16 @@ async function renderEditor(props: {
   allocated: string[];
   busy?: boolean;
   withPower?: boolean;
+  withAscendancy?: boolean;
   onChange?: (next: ReadonlySet<string>) => void;
 }) {
   const onChange = props.onChange ?? vi.fn();
   render(
     <PassiveTreeEditor
       view={view}
+      {...(props.withAscendancy === true
+        ? { ascendancy: { name: "Fake Ascendancy", view: ascendancyView } }
+        : {})}
       classId="Fakeclass"
       allocated={new Set(props.allocated)}
       start={new Set(props.allocated)}
@@ -127,6 +148,16 @@ describe("PassiveTreeEditor", () => {
     await renderEditor({ allocated: [], onChange });
     clickNode("12");
     expect([...(onChange.mock.calls[0]?.[0] as Set<string>)].sort()).toEqual(["10", "11", "12"]);
+  });
+
+  it("draws the ascendancy in the one tree and allocates its nodes from there", async () => {
+    const onChange = vi.fn();
+    await renderEditor({ allocated: [], withAscendancy: true, onChange });
+    // one canvas: no second tree for the ascendancy
+    expect(calls.select).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Show ascendancy · Fake Ascendancy" })).toBeTruthy();
+    clickNode("a3");
+    expect([...(onChange.mock.calls[0]?.[0] as Set<string>)].sort()).toEqual(["a2", "a3"]);
   });
 
   it("refunds a clicked allocated passive with what hangs on it", async () => {
