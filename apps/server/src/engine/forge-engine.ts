@@ -1121,6 +1121,8 @@ export class ForgeEngine {
       for (const entry of r.interventions) {
         const { intervention } = entry;
         if (intervention.kind !== "comment" || !entry.delivered) continue;
+        // A comment the player put back an earlier version over stays undone (see `statusOf`).
+        if (r.restores.some((x) => Date.parse(x.at) >= Date.parse(entry.at))) continue;
         const result = r.results[intervention.section];
         if (result !== undefined && Date.parse(result.at) >= Date.parse(entry.at)) continue;
         entry.delivered = false;

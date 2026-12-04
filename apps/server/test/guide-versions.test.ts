@@ -151,4 +151,21 @@ describe("guide versions", () => {
       buildVersionsView(runId, store.findRunByGuideId(runId), new Map()).restoreBlocked,
     ).toMatch(/still working/);
   });
+
+  it("does not hand a reverted comment to Claude again when a later comment comes", async () => {
+    const { engine, store, runId } = await twoVersions();
+    await engine.restoreRevision(runId, 0);
+    await engine.intervene(runId, {
+      kind: "comment",
+      commentId: "c2",
+      section: "S9.summary",
+      text: "Different change.",
+    });
+    const t = task(await engine.next(runId));
+    const handed = t.feedback.filter((f) => f.kind === "comment").map((f) => f.commentId);
+    expect(handed).toEqual(["c2"]);
+    expect(buildCommentsView(runId, store.findRunByGuideId(runId)).comments[0]?.status).toBe(
+      "reverted",
+    );
+  });
 });

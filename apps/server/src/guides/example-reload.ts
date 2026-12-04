@@ -41,7 +41,34 @@ export interface ExampleReloadDeps {
 }
 
 const GITHUB_API = "https://api.github.com";
+/** A folder listing is a few hundred bytes per file; this is far more than any real one. */
+const LISTING_MAX_BYTES = 1_000_000;
 const DirectoryListing = z.array(z.object({ name: z.string(), type: z.string() }).passthrough());
+
+/** Reads a body but never more than `maxBytes`: the declared length is checked first, then the bytes counted. */
+async function readLimited(response: Response, maxBytes: number): Promise<string> {
+  const tooLarge = new ForgeError(
+    "invalid_request",
+    "A guide file on GitHub is larger than allowed.",
+  );
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge;
+  if (response.body === null) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw tooLarge;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
 
 async function githubJson(
   github: ExampleGuidesGithub,
@@ -68,10 +95,7 @@ async function githubJson(
       `GitHub answered HTTP ${String(response.status)} for the example guides.`,
     );
   }
-  const text = await response.text();
-  if (text.length > maxBytes) {
-    throw new ForgeError("invalid_request", "A guide file on GitHub is larger than allowed.");
-  }
+  const text = await readLimited(response, maxBytes);
   return text;
 }
 
@@ -82,9 +106,25 @@ async function readGithubEntries(
   const base = `${GITHUB_API}/repos/${github.repo}/contents/${github.path}`;
   const query = `?ref=${encodeURIComponent(github.ref)}`;
   // The listing is JSON; every file is asked for as raw content (the same API host, no redirect).
-  const listing = DirectoryListing.safeParse(
-    JSON.parse(await githubJson(github, base + query, "application/vnd.github+json", 1_000_000)),
+  const listingText = await githubJson(
+    github,
+    base + query,
+    "application/vnd.github+json",
+    LISTING_MAX_BYTES,
   );
+  let listingJson: unknown;
+  try {
+    listingJson = JSON.parse(listingText);
+  } catch (cause) {
+    throw new ForgeError(
+      "invalid_request",
+      "GitHub's answer for the example guides was not JSON.",
+      {
+        cause,
+      },
+    );
+  }
+  const listing = DirectoryListing.safeParse(listingJson);
   if (!listing.success) {
     throw new ForgeError(
       "invalid_request",

@@ -148,4 +148,49 @@ describe("reloadExampleGuides", () => {
       reloadExampleGuides({ source: "installed", clearNotes: false }, deps(store)),
     ).rejects.toMatchObject({ message: expect.stringMatching(/no example guides/) });
   });
+
+  it("keeps the notes of a guide whose import was refused and refuses a too large file", async () => {
+    const store = new RunStore(":memory:");
+    const dir = folderWith({ "a.json": JSON.stringify(fileOf(stored)) });
+    await importExampleGuides(dir, store, createMemoryLogger(), now);
+    store.addGuideNote(GUIDE_ID, {
+      noteId: "n1",
+      section: "S9.summary",
+      text: "x",
+      createdAt: "t",
+    });
+    // A revised file whose result differs from the stored one under the same calcId is refused.
+    const clash = fileOf({ ...stored, summary: { ...stored.summary, mainSkillId: "Other" } });
+    const results = Object.fromEntries(
+      Object.entries(clash.results).map(([id, r]) => [id, { ...r, stats: { FixtureStatA: 2 } }]),
+    );
+    const refused = { ...clash, results };
+    const out = await reloadExampleGuides(
+      { source: "github", clearNotes: true },
+      deps(store, undefined, github({ "a.json": JSON.stringify(refused) })),
+    );
+    expect(out.failed.map((f) => f.file)).toEqual(["a.json"]);
+    expect(out.notesCleared).toBe(0);
+    expect(store.listGuideNotes(GUIDE_ID)).toHaveLength(1);
+
+    const big = { ...github({ "a.json": "{}" }), maxFileBytes: 1 };
+    const tooBig = await reloadExampleGuides(
+      { source: "github", clearNotes: false },
+      deps(store, undefined, big),
+    );
+    expect(tooBig.failed[0]?.message).toMatch(/larger than allowed/);
+  });
+
+  it("names a listing that is not JSON instead of failing without a reason", async () => {
+    const bad = { ...github({}), fetch: () => Promise.resolve(new Response("<html>proxy</html>")) };
+    await expect(
+      reloadExampleGuides(
+        { source: "github", clearNotes: false },
+        deps(new RunStore(":memory:"), undefined, bad),
+      ),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      message: expect.stringMatching(/not JSON/),
+    });
+  });
 });

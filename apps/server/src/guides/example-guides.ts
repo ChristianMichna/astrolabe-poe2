@@ -65,7 +65,7 @@ export interface GuideFileEntry {
 export interface GuideFilesOutcome {
   readonly imported: number;
   readonly alreadyStored: number;
-  /** Ids of the guides in the files that parsed (stored or already stored). */
+  /** Ids of the guides that are stored as the file has them (imported now or already equal). */
   readonly guideIds: readonly string[];
   readonly failed: readonly { file: string; message: string }[];
 }
@@ -89,13 +89,15 @@ export function importGuideFiles(
       const file = GuideFile.parse(raw);
       // A copy that differs (a revised example of a later app version) is replaced; the store
       // refuses to overwrite the guide of a run of this installation.
-      guideIds.push(file.guide.metadata.guideId);
       if (isDeepStrictEqual(store.findGuide(file.guide.metadata.guideId), file.guide)) {
         alreadyStored += 1;
+        guideIds.push(file.guide.metadata.guideId);
         continue;
       }
       store.importGuide(file, now().toISOString());
       imported += 1;
+      // Only a guide that is stored now counts: a refused import keeps its notes.
+      guideIds.push(file.guide.metadata.guideId);
     } catch (error) {
       failed.push({ file: name, message: error instanceof Error ? error.message : String(error) });
       logger.error("an example guide could not be imported", { file: name, error });
