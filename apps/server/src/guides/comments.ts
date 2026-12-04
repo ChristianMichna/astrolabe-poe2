@@ -3,9 +3,12 @@ import {
   type GuideComment,
   type GuideCommentStatus,
   type GuideSectionInfo,
+  sectionSlug,
+  stageSectionKey,
 } from "@astrolabe/contracts/guide";
 import { commentEffect } from "@astrolabe/agents";
 import type { RunRecord } from "../engine/run-record.js";
+import type { GuideNote } from "../store/run-store.js";
 
 /** Names of the prose sections Claude writes (stage S9); other keys are named from their slug. */
 const SECTION_LABELS: Readonly<Record<string, string>> = {
@@ -54,9 +57,59 @@ function statusOf(run: RunRecord, section: string, at: string): GuideCommentStat
   return run.current?.key === section ? "working" : "queued";
 }
 
+/** Why a guide from a file has notes and no comments for Claude. */
+export const FILE_GUIDE_NOTES_REASON =
+  "This guide came from a file, so Claude has no run to rewrite it in. Your comments are saved as notes on this computer. To have Claude rewrite a section, make the guide yourself.";
+
+/** Sections of the guide document a note can sit on (those the guide page shows a comment button for). */
+const NOTE_SECTIONS: readonly string[] = [
+  "S9.summary",
+  "S5.gems",
+  "S9.mechanics",
+  "S6.notes",
+  "S9.playstyle",
+  "S9.atlas",
+  "S9.variants",
+  "S9.faq",
+];
+
+/** The stage keys of a guide document (`progression.stages[].key`); other shapes give none. */
+function stageKeys(guide: unknown): string[] {
+  const stages = (guide as { progression?: { stages?: unknown } } | null)?.progression?.stages;
+  if (!Array.isArray(stages)) return [];
+  return stages.flatMap((stage: unknown) => {
+    const key = (stage as { key?: unknown } | null)?.key;
+    return typeof key === "string" && sectionSlug(key) !== "" ? [key] : [];
+  });
+}
+
 /**
- * The commentable sections of a guide and its comments, read from the run that made it. Guides
- * without a run (imported files) cannot be redone and say so.
+ * The comment view of a guide that came from a file (example or import): there is no run to work
+ * comments off in, so the player's comments are local notes on the sections of the document.
+ */
+export function buildNotesView(
+  guideId: string,
+  guide: unknown,
+  notes: readonly GuideNote[],
+): GuideCommentsView {
+  const keys = [...NOTE_SECTIONS, ...stageKeys(guide).map(stageSectionKey)];
+  return GuideCommentsView.parse({
+    guideId,
+    reason: FILE_GUIDE_NOTES_REASON,
+    sections: keys.map((key) => ({ key, label: sectionLabel(key), effect: "rewrite" })),
+    comments: notes.map((n) => ({
+      commentId: n.noteId,
+      section: n.section,
+      text: n.text,
+      createdAt: n.createdAt,
+      status: "note",
+    })),
+  });
+}
+
+/**
+ * The commentable sections of a guide and its comments, read from the run that made it. Without a
+ * run nothing can be redone (the app uses `buildNotesView` for guides from a file).
  */
 export function buildCommentsView(guideId: string, run: RunRecord | undefined): GuideCommentsView {
   if (run === undefined) {

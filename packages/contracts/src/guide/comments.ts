@@ -41,9 +41,10 @@ export type GuideCommentRequest = z.infer<typeof GuideCommentRequest>;
  * Where a comment stands, derived from the run (not stored twice):
  * `queued` waits for Claude to pick it up, `working` is the open task of the section,
  * `applied` means the section was rewritten and checked after the comment, `failed` means the run
- * stopped (see the run) before the section was done.
+ * stopped (see the run) before the section was done. `note` is a comment on a guide that came from
+ * a file (an example or an import): it stays on this computer for the player and no run works it off.
  */
-export const GuideCommentStatus = z.enum(["queued", "working", "applied", "failed"]);
+export const GuideCommentStatus = z.enum(["queued", "working", "applied", "failed", "note"]);
 export type GuideCommentStatus = z.infer<typeof GuideCommentStatus>;
 
 export const GuideComment = z.object({
@@ -74,8 +75,9 @@ export type GuideSectionInfo = z.infer<typeof GuideSectionInfo>;
 export const GuideCommentsView = z.object({
   guideId: z.string().min(1),
   /**
-   * The run that made the guide; comments are worked off in it. Absent for an imported guide,
-   * which cannot be commented on (`sections` is then empty and `reason` says why).
+   * The run that made the guide; comments are worked off in it. Absent for a guide from a file
+   * (example or import): its comments are local notes (`status` "note"), no run rewrites the
+   * guide, and `reason` says so.
    */
   runId: z.uuid().optional(),
   reason: z.string().min(1).optional(),

@@ -144,7 +144,7 @@ const Deltas = StatMap.describe("Metric -> change against the base state");
 
 /**
  * What one passive is worth to the build, as Path of Building's own power report measures it
- * (CalcsTab:PowerBuilder, contracts 0.58.0): the passive alone is added to the tree (or, when it is
+ * (CalcsTab:PowerBuilder, contracts 0.59.0): the passive alone is added to the tree (or, when it is
  * allocated, taken out of it) in PoB's calculator and compared with the build as it is.
  */
 export const TreePowerNode = z.object({
@@ -171,7 +171,7 @@ export const TreePowerNode = z.object({
 });
 export type TreePowerNode = z.infer<typeof TreePowerNode>;
 
-/** The tree of a loaded build as Path of Building holds it (contracts 0.58.0). */
+/** The tree of a loaded build as Path of Building holds it (contracts 0.59.0). */
 export const BuildTree = z.object({
   /** PoB's class name, which is the catalog's class id. */
   classId: CharacterClassId,

@@ -62,17 +62,24 @@ interface Script {
 function scripted(script: Script = {}) {
   const calls: { method: CalcMethodName; params: unknown }[] = [];
   let next = 1;
-  const trees = new Map<string, BuildTree["tree"]>([["b0", START.tree]]);
+  const trees = new Map<string, BuildTree["tree"]>();
+  const released = new Set<string>();
   const pool: CalcRequester = {
     request: async <M extends CalcMethodName>(method: M, params: CalcParams<M>) => {
       calls.push({ method, params });
       const answer = (value: unknown) => value as CalcResultOf<M>;
       const p = params as Record<string, unknown>;
+      if (typeof p.handle === "string" && released.has(p.handle)) {
+        throw Object.assign(new Error("Unknown build handle"), { kind: "unknown_handle" });
+      }
       switch (method) {
         case "meta.version":
           return answer({ pobVersion: "v9.9.9", dataReleaseId: "poe2-0.0+r1" });
-        case "build.load":
-          return answer({ handle: "b0", warnings: ["fixture notice"] });
+        case "build.load": {
+          const handle = `b${String(next++)}`;
+          trees.set(handle, START.tree);
+          return answer({ handle, warnings: ["fixture notice"] });
+        }
         case "build.describeTree":
           return answer({ ...START, tree: trees.get(String(p.handle)) ?? START.tree });
         case "build.applyPatch": {
@@ -100,6 +107,7 @@ function scripted(script: Script = {}) {
           return answer({ handle, warnings: script.patchWarnings ?? [] });
         }
         case "build.release":
+          released.add(String(p.handle));
           return answer({});
         case "calc.stats":
           return answer(result(`calc-${String(p.handle)}`, { Life: 100, CombinedDPS: 50 }));
@@ -123,7 +131,7 @@ function scripted(script: Script = {}) {
       }
     },
   };
-  return { pool, calls };
+  return { pool, calls, released };
 }
 
 const editor = (script?: Script) => {
@@ -187,6 +195,39 @@ describe("TreeEditor", () => {
     await expect(e.calc(ask({ power: true, metrics: ["Life"] }))).rejects.toMatchObject({
       kind: "engine",
     });
+  });
+
+  it("refuses an attribute choice PoB did not take", async () => {
+    // the scripted PoB reports no choice after the patch, i.e. its default
+    const { editor: e } = editor();
+    const tree = {
+      allocated: [{ nodeId: "1" }, { nodeId: "2" }, { nodeId: "3", attribute: "dex" }],
+      ascendancy: [],
+    };
+    await expect(e.calc(ask({ tree }))).rejects.toMatchObject({ kind: "invalid_tree" });
+  });
+
+  it("loads a build again after the cache dropped it, never using a freed handle", async () => {
+    const { editor: e, released, calls } = editor();
+    await e.calc(ask({ code: "code-a" }));
+    for (const code of ["code-b", "code-c", "code-d", "code-e"]) await e.calc(ask({ code }));
+    expect(released.size).toBeGreaterThan(0);
+    const again = await e.calc(ask({ code: "code-a" }));
+    expect(again.tree).toEqual(START.tree);
+    expect(calls.filter((c) => c.method === "build.load")).toHaveLength(6);
+  });
+
+  it("keeps a dropped build until the request using it is done", async () => {
+    const { editor: e, released } = editor();
+    const tree = { allocated: [{ nodeId: "1" }, { nodeId: "2" }, { nodeId: "3" }], ascendancy: [] };
+    // the power report of code-a runs while four other builds push it out of the cache
+    const slow = e.calc(ask({ code: "code-a", tree, power: true, metrics: ["Life"] }));
+    const others = Promise.all(
+      ["code-b", "code-c", "code-d", "code-e"].map((code) => e.calc(ask({ code }))),
+    );
+    await expect(slow).resolves.toMatchObject({ power: { max: { offence: 0.1 } } });
+    await others;
+    expect(released.size).toBeGreaterThan(0);
   });
 
   it("refuses a profile it does not offer", async () => {

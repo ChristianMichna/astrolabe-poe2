@@ -34,6 +34,7 @@ import {
   CatalogBrowseList,
   CatalogBrowseQuery,
   GuideCommentRequest,
+  type GuideCommentsView,
   GUIDE_FILE_FORMAT,
   GuideFile,
   type GuideListItem,
@@ -46,7 +47,8 @@ import {
   PublishedGuide,
 } from "@astrolabe/contracts/guide";
 import { guideToBuildFile, guideToMarkdown } from "@astrolabe/exporters";
-import { buildCommentsView } from "../guides/comments.js";
+import { buildCommentsView, buildNotesView } from "../guides/comments.js";
+import type { GuideNote } from "../store/run-store.js";
 import type { RunRecord } from "../engine/run-record.js";
 import { CatalogBrowser } from "../guides/catalog-browse.js";
 import { buildGuideView, carryOverOf } from "../guides/guide-view.js";
@@ -143,6 +145,12 @@ export interface AppOptions extends ForgeMcpDeps {
   reviewUnavailableReason?: string;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
   findRunByGuide?: (guideId: string) => RunRecord | undefined;
+  /** Local notes on guides from a file (see `RunStore.listGuideNotes`); enables notes on examples and imports. */
+  guideNotes?: {
+    list(guideId: string): GuideNote[];
+    add(guideId: string, note: GuideNote): void;
+    remove(guideId: string, noteId: string): boolean;
+  };
   /** Ids of all stored guides, newest first (see `RunStore.listGuideIds`). */
   listGuideIds?: () => string[];
   /** Where a stored guide comes from (see `RunStore.guideOrigin`); needed to list guides. */
@@ -173,6 +181,7 @@ const POB_IMPORT_BODY_LIMIT_BYTES = POB_IMPORT_MAX_CODE_CHARS * 4 + 1024;
 const UpgradeJobParams = z.object({ jobId: PobUpgradeJobId });
 const GuideParams = z.object({ guideId: z.string().min(1).max(200) });
 const CatalogBrowseParams = z.object({ kind: EntityKind, id: z.string().min(1).max(512) });
+const GuideCommentParams = GuideParams.extend({ commentId: z.string().min(1).max(64) });
 const StageParams = GuideParams.extend({ stageKey: z.string().min(1).max(200) });
 /** `?profile=`: the calc profile whose numbers the guide shows for the stage; absent = build as saved. */
 const PobCodeQuery = z.object({ profile: CalcProfileId.optional() });
@@ -514,9 +523,20 @@ export function createApp(options: AppOptions): FastifyInstance {
     }),
   );
 
+  /** The comment view of a guide: a run's comments, or local notes for a guide from a file. */
+  const commentsViewOf = (guideId: string): GuideCommentsView => {
+    const run = commentRun(guideId);
+    if (run !== undefined) return buildCommentsView(guideId, run);
+    const guide = options.findGuide?.(guideId);
+    if (guide === undefined || options.guideNotes === undefined) {
+      throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
+    }
+    return buildNotesView(guideId, guide, options.guideNotes.list(guideId));
+  };
+
   app.get("/api/guides/:guideId/comments", async (request) => {
     const { guideId } = GuideParams.parse(request.params);
-    return buildCommentsView(guideId, commentRun(guideId));
+    return commentsViewOf(guideId);
   });
 
   app.post("/api/guides/:guideId/comments", async (request, reply) => {
@@ -524,7 +544,18 @@ export function createApp(options: AppOptions): FastifyInstance {
     const body = GuideCommentRequest.parse(request.body);
     const run = commentRun(guideId);
     if (run === undefined) {
-      throw new ForgeError("invalid_request", buildCommentsView(guideId, undefined).reason ?? "");
+      // A guide from a file: the comment is a note that stays on this computer.
+      const view = commentsViewOf(guideId);
+      if (!view.sections.some((s) => s.key === body.section)) {
+        throw new ForgeError("invalid_request", `The guide has no section ${body.section}.`);
+      }
+      options.guideNotes?.add(guideId, {
+        noteId: randomUUID(),
+        section: body.section,
+        text: body.text,
+        createdAt: new Date().toISOString(),
+      });
+      return reply.code(201).send(commentsViewOf(guideId));
     }
     await engine.intervene(run.runId, {
       kind: "comment",
@@ -533,7 +564,19 @@ export function createApp(options: AppOptions): FastifyInstance {
       text: body.text,
     });
     // The run has a new open task; the app shows its session code for Claude.
-    return reply.code(201).send(buildCommentsView(guideId, commentRun(guideId)));
+    return reply.code(201).send(buildCommentsView(guideId, commentRun(guideId) ?? run));
+  });
+
+  /** Removes a local note; comments handed to a run cannot be taken back. */
+  app.delete("/api/guides/:guideId/comments/:commentId", async (request) => {
+    const { guideId, commentId } = GuideCommentParams.parse(request.params);
+    if (commentRun(guideId) !== undefined || options.guideNotes === undefined) {
+      throw new ForgeError("invalid_request", "Only notes on a guide from a file can be removed.");
+    }
+    if (!options.guideNotes.remove(guideId, commentId)) {
+      throw new ForgeError("invalid_request", `Guide ${guideId} has no note ${commentId}.`);
+    }
+    return commentsViewOf(guideId);
   });
 
   // Inventory images of the data release (ADR-0007). Only `assets/items/<name>.png` is served.
