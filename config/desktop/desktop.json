@@ -33,7 +33,7 @@
     "maxCodeChars": 1000000
   },
   "citations": {
-    "$comment": "Hosts a citation link in a guide may open in the browser (exact host or subdomain). The same list is the research allowlist in config/agents/research.json.",
+    "$comment": "Hosts a research link in a guide (the Further reading list; older guides also cite in the text) may open in the browser (exact host or subdomain). The same list is the research allowlist in config/agents/research.json.",
     "allowedHosts": ["maxroll.gg", "poe2db.tw", "pathofexile.com"]
   },
   "update": { "enabled": true, "firstCheckDelaySeconds": 15, "checkIntervalHours": 1 },

@@ -44,3 +44,7 @@ node tools/make-reference-builds.mjs --catalog <entpackter Katalog des Release> 
 Eingabe ist eine Guide-Datei (`GuideFile`) oder eine `GuideView`; die gespeicherten Ergebnisse werden
 unverändert übernommen, nur Namen, Item-Karten und Tree kommen aus dem Katalog. Item- und
 Tree-Bilder gehören nicht dazu (das Fenster zeigt dann seine eigenen Symbole).
+
+Die Referenzen sind vor `guide-spec-10` (4.12.2026) entstanden und enthalten noch
+`source`-Segmente im Text. Seitdem zitiert der Guide-Text die Recherche nicht mehr; die Seiten stehen
+unter „Further reading“. Zitate in diesen Referenzen sind kein Vorbild für neue Guides.
