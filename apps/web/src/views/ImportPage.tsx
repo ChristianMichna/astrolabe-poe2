@@ -7,6 +7,7 @@ import { reviewResult } from "../guide/import-review";
 import { resultStatState, shownResultStats } from "../guide/result-stats";
 import { PageHeader } from "../shell/PageHeader";
 import { ImportFromPob } from "./ImportFromPob";
+import { ImportItemCheck } from "./ImportItemCheck";
 import { ImportUpgrades } from "./ImportUpgrades";
 
 type Imported =
@@ -154,7 +155,12 @@ function ImportedBuild({ view, code }: { view: PobImportView; code: string }) {
         ),
       )}
       {/* Upgrades only make sense for a build PoB calculated. */}
-      {view.profiles.some((p) => p.outcome.status === "ok") ? <ImportUpgrades code={code} /> : null}
+      {view.profiles.some((p) => p.outcome.status === "ok") ? (
+        <>
+          <ImportItemCheck code={code} />
+          <ImportUpgrades code={code} />
+        </>
+      ) : null}
     </section>
   );
 }
