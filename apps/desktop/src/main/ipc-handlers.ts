@@ -1,13 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import type {
-  ActionResult,
-  AppStatus,
-  OpenClaudeResult,
-  PoeAccountStatus,
-  PoeCharacter,
-  PoeGear,
-} from "../shared/bridge.js";
+import type { ActionResult, AppStatus, OpenClaudeResult } from "../shared/bridge.js";
 import { buildClaudeCodeCommand, buildStartSentence, openClaudeDesktop } from "./claude.js";
 import type { DesktopConfig } from "./config.js";
 import type { DataSyncController } from "./data-sync.js";
@@ -52,24 +45,12 @@ export interface HandlerDeps {
   showNotification?(title: string, body: string): void;
   /** Whether the app window is in front. */
   windowFocused?(): boolean;
-  /** Gear import from the player's account (F-29); undefined when switched off. */
-  poeAccount?: {
-    status(): Promise<PoeAccountStatus>;
-    save(entry: unknown): Promise<void>;
-    clear(): Promise<void>;
-    listCharacters(): Promise<PoeCharacter[]>;
-    gear(character: unknown): Promise<PoeGear>;
-  };
   /** Restarts the whole app (the new data release is read at start). */
   relaunch?(): void;
 }
 
 /** The actions the renderer may trigger. Arguments are validated here, not trusted. */
 export function createHandlers(deps: HandlerDeps) {
-  const poeAccount = () => {
-    if (deps.poeAccount === undefined) throw new Error("The account import is not available.");
-    return deps.poeAccount;
-  };
   return {
     getStatus: (): AppStatus => deps.getStatus(),
 
@@ -221,28 +202,6 @@ export function createHandlers(deps: HandlerDeps) {
       if (!deps.config.notifications.enabled) return;
       if (deps.windowFocused?.() ?? false) return;
       deps.showNotification?.("Astrolabe", NOTIFICATION_TEXT[kind]);
-    },
-
-    poeAccountStatus(): Promise<PoeAccountStatus> {
-      // Switched off in the config: the page then shows nothing (no error).
-      if (deps.poeAccount === undefined) {
-        return Promise.resolve({ enabled: false, encryptionAvailable: false, configured: false });
-      }
-      return deps.poeAccount.status();
-    },
-    async poeAccountSave(entry: unknown): Promise<PoeAccountStatus> {
-      await poeAccount().save(entry);
-      return poeAccount().status();
-    },
-    async poeAccountClear(): Promise<PoeAccountStatus> {
-      await poeAccount().clear();
-      return poeAccount().status();
-    },
-    poeAccountCharacters(): Promise<PoeCharacter[]> {
-      return poeAccount().listCharacters();
-    },
-    poeAccountGear(character: unknown): Promise<PoeGear> {
-      return poeAccount().gear(character);
     },
 
     restartForData(): ActionResult {

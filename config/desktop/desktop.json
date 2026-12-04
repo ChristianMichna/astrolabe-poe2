@@ -23,19 +23,6 @@
     "$comment": "Market prices (poe.ninja) for crafting and start costs. Off = no prices, crafting costs stay uncalibrated. Provider, endpoints and limits are in config/economy.",
     "enabled": true
   },
-  "poeAccount": {
-    "$comment": "Gear import from the player's own Path of Exile account (F-29). The POESESSID cookie is stored encrypted by the OS (Electron safeStorage), stays in the app's main process, goes only to baseUrl, and is never logged or given to the server, MCP or a model. GGG advises against handing the cookie to tools and prefers OAuth (not available to new apps); the product owner chose this path on 3.12.2026, local only. Requests are spaced and a 429 pauses all of them.",
-    "enabled": true,
-    "baseUrl": "https://www.pathofexile.com",
-    "realm": "poe2",
-    "charactersPath": "/character-window/get-characters",
-    "itemsPath": "/character-window/get-items",
-    "userAgent": "Astrolabe (unofficial local desktop app, not affiliated with Grinding Gear Games)",
-    "minRequestIntervalMs": 2000,
-    "requestTimeoutMs": 20000,
-    "maxCharacters": 100,
-    "maxItems": 60
-  },
   "citations": {
     "$comment": "Hosts a citation link in a guide may open in the browser (exact host or subdomain). The same list is the research allowlist in config/agents/research.json.",
     "allowedHosts": ["maxroll.gg", "poe2db.tw", "pathofexile.com"]
