@@ -10,6 +10,21 @@ describe("config/agents/stages.json", () => {
     expect(StageConfig.safeParse(raw).success).toBe(true);
   });
 
+  it("asks S7 for no more alternatives than the rubric lets a slot note, on known slots", () => {
+    const read = (name: string): unknown =>
+      JSON.parse(readFileSync(new URL(`../../../config/agents/${name}`, import.meta.url), "utf8"));
+    const stages = read("stages.json") as {
+      s7: { requiredSlots: string[]; alternatives: { max: number; exemptSlots: string[] } };
+    };
+    const rubric = read("guide-rubric.json") as { rules: { id: string; max?: number }[] };
+    const countMax = rubric.rules.find((c) => c.id === "slot-alternatives-count-max")?.max;
+    expect(countMax).toBeDefined();
+    expect(stages.s7.alternatives.max).toBeLessThanOrEqual(countMax ?? 0);
+    for (const slot of stages.s7.alternatives.exemptSlots) {
+      expect(stages.s7.requiredSlots).toContain(slot);
+    }
+  });
+
   it("rejects a cut round without the content plan it relies on", () => {
     const raw = JSON.parse(
       readFileSync(new URL("../../../config/agents/stages.json", import.meta.url), "utf8"),

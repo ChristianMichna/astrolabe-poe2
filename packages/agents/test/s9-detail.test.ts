@@ -19,6 +19,7 @@ import {
   stageDetailKey,
   tierDetailKey,
   withDetails,
+  alternativesUnmentioned,
 } from "../src/stages/s9-detail.js";
 
 const text = (t: string) => [{ type: "text" as const, text: t }];
@@ -372,5 +373,37 @@ describe("S9 detail pass", () => {
       instructions: string;
     };
     expect(plain.instructions).not.toContain("outline.yours");
+  });
+});
+
+describe("alternatives notes", () => {
+  const note = (kind: string, id: string) => [
+    { type: "text" as const, text: "Take " },
+    { type: "entity" as const, ref: { kind, id } },
+    { type: "text" as const, text: " while it is cheaper." },
+  ];
+  const unique = { kind: "unique", uniqueId: "FixUnique" } as never;
+  const rare = {
+    kind: "crafted",
+    baseItemId: "FixBase",
+    rarity: "r",
+    mods: [],
+    socketables: [],
+  } as never;
+
+  it("needs a note naming each alternative of the plan", () => {
+    const codes = (notes: unknown[]) =>
+      alternativesUnmentioned([unique, rare], { alternativesNotes: notes as never }).map(
+        (f) => f.code,
+      );
+    expect(codes([note("uniqueItem", "FixUnique"), note("baseItem", "FixBase")])).toEqual([]);
+    expect(codes([note("uniqueItem", "FixUnique")])).toEqual(["alternative_unmentioned"]);
+    expect(codes([note("baseItem", "FixUnique"), note("baseItem", "FixBase")])).toEqual([
+      "alternative_unmentioned",
+    ]);
+  });
+
+  it("asks nothing of a slot whose plan names no alternatives", () => {
+    expect(alternativesUnmentioned([], { alternativesNotes: [] })).toEqual([]);
   });
 });
