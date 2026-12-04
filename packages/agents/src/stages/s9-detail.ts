@@ -171,7 +171,7 @@ export function detailTask(
       const previous = inputs.plans.progression.stages[index - 1];
       return defineTask<StageGuide>({
         ...common,
-        instructions: `${S9_DETAIL} Part to write: the guide of progression stage ${stage.key} (${stage.label}). Cover what this stage is for, why its passive nodes were taken (treeNotes, subject = a notable or keystone from the new nodes), which gems the player adds, swaps or removes compared with the stage before (gemChanges), what to do about gear, and a checklist to complete before moving on. If a task or danger of the stage in the context is wrong, contradicts the plan or a finding names it, give the corrected full list in tasks or dangers; they replace the stage's own. Leave both out when the stage's lists are right.${planned}`,
+        instructions: `${S9_DETAIL} Part to write: the guide of progression stage ${stage.key} (${stage.label}). Cover what this stage is for, why its passive nodes were taken (treeNotes, subject = a notable or keystone from the new nodes), which gems the player adds, swaps or removes compared with the stage before (gemChanges), what to do about gear, and a checklist to complete before moving on. If a task, danger or rationale entry of the stage in the context is wrong, contradicts the plan, states a comparison no calc backs or a finding names it, give the corrected full list in tasks, dangers or rationale; they replace the stage's own. Leave them out when the stage's lists are right.${planned}`,
         context: json({
           ...base,
           stage: {
@@ -355,10 +355,16 @@ export function withDetails(
   return {
     progression: {
       stages: plans.progression.stages.map((s) => {
-        const { tasks, dangers, ...guide } = get(StageGuide, stageDetailKey(s.key));
-        // Corrected tasks and dangers from the detail task win over the S6 notes and are kept
-        // only once, in the stage itself.
-        return { ...s, tasks: tasks ?? s.tasks, dangers: dangers ?? s.dangers, guide };
+        const { tasks, dangers, rationale, ...guide } = get(StageGuide, stageDetailKey(s.key));
+        // Corrected tasks, dangers and rationale from the detail task win over the S6 notes and are
+        // kept only once, in the stage itself.
+        return {
+          ...s,
+          tasks: tasks ?? s.tasks,
+          dangers: dangers ?? s.dangers,
+          rationale: rationale ?? s.rationale,
+          guide,
+        };
       }),
     },
     gear: {
