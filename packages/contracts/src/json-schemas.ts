@@ -6,7 +6,6 @@ import { PobImportRequest, PobImportView } from "./calc/pob-import.js";
 import { PobUpgradeJob, PobUpgradeView } from "./calc/pob-upgrades.js";
 import { PobItemCheckRequest, PobItemCheckView } from "./calc/pob-item-check.js";
 import { TreeEditorRequest, TreeEditorView } from "./calc/tree-editor.js";
-import { SkillRankingClasses, SkillRankingJob, SkillRankingRequest } from "./calc/skill-ranking.js";
 import { CalcMethods } from "./calc/rpc.js";
 import { CalcTools } from "./calc/tools.js";
 import { BuildRequest } from "./build/request.js";
@@ -56,9 +55,6 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
   "calc/pob-item-check-view": PobItemCheckView,
   "calc/tree-editor-request": TreeEditorRequest,
   "calc/tree-editor-view": TreeEditorView,
-  "calc/skill-ranking-request": SkillRankingRequest,
-  "calc/skill-ranking-job": SkillRankingJob,
-  "calc/skill-ranking-classes": SkillRankingClasses,
   ...Object.fromEntries(
     Object.entries(CalcMethods).flatMap(([name, m]) => [
       [`calc/methods/${name}.params`, m.params],

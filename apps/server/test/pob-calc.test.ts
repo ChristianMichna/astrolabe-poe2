@@ -108,19 +108,6 @@ describe("PobCalc", () => {
     expect((await calc.getResult(ok.calcId))?.calcProfile).toBe("as-saved");
   });
 
-  it("keeps only the newest results when asked to", async () => {
-    const { pool } = fakePool();
-    const calc = new PobCalc({ pool, bases, logger: createMemoryLogger(), maxResults: 1 });
-    const first = await calc.calculate({ state: base, profiles: ["as-saved"] });
-    const second = await calc.calculate({ state: wanted, profiles: ["as-saved"] });
-    const idOf = (o: (typeof first)[string] | undefined) =>
-      o?.status === "ok" ? o.calcId : undefined;
-    const [a, b] = [idOf(first["as-saved"]), idOf(second["as-saved"])];
-    if (a === undefined || b === undefined || a === b) throw new Error("fixture: two results");
-    expect(await calc.getResult(a)).toBeUndefined();
-    expect(await calc.getResult(b)).toBeDefined();
-  });
-
   it("calculates the base directly when nothing differs and loads each base once", async () => {
     const { pool, calls } = fakePool();
     const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });

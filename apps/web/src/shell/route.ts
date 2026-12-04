@@ -6,7 +6,6 @@ import { useSyncExternalStore } from "react";
 export type RouteId =
   | "tree"
   | "editor"
-  | "ranking"
   | "compare"
   | "design"
   | "plan"
@@ -33,7 +32,6 @@ export const NAV: readonly NavEntry[] = [
   { id: "catalog", label: "Catalog", href: "#/catalog", desktopOnly: true },
   { id: "import", label: "Import", href: "#/import", desktopOnly: true },
   { id: "editor", label: "Tree Editor", href: "#/editor", desktopOnly: true },
-  { id: "ranking", label: "Skill Ranking", href: "#/ranking", desktopOnly: true },
   { id: "compare", label: "Compare", href: "#/compare", desktopOnly: true },
   { id: "tree", label: "Passive Tree", href: "#/tree" },
   { id: "crafting", label: "Crafting", upcoming: true },
@@ -45,7 +43,6 @@ export function parseRoute(hash: string): RouteId {
   if (hash === "#/tree") return "tree";
   if (hash === "#/plan") return "plan";
   if (hash === "#/editor" || hash.startsWith("#/editor/")) return "editor";
-  if (hash === "#/ranking") return "ranking";
   if (hash === "#/compare") return "compare";
   if (hash === "#/import") return "import";
   if (hash === "#/setup") return "setup";

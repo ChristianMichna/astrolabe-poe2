@@ -34,9 +34,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Status of an answer that never came: the local server could not be reached. */
-export const UNREACHABLE = 0;
-
 export async function createRun(request: BuildRequest, signal?: AbortSignal): Promise<CreatedRun> {
   const response = await fetch("/api/runs", {
     method: "POST",

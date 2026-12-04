@@ -41,11 +41,6 @@ export interface PobCalcOptions {
   /** Needed once a state differs from its base in an item; catalog data lives with the caller. */
   renderItem?: ItemTextRenderer;
   logger: Logger;
-  /**
-   * Most results kept for `getResult`, oldest dropped first; absent = all (a run's results are
-   * also stored by `PersistedCalc`). For callers that read each result right after calculating.
-   */
-  maxResults?: number;
 }
 
 /** What a calculation was made with; written into an exported build (see `exportCode`). */
@@ -130,7 +125,7 @@ export class PobCalc implements CalcPort {
             profile,
             ...(Object.keys(overrides).length === 0 ? {} : { overrides }),
           });
-          this.keep(result);
+          this.results.set(result.calcId, result);
           outcomes[profile] = { status: "ok", calcId: result.calcId };
         } catch (error) {
           outcomes[profile] = this.failure(error);
@@ -140,17 +135,6 @@ export class PobCalc implements CalcPort {
       if (!("error" in prepared) && prepared.owned) await this.release(prepared.handle);
     }
     return outcomes;
-  }
-
-  private keep(result: CalcResult): void {
-    this.results.delete(result.calcId);
-    this.results.set(result.calcId, result);
-    const max = this.options.maxResults;
-    if (max === undefined) return;
-    for (const id of this.results.keys()) {
-      if (this.results.size <= max) break;
-      this.results.delete(id);
-    }
   }
 
   async getResult(calcId: CalcId): Promise<CalcResult | undefined> {

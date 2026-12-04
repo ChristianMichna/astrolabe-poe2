@@ -10,7 +10,6 @@ import { PassiveTreePage } from "./views/PassiveTreePage";
 import { TreeEditorPage } from "./views/TreeEditorPage";
 import { PlanWithClaude } from "./views/PlanWithClaude";
 import { SetupPage } from "./views/SetupPage";
-import { SkillRankingPage } from "./views/SkillRankingPage";
 
 export function App() {
   const route = useRoute();
@@ -24,8 +23,6 @@ export function App() {
         <PassiveTreePage />
       ) : route === "editor" ? (
         <TreeEditorPage />
-      ) : route === "ranking" ? (
-        <SkillRankingPage />
       ) : route === "compare" ? (
         <ComparePage />
       ) : route === "import" ? (

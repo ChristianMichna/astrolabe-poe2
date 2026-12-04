@@ -45,7 +45,7 @@ import type {
   CharacterClass,
   PassiveNode,
 } from "@astrolabe/contracts/catalog";
-import type { AscendancyId, GemId, PassiveNodeId } from "@astrolabe/contracts/common";
+import type { AscendancyId, PassiveNodeId } from "@astrolabe/contracts/common";
 import type { CalcProfileId } from "@astrolabe/contracts/common";
 import type { CalcResult, ConfigOverrides } from "@astrolabe/contracts/calc";
 import type { CalcPort } from "../ports/calc.js";
@@ -66,12 +66,6 @@ export interface AttributeStat {
   id: string;
   have: string;
   need: string;
-}
-
-/** What the skeleton's measurements read from a build request: the player's sliders and overrides. */
-interface JobRequest {
-  preferences: Pick<BuildRequest["preferences"], "priorities">;
-  calcOverrides: BuildRequest["calcOverrides"];
 }
 
 /** Settings of the skeleton build (config/agents/stages.json → s3, maxGemLevel, attributes). */
@@ -176,7 +170,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       floors: Record<string, number>;
       floorsFromMetrics?: Record<string, string> | undefined;
     },
-  >(configured: T, mainSkillId: string, request: Pick<JobRequest, "preferences">): T {
+  >(configured: T, mainSkillId: string, request: Pick<BuildRequest, "preferences">): T {
     const { minion, catalog } = this.options;
     // The player's target build sliders replace the configured weights (floors stay).
     const objective = objectiveWithPriorities(
@@ -211,8 +205,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
   private async placeholderItems(
     base: BuildState,
     job: {
-      request: JobRequest;
-      profile: Pick<SkeletonRequest["profile"], "mainSkillId">;
+      request: SkeletonRequest["request"];
+      profile: SkeletonRequest["profile"];
       calcProfile: CalcProfileId;
     },
   ): Promise<EquippedItem[]> {
@@ -234,7 +228,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     // choice: it is chosen with the configured objective, never the player's sliders (the cache
     // below is per class and skill, so a slider-dependent choice would depend on run order).
     const weights = this.objectiveFor(this.options.settings.objective, job.profile.mainSkillId, {
-      preferences: { priorities: {} },
+      preferences: { ...job.request.preferences, priorities: {} },
     }).weights;
     // PoB's requirement stat is the highest of all items and gems, so a weapon is left out only
     // when it raises an unmet requirement above what the build without a weapon already asks.
@@ -391,61 +385,10 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     return ArchetypeEvaluation.parse({ candidateKey: candidate.key, skeleton, calcs });
   }
 
-  /**
-   * The S3 skeleton without passives (skill ranking): the class at the skeleton's level, the main
-   * skill alone at the highest gem level its attribute requirement allows as PoB measures it, and
-   * the placeholder weapon the skeleton would wear. Measured with the skeleton's first calc profile.
-   */
-  async bareSkeleton(input: {
-    request: JobRequest;
-    classId: string;
-    mainSkillId: GemId;
-  }): Promise<{ state: BuildState; outcome: CalcOutcome; calcProfile: CalcProfileId }> {
-    const { settings, catalog } = this.options;
-    const calcProfile = settings.calcProfiles[0] as CalcProfileId;
-    const empty = scaleGemLevels(
-      BuildState.parse({
-        classId: input.classId,
-        level: settings.level,
-        tree: { allocated: [] },
-        skills: [
-          {
-            key: "main",
-            role: "main",
-            gem: { gemId: input.mainSkillId, level: settings.maxGemLevel },
-            supports: [],
-          },
-        ],
-        items: [],
-        config: {},
-      }),
-      settings.level,
-      catalog,
-    );
-    const job = {
-      request: input.request,
-      profile: { mainSkillId: input.mainSkillId },
-      calcProfile,
-    };
-    const items = await this.placeholderItems(lowestGemLevels(empty, catalog), job);
-    const state = await this.fitGemsToAttributes(BuildState.parse({ ...empty, items }), {
-      ...job,
-      candidateKey: `ranking:${input.mainSkillId}`,
-    });
-    const outcomes = await this.options.calc.calculate({
-      state,
-      profiles: [calcProfile],
-      overrides: input.request.calcOverrides,
-    });
-    const outcome = outcomes[calcProfile];
-    if (outcome === undefined) throw new Error(`The engine returned no ${calcProfile} result`);
-    return { state, outcome, calcProfile };
-  }
-
   /** One PoB measurement of `state` with the job's first calc profile; a failure is an error. */
   private async measure(
     state: BuildState,
-    job: { request: JobRequest; calcProfile: CalcProfileId },
+    job: { request: SkeletonRequest["request"]; calcProfile: CalcProfileId },
     what: string,
   ): Promise<CalcResult> {
     const outcomes = await this.options.calc.calculate({
@@ -481,7 +424,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
    */
   private async requirementCauses(
     state: BuildState,
-    job: { request: JobRequest; calcProfile: CalcProfileId },
+    job: { request: SkeletonRequest["request"]; calcProfile: CalcProfileId },
     unmet: readonly AttributeStat[],
     stats: Record<string, number>,
   ): Promise<string[]> {
@@ -529,7 +472,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
   private async fitGemsToAttributes(
     state: BuildState,
     job: {
-      request: JobRequest;
+      request: SkeletonRequest["request"];
       calcProfile: CalcProfileId;
       candidateKey: string;
     },

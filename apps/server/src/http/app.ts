@@ -20,9 +20,6 @@ import {
   PobItemCheckView,
   PobUpgradeJobId,
   PobUpgradeRequest,
-  SkillRankingClasses,
-  SkillRankingJobId,
-  SkillRankingRequest,
   TreeEditorRequest,
   TreeEditorView,
 } from "@astrolabe/contracts/calc";
@@ -30,7 +27,6 @@ import { CalcId, CalcProfileId, EntityKind } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
 import { summarizeRunTiming } from "../engine/run-timing.js";
 import type { UpgradeReviewJobs } from "../review/upgrade-jobs.js";
-import type { SkillRankingJobs } from "../calc/skill-ranking.js";
 import { renderRunTelemetry } from "../telemetry-text.js";
 import { UserIntervention } from "@astrolabe/contracts/forge";
 import {
@@ -148,13 +144,6 @@ export interface AppOptions extends ForgeMcpDeps {
    * power report; absent without PoB, then the route says so.
    */
   treeEditor?: (request: TreeEditorRequest) => Promise<TreeEditorView>;
-  /**
-   * Skill rankings of a class as jobs: every main skill measured by PoB on the S3 skeleton;
-   * absent without PoB or without stages.json skillRanking, then the routes say so.
-   */
-  skillRanking?: { jobs: SkillRankingJobs; classes: () => SkillRankingClasses };
-  /** Why `skillRanking` is absent although PoB runs (e.g. no ranking config). */
-  skillRankingUnavailableReason?: string;
   /** Why `upgradeReviews` is absent although PoB runs (e.g. no review config). */
   reviewUnavailableReason?: string;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
@@ -197,7 +186,6 @@ const GuideViewQuery = z.object({ revision: z.coerce.number().int().min(0).optio
 /** A pasted code is text of at most `POB_IMPORT_MAX_CODE_CHARS` characters (plus the JSON frame). */
 const POB_IMPORT_BODY_LIMIT_BYTES = POB_IMPORT_MAX_CODE_CHARS * 4 + 1024;
 const UpgradeJobParams = z.object({ jobId: PobUpgradeJobId });
-const RankingJobParams = z.object({ jobId: SkillRankingJobId });
 const GuideParams = z.object({ guideId: z.string().min(1).max(200) });
 const CatalogBrowseParams = z.object({ kind: EntityKind, id: z.string().min(1).max(512) });
 const GuideCommentParams = GuideParams.extend({ commentId: z.string().min(1).max(64) });
@@ -920,43 +908,6 @@ export function createApp(options: AppOptions): FastifyInstance {
       throw storedDataError("The tree calculation returned an unexpected answer.", checked.error);
     }
     return checked.data;
-  });
-
-  const rankingUnavailable = (): ForgeError =>
-    new ForgeError(
-      "calc_unavailable",
-      options.skillRankingUnavailableReason ??
-        options.catalogOnlyReason ??
-        "The skill ranking needs the Path of Building engine.",
-    );
-
-  // Classes a skill ranking can be started for.
-  app.get("/api/skill-ranking/classes", async () => {
-    if (options.skillRanking === undefined) throw rankingUnavailable();
-    return SkillRankingClasses.parse(options.skillRanking.classes());
-  });
-
-  // Skill ranking of a class: starts a job (or answers a finished ranking); PoB measures for minutes.
-  app.post("/api/skill-ranking", async (request, reply) => {
-    const body = SkillRankingRequest.parse(request.body);
-    if (options.skillRanking === undefined) throw rankingUnavailable();
-    return reply.code(202).send(options.skillRanking.jobs.start(body));
-  });
-
-  // The state of a skill ranking: running with progress, done with the view, or failed.
-  app.get("/api/skill-ranking/:jobId", async (request, reply) => {
-    const { jobId } = RankingJobParams.parse(request.params);
-    if (options.skillRanking === undefined) throw rankingUnavailable();
-    const job = options.skillRanking.jobs.get(jobId);
-    if (job === undefined) {
-      return reply.code(404).send({
-        error: {
-          code: "not_found",
-          message: "This ranking is unknown or too old. Start the ranking again.",
-        },
-      });
-    }
-    return job;
   });
 
   // Market prices of catalog items (F-14), for the guide's gear cards: the same answer as the

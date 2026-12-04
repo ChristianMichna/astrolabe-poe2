@@ -17,8 +17,8 @@ import {
   type LedgerRow,
   type ValueState,
 } from "@astrolabe/ui";
-import { followJob } from "../api/job-poll";
-import { startUpgradeReview, upgradeReviewState } from "../api/pob-upgrades";
+import { ApiError } from "../api/client";
+import { UNREACHABLE, startUpgradeReview, upgradeReviewState } from "../api/pob-upgrades";
 import { measuredState } from "../guide/measured";
 import { priceState } from "../guide/price";
 import {
@@ -41,11 +41,48 @@ import { smallSafe } from "./GearNextUpgrades";
 
 /** How often the page asks for the state of a running review. */
 const POLL_INTERVAL_MS = 1500;
+/** Failed state requests in a row (no answer, or a server fault) the page waits out. */
+const MAX_POLL_FAILURES = 3;
+
 type Review =
   | { readonly status: "idle" }
   | { readonly status: "running"; readonly job: PobUpgradeJob | undefined }
   | { readonly status: "error"; readonly message: string }
   | { readonly status: "done"; readonly view: PobUpgradeView };
+
+const wait = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+
+/** A request that may well work when asked again: no answer at all, or a fault of the server. */
+function passing(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === UNREACHABLE || error.status >= 500);
+}
+
+/** The state of a running review; a few passing failures in a row are waited out. */
+async function stateOf(jobId: string, signal: AbortSignal, pollMs: number): Promise<PobUpgradeJob> {
+  for (let failures = 0; ; failures += 1) {
+    try {
+      return await upgradeReviewState(jobId, signal);
+    } catch (error) {
+      if (signal.aborted || !passing(error) || failures + 1 >= MAX_POLL_FAILURES) throw error;
+      await wait(pollMs, signal);
+    }
+  }
+}
 
 export function ImportUpgrades({
   code,
@@ -76,11 +113,12 @@ export function ImportUpgrades({
     const { signal } = controller;
     setReview({ status: "running", job: undefined });
     const run = async (): Promise<void> => {
-      const job = await followJob(await startUpgradeReview(code, signal), upgradeReviewState, {
-        signal,
-        pollMs: pollIntervalMs,
-        onRunning: (running) => setReview({ status: "running", job: running }),
-      });
+      let job = await startUpgradeReview(code, signal);
+      while (job.status === "running") {
+        if (!signal.aborted) setReview({ status: "running", job });
+        await wait(pollIntervalMs, signal);
+        job = await stateOf(job.jobId, signal, pollIntervalMs);
+      }
       if (signal.aborted) return;
       setReview(
         job.status === "done"
