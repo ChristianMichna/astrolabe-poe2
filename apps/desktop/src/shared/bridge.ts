@@ -92,44 +92,6 @@ export interface ActionResult {
 /** What a notification is about. The text is fixed in the main process; the page sends only the kind. */
 export type NotifyKind = "run-finished" | "run-question" | "run-failed";
 
-/** Whether the player's Path of Exile account is set up for the gear import (F-29). Never holds the cookie. */
-export interface PoeAccountStatus {
-  readonly enabled: boolean;
-  /** False where the system cannot encrypt secrets: then no cookie can be saved. */
-  readonly encryptionAvailable: boolean;
-  readonly configured: boolean;
-  readonly accountName?: string;
-  /** Set while pathofexile.com asked for a pause. */
-  readonly blockedUntil?: string;
-  /** Set when the stored account cannot be read; it can then only be deleted. */
-  readonly storeProblem?: string;
-}
-
-export interface PoeCharacter {
-  readonly name: string;
-  readonly league?: string;
-  readonly className?: string;
-  readonly level?: number;
-}
-
-export interface PoeGearItem {
-  /** The account's slot id (`Helm`, `BodyArmour`, `Weapon` …), as pathofexile.com names it. */
-  readonly slot: string;
-  readonly name?: string;
-  readonly baseType: string;
-  readonly rarity?: "normal" | "magic" | "rare" | "unique";
-  readonly itemLevel?: number;
-  readonly implicit: readonly string[];
-  readonly explicit: readonly string[];
-  /** Mod lists of the item this version does not read (the gear is then incomplete). */
-  readonly unreadKeys?: readonly string[];
-}
-
-export interface PoeGear {
-  readonly character: string;
-  readonly items: readonly PoeGearItem[];
-}
-
 export interface DesktopBridge {
   getStatus(): Promise<AppStatus>;
   /** Subscribes to status changes; returns the unsubscribe function. */
@@ -148,13 +110,6 @@ export interface DesktopBridge {
   restartForData(): Promise<ActionResult>;
   /** Shows a Windows notification when the window is in the background (nothing otherwise). */
   notify(kind: NotifyKind): Promise<void>;
-  /** Gear import from the player's own account (F-29); the cookie never leaves the main process. */
-  poeAccountStatus(): Promise<PoeAccountStatus>;
-  /** Stores the account name and cookie encrypted; rejects with the reason (never the value). */
-  poeAccountSave(entry: { accountName: string; sessionId: string }): Promise<PoeAccountStatus>;
-  poeAccountClear(): Promise<PoeAccountStatus>;
-  poeAccountCharacters(): Promise<PoeCharacter[]>;
-  poeAccountGear(character: string): Promise<PoeGear>;
 }
 
 export const IPC = {
@@ -168,9 +123,4 @@ export const IPC = {
   checkForData: "astrolabe:data:check",
   restartForData: "astrolabe:data:restart",
   notify: "astrolabe:notify",
-  poeAccountStatus: "astrolabe:poe-account:status",
-  poeAccountSave: "astrolabe:poe-account:save",
-  poeAccountClear: "astrolabe:poe-account:clear",
-  poeAccountCharacters: "astrolabe:poe-account:characters",
-  poeAccountGear: "astrolabe:poe-account:gear",
 } as const;
