@@ -9,6 +9,10 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
   (eigene Plan-Stücke je Stufe, Endgame zusätzlich gegen das Calc-Profil `uber`), Crafting-Pläne je Stufe,
   Stufentexte mit Begründung und Rechenverweis, Qualitätsurteile des unabhängigen Critics (alle Zahlen aus PoB).
 - `boneshatter.json`: Boneshatter-Build (Warrior, Titan) auf derselben Daten-Release r19, ebenso erzeugt.
+- `spark-stormweaver.json`: Spark-Build (Sorceress, Stormweaver) auf Daten-Release poe2-0.5.5.10+r19, der erste Guide aus der
+  neuen Pipeline (Fassung B, 4.12.2026): Inhaltsplan, Kürzungs- und Stimmrunden, Stil-Gates, Ascendancy-Punkte je Stufe (Trials in
+  Akt 2, Akt 3 und Endgame). Der unabhängige Critic hat in seiner letzten Runde nichts mehr beanstandet, alle Qualitätsurteile erfüllt;
+  Support-Alternativen sind mit PoB gemessen. Gear-Stufen Start und Mid, keine Crafting-Ratschläge (Vorgabe bis nach dem Release).
 - `ice-nova.json` (Ice Nova, Sorceress) und `skeletal-storm-mage.json` (Skeletal Storm Mage, Witch):
   die tiefen Guides der Veteranen-Runde auf Daten-Release poe2-0.5.5.10+r15 (Stand 30.11.2026), mit gemessenen Support-Ersatzfällen,
   Unique-gegen-Rare-Vergleichen, Mana-Bilanz und Uber-Messung; Lauf, Critic und Qualitätsurteile komplett grün. Sie liegen noch auf r15:
