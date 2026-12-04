@@ -295,7 +295,8 @@ export function PassiveTree({
   const ascendancyNodes = stageNodes.filter(
     (n) => ascendancy?.view.nodes.has(n.id) === true && n.node?.shape !== "ascendancyStart",
   );
-  const mainNodes = stageNodes.filter((n) => !ascendancy?.view.nodes.has(n.id));
+  // Only nodes the view can draw are listed and numbered, as on the canvas.
+  const mainNodes = stageNodes.filter((n) => n.node && !ascendancy?.view.nodes.has(n.id));
 
   const hovered = hover ? nodeOf(hover.id) : undefined;
   const issues = [...view.issues, ...(ascendancy?.view.issues ?? []), ...timeline.issues];

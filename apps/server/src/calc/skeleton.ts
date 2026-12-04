@@ -97,19 +97,10 @@ export interface ProgressionSettings {
   respec?: RespecRule;
 }
 
-/** Settings of the endgame target tree (config/agents/stages.json → s5, without level and points). */
-/** The first `points` nodes of an allocation order (the start node, if listed, is no point). */
-function ascendancyPrefix(
-  ordered: { readonly nodes: readonly PassiveNodeId[]; readonly start: PassiveNodeId | undefined },
-  points: number,
-): PassiveNodeId[] {
-  if (points <= 0) return [];
-  return ordered.nodes.slice(0, Math.max(0, points) + (ordered.start === undefined ? 0 : 1));
-}
-
 /** Upper bound of ascendancy search rounds that ban nodes PoB does not calculate. */
 const DEFAULT_UNSUPPORTED_ROUNDS = 4;
 
+/** Settings of the endgame target tree (config/agents/stages.json → s5, without level and points). */
 export interface TargetSettings {
   calcProfiles: readonly CalcProfileId[];
   objective: {
@@ -702,10 +693,12 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         `No progression stage reaches the target level ${String(targetLevel)}, so the target's ascendancy nodes would be missing from every stage; extend the last stage`,
       );
     }
-    const orderedAscendancy = this.orderedAscendancy(
-      input.candidate.ascendancyId,
-      input.target.state.tree.ascendancy,
-    );
+    // With a trial schedule the stages carry prefixes of one allocation order; without it the
+    // target's own list (the search's order) goes to the stages at the target level as before.
+    const scheduled = input.stages.some((s) => (s.ascendancyPoints ?? 0) > 0);
+    const orderedAscendancy = scheduled
+      ? this.orderedAscendancy(input.candidate.ascendancyId, input.target.state.tree.ascendancy)
+      : input.target.state.tree.ascendancy;
     const out: ProgressionStageTree[] = [];
     let declinedMeasurements = 0;
     for (const stage of result.stages) {
@@ -726,8 +719,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       // to the stages at the target level and to no earlier one. The target level takes them all.
       const ascendancy =
         level >= input.target.state.level
-          ? input.target.state.tree.ascendancy
-          : ascendancyPrefix(orderedAscendancy, stageInput?.ascendancyPoints ?? 0);
+          ? [...orderedAscendancy]
+          : orderedAscendancy.slice(0, Math.max(0, stageInput?.ascendancyPoints ?? 0));
       const state = scaleGemLevels(
         BuildState.parse({
           ...base,
@@ -1145,41 +1138,40 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
   }
 
   /**
-   * The ascendancy nodes to take on top of the finished main tree: a search in the ascendancy's
-   * own graph with the release's point limit. The loaded build already has the main tree, so the
-   * evaluator tracks the ascendancy nodes alone (its base is empty in that sense).
-   */
-  /**
    * The target's ascendancy nodes in an order PoB can allocate one by one (each next to the start
    * or to an earlier one), keeping the search's own order where it already works. A prefix of it
-   * is a valid allocation, which the stages' nesting relies on.
+   * is a valid allocation, which the stages' nesting relies on. The start node is no point and is
+   * left out where the target lists it.
    */
   private orderedAscendancy(
     ascendancyId: string,
     nodeIds: readonly PassiveNodeId[],
-  ): { readonly nodes: readonly PassiveNodeId[]; readonly start: PassiveNodeId | undefined } {
-    if (nodeIds.length === 0) return { nodes: nodeIds, start: undefined };
+  ): readonly PassiveNodeId[] {
+    if (nodeIds.length === 0) return nodeIds;
     const entry = this.options.catalog.get({ kind: "ascendancy", id: ascendancyId });
-    const startNodeId = (entry?.entity as Ascendancy | undefined)?.startNodeId;
+    if (entry === undefined) throw new Error(`Ascendancy ${ascendancyId} is not in the catalog`);
+    const startNodeId = (entry.entity as Ascendancy).startNodeId;
     if (startNodeId === undefined) {
       throw new Error(`Ascendancy ${ascendancyId} has no start node in the catalog`);
     }
     const nodes = this.options.catalog.list("passiveNode").map((e) => e.entity as PassiveNode);
     const graph = TreeGraph.buildAscendancy(nodes, ascendancyId as AscendancyId, startNodeId);
-    // The start node itself is not a point; where the target lists it, it stays first.
-    const hasStart = nodeIds.includes(startNodeId);
-    const ordered = [
-      ...(hasStart ? [startNodeId] : []),
-      ...(graph.allocationOrder(nodeIds.filter((id) => id !== startNodeId)) as PassiveNodeId[]),
-    ];
+    const ordered = graph.allocationOrder(
+      nodeIds.filter((id) => id !== startNodeId),
+    ) as PassiveNodeId[];
     if (!graph.isConnected(new Set(ordered))) {
       throw new Error(
         `The target's ascendancy nodes of ${ascendancyId} are not connected to the ascendancy start`,
       );
     }
-    return { nodes: ordered, start: hasStart ? startNodeId : undefined };
+    return ordered;
   }
 
+  /**
+   * The ascendancy nodes to take on top of the finished main tree: a search in the ascendancy's
+   * own graph with the release's point limit. The loaded build already has the main tree, so the
+   * evaluator tracks the ascendancy nodes alone (its base is empty in that sense).
+   */
   private async optimizeAscendancy(
     withMainTree: BuildState,
     ascendancyId: string,

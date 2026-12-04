@@ -835,7 +835,8 @@ async function measuredGates(
   let lastLevel: number | undefined;
   const table = stageTableOf(stageTable, ctx.catalog.release);
   if (typeof table === "string") g3.push(finding("G3", "points_unknown", table));
-  // The target build carries the ascendancy nodes (S5); the stages only order the main tree.
+  // The target build carries the ascendancy nodes (S5); the stages carry the ones of their trials
+  // (s6.ascendancyUnlocks), whose connection G3 checks per stage.
   const target = targetBuild?.state;
   if (target !== undefined) {
     g3.push(...connectivity(ctx, "The target build", target, "/target/state/tree", "S5"));
