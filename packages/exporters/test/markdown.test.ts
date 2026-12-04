@@ -82,34 +82,38 @@ describe("guideToMarkdown", () => {
     ).toThrow(/gem:g.*calc:x\/CombinedDPS|calc:x\/CombinedDPS.*gem:g/s);
   });
 
-  it("numbers citations by the order of the guide's research and reports unknown ones", () => {
+  it("drops citations from the text and lists the researched pages under Further reading", () => {
+    const page = (id: string, url: string, title: string, topic: string): unknown => ({
+      id,
+      section: "playstyle",
+      topic,
+      claim: t("c"),
+      source: { url, title, retrievedAt: "2026-11-28T00:00:00Z" },
+      entities: [],
+    });
     const cited = {
       ...guide,
       research: [
-        {
-          id: "boss-order",
-          section: "playstyle",
-          topic: "Boss order",
-          claim: t("c"),
-          source: { url: "https://example.test/", title: "T", retrievedAt: "2026-11-28T00:00:00Z" },
-          entities: [],
-        },
+        page("boss-order", "https://example.test/a_(b)", "Fixture [page]", "Boss order"),
+        page("boss-phases", "https://example.test/a_(b)", "Fixture [page]", "Boss phases"),
       ],
       summary: {
         ...guide.summary,
         scalingAxes: [
           { type: "text", text: "Scales." },
           { type: "source", id: "boss-order" },
+          { type: "source", id: "made-up" },
         ],
       },
     } as never as PublishedGuide;
     const resolvers = { entityName: (r: { id: string }) => r.id, statValue: () => 1 };
-    expect(guideToMarkdown(cited, resolvers)).toContain("Scales.[1]");
-    const dangling = {
-      ...cited,
-      research: [],
-    } as never as PublishedGuide;
-    expect(() => guideToMarkdown(dangling, resolvers)).toThrow(/source:boss-order/);
+    const md = guideToMarkdown(cited, resolvers);
+    expect(md).toContain("Scales.\n");
+    expect(md).not.toMatch(/\[1\]|made-up/);
+    expect(md).toContain(
+      "## Further reading\n\n- [Fixture \\[page\\]](https://example.test/a_%28b%29): Boss order, Boss phases\n",
+    );
+    expect(guideToMarkdown(guide, resolvers)).not.toContain("Further reading");
   });
 
   it("states per stage whether the tree is respecced", () => {

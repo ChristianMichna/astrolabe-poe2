@@ -70,3 +70,35 @@ export const ResearchFindings = z
   .refine((list) => new Set(list.map((f) => f.id)).size === list.length, {
     message: "research finding ids are not unique",
   });
+
+/** One researched page as the guide lists it under "Further reading". */
+export interface FurtherReadingLink {
+  url: string;
+  title: string;
+  /** What the page helps with: the topics of the findings taken from it, each once. */
+  topics: string[];
+}
+
+/**
+ * The pages behind a guide's research, each once (same link), for players who want more detail
+ * than the guide gives. Ordered by the guide section of the first finding from the page, then by
+ * the order of the findings. The guide text does not cite them; this list is the only place the
+ * links appear.
+ */
+export function furtherReading(findings: readonly ResearchFinding[]): FurtherReadingLink[] {
+  const rank = (s: ResearchSection): number => ResearchSection.options.indexOf(s);
+  const ordered = findings
+    .map((f, at) => ({ f, at }))
+    .sort((a, b) => rank(a.f.section) - rank(b.f.section) || a.at - b.at)
+    .map(({ f }) => f);
+  const byUrl = new Map<string, FurtherReadingLink>();
+  for (const f of ordered) {
+    const link = byUrl.get(f.source.url);
+    if (link === undefined) {
+      byUrl.set(f.source.url, { url: f.source.url, title: f.source.title, topics: [f.topic] });
+    } else if (!link.topics.some((t) => t.toLowerCase() === f.topic.toLowerCase())) {
+      link.topics.push(f.topic);
+    }
+  }
+  return [...byUrl.values()];
+}

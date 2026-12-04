@@ -820,13 +820,17 @@ code {
 .guide-unresolved {
   border-bottom: 1px dashed var(--ef-color-warning);
 }
-.guide-sources {
+.guide-reading {
   display: grid;
-  gap: var(--ef-space-4);
+  gap: var(--ef-space-3);
   padding-left: var(--ef-space-5);
 }
-.guide-source-host {
+.guide-reading__host,
+.guide-reading__topics {
   color: var(--ef-color-text-muted);
+}
+.guide-reading__topics {
+  margin: 0;
 }
 
 .gear-grid {
