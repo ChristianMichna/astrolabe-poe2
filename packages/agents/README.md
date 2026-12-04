@@ -160,6 +160,15 @@ Kalibrierungsbeispiele der Rubrik gegen die Stilprüfung, damit der S10-Richter 
 den S9 zurückweist. Ohne `s9.style` ist die Prüfung aus. Wiederholungen zwischen Detailaufgaben
 prüft das noch nicht (folgt in S10).
 
+## Recherche ohne Quellenangaben im Text
+
+Seit `guide-spec-10` (Christian, 4.12.2026) zitiert der Guide-Text die Recherche nicht mehr: keine
+`source`-Segmente, keine Website im Text. Die Schreibaufgabe bekommt die Befunde ihres Abschnitts
+ohne Link (`researchContext`). Die Seiten der Recherche stehen einmal gesammelt unter „Further
+reading" (Ansicht und Export bilden die Liste aus `GuideDocument.research`). Die Recherche-Aufgabe
+bevorzugt deshalb Seiten, die eine Mechanik oder ein Item ausführlich erklären. Ältere Guides mit
+`source`-Segmenten bleiben gültig; `citationCheck` prüft solche Segmente weiter.
+
 ## Inhaltsplan vor dem Schreiben (S9.outline-*)
 
 Mit `s9.outline` in `config/agents/stages.json` plant Claude den Inhalt, bevor ein Teil des Guides

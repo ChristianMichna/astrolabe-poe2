@@ -1,6 +1,6 @@
 {
-  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here. Version 5 (30.11.2026, product owner): the guide is read for decisions during play, not as a table of measurements; see item `readable`. Version 6 (30.11.2026, product owner): item `concise`, short Maxroll-style text and no crafting advice until after the release. Version 7 (1.12.2026, product owner): the voice and length of the reference guide (docs/guide-critic/maxroll-struktur-und-kuerze.md): items `voice`, `bullets`, `stat-priority`, `link-basics`; caps live in the rubric, never here. Version 8 (3.12.2026, product owner's blind test of three styles): every statement once and reasons only where they are not obvious; items `why-and-what`, `concise`, `voice`; the phrasing rules the app checks live in `s9.style` of stages.json.",
-  "version": "guide-spec-9",
+  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here. Version 5 (30.11.2026, product owner): the guide is read for decisions during play, not as a table of measurements; see item `readable`. Version 6 (30.11.2026, product owner): item `concise`, short Maxroll-style text and no crafting advice until after the release. Version 7 (1.12.2026, product owner): the voice and length of the reference guide (docs/guide-critic/maxroll-struktur-und-kuerze.md): items `voice`, `bullets`, `stat-priority`, `link-basics`; caps live in the rubric, never here. Version 8 (3.12.2026, product owner's blind test of three styles): every statement once and reasons only where they are not obvious; items `why-and-what`, `concise`, `voice`; the phrasing rules the app checks live in `s9.style` of stages.json. Version 10 (4.12.2026, product owner): no citations in the guide text; the pages the research found are listed once under \"Further reading\" for players who want more detail on a mechanic; items `research`, `research-use`.",
+  "version": "guide-spec-10",
   "items": [
     {
       "id": "depth",
@@ -259,11 +259,11 @@
       "id": "research",
       "title": "Research findings",
       "appliesTo": ["S9.research-*"],
-      "text": "Research with the web tools of your own client, never from memory. Each finding is one specific, checkable statement in your own words (no copied passages) with the link and title of the page it comes from, and the catalog entities it is about. Prefer patch notes, the game wiki and community build guides; prefer the newest source and note when sources disagree. Never state a number: describe it, or reference a calculation. If you have no web tools, answer with webAccess false and no findings; do not invent sources."
+      "text": "Research with the web tools of your own client, never from memory. Each finding is one specific, checkable statement in your own words (no copied passages) with the link and title of the page it comes from, and the catalog entities it is about. Prefer patch notes, the game wiki and community build guides; prefer the newest source and note when sources disagree. The guide lists every page you link under \"Further reading\" for players who want more detail, so prefer the page that explains a mechanic or item in depth over a page that only mentions it. Never state a number: describe it, or reference a calculation. If you have no web tools, answer with webAccess false and no findings; do not invent sources."
     },
     {
-      "id": "citations",
-      "title": "Cite the research you rely on",
+      "id": "research-use",
+      "title": "Build on the research without citing it",
       "appliesTo": [
         "S9.summary",
         "S9.mechanics",
@@ -272,7 +272,7 @@
         "S9.variants",
         "S9.faq"
       ],
-      "text": "When the task context holds research findings, build on them: where a statement rests on a finding, add a source segment with that finding's id after it. Cite only ids that appear in the context, never one you made up. Where findings disagree with the build's measured values, the calculation wins; say so."
+      "text": "When the task context holds research findings, build on them, but do not cite them: add no source segments and do not name or link a website in the text. The guide lists the researched pages once under \"Further reading\". Where findings disagree with the build's measured values, the calculation wins; say so."
     },
     {
       "id": "voice",
