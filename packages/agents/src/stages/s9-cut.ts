@@ -210,11 +210,14 @@ export function fingerprint(value: unknown): string {
   return `${hash(0x811c9dc5)}${hash(0x9747b28c)}`;
 }
 
+/** What the round lookups need of a pipeline context (the server reads stored results this way). */
+export type ResultReader = Pick<PipelineContext, "result">;
+
 /** A stored round: its version of the part and the fingerprint of the text it worked on. */
 const StoredRound = z.object({ of: z.string(), part: z.unknown() });
 
 /** The stored answer under `key`, if it was made from `source` as it is now. */
-function currentRound(ctx: PipelineContext, key: string, source: unknown): JsonValue | undefined {
+function currentRound(ctx: ResultReader, key: string, source: unknown): JsonValue | undefined {
   if (source === undefined) return undefined;
   const stored = StoredRound.safeParse(ctx.result(key));
   // The answer was held to its round's check when it was submitted against exactly this text.
@@ -224,7 +227,7 @@ function currentRound(ctx: PipelineContext, key: string, source: unknown): JsonV
 }
 
 /** The part after the cut round: the cut when it fits the part as stored, else the part. */
-function cutResult(ctx: PipelineContext, writingKey: string): JsonValue | undefined {
+function cutResult(ctx: ResultReader, writingKey: string): JsonValue | undefined {
   const part = ctx.result(writingKey);
   return currentRound(ctx, cutKey(writingKey), part) ?? part;
 }
@@ -233,7 +236,7 @@ function cutResult(ctx: PipelineContext, writingKey: string): JsonValue | undefi
  * The text of a written part as the guide uses it: the voiced version of the cut when both are
  * current, else the cut, else the part as written (also when the rounds are off).
  */
-export function writtenResult(ctx: PipelineContext, writingKey: string): JsonValue | undefined {
+export function writtenResult(ctx: ResultReader, writingKey: string): JsonValue | undefined {
   const cut = cutResult(ctx, writingKey);
   return currentRound(ctx, voiceKey(writingKey), cut) ?? cut;
 }
