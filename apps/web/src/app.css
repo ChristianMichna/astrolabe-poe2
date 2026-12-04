@@ -2305,7 +2305,7 @@ code {
 
 .gear-upgrade {
   /* One line and the fold-out summary: the same height with or without an entry. */
-  min-height: 4.25rem;
+  min-height: 6rem;
   padding: var(--ef-space-2) var(--ef-space-3);
   border-left: 2px solid var(--ef-color-verdigris);
   background: var(--ef-color-surface-3);
@@ -2316,12 +2316,34 @@ code {
   color: var(--ef-color-text-muted);
 }
 
+/* Two fixed rows (item, then the gain), so the height never depends on the window width. */
 .gear-upgrade__line {
+  display: grid;
+  gap: var(--ef-space-1);
+}
+
+.gear-upgrade__what,
+.gear-upgrade__facts {
+  margin: 0;
+  min-width: 0;
+}
+
+.gear-upgrade__what {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gear-upgrade__what .gear-mark {
+  margin-right: var(--ef-space-2);
+}
+
+.gear-upgrade__facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ef-space-1) var(--ef-space-3);
-  margin: 0;
+  min-height: 1.5rem;
 }
 
 .gear-upgrade__from,

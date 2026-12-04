@@ -146,7 +146,9 @@ export function SlotUpgrade({
     return (
       <div className="gear-upgrades" aria-label={`${slot}: next upgrade`} role="group">
         <section className="gear-upgrade" data-skip="">
-          <p className="gear-upgrade__line">No upgrade planned for this slot.</p>
+          <div className="gear-upgrade__line">
+            <p className="gear-upgrade__what">No upgrade planned for this slot.</p>
+          </div>
         </section>
       </div>
     );
@@ -170,16 +172,16 @@ export function SlotUpgrade({
             className="gear-upgrade"
             data-skip={u.notAnUpgrade ? "" : undefined}
           >
-            <p className="gear-upgrade__line">
-              {rank === undefined ? null : (
-                <span
-                  className="gear-mark gear-mark--order"
-                  title={`Number ${String(rank)} in the upgrade order`}
-                >
-                  {rank}
-                </span>
-              )}
-              <span className="gear-upgrade__what">
+            <div className="gear-upgrade__line">
+              <p className="gear-upgrade__what">
+                {rank === undefined ? null : (
+                  <span
+                    className="gear-mark gear-mark--order"
+                    title={`Number ${String(rank)} in the upgrade order`}
+                  >
+                    {rank}
+                  </span>
+                )}
                 <strong>{u.notAnUpgrade ? "Not an upgrade yet" : "Next upgrade"}:</strong>{" "}
                 {u.candidate.item === undefined ? (
                   "leave the slot empty"
@@ -193,23 +195,25 @@ export function SlotUpgrade({
                     : `, together with ${u.candidate.with.map((w) => w.slot).join(", ")}`}
                   )
                 </span>
-              </span>
-              {text === "" ? null : <span className="gear-upgrade__gain">{text}</span>}
-              {currency === null || price === null ? null : (
-                <span className="gear-upgrade__price" title="Market price">
-                  about {WHOLE.format(price.amount)} {currency}
-                </span>
-              )}
-              {issue === null ? null : (
-                <span
-                  className="gear-upgrade__issue"
-                  role={issue.failed ? "alert" : undefined}
-                  title={issue.message}
-                >
-                  {issue.failed ? "Calculation failed" : "Not measured"}
-                </span>
-              )}
-            </p>
+              </p>
+              <p className="gear-upgrade__facts">
+                {text === "" ? null : <span className="gear-upgrade__gain">{text}</span>}
+                {currency === null || price === null ? null : (
+                  <span className="gear-upgrade__price" title="Market price">
+                    about {WHOLE.format(price.amount)} {currency}
+                  </span>
+                )}
+                {issue === null ? null : (
+                  <span
+                    className="gear-upgrade__issue"
+                    role={issue.failed ? "alert" : undefined}
+                    title={issue.message}
+                  >
+                    {issue.failed ? "Calculation failed" : "Not measured"}
+                  </span>
+                )}
+              </p>
+            </div>
             {rows.length === 0 && u.unsupportedLines.length === 0 ? null : (
               <details className="gear-upgrade__more">
                 <summary>How this was measured</summary>
