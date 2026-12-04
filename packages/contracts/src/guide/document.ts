@@ -115,6 +115,12 @@ export const GuideMetadata = z.object({
   models: z.array(z.object({ taskClass: z.string().min(1), model: z.string().min(1) })),
   promptVersions: z.record(z.string().min(1), z.string().min(1)),
   seeds: z.record(z.string().min(1), z.int()).default({}),
+  /**
+   * Since 0.65.0: changes the player made by hand since the pipeline wrote the guide, one line each
+   * (`POST /api/guides/:guideId/edits`). Path of Building measured the numbers again, but the texts
+   * and the validation protocol are those of the pipeline run.
+   */
+  handEdits: z.array(z.string().min(1)).optional(),
 });
 export type GuideMetadata = z.infer<typeof GuideMetadata>;
 
