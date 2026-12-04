@@ -45,6 +45,13 @@
     },
     "placeholderWeapon": { "slot": "Weapon 1", "rarity": "normal" }
   },
+  "skillRanking": {
+    "$comment": "Skill ranking of a class (page Skill Ranking, no AI): every gem of `gemKinds` (gem kinds of the data release that make a main skill) that carries one of `anyTags` (gem tags of the release; the attribute tags are on the skill gems a player can socket, not on skills an ascendancy or an item grants) measured by PoB on the S3 skeleton without passives (s3.level, the skill alone at its highest usable gem level, s3.placeholderWeapon), with s3's first calc profile. `stats` are the PoB outputs shown and sorted by. `concurrency` = skills measured at the same time; more than the PoB workers wait in the pool's queue and hold a loaded build each.",
+    "gemKinds": ["Attack", "Spell", "Minion"],
+    "anyTags": ["strength", "dexterity", "intelligence"],
+    "stats": ["CombinedDPS", "MinionCombinedDPS", "TotalEHP", "Life"],
+    "concurrency": 4
+  },
   "s5": {
     "$comment": "Calc profiles and tree objective of the endgame build, same as the skeleton's until the product owner sets other ones. Level and passive points come from the data release. unsupportedMods: avoid = the main tree and the ascendancy search skip nodes whose mods Path of Building does not calculate (found by measuring a result and searching again); accept = keep them (then s10.acceptedUnsupportedModPatterns must cover them). unsupportedMaxRounds = how often each search repeats after banning nodes (a main tree round takes as long as the whole search, keep the job timeout in mind). warmRefineRounds (optional, absent = off; 0 = no refinement in the repeat rounds) = refine rounds of those repeat rounds, which start from the already refined earlier tree; set it only after measuring tree quality with the evals. unsupportedMods and unsupportedMaxRounds also steer the S3 skeleton searches.",
     "calcProfiles": ["mapping", "pinnacle"],
