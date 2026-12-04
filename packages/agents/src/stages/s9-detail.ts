@@ -4,6 +4,7 @@ import {
   type CraftingPlan,
   type Finding,
   type GearPlan,
+  type ItemSpec,
   type ProgressionPlan,
   type ProgressionStage,
   RichText,
@@ -11,7 +12,7 @@ import {
   StageGuide,
   type TargetBuild,
 } from "@astrolabe/contracts/build";
-import type { JsonValue } from "@astrolabe/contracts/common";
+import type { EntityRef, JsonValue } from "@astrolabe/contracts/common";
 import type { StageConfig } from "../config.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
 import { S9_DETAIL } from "../prompts.js";
@@ -58,6 +59,42 @@ export interface DetailPlans {
 }
 
 /** All detail tasks of a guide, in the order they are asked. */
+/** The catalog entity an alternative item is named by in text: its unique, or its base. */
+const alternativeRef = (item: ItemSpec): EntityRef =>
+  item.kind === "unique"
+    ? { kind: "uniqueItem", id: item.uniqueId }
+    : { kind: "baseItem", id: item.baseItemId };
+
+/**
+ * Every alternative item the gear plan names for the slot needs a note that names it (an entity
+ * segment in alternativesNotes), so the player learns when to take it. Slots of older plans name
+ * no alternatives and need nothing here.
+ */
+export function alternativesUnmentioned(
+  alternatives: readonly ItemSpec[],
+  guide: Pick<SlotGuide, "alternativesNotes">,
+): Finding[] {
+  const named = new Set(
+    guide.alternativesNotes.flatMap((note) =>
+      note.flatMap((seg) => (seg.type === "entity" ? [`${seg.ref.kind}:${seg.ref.id}`] : [])),
+    ),
+  );
+  return alternatives.flatMap((item, k) => {
+    const ref = alternativeRef(item);
+    return named.has(`${ref.kind}:${ref.id}`)
+      ? []
+      : [
+          {
+            gate: "G7" as const,
+            severity: "error" as const,
+            code: "alternative_unmentioned",
+            message: `The gear plan names ${ref.id} (slot.alternatives/${String(k)}) as an alternative for this slot. Give it a note in alternativesNotes that names it as an entity and says when to take it instead.`,
+            path: "/alternativesNotes",
+          },
+        ];
+  });
+}
+
 export function detailItems(plans: DetailPlans): DetailItem[] {
   return [
     ...plans.progression.stages.map((stage): DetailItem => ({
@@ -291,6 +328,7 @@ export function detailTask(
               },
               "/gear/tiers/*/slots/*/guide",
             ),
+            ...alternativesUnmentioned(slot?.alternatives ?? [], p),
             ...(p.statPriorities.length < (depth?.minStatPrioritiesPerSlot ?? 0)
               ? [
                   {

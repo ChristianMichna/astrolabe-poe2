@@ -1,6 +1,6 @@
 {
-  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here. Version 5 (30.11.2026, product owner): the guide is read for decisions during play, not as a table of measurements; see item `readable`. Version 6 (30.11.2026, product owner): item `concise`, short Maxroll-style text and no crafting advice until after the release. Version 7 (1.12.2026, product owner): the voice and length of the reference guide (docs/guide-critic/maxroll-struktur-und-kuerze.md): items `voice`, `bullets`, `stat-priority`, `link-basics`; caps live in the rubric, never here. Version 8 (3.12.2026, product owner's blind test of three styles): every statement once and reasons only where they are not obvious; items `why-and-what`, `concise`, `voice`; the phrasing rules the app checks live in `s9.style` of stages.json. Version 10 (4.12.2026, product owner): no citations in the guide text; the pages the research found are listed once under \"Further reading\" for players who want more detail on a mechanic; items `research`, `research-use`.",
-  "version": "guide-spec-10",
+  "$comment": "Guide specification: the product owner's requirements for what a guide must be, kept in one versioned place. The server hands Claude only the items whose `appliesTo` matches the task it is working on (progressive disclosure), and adds the measured minimums of the quality rubric named in `rubric` so the text and the gate cannot drift apart. `appliesTo` entries are task keys, * matches any characters. Requirements come from the product owner (Christian, 27.11.2026; audience, reasons and pitfalls 29.11.2026); counts live in guide-rubric.json, never here. Version 5 (30.11.2026, product owner): the guide is read for decisions during play, not as a table of measurements; see item `readable`. Version 6 (30.11.2026, product owner): item `concise`, short Maxroll-style text and no crafting advice until after the release. Version 7 (1.12.2026, product owner): the voice and length of the reference guide (docs/guide-critic/maxroll-struktur-und-kuerze.md): items `voice`, `bullets`, `stat-priority`, `link-basics`; caps live in the rubric, never here. Version 8 (3.12.2026, product owner's blind test of three styles): every statement once and reasons only where they are not obvious; items `why-and-what`, `concise`, `voice`; the phrasing rules the app checks live in `s9.style` of stages.json. Version 10 (4.12.2026, product owner): no citations in the guide text; the pages the research found are listed once under \"Further reading\" for players who want more detail on a mechanic; items `research`, `research-use`. Version 11 (4.12.2026, product owner): two to three alternatives per slot as items of the gear plan, one or two of them uniques, and one note per alternative; items `gear-display`, `slot`.",
+  "version": "guide-spec-11",
   "items": [
     {
       "id": "depth",
@@ -77,7 +77,7 @@
       "id": "gear-display",
       "title": "Gear is shown as items",
       "appliesTo": ["S7.*", "S9.slot-*"],
-      "text": "The app draws the gear as item cards placed on a character and shows the full item on hover, so every slot names one concrete item (a unique, or a rare with a base and the wanted modifiers). Advice per slot says what to look for in order of priority, where to get it, which alternatives are acceptable and when to upgrade."
+      "text": "The app draws the gear as item cards placed on a character and shows the full item on hover, so every slot names one concrete item (a unique, or a rare with a base and the wanted modifiers). Advice per slot says what to look for in order of priority, where to get it, which alternatives are acceptable and when to upgrade. Alternatives are items too, shown as cards next to the target: name as many as the task asks for (context.alternatives), prefer uniques a player of this build can find or buy at this budget, and add another base or a rare where it is the realistic choice."
     },
     {
       "id": "entity-mentions",
@@ -223,7 +223,7 @@
       "id": "slot",
       "title": "A gear slot",
       "appliesTo": ["S9.slot-*"],
-      "text": "For this slot give the reason in one short sentence, the stat priorities as required and optional (see 'Stat priorities as cards'), where to get it in one sentence, at most three alternatives each with its condition, and the trigger to upgrade.",
+      "text": "For this slot give the reason in one short sentence, the stat priorities as required and optional (see 'Stat priorities as cards'), where to get it in one sentence, one alternatives note for each alternative item the gear plan names (slot.alternatives), naming the item as an entity with its condition (cheaper, earlier, or what it trades away), and the trigger to upgrade.",
       "rubric": [
         "slot-why",
         "slot-where",

@@ -343,6 +343,23 @@ export const StageConfig = z
           .object({ endgame: z.array(CalcProfileId).min(1) })
           .strict()
           .optional(),
+        /**
+         * Alternatives Claude names per slot besides the target item (product owner, 4.12.2026:
+         * two to three in most slots, one or two of them uniques). `minUniques` binds only where
+         * the catalog has a unique that fits the slot. Without this block S7 asks for none.
+         */
+        alternatives: z
+          .object({
+            min: z.int().nonnegative(),
+            max: z.int().positive(),
+            minUniques: z.int().nonnegative(),
+            /** How many fitting uniques a `minUniques` finding names as examples. */
+            examples: z.int().positive(),
+          })
+          .refine((a) => a.min <= a.max && a.minUniques <= a.max, {
+            message: "alternatives needs min <= max and minUniques <= max",
+          })
+          .optional(),
         /** Weights of the PoB outputs that rank gear upgrades (gain per cost). */
         objective: z.object({
           /** PoB outputs that rank upgrades; at least one, finite. */

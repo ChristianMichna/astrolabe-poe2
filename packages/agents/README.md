@@ -171,6 +171,30 @@ Kalibrierungsbeispiele der Rubrik gegen die Stilprüfung, damit der S10-Richter 
 den S9 zurückweist. Ohne `s9.style` ist die Prüfung aus. Wiederholungen zwischen Detailaufgaben
 prüft das noch nicht (folgt in S10).
 
+## Alternativen je Gear-Slot (S7, S9.slot-*)
+
+Christian, 4.12.2026: In den meisten Slots zwei bis drei Alternativen, davon ein bis zwei Uniques.
+Bis dahin hat `S7.plan` die Alternativ-Items jedes Slots immer leer gelassen, und der Text brauchte nur
+eine Notiz.
+
+- `S7.gear-*` nennt je Slot `alternatives` (Item-Spezifikationen wie das Ziel-Item). Sie werden wie das
+  Ziel geprüft: Katalog-IDs (G1), Seltenheit, Item-Klasse des Slots.
+- Mit dem Block `s7.alternatives` in `config/agents/stages.json` (`min`, `max`, `minUniques`,
+  `examples`) prüft `alternativeFindings` zusätzlich:
+  - die Anzahl (`too_few_alternatives`, `too_many_alternatives`),
+  - Wiederholungen des Ziels oder einer früheren Alternative (`alternative_repeated`),
+  - mindestens `minUniques` Uniques, aber nur, wenn der Katalog ein Unique hat, dessen Basis der Slot
+    annimmt und das nicht schon gewählt ist (`alternative_unique_missing`; der Befund nennt bis zu
+    `examples` solche Uniques als Beispiele).
+- Die Aufgabe bekommt die Zahlen als `context.alternatives`. Ohne den Block verlangt S7 keine
+  Alternativen.
+- `S7.plan` übernimmt die Alternativen in `GearSlotPlan.alternatives`. Ältere Antworten ohne das Feld
+  ergeben eine leere Liste.
+- `S9.slot-*` muss jede Alternative des Plans in `alternativesNotes` als Entität nennen
+  (`alternative_unmentioned`; ein Unique über seine Id, ein anderes Item über seine Basis). Kürzung
+  und Stimm-Runde prüfen das erneut. Pläne ohne Alternativen verlangen hier nichts, laufende Läufe
+  nach S7 bleiben also unberührt.
+
 ## Recherche ohne Quellenangaben im Text
 
 Seit `guide-spec-10` und `research-2` (Christian, 4.12.2026) zitiert der Guide-Text die Recherche

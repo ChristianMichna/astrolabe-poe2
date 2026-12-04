@@ -221,6 +221,18 @@ describe("S7 plan job: extra endgame profiles", () => {
 });
 
 describe("S7 plan job", () => {
+  it("carries the alternatives of each slot into the plan, and none for an older answer", async () => {
+    const alternative = { kind: "unique", uniqueId: "FixOther" };
+    const plan = await run({
+      choice: [{ ...entry("SlotA", unique), alternatives: [alternative] }, entry("SlotB", crafted)],
+    });
+    const slots = plan.tiers[0]?.slots as unknown as { slot: string; alternatives: unknown[] }[];
+    expect(slots.map((x) => [x.slot, x.alternatives])).toEqual([
+      ["SlotA", [alternative]],
+      ["SlotB", []],
+    ]);
+  });
+
   it("prices unique items from the market and ranks them by measured gain per cost", async () => {
     const economy = {
       price: vi.fn(() =>
