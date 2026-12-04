@@ -776,13 +776,14 @@ export class ForgeEngine {
   }
 
   /**
-   * The findings a new task starts with. A returned guide part is shortened again after it is
-   * rewritten (S9 cut round), and the cut must keep what answers the findings: they go on to the
-   * cut task, which comes right after the part. Carried findings last until the next task starts.
+   * The findings a new task starts with. A returned guide part is cut and reworded again after it
+   * is rewritten (S9 cut and voice rounds), and the rounds must keep what answers the findings:
+   * they go on to both rounds, which come right after the part. Carried findings stay only while
+   * the rounds of that part follow; any other task, or the part written anew, drops them.
    */
   private startFindings(r: RunRecord, type: string): Finding[] {
-    // Carried findings of other parts go; the rounds of this part keep theirs.
-    const part = partOf(type);
+    // A round keeps the carried findings of its own part; every other task drops all of them.
+    const part = isRoundKey(type) ? partOf(type) : undefined;
     r.returned = Object.fromEntries(
       Object.entries(r.returned).filter(
         ([key]) => !isRoundKey(key) || (part !== undefined && partOf(key) === part),
@@ -1137,9 +1138,14 @@ export class ForgeEngine {
     }
     r.returns = {};
     // Findings returned to this section belong to the text that is gone; those of others stay.
+    // The findings carried to its rounds go with them.
+    const carried = comment.section.startsWith("S9.")
+      ? new Set([cutKey(comment.section), voiceKey(comment.section)])
+      : new Set<string>();
     r.returned = Object.fromEntries(
       Object.entries(r.returned).filter(
-        ([key]) => key !== comment.section && !comment.section.startsWith(`${key}.`),
+        ([key]) =>
+          key !== comment.section && !comment.section.startsWith(`${key}.`) && !carried.has(key),
       ),
     );
     // An open task of the section stays: it receives this comment next to the earlier ones.

@@ -32,9 +32,10 @@ neu schreibt, die Befunde in `findings`. Dieselben Befunde gehen an die
 Kürzungs- und die Stimm-Runde des Teils (`S9.cut-*`, `S9.voice-*`), die direkt
 danach kommen, damit sie nicht streichen oder umformulieren, was die Befunde
 beantwortet; ihr Hinweistext sagt, dass sie weiter nur streichen bzw. nur
-umformulieren dürfen. Weitergereichte Befunde gelten nur bis zum Start der
-nächsten Aufgabe (kommt etwa nach einem Kommentar erst ein anderer Teil, kürzt
-die Kürzung ohne sie, wie vorher). Wird ein Versuch abgelehnt, bleiben die
+umformulieren dürfen. Weitergereichte Befunde gelten nur, solange die Runden
+dieses Teils folgen: Jede andere Aufgabe, ein neu geschriebener Teil oder ein
+Kommentar auf den Teil verwirft sie (die Runden laufen dann ohne sie, wie
+vorher). Wird ein Versuch abgelehnt, bleiben die
 zurückgegebenen Befunde (mit `returnTo`) neben den neuen Prüfbefunden stehen.
 
 Ein Kommentar auf einen Guide-Teil gibt Claude als `previous` die Fassung, die
