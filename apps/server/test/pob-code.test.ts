@@ -176,21 +176,51 @@ describe("GET /api/guides/:guideId/stages/:stageKey/pob-code", () => {
       results: { "calc-1": STORED },
       exportPobCode: (_state, settings) => {
         calls.push(settings);
-        return Promise.resolve({ code: "fixture-pob-code", calcId: CalcId.parse("calc-1") });
+        return Promise.resolve({
+          code: "fixture-pob-code",
+          calcId: STORED.calcId,
+          result: STORED,
+        });
       },
     }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
     expect(res.statusCode).toBe(200);
     expect(res.json<{ calcProfile: string }>().calcProfile).toBe("fixture-profile");
-    // The main skill stays the build's own selection; the calcId check covers it.
+    // The main skill stays the build's own selection; comparing the result covers it.
     expect(calls).toEqual([{ profile: "fixture-profile", overrides: { fixtureOption: 3 } }]);
   });
 
-  it("refuses a code PoB would open with other numbers than the guide", async () => {
+  it("gives the code when PoB calculates the same numbers under another id (the id depends on the PoB process)", async () => {
     const res = await app({
       findGuide: () => stored,
       results: { "calc-1": STORED },
       exportPobCode: () =>
-        Promise.resolve({ code: "fixture-pob-code", calcId: CalcId.parse("calc-other") }),
+        Promise.resolve({
+          code: "fixture-pob-code",
+          calcId: CalcId.parse("calc-other"),
+          result: { ...STORED, calcId: CalcId.parse("calc-other"), inputHash: "b".repeat(64) },
+        }),
+    }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ code: string }>().code).toBe("fixture-pob-code");
+  });
+
+  it.each([
+    ["a stat", { ...STORED, stats: { FixtureStatA: 2 } }],
+    ["a stat PoB newly reports", { ...STORED, stats: { FixtureStatA: 1, FixtureStatB: 0 } }],
+    ["the PoB version", { ...STORED, pobVersion: "v0.0.2-test" }],
+    ["the main skill", { ...STORED, mainSkill: "Other Group" }],
+    ["the overrides", { ...STORED, overrides: { fixtureOption: 4 } }],
+    ["no result at all", undefined],
+  ])("refuses a code PoB would open with other numbers than the guide (%s)", async (_what, now) => {
+    const res = await app({
+      findGuide: () => stored,
+      results: { "calc-1": STORED },
+      exportPobCode: () =>
+        Promise.resolve({
+          code: "fixture-pob-code",
+          calcId: STORED.calcId,
+          ...(now === undefined ? {} : { result: CalcResult.parse(now) }),
+        }),
     }).inject({ method: "GET", url: url(STAGE.key, "?profile=fixture-profile"), headers });
     expect(res.statusCode).toBe(409);
     expect(res.json<{ error: { message: string } }>().error.message).toMatch(
