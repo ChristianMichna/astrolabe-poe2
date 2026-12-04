@@ -61,6 +61,12 @@ export const ESCALATION_ABORT = "Abort the run";
 const RETURNED_INSTRUCTIONS =
   "The validation gates returned this task: the open problems are listed in `findings` (message and path). Redo the answer so that every listed finding is fixed.";
 /**
+ * Added instead to the instructions of a cut task (S9.cut-*) with findings: a cut cannot fix a
+ * finding by writing, only keep what answers it.
+ */
+const CUT_RETURNED_INSTRUCTIONS =
+  "This part was returned by the validation gates, or your last answer failed its checks: the problems are listed in `findings` (message and path). You still may only delete. Keep every passage that answers a returned finding, and answer a check finding by deleting less or differently.";
+/**
  * Added to the instructions of a task the player commented on (the comment is in `feedback`).
  * The rules of the task stay: ids from the catalog, numbers only as calculation references.
  */
@@ -472,7 +478,9 @@ export class ForgeEngine {
           attempt: current.attempt,
           maxAttempts,
         });
-        current.findings = errors;
+        // Findings a gate returned the task with (they name their part) stay with the retry, so a
+        // rejected attempt does not lose what the redo is for.
+        current.findings = [...errors, ...current.findings.filter((f) => f.returnTo !== undefined)];
         if (current.attempt >= maxAttempts) {
           this.openAsk(tx, {
             origin: "escalation",
@@ -782,7 +790,13 @@ export class ForgeEngine {
       maxAttempts: this.options.config.maxAttemptsPerTask,
       instructions: [
         spec.instructions,
-        ...(r.current.findings.length > 0 ? [RETURNED_INSTRUCTIONS] : []),
+        ...(r.current.findings.length === 0
+          ? []
+          : [
+              spec.type.startsWith(CUT_KEY_PREFIX)
+                ? CUT_RETURNED_INSTRUCTIONS
+                : RETURNED_INSTRUCTIONS,
+            ]),
         ...(r.current.feedback.some((f) => f.kind === "comment") ? [COMMENT_INSTRUCTIONS] : []),
       ].join(" "),
       promptVersion: spec.promptVersion,
