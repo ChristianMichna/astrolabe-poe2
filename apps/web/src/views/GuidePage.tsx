@@ -34,7 +34,7 @@ import {
   Bullets,
   EntityName,
   FaqSection,
-  SourcesSection,
+  FurtherReadingSection,
   PlaystyleSection,
   Reasons,
   VariantsSection,
@@ -383,7 +383,9 @@ function GuideBody({
     { id: "guide-atlas", label: "Endgame" },
     ...(guide.variants.length > 0 ? [{ id: "guide-variants", label: "Variants" }] : []),
     ...(guide.faq.length > 0 ? [{ id: "guide-faq", label: "Troubleshooting" }] : []),
-    ...(guide.research.length > 0 ? [{ id: "guide-sources", label: "Sources" }] : []),
+    ...(guide.research.length > 0
+      ? [{ id: "guide-further-reading", label: "Further reading" }]
+      : []),
   ];
   return (
     <div className="page page--guide guide-page">
@@ -659,11 +661,11 @@ function GuideBody({
           ) : null}
           {guide.research.length > 0 ? (
             <section
-              id="guide-sources"
+              id="guide-further-reading"
               className="guide-section guide-section--flow guide-prose"
               tabIndex={-1}
             >
-              <SourcesSection view={view} />
+              <FurtherReadingSection view={view} />
             </section>
           ) : null}
         </div>

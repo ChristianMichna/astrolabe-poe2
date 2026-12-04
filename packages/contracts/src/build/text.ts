@@ -17,7 +17,10 @@ export const TextSegment = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string().min(1).max(4000) }),
   z.object({ type: z.literal("calc"), ref: CalcRef }),
   z.object({ type: z.literal("entity"), ref: EntityRef }),
-  /** A citation: the id of a research finding of the same guide (`GuideDocument.research`). */
+  /**
+   * A citation: the id of a research finding of the same guide (`GuideDocument.research`). Since
+   * 0.61.0 guides do not cite and views drop the segment (`withoutCitations`); it stays valid.
+   */
   z.object({ type: z.literal("source"), id: ResearchFindingId }),
 ]);
 export type TextSegment = z.infer<typeof TextSegment>;

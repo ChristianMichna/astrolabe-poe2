@@ -1,5 +1,5 @@
 import type { EntityRef } from "@astrolabe/contracts/common";
-import type { GuideView } from "@astrolabe/contracts/guide";
+import { furtherReading, type GuideView } from "@astrolabe/contracts/guide";
 import { Badge, Panel } from "@astrolabe/ui";
 import { RichTextView } from "../guide/RichTextView";
 import { EntityMention } from "../guide/EntityMention";
@@ -254,25 +254,23 @@ function hostOfLink(url: string): string | undefined {
   }
 }
 
-/** The pages the research behind the guide came from; the numbers match the [n] in the text. */
-export function SourcesSection({ view }: { view: GuideView }) {
-  const { research } = view.guide;
-  if (research.length === 0) return null;
+/** The pages the research behind the guide came from, for players who want more detail. */
+export function FurtherReadingSection({ view }: { view: GuideView }) {
+  const links = furtherReading(view.guide.research);
+  if (links.length === 0) return null;
   return (
-    <Panel title="Sources" kicker="Research">
-      <ol className="guide-sources">
-        {research.map((f) => (
-          <li key={f.id} id={`source-${f.id}`}>
-            <a href={f.source.url} target="_blank" rel="noreferrer">
-              {f.source.title}
+    <Panel title="Further reading" kicker="More detail">
+      <ul className="guide-reading">
+        {links.map((link) => (
+          <li key={link.url}>
+            <a href={link.url} target="_blank" rel="noreferrer">
+              {link.title}
             </a>{" "}
-            <span className="guide-source-host">({hostOfLink(f.source.url) ?? f.source.url})</span>
-            <p>
-              <RichTextView text={f.claim} view={view} />
-            </p>
+            <span className="guide-reading__host">({hostOfLink(link.url) ?? link.url})</span>
+            <p className="guide-reading__topics">{link.topics.join(" · ")}</p>
           </li>
         ))}
-      </ol>
+      </ul>
     </Panel>
   );
 }

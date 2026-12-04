@@ -8,7 +8,7 @@ import type {
   RichText,
 } from "@astrolabe/contracts/build";
 import type { CalcRef, EntityRef } from "@astrolabe/contracts/common";
-import type { PublishedGuide } from "@astrolabe/contracts/guide";
+import { furtherReading, withoutCitations, type PublishedGuide } from "@astrolabe/contracts/guide";
 
 /** What the exporter cannot know itself: catalog names and numbers of stored calculations. */
 export interface MarkdownResolvers {
@@ -38,6 +38,21 @@ const RESPEC_DECLINE_TEXT: Readonly<Record<RespecDeclineReason, string>> = {
 };
 
 /**
+ * Text from a web page (a title or topic) as plain Markdown on one line: runs of whitespace become
+ * one space and every ASCII punctuation mark is escaped, so no code span, link, emphasis or HTML
+ * can start in it.
+ */
+const plainText = (value: string): string =>
+  value
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[!-/:-@[-`{-~]/g, (c) => `\\${c}`);
+
+/** A link as Markdown link target: characters that would end it are percent-encoded. */
+const linkTarget = (url: string): string =>
+  url.replace(/[()<>]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/**
  * The guide as Markdown. Nothing is made up: a reference the resolvers cannot answer makes the
  * export fail with all of them listed, instead of printing a gap or a guess.
  */
@@ -55,15 +70,12 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
     return v === undefined ? ref.stat : formatNumber(v);
   };
   const text = (t: RichText): string =>
-    t
+    withoutCitations(t)
       .map((seg) => {
         if (seg.type === "text") return seg.text;
         if (seg.type === "entity") return name(seg.ref);
-        if (seg.type === "source") {
-          const at = guide.research.findIndex((f) => f.id === seg.id);
-          if (at < 0) missing.push(`source:${seg.id}`);
-          return at < 0 ? `[${seg.id}]` : `[${at + 1}]`;
-        }
+        // The text does not cite the research; the pages are listed under Further reading.
+        if (seg.type === "source") return "";
         return stat(seg.ref);
       })
       .join("");
@@ -249,6 +261,19 @@ export function guideToMarkdown(guide: PublishedGuide, resolve: MarkdownResolver
       para(f.answer);
       if (f.checklist.length > 0) bullets(f.checklist);
     }
+  }
+
+  const reading = furtherReading(guide.research);
+  if (reading.length > 0) {
+    h(2, "Further reading");
+    out.push(
+      reading
+        .map(
+          (l) =>
+            `- [${plainText(l.title)}](${linkTarget(l.url)}): ${l.topics.map(plainText).join(", ")}`,
+        )
+        .join("\n"),
+    );
   }
 
   if (missing.length > 0) {
