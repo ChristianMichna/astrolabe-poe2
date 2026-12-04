@@ -20,12 +20,12 @@ export function hintForFindings(findings: readonly string[]): string | undefined
   return undefined;
 }
 
-type StepState = "done" | "current" | "todo";
+export type StepState = "done" | "current" | "todo";
 
 const STEP_TONE = { done: "success", current: "accent", todo: "neutral" } as const;
 const STEP_LABEL = { done: "Done", current: "Now", todo: "Next" } as const;
 
-function Step({
+export function Step({
   state,
   title,
   children,

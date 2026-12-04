@@ -112,6 +112,7 @@ export const CONFIG: ForgeConfig = {
   jobIdleTimeoutMinutes: 10,
   jobMaxMinutes: 240,
   attachFailuresPerMinute: 3,
+  restorableRevisions: 2,
   pipelines: {
     poc: {
       candidateCount: 2,

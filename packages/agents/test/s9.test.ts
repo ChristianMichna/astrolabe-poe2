@@ -257,4 +257,33 @@ describe("S9 citations", () => {
       "citation_unknown",
     ]);
   });
+
+  describe("without citations in the text", () => {
+    const rules = { citeInText: false, hosts: ["example.org"] };
+    const say = (t: string) => ({ tips: [[text(t)]] });
+    const codes = (payload: unknown) => citationCheck(payload, research, rules).map((f) => f.code);
+
+    it("returns every source segment, even of a finding the section was given", () => {
+      expect(codes(cite("boss-order"))).toEqual(["citation_in_text"]);
+      expect(citationCheck(cite("boss-order"), research, rules)[0]?.path).toBe("/tips/0/1");
+    });
+
+    it("returns a link, an address or the name of a research site in the text", () => {
+      expect(codes(say("Read https://example.net/page first."))).toEqual(["link_in_text"]);
+      expect(codes(say("See www.example.net."))).toEqual(["link_in_text"]);
+      expect(codes(say("The page on example.org explains it."))).toEqual(["link_in_text"]);
+      expect(codes(say("Example says otherwise."))).toEqual(["link_in_text"]);
+    });
+
+    it("accepts text that only contains the site name inside another word", () => {
+      expect(codes(say("Counterexamples are rare."))).toEqual([]);
+      expect(codes(say("Do it"))).toEqual([]);
+    });
+
+    it("accepts citations when the config allows them", () => {
+      expect(citationCheck(cite("boss-order"), research, { ...rules, citeInText: true })).toEqual(
+        [],
+      );
+    });
+  });
 });

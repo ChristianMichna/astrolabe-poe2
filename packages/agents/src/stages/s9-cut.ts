@@ -25,6 +25,16 @@ import { plannedFacts } from "./s9-outline.js";
  * first comment.
  */
 
+/** Finding codes of a writing check for a citation or a link in the text. */
+export const CITATION_IN_TEXT = "citation_in_text";
+export const LINK_IN_TEXT = "link_in_text";
+/**
+ * A round may keep a citation or link that its text already had (parts written before
+ * guide-spec-10): it cannot add one, the cut only deletes and the voice round keeps every segment
+ * and nearly every word, so these findings of the writing check are not the round's to fix.
+ */
+const CARRIED_FROM_TEXT: ReadonlySet<string> = new Set([CITATION_IN_TEXT, LINK_IN_TEXT]);
+
 export const CUT_KEY_PREFIX = "S9.cut-";
 
 export const VOICE_KEY_PREFIX = "S9.voice-";
@@ -339,7 +349,9 @@ function roundTask(
       : { richText: (a: Stored) => writing.richText?.(a.part) ?? [] }),
     check: async (a, pctx): Promise<Finding[]> => {
       const problems = round.problems(a.part);
-      const own = (await writing.check?.(a.part, pctx)) ?? [];
+      const own = ((await writing.check?.(a.part, pctx)) ?? []).filter(
+        (f) => !CARRIED_FROM_TEXT.has(f.code),
+      );
       return [
         ...(problems.length === 0
           ? []

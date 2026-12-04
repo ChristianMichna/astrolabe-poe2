@@ -43,8 +43,16 @@ export type GuideCommentRequest = z.infer<typeof GuideCommentRequest>;
  * `applied` means the section was rewritten and checked after the comment, `failed` means the run
  * stopped (see the run) before the section was done. `note` is a comment on a guide that came from
  * a file (an example or an import): it stays on this computer for the player and no run works it off.
+ * `reverted` means the player put an earlier version of the guide back after the comment was made.
  */
-export const GuideCommentStatus = z.enum(["queued", "working", "applied", "failed", "note"]);
+export const GuideCommentStatus = z.enum([
+  "queued",
+  "working",
+  "applied",
+  "failed",
+  "note",
+  "reverted",
+]);
 export type GuideCommentStatus = z.infer<typeof GuideCommentStatus>;
 
 export const GuideComment = z.object({

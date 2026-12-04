@@ -6,7 +6,7 @@ import { CalcResult } from "./result.js";
 import { BuildTree, TreePowerNode } from "./rpc.js";
 
 /*
- * The free tree editor (contracts 0.59.0, F-06): the player opens a build (as Path of Building
+ * The free tree editor (contracts 0.61.0, F-06): the player opens a build (as Path of Building
  * code), changes its passives and sees what Path of Building calculates for the changed tree, and
  * PoB's power report for every passive (what it adds alone, split into offence and defence, as
  * PoB's heat map shows it). Every number is a PoB output; nothing is estimated.

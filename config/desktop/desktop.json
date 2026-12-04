@@ -58,6 +58,13 @@
     "maxDecompressionRatio": 50,
     "maxEntries": 5000,
     "leftoverMinAgeMinutes": 60,
+    "exampleGuides": {
+      "enabled": true,
+      "ref": "main",
+      "path": "examples/guides",
+      "timeoutSeconds": 60,
+      "maxFileMegabytes": 20
+    },
     "guideRecheck": {
       "requestTimeoutSeconds": 10,
       "waitMinutes": 60,

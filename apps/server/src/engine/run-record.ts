@@ -76,6 +76,8 @@ export const RunRecord = z.object({
   job: RunJob.optional(),
   /** Earlier published versions of the guide (S11 results), oldest first; filled by section comments. */
   revisions: z.array(JsonValue).default([]),
+  /** Earlier revisions the player put back (see `ForgeEngine.restoreRevision`), oldest first. */
+  restores: z.array(z.object({ at: IsoDateTime, toRevision: z.int().nonnegative() })).default([]),
   error: z.object({ code: z.string().min(1), message: z.string().min(1) }).optional(),
 });
 export type RunRecord = z.infer<typeof RunRecord>;

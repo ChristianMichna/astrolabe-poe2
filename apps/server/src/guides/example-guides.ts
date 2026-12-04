@@ -39,26 +39,69 @@ export async function importExampleGuides(
       folderError: error instanceof Error ? error.message : String(error),
     };
   }
-  let imported = 0;
-  let alreadyStored = 0;
+  const entries: GuideFileEntry[] = [];
   const failed: string[] = [];
   for (const name of names) {
     try {
-      const raw: unknown = JSON.parse(await readFile(join(dir, name), "utf8"));
+      entries.push({ name, raw: JSON.parse(await readFile(join(dir, name), "utf8")) as unknown });
+    } catch (error) {
+      failed.push(name);
+      logger.error("an example guide could not be read", { file: name, error });
+    }
+  }
+  const stored = importGuideFiles(entries, store, logger, now);
+  failed.push(...stored.failed.map((f) => f.file));
+  const { imported, alreadyStored } = stored;
+  logger.info("example guides", { dir, imported, alreadyStored, failed: failed.length });
+  return { imported, alreadyStored, failed };
+}
+
+/** One guide file as read (a name for messages and the parsed JSON). */
+export interface GuideFileEntry {
+  readonly name: string;
+  readonly raw: unknown;
+}
+
+export interface GuideFilesOutcome {
+  readonly imported: number;
+  readonly alreadyStored: number;
+  /** Ids of the guides that are stored as the file has them (imported now or already equal). */
+  readonly guideIds: readonly string[];
+  readonly failed: readonly { file: string; message: string }[];
+}
+
+/**
+ * Stores guide files the store does not hold yet or holds in another version. A file that is
+ * refused is logged and listed with its reason; the others are still stored.
+ */
+export function importGuideFiles(
+  entries: readonly GuideFileEntry[],
+  store: Pick<RunStore, "findGuide" | "importGuide">,
+  logger: Logger,
+  now: () => Date,
+): GuideFilesOutcome {
+  let imported = 0;
+  let alreadyStored = 0;
+  const guideIds: string[] = [];
+  const failed: { file: string; message: string }[] = [];
+  for (const { name, raw } of entries) {
+    try {
       const file = GuideFile.parse(raw);
       // A copy that differs (a revised example of a later app version) is replaced; the store
       // refuses to overwrite the guide of a run of this installation.
       if (isDeepStrictEqual(store.findGuide(file.guide.metadata.guideId), file.guide)) {
         alreadyStored += 1;
+        guideIds.push(file.guide.metadata.guideId);
         continue;
       }
       store.importGuide(file, now().toISOString());
       imported += 1;
+      // Only a guide that is stored now counts: a refused import keeps its notes.
+      guideIds.push(file.guide.metadata.guideId);
     } catch (error) {
-      failed.push(name);
+      failed.push({ file: name, message: error instanceof Error ? error.message : String(error) });
       logger.error("an example guide could not be imported", { file: name, error });
     }
   }
-  logger.info("example guides", { dir, imported, alreadyStored, failed: failed.length });
-  return { imported, alreadyStored, failed };
+  return { imported, alreadyStored, guideIds, failed };
 }

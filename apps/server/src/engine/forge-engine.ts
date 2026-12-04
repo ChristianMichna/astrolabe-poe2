@@ -35,7 +35,7 @@ import {
 } from "@astrolabe/agents";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
-import type { RunStore } from "../store/run-store.js";
+import type { RunStore, RevisionSnapshot } from "../store/run-store.js";
 import { entityFindings, richTextFindings, schemaFindings } from "./checks.js";
 import { ForgeError } from "./errors.js";
 import type { Logger } from "../logger.js";
@@ -123,6 +123,9 @@ export interface ForgeEngineOptions {
   telemetry?: TelemetryRecorder;
 }
 
+/** How much of a comment the version list quotes as what replaced a version. */
+const REPLACED_BY_TEXT_CHARS = 120;
+
 /** Mutable view of one run inside a single locked operation. */
 class Tx {
   readonly events: RunEvent[] = [];
@@ -131,6 +134,8 @@ class Tx {
   readonly afterCommit: (() => void)[] = [];
   /** Run when saving failed or the operation threw: undo what only lives in memory. */
   readonly onRollback: (() => void)[] = [];
+  /** Results to keep with the run when it is saved: the revision a comment or restore replaces. */
+  readonly snapshots: RevisionSnapshot[] = [];
 
   constructor(
     readonly record: RunRecord,
@@ -238,6 +243,7 @@ export class ForgeEngine {
       returns: {},
       returned: {},
       revisions: [],
+      restores: [],
     };
     const tx = new Tx(record, this.now);
     tx.emit({ type: "run.phase", phase: "planning" });
@@ -1098,7 +1104,15 @@ export class ForgeEngine {
     const previous = shown ?? (earlier?.kind === "comment" ? earlier.previous : undefined);
     if (r.phase === "done") {
       const guide = r.results["S11.guide"]?.value;
-      if (guide !== undefined) r.revisions.push(guide);
+      if (guide !== undefined) {
+        r.revisions.push(guide);
+        // The results of this moment, so the revision can be put back (`restoreRevision`).
+        tx.snapshots.push({
+          revision: r.revisions.length - 1,
+          results: JSON.stringify(r.results),
+          replacedBy: `Comment on ${comment.section}: ${comment.text.slice(0, REPLACED_BY_TEXT_CHARS)}`,
+        });
+      }
       tx.setPhase("planning");
     }
     // A rebuild replaces the open task (the plan may ask another one first). Comments handed to it
@@ -1107,6 +1121,8 @@ export class ForgeEngine {
       for (const entry of r.interventions) {
         const { intervention } = entry;
         if (intervention.kind !== "comment" || !entry.delivered) continue;
+        // A comment the player put back an earlier version over stays undone (see `statusOf`).
+        if (r.restores.some((x) => Date.parse(x.at) >= Date.parse(entry.at))) continue;
         const result = r.results[intervention.section];
         if (result !== undefined && Date.parse(result.at) >= Date.parse(entry.at)) continue;
         entry.delivered = false;
@@ -1152,6 +1168,51 @@ export class ForgeEngine {
     const withPrevious = { ...comment };
     delete withPrevious.previous;
     return previous === undefined ? withPrevious : { ...withPrevious, previous };
+  }
+
+  /**
+   * Puts an earlier revision of the guide back. The guide that shows now is kept as a revision of
+   * its own first, then the run's results of that earlier moment replace the current ones, so the
+   * guide and everything a later comment starts from agree. The result is a new revision.
+   */
+  async restoreRevision(runId: string, revision: number): Promise<void> {
+    await this.mutate(runId, (tx) => {
+      const r = tx.record;
+      if (r.phase !== "done") {
+        throw new ForgeError(
+          "invalid_request",
+          "A version can be put back when the guide is finished, not while Claude works on a comment.",
+        );
+      }
+      if (revision < 0 || revision >= r.revisions.length) {
+        throw new ForgeError(
+          "invalid_request",
+          `The guide has no earlier version ${String(revision)}.`,
+        );
+      }
+      const results = this.options.store.loadSnapshotResults(runId, revision);
+      if (results === undefined) {
+        throw new ForgeError(
+          "invalid_request",
+          `Version ${String(revision)} cannot be put back: its results were not kept (you can still read it).`,
+        );
+      }
+      const current = r.results["S11.guide"]?.value;
+      if (current === undefined) {
+        throw new ForgeError("invalid_request", "The run has no finished guide to replace.");
+      }
+      r.revisions.push(current);
+      tx.snapshots.push({
+        revision: r.revisions.length - 1,
+        results: JSON.stringify(r.results),
+        replacedBy: `Restored version ${String(revision)}`,
+      });
+      r.results = results;
+      this.stampRevision(r);
+      r.restores.push({ at: this.now().toISOString(), toRevision: revision });
+      if (r.guideId !== undefined) tx.emit({ type: "guide.ready", guideId: r.guideId });
+      return Promise.resolve();
+    });
   }
 
   /** The published guide of a reopened run is the next revision of the same guide. */
@@ -1441,7 +1502,12 @@ export class ForgeEngine {
   }
 
   private commit(tx: Tx): void {
-    this.options.store.save(tx.record, tx.events);
+    this.options.store.save(
+      tx.record,
+      tx.events,
+      tx.snapshots,
+      this.options.config.restorableRevisions,
+    );
     const listeners = this.listeners.get(tx.record.runId);
     for (const event of tx.events) {
       for (const listener of listeners ?? []) listener(event);

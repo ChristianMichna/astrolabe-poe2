@@ -60,3 +60,18 @@ denselben Prüfungen wie jede andere Aufgabe:
 1. Abruf über Claude Desktop mit Websuche des Nutzers (entschieden).
 2. Recherche ist standardmäßig an, mit Schalter in `config/agents/stages.json` für schnelle Läufe.
 3. Quellen: Patchnotes, Wiki und Community-Guides (nur als Paraphrase mit Link); die Liste der erlaubten Hosts steht in `config/agents/research.json`. Foren und Videos nur nach ausdrücklicher Freigabe.
+
+## Nachtrag 4.12.2026: keine Quellenangaben im Text, Liste „Further reading"
+
+Punkt 5 („Belegpflicht im Guide") ist auf Vorgabe des Produktverantwortlichen (Christian,
+4.12.2026) ersetzt:
+
+- Der Guide-Text zitiert die Recherche nicht. Er enthält keine `source`-Segmente und nennt oder
+  verlinkt keine Website. Die Recherche fließt weiter in die Ratschläge ein.
+- Die Seiten der Recherche stehen einmal gesammelt am Ende des Guides unter „Further reading":
+  je Seite ein Link mit Titel und den Themen, zu denen sie mehr Details hat. Die Liste ist für
+  Spieler gedacht, die eine Mechanik genauer verstehen wollen.
+- Schalter `citeInText` in `config/agents/research.json` (Standard `false`). Die Prüfung der
+  Schreibaufgabe meldet Zitate und Links im Text (`citation_in_text`, `link_in_text`).
+- Ältere Guides mit `source`-Segmenten bleiben gültig. Ansicht und Export zeigen diese Segmente
+  nicht mehr an.

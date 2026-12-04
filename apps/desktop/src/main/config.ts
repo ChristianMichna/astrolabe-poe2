@@ -88,6 +88,20 @@ export const DesktopConfig = z.object({
     /** Temporary folders of interrupted installs older than this are removed at start. */
     leftoverMinAgeMinutes: z.int().nonnegative(),
     /**
+     * Reloading the example guides from the repository (the player asks for it; nothing runs by
+     * itself). Files come from `path` at `ref` through the GitHub API, one request for the list
+     * and one per file.
+     */
+    exampleGuides: z
+      .object({
+        enabled: z.boolean(),
+        ref: z.string().min(1),
+        path: z.string().regex(/^[A-Za-z0-9_./-]+$/),
+        timeoutSeconds: z.int().positive(),
+        maxFileMegabytes: z.int().positive(),
+      })
+      .strict(),
+    /**
      * After installing the releases of stored guides, the guides are checked again (F-19): each
      * request to the local server ends after `requestTimeoutSeconds`; a check that already runs
      * is waited for up to `waitMinutes`, asking every `pollSeconds`.
