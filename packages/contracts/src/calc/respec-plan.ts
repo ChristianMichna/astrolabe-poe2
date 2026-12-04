@@ -5,7 +5,7 @@ import { POB_IMPORT_MAX_CODE_CHARS } from "./pob-import.js";
 import { CalcResult } from "./result.js";
 
 /*
- * The respec plan (contracts 0.63.0): a character the player pasted as Path of Building code,
+ * The respec plan (contracts 0.64.0): a character the player pasted as Path of Building code,
  * moved step by step to the passive tree of a guide stage (the stage's own PoB code). Each step
  * gives up some passives and takes others; Path of Building calculates the tree after every step,
  * so the gain of a step is measured, never estimated. Only the main tree is planned: class and
