@@ -257,4 +257,28 @@ describe("cut task", () => {
     expect(writtenResult(after, "S9.summary")).toEqual(short);
     expect(() => cutTask(ctx({}), writing, "t", rules)).toThrow();
   });
+
+  it("leaves a citation or link the part already had to the part, not to the round", async () => {
+    const strict = defineTask<{ intro: unknown }>({
+      key: "S9.summary",
+      type: "S9.summary",
+      instructions: "Write it.",
+      promptVersion: "t",
+      context: {},
+      schema: z.looseObject({ intro: z.unknown() }),
+      allowedTools: [],
+      check: () =>
+        Promise.resolve(
+          ["citation_in_text", "link_in_text", "too_thin"].map((code) => ({
+            gate: "G7" as const,
+            severity: "error" as const,
+            code,
+            message: "x",
+          })),
+        ),
+    });
+    const spec = cutTask(ctx({ "S9.summary": original }), strict, "t", rules);
+    const found = (await spec.check?.(spec.schema.parse(short), ctx({}))) ?? [];
+    expect(found.map((f) => f.code)).toEqual(["too_thin"]);
+  });
 });

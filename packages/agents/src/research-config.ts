@@ -14,6 +14,11 @@ export const ResearchConfig = z
       .refine((f) => f.min <= f.max, { message: "findings.min is above findings.max" }),
     /** A source link must point to one of these hosts or a subdomain of one. */
     hostAllowlist: z.array(z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/)).min(1),
+    /**
+     * Whether the guide text may cite findings with source segments. Off (product owner,
+     * 4.12.2026): the text names no page, the guide lists the pages under Further reading.
+     */
+    citeInText: z.boolean().default(false),
   })
   .refine((c) => new Set(c.sections).size === c.sections.length, {
     message: "research sections are not unique",

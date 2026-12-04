@@ -272,7 +272,7 @@
         "S9.variants",
         "S9.faq"
       ],
-      "text": "When the task context holds research findings, build on them, but do not cite them: add no source segments and do not name or link a website in the text. The guide lists the researched pages once under \"Further reading\". Where findings disagree with the build's measured values, the calculation wins; say so."
+      "text": "When the task context holds research findings, build on them, but do not cite them: add no source segments and do not name or link a website in the text. The guide lists the researched pages once under \"Further reading\". Where findings disagree with the build's measured values, the calculation wins: state what the calculation shows."
     },
     {
       "id": "voice",

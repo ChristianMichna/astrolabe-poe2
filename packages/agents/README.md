@@ -162,12 +162,16 @@ prüft das noch nicht (folgt in S10).
 
 ## Recherche ohne Quellenangaben im Text
 
-Seit `guide-spec-10` (Christian, 4.12.2026) zitiert der Guide-Text die Recherche nicht mehr: keine
-`source`-Segmente, keine Website im Text. Die Schreibaufgabe bekommt die Befunde ihres Abschnitts
-ohne Link (`researchContext`). Die Seiten der Recherche stehen einmal gesammelt unter „Further
-reading" (Ansicht und Export bilden die Liste aus `GuideDocument.research`). Die Recherche-Aufgabe
-bevorzugt deshalb Seiten, die eine Mechanik oder ein Item ausführlich erklären. Ältere Guides mit
-`source`-Segmenten bleiben gültig; `citationCheck` prüft solche Segmente weiter.
+Seit `guide-spec-10` und `research-2` (Christian, 4.12.2026) zitiert der Guide-Text die Recherche
+nicht mehr. Die Schreibaufgabe bekommt die Befunde ihres Abschnitts ohne Link (`researchContext`).
+Mit `citeInText: false` in `config/agents/research.json` meldet `citationCheck` jedes
+`source`-Segment (`citation_in_text`) und jeden Link, jede Adresse oder jeden Seitennamen eines
+Recherche-Hosts im Text (`link_in_text`, z. B. „https://…", „www.…" oder der erste Teil des Hosts als
+ganzes Wort). Kürzung und Stimm-Runde lassen diese beiden Befunde der Schreibaufgabe weg: Sie
+können keinen Verweis hinzufügen, ein Verweis darin stammt aus einem Teil, der vor der Änderung
+geschrieben wurde. Ältere Guides mit `source`-Segmenten bleiben gültig. Die Seiten der Recherche
+sollen gesammelt unter „Further reading" stehen (Ansicht und Export folgen in einem eigenen PR); die
+Recherche-Aufgabe bevorzugt deshalb Seiten, die eine Mechanik oder ein Item ausführlich erklären.
 
 ## Inhaltsplan vor dem Schreiben (S9.outline-*)
 
