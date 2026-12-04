@@ -218,3 +218,88 @@ test("switching the budget tier changes the tags, not the doll's size or place",
   await expect(amulet.locator(".gear-cell__priority")).toHaveText("core");
   expect(await place()).toEqual(before);
 });
+
+test.describe("what to improve next sits in the gear view", () => {
+  const pob = (calcId: string) => ({
+    kind: "pob",
+    pobVersion: "v0.0.0-calc-fake",
+    dataReleaseId: publishedGuide.metadata.dataReleaseId,
+    calcProfile: "fixture-profile",
+    calcId,
+  });
+  const derived = (formula: string) => ({
+    kind: "derived",
+    formula,
+    formulaVersion: "2",
+    inputs: [pob("calc-a"), pob("calc-b")],
+  });
+  const entry = (slot: string, uniqueId: string, dps: number, ehp: number) => ({
+    slot,
+    candidate: { kind: "item", item: { kind: "unique", uniqueId }, fromTier: "tier-b", with: [] },
+    deltas: {
+      status: "ok",
+      value: { CombinedDPS: dps, TotalEHP: ehp },
+      source: derived("gear.upgrade-delta"),
+    },
+    unsupportedLines: [],
+    gain: { status: "ok", value: 0.0456, source: derived("gear.upgrade-gain") },
+    notAnUpgrade: false,
+    price: { status: "uncalibrated", reason: "This item has no entry in the price book." },
+    gainPerCost: { status: "uncalibrated", reason: "The gain per cost needs a price." },
+  });
+  const upgrades = {
+    status: "ok",
+    calcProfile: "fixture-profile",
+    metrics: ["CombinedDPS", "TotalEHP"],
+    entries: [
+      entry("Weapon 1", "Fixture Unique B", 1520, 0),
+      entry("Amulet", "Fixture Unique B", 906, 651),
+      entry("Boots", "Fixture Unique B", 0, 410),
+    ],
+    notMeasured: 4,
+  };
+
+  test.beforeEach(async ({ page }) => {
+    const tiersWithList = view.guide.gear.tiers.map((t) =>
+      t.budgetTier === "tier-a" ? { ...t, nextUpgrades: upgrades } : t,
+    );
+    await page.route(`**/api/guides/${guideId}/view`, (route) =>
+      route.fulfill({
+        json: {
+          ...view,
+          guide: { ...view.guide, gear: { tiers: tiersWithList } },
+          names: { "uniqueItem:Fixture Unique B": "Fixture Upgrade" },
+        },
+      }),
+    );
+    await page.reload();
+    await page.evaluate(() => document.fonts.ready);
+  });
+
+  test("the doll marks the order, the slot says the gain in words, no raw numbers show", async ({
+    page,
+  }) => {
+    const order = page.getByRole("navigation", { name: "Upgrade order" });
+    await expect(order.getByRole("button")).toHaveCount(3);
+    await order.getByRole("button", { name: /Amulet/ }).click();
+    const group = page.getByRole("group", { name: "Amulet: next upgrade" });
+    await expect(group).toContainText("+906 damage, +651 effective health");
+    await expect(group.locator(".gear-upgrade__line")).not.toContainText(
+      /uncalibrated|gear\.upgrade|0\.0456/i,
+    );
+    await expect(
+      page.locator(".gear-cell", { hasText: "Amulet" }).first().locator(".gear-mark--order"),
+    ).toHaveText("2");
+    // a change that is zero in one output only names the other
+    await order.getByRole("button", { name: /Boots/ }).click();
+    await expect(page.getByRole("group", { name: "Boots: next upgrade" })).toContainText(
+      "+410 effective health",
+    );
+    const dir = process.env["UPGRADE_SHOT_DIR"];
+    if (dir !== undefined) {
+      const size = page.viewportSize()?.width ?? 0;
+      await page.mouse.move(0, 0);
+      await page.locator(".gear-panel").screenshot({ path: `${dir}/gear-upgrade-${size}.png` });
+    }
+  });
+});

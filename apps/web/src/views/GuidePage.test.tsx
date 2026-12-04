@@ -1310,11 +1310,10 @@ describe("one stage picker for the whole guide", () => {
     vi.stubGlobal("fetch", () => json({ ...base, guide }));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     render(<App />);
-    const section = await screen.findByRole("region", { name: "What to improve next" });
-    expect(within(section).getByText("Fixture: the list could not be made.")).toBeTruthy();
+    expect(await screen.findByText("Fixture: the list could not be made.")).toBeTruthy();
     // tier-b was written without a list: nothing is shown for it
     fireEvent.click(screen.getByRole("tab", { name: /tier-b/ }));
-    expect(screen.queryByRole("region", { name: "What to improve next" })).toBeNull();
+    expect(screen.queryByText("Fixture: the list could not be made.")).toBeNull();
   });
 
   it("shows the crafting plan of the budget in its gear slot and keeps the view across budgets", async () => {

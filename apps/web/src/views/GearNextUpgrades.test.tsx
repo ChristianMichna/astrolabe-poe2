@@ -1,9 +1,16 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextUpgrades } from "@astrolabe/contracts/build";
 import { GuideView } from "@astrolabe/contracts/guide";
 import { publishedGuide } from "../fixtures/guide-fixture";
-import { GearNextUpgrades, smallSafe } from "./GearNextUpgrades";
+import {
+  SlotUpgrade,
+  UpgradeOrder,
+  gainText,
+  signed,
+  smallSafe,
+  upgradeRanks,
+} from "./GearNextUpgrades";
 
 afterEach(() => cleanup());
 
@@ -126,65 +133,67 @@ const list = NextUpgrades.parse({
   notMeasured: 2,
 });
 
-describe("GearNextUpgrades", () => {
-  it("lists the upgrades in the given order with their measured numbers", () => {
-    render(<GearNextUpgrades list={list} view={view} />);
-    const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    expect(items).toHaveLength(4);
-    const [helm, boots, belt, gloves] = items as [
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-    ];
-    expect(within(helm).getByText("Fixture Helm")).toBeTruthy();
-    // a small gain per cost is shown with significant digits, never as 0
-    expect(within(helm).getByText("0.000625")).toBeTruthy();
-    expect(within(helm).getByText("42")).toBeTruthy();
-    expect(within(helm).getByText("Cost in Fixture Orb")).toBeTruthy();
-    expect(within(helm).getByText("400.0")).toBeTruthy();
-    // a dependent slot changes with it and is named
-    expect(within(helm).getByText(/Changes together with/).textContent).toContain(
-      "Off Hand: left empty",
-    );
-    // a worse item is flagged, without a gain per cost
-    expect(within(belt).getByText("Not an upgrade for this tier")).toBeTruthy();
-    expect(within(belt).getByText("Uncalibrated: Not an upgrade.")).toBeTruthy();
-    expect(screen.getByText(/2 more candidate\(s\) ranked lower/)).toBeTruthy();
-    // a missing price stays uncalibrated, and so does the gain per cost
-    expect(within(boots).getByText("Fixture Boots Base")).toBeTruthy();
-    expect(
-      within(boots).getByText("Uncalibrated: This item has no entry in the price book."),
-    ).toBeTruthy();
-    expect(within(boots).getByText("Uncalibrated: The gain per cost needs a price.")).toBeTruthy();
-    expect(within(boots).getByRole("note").textContent).toContain("Fixture line PoB skips");
-    // a failed calculation is said, not shown as a zero change
-    expect(within(gloves).getAllByText("Unavailable: PoB gave no result").length).toBeGreaterThan(
-      0,
-    ); // The numbers are folded, but the summary line says what is missing or failed.
-    const summary = (item: HTMLElement) => item.querySelector("summary")?.textContent ?? "";
-    expect(summary(helm)).toBe("Why this order ");
-    expect(summary(boots)).toContain("Uncalibrated");
-    expect(summary(gloves)).toContain("A calculation failed");
+describe("upgrade order and slot upgrade", () => {
+  it("ranks the slots by list position and leaves out what is no upgrade", () => {
+    const ranks = upgradeRanks(list);
+    expect([...ranks.entries()]).toEqual([
+      ["Helmet", 1],
+      ["Boots", 2],
+      ["Gloves", 4],
+    ]);
   });
 
-  it("shows a change or price below 1 with significant digits, never as 0 or 0.0", () => {
-    render(<GearNextUpgrades list={list} view={view} />);
-    const boots = within(screen.getByRole("list")).getAllByRole("listitem")[1] as HTMLElement;
-    expect(within(boots).getByText("0.25")).toBeTruthy();
-    const ready = (value: number) =>
-      ({
-        status: "ready",
-        value,
-        provenance: { kind: "pob", pobVersion: "v", calcProfile: "p" },
-      }) as const;
-    expect(smallSafe(ready(0.05), "decimal1")).toBe("ratio");
-    expect(smallSafe(ready(-0.4), "integer")).toBe("ratio");
-    expect(smallSafe(ready(1), "decimal1")).toBe("decimal1");
-    expect(smallSafe(ready(-1500), "integer")).toBe("integer");
-    // zero is exact and stays in the usual format
-    expect(smallSafe(ready(0), "integer")).toBe("integer");
-    expect(smallSafe({ status: "uncalibrated", reason: "x" }, "integer")).toBe("integer");
+  it("says the gain in plain words, without sources or weights", () => {
+    if (list.status !== "ok") throw new Error("fixture changed");
+    const helm = list.entries[0];
+    if (helm === undefined) throw new Error("fixture changed");
+    expect(gainText(helm, ["CombinedDPS", "TotalEHP"])).toBe("");
+    const real = {
+      ...helm,
+      deltas: {
+        status: "ok" as const,
+        value: { CombinedDPS: 906.4, TotalEHP: -651, SpiritUnreserved: 3, MissingFireResist: 0 },
+        source: helm.deltas.status === "ok" ? helm.deltas.source : undefined,
+      },
+    };
+    expect(gainText(real as typeof helm, ["CombinedDPS", "TotalEHP", "MissingFireResist"])).toBe(
+      "+906 damage, −651 effective health",
+    );
+    expect(signed(0.25)).toBe("+0.25");
+    expect(signed(-1500)).toBe("−1,500");
+  });
+
+  it("shows the next item of the slot with its price, and the numbers only when asked", () => {
+    render(<SlotUpgrade list={list} slot="Helmet" view={view} />);
+    const group = screen.getByRole("group", { name: "Helmet: next upgrade" });
+    expect(group.textContent).toContain(
+      "Next upgrade: Fixture Helm (tier-b budget, together with Off Hand)",
+    );
+    expect(within(group).getByText("about 400 Fixture Orb")).toBeTruthy();
+    // no raw sources or weights outside the folded details
+    const shown = group.cloneNode(true) as HTMLElement;
+    shown.querySelector("details")?.remove();
+    expect(shown.textContent).not.toMatch(/gear\.upgrade|Derived|weighted/i);
+    expect(group.querySelector("details")?.hasAttribute("open")).toBe(false);
+  });
+
+  it("leaves out a missing price quietly and says an item that is no upgrade", () => {
+    render(<SlotUpgrade list={list} slot="Boots" view={view} />);
+    const boots = screen.getByRole("group", { name: "Boots: next upgrade" });
+    expect(boots.textContent).not.toMatch(/uncalibrated|price/i);
+    expect(within(boots).getByRole("note").textContent).toContain("Fixture line PoB skips");
+    cleanup();
+    render(<SlotUpgrade list={list} slot="Belt" view={view} />);
+    const belt = screen.getByRole("group", { name: "Belt: next upgrade" });
+    expect(belt.textContent).toContain("Not an upgrade yet");
+    expect(belt.querySelector(".gear-mark--order")).toBeNull();
+  });
+
+  it("says a failed calculation instead of showing a zero change", () => {
+    render(<SlotUpgrade list={list} slot="Gloves" view={view} />);
+    const gloves = screen.getByRole("group", { name: "Gloves: next upgrade" });
+    expect(within(gloves).getByRole("alert").textContent).toBe("Calculation failed");
+    expect(within(gloves).getByRole("alert").getAttribute("title")).toBe("PoB gave no result");
   });
 
   it("names a slot the next tier leaves empty", () => {
@@ -203,23 +212,52 @@ describe("GearNextUpgrades", () => {
         },
       ],
     });
-    render(<GearNextUpgrades list={emptied} view={view} />);
-    const item = within(screen.getByRole("list")).getByRole("listitem");
-    expect(item.textContent).toContain("Weapon left empty from the tier-b budget");
-    expect(item.textContent).toContain("Off Hand: left empty");
+    render(<SlotUpgrade list={emptied} slot="Weapon" view={view} />);
+    const group = screen.getByRole("group", { name: "Weapon: next upgrade" });
+    expect(group.textContent).toContain("leave the slot empty");
+    expect(group.textContent).toContain("together with Off Hand");
   });
 
-  it("says why a tier has no list and shows nothing for older guides", () => {
-    const { container } = render(<GearNextUpgrades list={undefined} view={view} />);
+  it("picks a slot from the order row", () => {
+    const onSelect = vi.fn();
+    render(<UpgradeOrder list={list} selected="Helmet" onSelect={onSelect} />);
+    const nav = screen.getByRole("navigation", { name: "Upgrade order" });
+    const buttons = within(nav).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["1Helmet", "2Boots", "4Gloves"]);
+    expect(buttons[0]?.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(buttons[1] as HTMLElement);
+    expect(onSelect).toHaveBeenCalledWith("Boots");
+  });
+
+  it("shows nothing for older guides and says why a tier has no list", () => {
+    const { container } = render(
+      <UpgradeOrder list={undefined} selected={null} onSelect={() => undefined} />,
+    );
     expect(container.textContent).toBe("");
     render(
-      <GearNextUpgrades
+      <UpgradeOrder
         list={{ status: "unavailable", reason: "This is the highest budget tier of the run." }}
-        view={view}
+        selected={null}
+        onSelect={() => undefined}
       />,
     );
     expect(screen.getByRole("status").textContent).toBe(
       "This is the highest budget tier of the run.",
     );
+  });
+
+  it("shows a change or price below 1 with significant digits, never as 0 or 0.0", () => {
+    const ready = (value: number) =>
+      ({
+        status: "ready",
+        value,
+        provenance: { kind: "pob", pobVersion: "v", calcProfile: "p" },
+      }) as const;
+    expect(smallSafe(ready(0.05), "decimal1")).toBe("ratio");
+    expect(smallSafe(ready(-0.4), "integer")).toBe("ratio");
+    expect(smallSafe(ready(1), "decimal1")).toBe("decimal1");
+    expect(smallSafe(ready(-1500), "integer")).toBe("integer");
+    expect(smallSafe(ready(0), "integer")).toBe("integer");
+    expect(smallSafe({ status: "uncalibrated", reason: "x" }, "integer")).toBe("integer");
   });
 });

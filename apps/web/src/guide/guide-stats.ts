@@ -30,6 +30,8 @@ const GuideStatsConfig = z.object({
       z.object({
         stat: z.string().min(1),
         label: z.string().min(1),
+        /** Short phrase for a change of the stat in running text ("+900 damage"). */
+        gainLabel: z.string().min(1).optional(),
         emphasis: z.boolean().optional(),
         onlyWhenReported: z.boolean().optional(),
         hideWhenReported: z.string().min(1).optional(),
