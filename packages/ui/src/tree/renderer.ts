@@ -43,6 +43,8 @@ export interface TreeHighlight {
   readonly refunded: ReadonlySet<string>;
   /** Search hits. */
   readonly matches: ReadonlySet<string>;
+  /** Taken in a later stage: a thin ring in the "new" colour, no fill (absent: none). */
+  readonly planned?: ReadonlySet<string>;
 }
 
 export interface TreeCamera {
@@ -994,6 +996,12 @@ export class TreeRenderer {
       o.moveTo(n.x - r * 0.7, n.y + r * 0.7).lineTo(n.x + r * 0.7, n.y - r * 0.7);
     }
     o.stroke({ width: ring * 1.2, color: c.respec });
+
+    // planned (taken in a later stage): a thin dim ring
+    for (const n of nodes(h.planned ?? new Set<string>())) {
+      o.circle(n.x, n.y, this.radius(n) * 1.5 * this.ringScale(n));
+    }
+    o.stroke({ width: ring, color: c.added, alpha: 0.45 });
 
     for (const n of nodes(h.matches)) o.circle(n.x, n.y, this.radius(n) + this.px(6));
     o.stroke({ width: Math.max(8, this.px(1.5)), color: c.search });

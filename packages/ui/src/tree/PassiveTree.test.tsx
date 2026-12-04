@@ -205,6 +205,54 @@ describe("PassiveTree", () => {
     expect(screen.getByText("Ascendancy · 1 point · 1 new")).toBeTruthy();
   });
 
+  it("shows ascendancy points that later stages take as planned, with the stage that takes them", async () => {
+    const ascendancy = {
+      name: "Fake Ascendancy",
+      view: buildTreeView(sampleTree(), GROUPS, { include: (n) => n.ascendancyId === "Fake1" }),
+    };
+    const stages = buildTimeline([
+      {
+        key: "s1",
+        label: "Campaign",
+        levelRange: [1, 10],
+        allocationOrder: ids(["a", "b"]),
+        respecs: ids([]),
+      },
+      {
+        key: "s2",
+        label: "Trial",
+        levelRange: [11, 20],
+        allocationOrder: ids(["n", "x2"]),
+        respecs: ids([]),
+      },
+    ]);
+    const renderAt = async (initialStage: number) => {
+      render(
+        <PassiveTree
+          view={view}
+          ascendancy={ascendancy}
+          timeline={stages}
+          initialStage={initialStage}
+          provenance={{ kind: "gamedata", dataRelease: "fake+r1" }}
+          allocationSource="Allocation: test fixture"
+        />,
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+    };
+    await renderAt(0);
+    expect(screen.getByText("Ascendancy · planned for later stages")).toBeTruthy();
+    expect(screen.getByText(/Node x2/)).toBeTruthy();
+    expect(screen.getByText(/Trial/, { selector: ".ef-tree__list--planned *" })).toBeTruthy();
+    const last = calls.highlights.at(-1) as { planned?: Set<string> };
+    expect([...(last.planned ?? [])]).toEqual(["x2"]);
+    cleanup();
+    // once the stage that takes the point is reached, it is no longer planned
+    await renderAt(1);
+    expect(screen.queryByText("Ascendancy · planned for later stages")).toBeNull();
+  });
+
   it("names passives of the plan that the data release does not have", async () => {
     const broken = buildTimeline([
       {

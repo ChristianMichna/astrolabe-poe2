@@ -59,12 +59,17 @@ const SEARCH_MIN_CHARS = 2;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-function highlightOf(state: TimelineState, matches: ReadonlySet<string>): TreeHighlight {
+function highlightOf(
+  state: TimelineState,
+  matches: ReadonlySet<string>,
+  planned?: ReadonlySet<string>,
+): TreeHighlight {
   return {
     allocated: state.allocated,
     added: new Set(state.added.keys()),
     refunded: state.refunded,
     matches,
+    ...(planned === undefined ? {} : { planned }),
   };
 }
 
@@ -181,7 +186,30 @@ export function PassiveTree({
     () => (ascendancy ? searchNodes(ascendancy.view, query) : new Set<string>()),
     [ascendancy, query],
   );
-  const insetHighlight = useMemo(() => highlightOf(state, insetMatches), [state, insetMatches]);
+  // The ascendancy nodes the guide takes in any stage, in the order it takes them: those not yet
+  // taken at the cursor show as planned, so the ascendancy is visible in every stage.
+  const ascendancyPlan = useMemo(
+    () =>
+      ascendancy
+        ? timeline.steps
+            .filter(
+              (step) =>
+                step.op === "allocate" &&
+                ascendancy.view.nodes.get(step.nodeId) !== undefined &&
+                ascendancy.view.nodes.get(step.nodeId)?.shape !== "ascendancyStart",
+            )
+            .map((step) => step.nodeId)
+        : [],
+    [ascendancy, timeline],
+  );
+  const insetPlanned = useMemo(
+    () => new Set(ascendancyPlan.filter((id) => !state.allocated.has(id))),
+    [ascendancyPlan, state],
+  );
+  const insetHighlight = useMemo(
+    () => highlightOf(state, insetMatches, insetPlanned),
+    [state, insetMatches, insetPlanned],
+  );
 
   // The page owns the stage choice: the tree moves to the end of the chosen stage (state set while
   // rendering, the pattern React gives for state that follows a prop).
@@ -291,6 +319,31 @@ export function PassiveTree({
         .filter((id) => ascendancy.view.nodes.get(id)?.shape !== "ascendancyStart")
         .filter((id) => ascendancy.view.nodes.has(id)).length
     : 0;
+  // Planned ascendancy nodes (taken in a later stage), numbered in the order the guide takes them,
+  // with the stage that takes them.
+  const plannedNodes = ascendancyPlan
+    .map((id, index) => ({
+      id,
+      index,
+      node: ascendancy?.view.nodes.get(id),
+      stage: timeline.stages[timeline.steps.find((st) => st.nodeId === id)?.stage ?? -1]?.label,
+    }))
+    .filter((p) => insetPlanned.has(p.id));
+  const insetPlannedPoints =
+    ascendancy && insetCamera
+      ? plannedNodes.flatMap((p) =>
+          p.node
+            ? [
+                {
+                  id: p.id,
+                  point: p.index + 1,
+                  x: p.node.x * insetCamera.scale + insetCamera.x,
+                  y: p.node.y * insetCamera.scale + insetCamera.y,
+                },
+              ]
+            : [],
+        )
+      : [];
   // The start of an ascendancy is no point: the guides never list it, a sample may.
   const ascendancyNodes = stageNodes.filter(
     (n) => ascendancy?.view.nodes.has(n.id) === true && n.node?.shape !== "ascendancyStart",
@@ -492,6 +545,7 @@ export function PassiveTree({
             <p className="ef-tree__side-kicker">
               Ascendancy · {ascendancyAllocated} {ascendancyAllocated === 1 ? "point" : "points"}
               {ascendancyNodes.length > 0 ? ` · ${String(ascendancyNodes.length)} new` : ""}
+              {plannedNodes.length > 0 ? ` · ${String(plannedNodes.length)} planned` : ""}
             </p>
             <h2 className="ef-tree__side-title">{ascendancy.name}</h2>
             <TreeCanvas
@@ -531,6 +585,15 @@ export function PassiveTree({
                   <span
                     key={p.id}
                     className="ef-tree__point"
+                    style={{ transform: `translate(${String(p.x)}px, ${String(p.y)}px)` }}
+                  >
+                    {pad2(p.point)}
+                  </span>
+                ))}
+                {insetPlannedPoints.map((p) => (
+                  <span
+                    key={p.id}
+                    className="ef-tree__point ef-tree__point--planned"
                     style={{ transform: `translate(${String(p.x)}px, ${String(p.y)}px)` }}
                   >
                     {pad2(p.point)}
@@ -579,7 +642,27 @@ export function PassiveTree({
                 </ol>
               </>
             ) : null}
-            {ascendancyNodes.length > 0 && mainNodes.length > 0 ? (
+            {plannedNodes.length > 0 ? (
+              <>
+                <p className="ef-tree__side-kicker ef-tree__side-kicker--planned">
+                  Ascendancy · planned for later stages
+                </p>
+                <ol className="ef-tree__list ef-tree__list--planned">
+                  {plannedNodes.map(({ id, index, node, stage: takenIn }) =>
+                    node ? (
+                      <li key={id} data-shape={node.shape}>
+                        <button type="button" onClick={() => focusNode(id)}>
+                          <span className="ef-tree__list-no">{pad2(index + 1)}</span>
+                          <span className="ef-tree__list-name">{node.name}</span>
+                          <span className="ef-tree__list-kind">{takenIn ?? ""}</span>
+                        </button>
+                      </li>
+                    ) : null,
+                  )}
+                </ol>
+              </>
+            ) : null}
+            {(ascendancyNodes.length > 0 || plannedNodes.length > 0) && mainNodes.length > 0 ? (
               <p className="ef-tree__side-kicker ef-tree__side-kicker--gap">Passive points</p>
             ) : null}
             <ol className="ef-tree__list">
