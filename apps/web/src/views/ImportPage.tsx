@@ -9,6 +9,7 @@ import { PageHeader } from "../shell/PageHeader";
 import { ImportFromPob } from "./ImportFromPob";
 import { ImportItemCheck } from "./ImportItemCheck";
 import { ImportUpgrades } from "./ImportUpgrades";
+import { ImportRespec } from "./ImportRespec";
 
 type Imported =
   | { readonly status: "idle" }
@@ -159,6 +160,8 @@ function ImportedBuild({ view, code }: { view: PobImportView; code: string }) {
         <>
           <ImportItemCheck code={code} />
           <ImportUpgrades code={code} />
+          {/* A plan belongs to the character it was made for: another code starts a new panel. */}
+          <ImportRespec key={code} code={code} />
         </>
       ) : null}
     </section>
