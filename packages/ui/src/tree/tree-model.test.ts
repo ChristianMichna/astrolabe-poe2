@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GROUPS, node, sampleTree } from "./fixtures.test-util";
-import { arcBetween, buildTreeView } from "./tree-model";
+import { arcBetween, buildTreeView, mergeTreeViews } from "./tree-model";
 
 describe("buildTreeView", () => {
   const view = buildTreeView(sampleTree(), GROUPS, { include: (n) => !n.ascendancyId });
@@ -73,5 +73,25 @@ describe("arcBetween", () => {
     // across the ±π seam
     const seam = arcBetween({ x: -100, y: -1 }, { x: -100, y: 1 }, { x: 0, y: 0 }, 100);
     expect(seam.anticlockwise).toBe(true);
+  });
+});
+
+describe("mergeTreeViews", () => {
+  const main = buildTreeView(sampleTree(), GROUPS, { include: (n) => !n.ascendancyId });
+  const asc = buildTreeView(sampleTree(), GROUPS, { include: (n) => n.ascendancyId === "Fake1" });
+  const merged = mergeTreeViews(main, asc);
+
+  it("draws both parts on one plane: nodes, edges and bounds of both", () => {
+    expect(merged.nodes.size).toBe(main.nodes.size + asc.nodes.size);
+    expect(merged.nodes.get("x2")?.ascendancyId).toBe("Fake1");
+    expect(merged.edges).toHaveLength(main.edges.length + asc.edges.length);
+    expect(merged.bounds.maxX).toBe(Math.max(main.bounds.maxX, asc.bounds.maxX));
+    expect(merged.bounds.minX).toBe(Math.min(main.bounds.minX, asc.bounds.minX));
+  });
+
+  it("keeps the neighbours of both and does not repeat a group or an issue", () => {
+    expect(merged.neighbours.get("x2")).toEqual(asc.neighbours.get("x2"));
+    expect(new Set(merged.groups.map((g) => g.id)).size).toBe(merged.groups.length);
+    expect(merged.issues).toEqual([]);
   });
 });

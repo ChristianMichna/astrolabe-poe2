@@ -213,6 +213,22 @@
   color: var(--ef-tree-new);
 }
 
+/* the ascendancy count flies to the ascendancy in the tree */
+.ef-tree__count-link {
+  padding: 0;
+  border: 0;
+  border-bottom: var(--ef-hairline) dashed currentcolor;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ef-tree__count-link:hover,
+.ef-tree__count-link:focus-visible {
+  color: var(--ef-color-text);
+}
+
 .ef-tree__counts [data-tone="respec"] dd {
   color: var(--ef-tree-respec);
 }
