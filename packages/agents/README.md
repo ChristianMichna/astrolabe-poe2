@@ -54,7 +54,10 @@ Wahl (größte Punktzahl zuerst) geht an das Attribut mit dem größten offenen 
 ist nichts mehr offen, an das mit der höchsten Anforderung; gibt es keine
 Anforderung, bleibt der Knoten ohne Wahl. Danach rechnet PoB den Zustand in allen
 Profilen neu, so dass Stufenrechnungen, Gates und Exporte die Wahl sehen. Spätere
-Stufen behalten die Wahl der Stufe davor. Welche Knoten Attribut-Passives sind und
+Stufen behalten die Wahl der Stufe davor. In `S6.stages` läuft die Wahl über den Haken
+`ProgressionRequest.finishStage` innerhalb der Progression, Stufe für Stufe, damit eine
+abgelehnte Neuwahl (`respecDeclined`) aus dem Zustand mit Wahl gemessen wird und ihr
+Gewinn auf die gespeicherte Rechnung der Stufe verweist. Welche Knoten Attribut-Passives sind und
 wie viel sie geben, steht im Katalog (Knotenart und Statzeile, Muster in
 `attributeNodes` von `config/agents/stages.json`), nie als Konstante im Code.
 Gespeicherte Ergebnisse ohne Wahl bleiben gültig, ohne den Block `attributeNodes`

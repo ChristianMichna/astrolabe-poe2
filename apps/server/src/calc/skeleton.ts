@@ -730,12 +730,19 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         level,
         this.options.catalog,
       );
-      const calcs = await this.options.calc.calculate({
+      const measured = {
         state,
-        profiles: settings.calcProfiles,
-        overrides: input.request.calcOverrides,
-      });
-      for (const [profileId, outcome] of Object.entries(calcs)) {
+        calcs: await this.options.calc.calculate({
+          state,
+          profiles: settings.calcProfiles,
+          overrides: input.request.calcOverrides,
+        }),
+      };
+      // The caller finishes the stage (attribute choice) before the re-pick is measured from it,
+      // so the declined respec's gain is derived from the calculation the stage keeps.
+      const finished =
+        input.finishStage === undefined ? measured : await input.finishStage(measured);
+      for (const [profileId, outcome] of Object.entries(finished.calcs)) {
         if (outcome.status === "failed") {
           throw new Error(
             `The engine could not measure stage ${stage.key} (profile ${profileId}): ${outcome.error.message}`,
@@ -746,20 +753,20 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       const respecDeclined =
         decline === undefined
           ? undefined
-          : await this.measureDeclinedRespec(decline, state, calcs, {
+          : await this.measureDeclinedRespec(decline, finished.state, finished.calcs, {
               profiles: settings.calcProfiles,
               gainProfile: settings.calcProfiles[0] as CalcProfileId,
               overrides: input.request.calcOverrides,
             });
       const tree: ProgressionStageTree = {
         key: stage.key,
-        state,
+        state: finished.state,
         allocationOrder: stage.allocationOrder,
         respecs: stage.respecs,
         unspent: stage.unspent,
         ...(respecSkipped === undefined ? {} : { respecSkipped }),
         ...(respecDeclined === undefined ? {} : { respecDeclined }),
-        calcs,
+        calcs: finished.calcs,
       };
       if (respecDeclined !== undefined) {
         checkDeclinedRespec(tree);
@@ -825,9 +832,22 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       overrides: ConfigOverrides;
     },
   ): Promise<RespecDeclined> {
+    // A node the stage keeps keeps the attribute the stage chose for it; the re-pick's own
+    // attribute nodes stay without a choice, as the rule measured them.
+    const chosen = new Map(
+      stageState.tree.allocated.flatMap((n) =>
+        n.attribute === undefined ? [] : [[n.nodeId, n.attribute] as const],
+      ),
+    );
     const state = BuildState.parse({
       ...stageState,
-      tree: { ...stageState.tree, allocated: decline.allocated.map((nodeId) => ({ nodeId })) },
+      tree: {
+        ...stageState.tree,
+        allocated: decline.allocated.map((nodeId) => {
+          const attribute = chosen.get(nodeId);
+          return attribute === undefined ? { nodeId } : { nodeId, attribute };
+        }),
+      },
     });
     const calcs = await this.options.calc.calculate({
       state,

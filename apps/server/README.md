@@ -353,8 +353,15 @@ ihre Stufe (gespeichertes `S6.stages`-Ergebnis, danach `ProgressionPlan`):
 
 - Nennt der Optimierer eine unbekannte Stufe oder eine Stufe mehrfach, schlägt der Job sichtbar
   fehl, wie bei `respecSkipped`.
+- `ProgressionRequest.finishStage` (gesetzt vom Job `S6.stages`) schließt jede gemessene Stufe
+  ab, bevor etwas auf ihr aufbaut: die Attribut-Wahl (F-08) mit Neumessung. Die Stufe speichert
+  Zustand und calcs, die der Haken zurückgibt, und die Neuwahl wird aus genau diesem Zustand
+  gemessen. Vorher lief die Attribut-Wahl erst nach `optimizeProgression`; die gespeicherte Stufe
+  trug dann neue calcIds, `gain` aber die alten, und `S6.plan` scheiterte am Vertrag
+  („the gain is derived from a PoB calculation of the stage …", Spark-Lauf 4.12.2026).
 - Der Baum der Neuwahl (`allocated`) wird wie die Stufe gemessen: derselbe Stufenzustand (Level,
-  skalierte Gems, Ascendancy), nur der Baum ersetzt, über `calc.calculate` mit allen
+  skalierte Gems, Ascendancy, die Attribut-Wahl auf Knoten, die beide haben; eigene
+  Attribut-Knoten der Neuwahl bleiben ohne Wahl), nur der Baum ersetzt, über `calc.calculate` mit allen
   `s6.calcProfiles`. Der Calc-Port persistiert (`PersistedCalc`), die calcIds lösen also auch
   nach einem Neustart auf. Die Ergebnisse stehen in `alternative.calcs`; ein fehlgeschlagenes
   Profil bleibt ein `failed`-Outcome und wird als Warnung geloggt.

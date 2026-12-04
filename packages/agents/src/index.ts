@@ -40,6 +40,7 @@ export type {
   PricePort,
   SynergyPort,
   ProgressionPort,
+  FinishableStage,
   ProgressionRequest,
   ProgressionStageTree,
   SkeletonPort,

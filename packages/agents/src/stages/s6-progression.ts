@@ -16,7 +16,7 @@ import {
 import { CalcProfileId, PassiveNodeId, type JsonValue } from "@astrolabe/contracts/common";
 import { chooseAttributes, choicesOf, type AttributeChoiceConfig } from "../attribute-choice.js";
 import type { StageConfig } from "../config.js";
-import type { ProgressionStageTree } from "../ports.js";
+import type { FinishableStage, ProgressionStageTree } from "../ports.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext, type PlanStep } from "../pipeline.js";
 import { S6_NOTES } from "../prompts.js";
 import { requestContext } from "./context.js";
@@ -119,6 +119,18 @@ export function stagesJob(
     type: "S6.stages",
     label: "ordering the passive tree into progression stages with Path of Building",
     run: async (runCtx) => {
+      // Stage after stage: a node keeps the attribute an earlier stage gave it (F-08). The choice
+      // runs inside the progression, before a declined re-pick is measured from the stage, so the
+      // gain of a declined respec is derived from the calculation the stage keeps.
+      let carried = new Map<PassiveNodeId, NodeAttribute>();
+      const finishStage =
+        attributeChoice === undefined
+          ? undefined
+          : async (measured: FinishableStage): Promise<FinishableStage> => {
+              const chosen = await chooseAttributes(ctx, attributeChoice, measured, carried);
+              carried = choicesOf(chosen.state);
+              return chosen;
+            };
       const result = await progression.optimizeProgression({
         request: runCtx.run.request,
         profile,
@@ -132,17 +144,9 @@ export function stagesJob(
           ...(unlocked.has(s.key) ? { ascendancyPoints: unlocked.get(s.key) as number } : {}),
         })),
         ...(runCtx.progress === undefined ? {} : { onProgress: () => runCtx.progress?.() }),
+        ...(finishStage === undefined ? {} : { finishStage }),
       });
-      if (attributeChoice === undefined) return JSON.parse(JSON.stringify(result)) as JsonValue;
-      // Stage after stage: a node keeps the attribute an earlier stage gave it (F-08).
-      const stages: ProgressionStageTree[] = [];
-      let carried = new Map<PassiveNodeId, NodeAttribute>();
-      for (const stage of result) {
-        const chosenAttributes = await chooseAttributes(ctx, attributeChoice, stage, carried);
-        stages.push({ ...stage, ...chosenAttributes });
-        carried = choicesOf(chosenAttributes.state);
-      }
-      return JSON.parse(JSON.stringify(stages)) as JsonValue;
+      return JSON.parse(JSON.stringify(result)) as JsonValue;
     },
   };
 }

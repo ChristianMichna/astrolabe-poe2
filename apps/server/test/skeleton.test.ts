@@ -16,6 +16,7 @@ import { PersistedCalc } from "../src/calc/persisted-calc.js";
 import { RunStore } from "../src/store/run-store.js";
 import { PobSkeleton, connectedPart, type SkeletonSettings } from "../src/calc/skeleton.js";
 import { createMemoryLogger } from "../src/logger.js";
+import type { FinishableStage } from "@astrolabe/agents";
 import { RELEASE, REQUEST, SHARDS, candidate } from "./fixtures.js";
 
 const node = (id: string, connections: string[], extra: object = {}) => ({
@@ -1092,6 +1093,75 @@ describe("PobSkeleton", () => {
         ]);
         expect(asStage(late as never).success).toBe(true);
         expect(out[0]).not.toHaveProperty("respecDeclined");
+      });
+
+      it("derives the gain from the finished stage the caller keeps (attribute choice)", async () => {
+        const { calc } = persisted();
+        const calculate = vi.spyOn(calc, "calculate");
+        const { skeleton } = setup(
+          {},
+          { ...wrap(stages), respecDeclined: [decline()] },
+          undefined,
+          {},
+          { calc },
+        );
+        // Like the attribute choice: every node gets a choice and the stage is measured again.
+        const finishStage = vi.fn(async (m: FinishableStage): Promise<FinishableStage> => {
+          const state = BuildState.parse({
+            ...m.state,
+            tree: {
+              ...m.state.tree,
+              allocated: m.state.tree.allocated.map((n) => ({ ...n, attribute: "int" })),
+            },
+          });
+          return {
+            state,
+            calcs: await calc.calculate({ state, profiles: Object.keys(m.calcs), overrides: {} }),
+          };
+        });
+        const out = await skeleton.optimizeProgression({ ...input, finishStage });
+        expect(finishStage).toHaveBeenCalledTimes(2);
+        const late = out[1];
+        expect(late?.state.tree.allocated.every((n) => n.attribute === "int")).toBe(true);
+        const nested = late?.calcs["as-saved"];
+        const declined = late?.respecDeclined;
+        if (nested?.status !== "ok" || declined?.gain.status !== "ok")
+          throw new Error("not measured");
+        if (declined.gain.source.kind !== "derived") throw new Error("not derived");
+        // The gain is derived from the calculation the stage stores, so the plan accepts it.
+        expect(declined.gain.source.inputs[0]).toMatchObject({
+          kind: "pob",
+          calcId: nested.calcId,
+        });
+        expect(asStage(late as never).success).toBe(true);
+        // The re-pick keeps the stage's choice on the node both share.
+        const repick = calculate.mock.calls
+          .map(([job]) => job.state)
+          .filter(
+            (st) => st.tree.allocated.length === 1 && st.tree.allocated[0]?.nodeId === "FixN2",
+          );
+        expect(repick.length).toBeGreaterThan(0);
+        expect(repick.map((st) => st.tree.allocated[0]?.attribute)).toEqual(
+          repick.map(() => "int"),
+        );
+      });
+
+      it("fails visibly when the finished stage cannot be measured", async () => {
+        const { calc } = persisted();
+        const { skeleton } = setup({}, wrap(stages), undefined, {}, { calc });
+        const finishStage = (m: FinishableStage): Promise<FinishableStage> =>
+          Promise.resolve({
+            state: m.state,
+            calcs: Object.fromEntries(
+              Object.keys(m.calcs).map((p) => [
+                p,
+                { status: "failed", error: { code: "x", message: "after the choice" } },
+              ]),
+            ) as FinishableStage["calcs"],
+          });
+        await expect(skeleton.optimizeProgression({ ...input, finishStage })).rejects.toThrow(
+          /could not measure stage early .*after the choice/,
+        );
       });
 
       it("fails visibly when a declined respec names an unknown stage", async () => {
