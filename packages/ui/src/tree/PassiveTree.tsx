@@ -80,6 +80,59 @@ function searchNodes(view: PassiveTreeView, query: string): Set<string> {
   return hits;
 }
 
+interface LabelPlace {
+  readonly n: TreeNodeView;
+  readonly x: number;
+  readonly y: number;
+  readonly fresh: boolean;
+}
+
+/** Names of allocated notables and keystones in screen px, without overlapping ones (fresh first). */
+function labelsOf(
+  nodes: ReadonlyMap<string, TreeNodeView>,
+  state: TimelineState,
+  camera: TreeCamera | null,
+): LabelPlace[] {
+  if (!camera || camera.scale < LABEL_SCALE) return [];
+  return [...state.allocated]
+    .map((id) => nodes.get(id))
+    .filter((n): n is TreeNodeView => !!n && (n.shape === "notable" || n.shape === "keystone"))
+    .map((n) => ({
+      n,
+      x: n.x * camera.scale + camera.x,
+      y: n.y * camera.scale + camera.y,
+      fresh: state.added.has(n.id),
+    }))
+    .sort((a, b) => Number(b.fresh) - Number(a.fresh) || a.y - b.y)
+    .filter((l, i, all) =>
+      all
+        .slice(0, i)
+        .every((o) => Math.abs(o.x - l.x) > LABEL_BOX.w || Math.abs(o.y - l.y) > LABEL_BOX.h),
+    );
+}
+
+/**
+ * Numbers of this stage's new points within one view (the main tree or the ascendancy), counted
+ * from 1 in allocation order, in screen px.
+ */
+function pointsOf(
+  nodes: ReadonlyMap<string, TreeNodeView>,
+  state: TimelineState,
+  camera: TreeCamera | null,
+  minScale: number,
+): { id: string; point: number; x: number; y: number }[] {
+  if (!camera || camera.scale < minScale) return [];
+  const own = [...state.added.entries()]
+    .sort((a, b) => a[1] - b[1])
+    .filter(([id]) => nodes.has(id) && nodes.get(id)?.shape !== "ascendancyStart");
+  return own.flatMap(([id], i) => {
+    const n = nodes.get(id);
+    return n
+      ? [{ id, point: i + 1, x: n.x * camera.scale + camera.x, y: n.y * camera.scale + camera.y }]
+      : [];
+  });
+}
+
 interface Hover {
   readonly id: string;
   readonly x: number;
@@ -117,6 +170,7 @@ export function PassiveTree({
   const [query, setQuery] = useState("");
   const [hover, setHover] = useState<Hover | null>(null);
   const [camera, setCamera] = useState<TreeCamera | null>(null);
+  const [insetCamera, setInsetCamera] = useState<TreeCamera | null>(null);
   const [expanded, setExpanded] = useState(false);
 
   const state = useMemo(() => stateAt(timeline, cursor, stageHint), [timeline, cursor, stageHint]);
@@ -193,6 +247,13 @@ export function PassiveTree({
     cameraFrame.current = requestAnimationFrame(() => setCamera(c));
     setHover((h) => (h?.pinned ? null : h));
   }, []);
+  const insetFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(insetFrame.current), []);
+  const onInsetCamera = useCallback((c: TreeCamera) => {
+    cancelAnimationFrame(insetFrame.current);
+    insetFrame.current = requestAnimationFrame(() => setInsetCamera(c));
+    setHover((h) => (h?.pinned ? null : h));
+  }, []);
 
   const nodeOf = (id: string): TreeNodeView | undefined =>
     view.nodes.get(id) ?? ascendancy?.view.nodes.get(id);
@@ -220,37 +281,21 @@ export function PassiveTree({
     if (pos) setHover({ id, ...pos, pinned: true, inset });
   };
 
-  const labels =
-    camera && camera.scale >= LABEL_SCALE
-      ? [...state.allocated]
-          .map((id) => view.nodes.get(id))
-          .filter(
-            (n): n is TreeNodeView => !!n && (n.shape === "notable" || n.shape === "keystone"),
-          )
-          .map((n) => ({
-            n,
-            x: n.x * camera.scale + camera.x,
-            y: n.y * camera.scale + camera.y,
-            fresh: state.added.has(n.id),
-          }))
-          .sort((a, b) => Number(b.fresh) - Number(a.fresh) || a.y - b.y)
-          .filter((l, i, all) =>
-            all
-              .slice(0, i)
-              .every((o) => Math.abs(o.x - l.x) > LABEL_BOX.w || Math.abs(o.y - l.y) > LABEL_BOX.h),
-          )
-      : [];
-  const points =
-    camera && camera.scale >= LABEL_SCALE * 1.6
-      ? [...state.added.entries()]
-          .map(([id, point]) => ({ id, point, n: view.nodes.get(id) }))
-          .filter((p): p is { id: string; point: number; n: TreeNodeView } => !!p.n)
-          .map((p) => ({
-            ...p,
-            x: p.n.x * camera.scale + camera.x,
-            y: p.n.y * camera.scale + camera.y,
-          }))
-      : [];
+  const labels = labelsOf(view.nodes, state, camera);
+  const points = pointsOf(view.nodes, state, camera, LABEL_SCALE * 1.6);
+  const insetLabels = ascendancy ? labelsOf(ascendancy.view.nodes, state, insetCamera) : [];
+  const insetPoints = ascendancy ? pointsOf(ascendancy.view.nodes, state, insetCamera, 0) : [];
+  // The ascendancy as its own list: its nodes are taken in the stage's trial, numbered from 1.
+  const ascendancyAllocated = ascendancy
+    ? [...state.allocated]
+        .filter((id) => ascendancy.view.nodes.get(id)?.shape !== "ascendancyStart")
+        .filter((id) => ascendancy.view.nodes.has(id)).length
+    : 0;
+  // The start of an ascendancy is no point: the guides never list it, a sample may.
+  const ascendancyNodes = stageNodes.filter(
+    (n) => ascendancy?.view.nodes.has(n.id) === true && n.node?.shape !== "ascendancyStart",
+  );
+  const mainNodes = stageNodes.filter((n) => !ascendancy?.view.nodes.has(n.id));
 
   const hovered = hover ? nodeOf(hover.id) : undefined;
   const issues = [...view.issues, ...(ascendancy?.view.issues ?? []), ...timeline.issues];
@@ -323,6 +368,12 @@ export function PassiveTree({
                 <dt>Respec</dt>
                 <dd>{state.refunded.size}</dd>
               </div>
+              {ascendancy ? (
+                <div data-tone="ascendancy">
+                  <dt>Ascendancy</dt>
+                  <dd>{ascendancyAllocated}</dd>
+                </div>
+              ) : null}
             </dl>
           </div>
 
@@ -437,7 +488,10 @@ export function PassiveTree({
       <aside className="ef-tree__side" aria-label="Stage details">
         {ascendancy ? (
           <section className="ef-tree__inset" aria-label={`Ascendancy ${ascendancy.name}`}>
-            <p className="ef-tree__side-kicker">Ascendancy</p>
+            <p className="ef-tree__side-kicker">
+              Ascendancy · {ascendancyAllocated} {ascendancyAllocated === 1 ? "point" : "points"}
+              {ascendancyNodes.length > 0 ? ` · ${String(ascendancyNodes.length)} new` : ""}
+            </p>
             <h2 className="ef-tree__side-title">{ascendancy.name}</h2>
             <TreeCanvas
               ref={insetRef}
@@ -447,6 +501,7 @@ export function PassiveTree({
               highlight={insetHighlight}
               focus={hover?.inset ? hover.id : undefined}
               bezel={false}
+              onCamera={onInsetCamera}
               label={`Ascendancy ${ascendancy.name}`}
               onHover={(hit) =>
                 setHover((h) =>
@@ -460,6 +515,27 @@ export function PassiveTree({
               }}
               className="ef-tree__inset-canvas"
             >
+              <div className="ef-tree__labels" aria-hidden="true">
+                {insetLabels.map(({ n, x, y, fresh }) => (
+                  <span
+                    key={n.id}
+                    className={`ef-tree__label ef-tree__label--${n.shape}`}
+                    data-fresh={fresh ? "true" : undefined}
+                    style={{ transform: `translate(${String(x)}px, ${String(y)}px)` }}
+                  >
+                    {n.name}
+                  </span>
+                ))}
+                {insetPoints.map((p) => (
+                  <span
+                    key={p.id}
+                    className="ef-tree__point"
+                    style={{ transform: `translate(${String(p.x)}px, ${String(p.y)}px)` }}
+                  >
+                    {pad2(p.point)}
+                  </span>
+                ))}
+              </div>
               {hover && hovered && hover.inset ? (
                 <NodeCard
                   node={hovered}
@@ -482,12 +558,35 @@ export function PassiveTree({
             <p className="ef-tree__empty">No passive changes up to this point of the stage.</p>
           ) : null}
           <div className="ef-tree__scroll">
+            {ascendancyNodes.length > 0 ? (
+              <>
+                <p className="ef-tree__side-kicker ef-tree__side-kicker--ascendancy">
+                  Ascendancy trial · take in this order
+                </p>
+                <ol className="ef-tree__list ef-tree__list--ascendancy">
+                  {ascendancyNodes.map(({ id, node }, index) =>
+                    node ? (
+                      <li key={id} data-shape={node.shape}>
+                        <button type="button" onClick={() => focusNode(id)}>
+                          <span className="ef-tree__list-no">{pad2(index + 1)}</span>
+                          <span className="ef-tree__list-name">{node.name}</span>
+                          <span className="ef-tree__list-kind">{SHAPE_LABEL[node.shape]}</span>
+                        </button>
+                      </li>
+                    ) : null,
+                  )}
+                </ol>
+              </>
+            ) : null}
+            {ascendancyNodes.length > 0 && mainNodes.length > 0 ? (
+              <p className="ef-tree__side-kicker ef-tree__side-kicker--gap">Passive points</p>
+            ) : null}
             <ol className="ef-tree__list">
-              {stageNodes.map(({ id, point, node }) =>
+              {mainNodes.map(({ id, node }, index) =>
                 node ? (
                   <li key={id} data-shape={node.shape}>
                     <button type="button" onClick={() => focusNode(id)}>
-                      <span className="ef-tree__list-no">{pad2(point)}</span>
+                      <span className="ef-tree__list-no">{pad2(index + 1)}</span>
                       <span className="ef-tree__list-name">{node.name}</span>
                       <span className="ef-tree__list-kind">{SHAPE_LABEL[node.shape]}</span>
                     </button>
@@ -495,6 +594,7 @@ export function PassiveTree({
                 ) : null,
               )}
             </ol>
+
             {refunded.length > 0 ? (
               <>
                 <p className="ef-tree__side-kicker ef-tree__side-kicker--respec">Respec</p>

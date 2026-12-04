@@ -754,6 +754,15 @@
   color: var(--ef-color-verdigris-dim);
 }
 
+.ef-tree__side-kicker--gap {
+  margin-top: var(--ef-space-4);
+}
+
+.ef-tree__side-kicker--ascendancy {
+  margin-top: var(--ef-space-4);
+  color: var(--ef-tree-new);
+}
+
 .ef-tree__side-kicker--respec {
   margin-top: var(--ef-space-4);
   color: var(--ef-tree-respec);
@@ -765,7 +774,7 @@
 }
 
 .ef-tree__inset-canvas {
-  height: 240px;
+  height: 300px;
 }
 
 .ef-tree__order {
