@@ -23,6 +23,8 @@ den Vertrag.
 | `calc.evalBatch` | fertig: Kandidaten (Patch-Ops) gegen einen Basis-Zustand, nur Deltas der gewünschten Metriken |
 | `calc.nodePower` | fertig: Wert jedes erreichbaren Passives (Deltas, Pfadkosten); der Worker kennt dafür intern `tree.reachable` |
 | `calc.validate` | fertig: Gate G2 für einen Zustand ohne Profil (lädt und rechnet er, PoB-Hinweise als `pob_warning`, eigene Hinweise des Workers wie nicht endliche Werte als `calc_notice`, nicht gerechnete Zeilen mit Quelle) |
+| `calc.treePower` | fertig: PoBs Power-Report (Heatmap) für jeden Passive des Haupt-Trees und der eigenen Ascendancy, siehe unten |
+| `build.describeTree` | fertig: Klasse, Ascendancy, Level und vergebene Passives eines geladenen Builds, wie PoB sie hält |
 | `calc.itemPower` | fertig: Wert einer Mod-Zeile oder eines ganzen Items in einem Slot (Deltas, Fehler je Kandidat); der Worker kennt dafür intern `item.candidates` |
 
 ## Benutzung
@@ -184,6 +186,25 @@ erreichbar, `tree.reachable` braucht ~30 ms, 12 Kandidaten ~5 s, also ~0,43 s je
 Passive. Ein Vollsweep ohne `candidates` dauert damit bei 2 Workern etwa 28
 Minuten, bei 4 etwa die Hälfte. Der Aufrufer sollte `candidates` auf eine
 Vorauswahl begrenzen oder den Sweep als Hintergrundauftrag einplanen.
+
+## `calc.treePower` (Tree-Editor)
+
+PoBs eigener Power-Report (`CalcsTab:PowerBuilder`), den PoB als Heatmap über den
+Tree legt: Jeder Passive des Haupt-Trees und der eigenen Ascendancy wird allein
+in PoBs Rechner (`GetMiscCalculator`) hinzugenommen (`allocate`) bzw., wenn er
+vergeben ist, herausgenommen (`remove`). `offence`/`defence` liefert PoBs
+`CalculateCombinedOffDefStat` (Offence = relative Änderung der kombinierten DPS
+inkl. Minions, Defence = PoBs gewichtete Summe aus Leben, Rüstung, ES, Ausweichen
+und Regeneration), `max` ist PoBs `powerMax` (nur erreichbare, nicht vergebene
+Passives des Haupt-Trees), `distance` PoBs `pathDist`. Dazu die Änderung jeder
+angefragten Metrik (nur Metriken, die sich ändern). Passives mit gleichen Stats
+(PoBs `modKey`) teilen sich eine Rechnung, wie in PoB. Weggelassen werden wie in
+PoB Starts, Passives ohne Stats, gewährte Passives, von einer nicht vergebenen
+Ascendancy gesperrte Passives und die Passives fremder Ascendancies. Eine Metrik,
+die die Basis nicht kennt, lässt die Anfrage scheitern; eine nicht endliche Zahl
+ebenso, nie 0. Gemessen (Boneshatter Endgame, 1 Worker): ~3400 Passives in ~5,6 s.
+Die Deltas stimmen mit einem echten Patch plus `calc.stats` überein
+(`test/tree-power.pob.test.ts`).
 
 ## `calc.itemPower`
 
@@ -395,6 +416,8 @@ pnpm --filter @astrolabe/calc test
   Slots und Item-Texte stammen aus den Golden-Build-Dateien.
 - `test/item-power.pob.test.ts`: `calc.itemPower` gegen das echte PoB, ebenso
   nur mit Daten aus den Golden-Build-Dateien.
+- `test/tree-power.pob.test.ts`: `build.describeTree` und `calc.treePower` gegen das
+  echte PoB; die erwarteten Änderungen sind PoB-Rechnungen echter Patches.
 - `test/pob.test.ts`: gegen das echte PoB: alle Golden Builds, gleiche Zahlen
   für XML, Code und re-exportiertes XML, Profil ohne Seiteneffekt, `mainSkill`,
   fehlerhafte Builds und Profile, abgeschossener Worker. Ohne `.pob/`

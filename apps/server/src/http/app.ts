@@ -20,6 +20,8 @@ import {
   PobItemCheckView,
   PobUpgradeJobId,
   PobUpgradeRequest,
+  TreeEditorRequest,
+  TreeEditorView,
 } from "@astrolabe/contracts/calc";
 import { CalcId, CalcProfileId, EntityKind } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
@@ -132,6 +134,11 @@ export interface AppOptions extends ForgeMcpDeps {
    * it fits; absent without PoB or without the review config, then the route says so.
    */
   checkPobItem?: (code: string, itemText: string) => Promise<PobItemCheckView>;
+  /**
+   * The free tree editor (F-06): a pasted build with another tree, calculated by PoB, with PoB's
+   * power report; absent without PoB, then the route says so.
+   */
+  treeEditor?: (request: TreeEditorRequest) => Promise<TreeEditorView>;
   /** Why `upgradeReviews` is absent although PoB runs (e.g. no review config). */
   reviewUnavailableReason?: string;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
@@ -777,6 +784,41 @@ export function createApp(options: AppOptions): FastifyInstance {
       );
     }
     return PobItemCheckView.parse(await options.checkPobItem(code, itemText));
+  });
+
+  // The free tree editor (F-06): stats of a pasted build with another tree, and PoB's power report.
+  app.post("/api/tree-editor/calc", { bodyLimit: POB_IMPORT_BODY_LIMIT_BYTES }, async (request) => {
+    const body = TreeEditorRequest.parse(request.body);
+    if (options.treeEditor === undefined) {
+      throw new ForgeError(
+        "calc_unavailable",
+        options.catalogOnlyReason ?? "The tree editor needs the Path of Building engine.",
+      );
+    }
+    let view: TreeEditorView;
+    try {
+      view = await options.treeEditor(body);
+    } catch (cause) {
+      const kind = (cause as { kind?: unknown } | null)?.kind;
+      const message = (cause instanceof Error ? cause.message : "unknown reason").slice(
+        0,
+        MAX_ERROR_MESSAGE_CHARS,
+      );
+      if (kind === "invalid_request" || kind === "invalid_tree") {
+        throw new ForgeError("invalid_request", message, { cause });
+      }
+      logger.error("tree editor failed", { error: cause });
+      throw new ForgeError(
+        "calc_unavailable",
+        `Path of Building could not calculate this tree: ${message}`,
+        { cause },
+      );
+    }
+    const checked = TreeEditorView.safeParse(view);
+    if (!checked.success) {
+      throw storedDataError("The tree calculation returned an unexpected answer.", checked.error);
+    }
+    return checked.data;
   });
 
   // Market prices of catalog items (F-14), for the guide's gear cards: the same answer as the

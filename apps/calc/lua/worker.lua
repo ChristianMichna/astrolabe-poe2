@@ -1215,6 +1215,190 @@ methods["tree.reachable"] = function(params)
 	return { nodes = setmetatable(out, { __jsontype = "array" }) }
 end
 
+-- ---------------------------------------------------------------- tree editor
+
+-- Class, ascendancy, level and allocated passives of a loaded build, as PoB holds them. The
+-- attribute of a "+5 to any Attribute" passive is PoB's override of the node (what PoB saves as
+-- AttributeOverride); a node without one keeps PoB's default and is reported without a choice.
+local ATTRIBUTE_BY_OPTION_NAME = { Strength = "str", Dexterity = "dex", Intelligence = "int" }
+
+methods["build.describeTree"] = function(params)
+	ensureFresh()
+	ensureLoaded(params.handle, nil, nil)
+	local spec = build.spec
+	local allocated, ascendancy = {}, {}
+	for id, node in pairs(spec.allocNodes) do
+		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and not (node.isGrantedPassive and node.isFreeAllocate) then
+			if node.ascendancyName then
+				ascendancy[#ascendancy + 1] = tostring(id)
+			else
+				local entry = { nodeId = tostring(id), weaponSet = node.allocMode or 0 }
+				local override = spec.hashOverrides and spec.hashOverrides[id]
+				if node.isAttribute and override then
+					entry.attribute = ATTRIBUTE_BY_OPTION_NAME[override.dn]
+				end
+				allocated[#allocated + 1] = entry
+			end
+		end
+	end
+	table.sort(allocated, function(x, y)
+		return tonumber(x.nodeId) < tonumber(y.nodeId)
+	end)
+	table.sort(ascendancy, function(x, y)
+		return tonumber(x) < tonumber(y)
+	end)
+	local out = {
+		classId = spec.curClassName,
+		level = build.characterLevel,
+		tree = {
+			allocated = setmetatable(allocated, { __jsontype = "array" }),
+			ascendancy = setmetatable(ascendancy, { __jsontype = "array" }),
+		},
+	}
+	if spec.curAscendClassId and spec.curAscendClassId ~= 0 and spec.curAscendClass then
+		out.ascendancy = { id = spec.curAscendClass.internalId, name = spec.curAscendClass.name }
+	end
+	return out
+end
+
+-- A metric of a PoB output table: the top-level number, else the minion's number for a "Minion"
+-- name (as collectStats reports minion stats). nil when PoB has no finite number for it.
+local function outputMetric(output, metric)
+	local value = output[metric]
+	if type(value) ~= "number" and type(output.Minion) == "table" and metric:sub(1, 6) == "Minion" then
+		value = output.Minion[metric:sub(7)]
+	end
+	if type(value) == "number" and isFiniteNumber(value) then
+		return value
+	end
+	return nil
+end
+
+-- PoB keeps a passive locked while an ascendancy passive it is unlocked by is not allocated
+-- (CalcsTab:PowerBuilder leaves such passives out of its report).
+local function lockedByAscendancy(node)
+	if not node.unlockConstraint then
+		return false
+	end
+	for _, unlockNodeId in ipairs(node.unlockConstraint.nodes) do
+		local unlockNode = build.spec.nodes[unlockNodeId]
+		if unlockNode and unlockNode.ascendancyName and not unlockNode.alloc then
+			return true
+		end
+	end
+	return false
+end
+
+-- PoB's power report (CalcsTab:PowerBuilder) for the passives of the main tree and of the build's
+-- own ascendancy: each passive alone added (or, allocated, taken out) in PoB's calculator, offence
+-- and defence by PoB's CalculateCombinedOffDefStat, plus the change of each asked metric. Passives
+-- with the same stats (PoB's modKey) share one calculation, as in PoB.
+methods["calc.treePower"] = function(params)
+	local profile = params.profile
+	if type(profile) ~= "string" then
+		fail("invalid_params", "profile is required")
+	end
+	if type(params.metrics) ~= "table" or #params.metrics == 0 then
+		fail("invalid_params", "metrics must be a non-empty list")
+	end
+	-- the walk reads PoB's paths, which only a freshly loaded build has (see ensureFresh)
+	ensureFresh()
+	local base = methods["calc.stats"]({
+		handle = params.handle, profile = profile, mainSkill = params.mainSkill, overrides = params.overrides,
+	})
+	local calcsTab = build.calcsTab
+	local calcFunc, calcBase = calcsTab:GetMiscCalculator()
+	if type(calcFunc) ~= "function" or type(calcBase) ~= "table" then
+		fail("calc_failed", "Path of Building's calculator is not ready for this build")
+	end
+	local baseValues = {}
+	for _, metric in ipairs(params.metrics) do
+		if base.stats[metric] == nil then
+			fail("invalid_params", "Metric not in the base calculation", tostring(metric))
+		end
+		local value = outputMetric(calcBase, metric)
+		if value == nil then
+			fail("calc_failed", "Path of Building's calculator has no value for this metric", tostring(metric))
+		end
+		baseValues[metric] = value
+	end
+	local spec = build.spec
+	local ascendancyName = spec.curAscendClassId and spec.curAscendClassId ~= 0 and spec.curAscendClass and spec.curAscendClass.name or nil
+	local granted = calcsTab.mainEnv and calcsTab.mainEnv.grantedPassives or {}
+	local cache = {}
+	local function measure(key, override)
+		local hit = cache[key]
+		if hit then
+			return hit
+		end
+		local output = calcFunc(override, false)
+		local offence, defence = calcsTab:CalculateCombinedOffDefStat(output, calcBase)
+		if not isFiniteNumber(offence) or not isFiniteNumber(defence) then
+			fail("calc_failed", "Path of Building's power report gave no finite value", key)
+		end
+		local deltas = {}
+		for metric, before in pairs(baseValues) do
+			local after = outputMetric(output, metric)
+			if after == nil then
+				fail("calc_failed", "Path of Building's calculator lost a metric for a passive", tostring(metric) .. " (" .. key .. ")")
+			end
+			if after ~= before then
+				deltas[metric] = after - before
+			end
+		end
+		hit = { offence = offence, defence = defence, deltas = deltas }
+		cache[key] = hit
+		return hit
+	end
+	local nodes = {}
+	local maxOffence, maxDefence = 0, 0
+	for id, node in pairs(spec.nodes) do
+		local eligible = node.modKey and node.modKey ~= ""
+			and not granted[id]
+			and node.type ~= "ClassStart" and node.type ~= "AscendClassStart"
+			and not (node.isGrantedPassive and node.isFreeAllocate)
+			and (not node.ascendancyName or node.ascendancyName == ascendancyName)
+			and not lockedByAscendancy(node)
+		if eligible then
+			local entry = { nodeId = tostring(id) }
+			local measured
+			if node.alloc then
+				entry.change = "remove"
+				measured = measure(node.modKey .. "_remove", { removeNodes = { [node] = true } })
+			else
+				entry.change = "allocate"
+				measured = measure(node.modKey, { addNodes = { [node] = true } })
+				-- PoB's distance, with a radius jewel that lets the node be taken on its own
+				local dist = node.pathDist or 1000
+				for _, leap in ipairs(node.intuitiveLeapLikesAffecting or {}) do
+					if leap.alloc then
+						dist = math.max(math.min(leap.pathDist or 1000, dist), 1)
+					end
+				end
+				if node.path and dist < 1000 then
+					entry.distance = dist
+					if not node.ascendancyName then
+						maxOffence = math.max(maxOffence, measured.offence)
+						maxDefence = math.max(maxDefence, measured.defence)
+					end
+				end
+			end
+			entry.offence = measured.offence
+			entry.defence = measured.defence
+			entry.deltas = setmetatable(copyTable(measured.deltas), { __jsontype = "object" })
+			nodes[#nodes + 1] = entry
+		end
+	end
+	table.sort(nodes, function(x, y)
+		return tonumber(x.nodeId) < tonumber(y.nodeId)
+	end)
+	return {
+		base = base,
+		max = { offence = maxOffence, defence = maxDefence },
+		nodes = setmetatable(nodes, { __jsontype = "array" }),
+	}
+end
+
 local function asRpcError(err)
 	if getmetatable(err) == RpcError then
 		return err

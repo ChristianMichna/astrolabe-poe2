@@ -15,6 +15,7 @@ import { CalcFake } from "./calc/calc-fake.js";
 import { CalcNone, catalogOnlyReason, pobMismatch } from "./calc/calc-none.js";
 import { ClassBaseBuilds, type BaseBuildSource } from "./calc/base-builds.js";
 import { PersistedCalc } from "./calc/persisted-calc.js";
+import { TreeEditor } from "./calc/tree-editor.js";
 import { PobCalc, type CalcRequester } from "./calc/pob-calc.js";
 import type { ItemTextRenderer } from "@astrolabe/calc-client";
 import { createItemRenderer } from "./calc/item-text.js";
@@ -251,6 +252,7 @@ async function startWithStores(
   let skeleton: PobSkeleton | undefined;
   let itemPower: ItemPowerService | undefined;
   let review: { pool: PobPool; renderItem: ItemTextRenderer } | undefined;
+  let treeEditorPool: PobPool | undefined;
   // Catalog-only mode: no engine, or the installed PoB does not fit the data release.
   let catalogOnly: string | undefined;
   if (options.calc === "none") {
@@ -282,6 +284,7 @@ async function startWithStores(
     const { pool, optimizerConfigPath } = options.calc;
     const renderItem = createItemRenderer(catalog);
     review = { pool, renderItem };
+    treeEditorPool = pool;
     const pob = new PobCalc({
       pool,
       bases: new ClassBaseBuilds(pool),
@@ -487,6 +490,11 @@ async function startWithStores(
           logger: options.logger,
         });
   const reviewSetup = await upgradeReviewOf(options, review, catalog, economy);
+  const appProfiles = stageProfiles.length > 0 ? stageProfiles : config.pipelines.poc.calcProfiles;
+  const treeEditor =
+    treeEditorPool === undefined || appProfiles.length === 0
+      ? undefined
+      : new TreeEditor({ pool: treeEditorPool, profiles: appProfiles, logger: options.logger });
   const app = createApp({
     assetsDir: options.catalogDir,
     ...reviewSetup,
@@ -496,6 +504,7 @@ async function startWithStores(
           exportPobCode: pobCalc.exportCode.bind(pobCalc),
           importPobCode: pobCalc.importCode.bind(pobCalc),
         }),
+    ...(treeEditor === undefined ? {} : { treeEditor: (r) => treeEditor.calc(r) }),
     ...(craft === undefined ? {} : { craft }),
     ...(economy === undefined
       ? {}
@@ -521,7 +530,7 @@ async function startWithStores(
     engine,
     catalog,
     calc,
-    calcProfiles: stageProfiles.length > 0 ? stageProfiles : config.pipelines.poc.calcProfiles,
+    calcProfiles: appProfiles,
     waitLongPollSeconds: config.waitLongPollSeconds,
     logger: options.logger,
     port: options.port,
@@ -534,6 +543,7 @@ async function startWithStores(
     engine.stopJobs();
     try {
       await sweeper?.stop();
+      await treeEditor?.close();
       await pobCalc?.close();
       if (typeof options.calc === "object") await options.calc.pool.close();
     } finally {

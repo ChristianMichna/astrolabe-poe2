@@ -171,6 +171,8 @@ export const IMPLEMENTED_METHODS = [
   "calc.evalBatch",
   "calc.nodePower",
   "calc.itemPower",
+  "calc.treePower",
+  "build.describeTree",
 ] as const satisfies readonly CalcMethodName[];
 
 interface Slot {
@@ -346,6 +348,21 @@ export class CalcPool {
         const p = params as CalcParams<"calc.validate">;
         return this.withBuild(p.handle, (worker, wh) =>
           worker.call("calc.validate", { handle: wh }, this.opts.config.requestTimeoutMs),
+        );
+      }
+      case "calc.treePower": {
+        const p = params as CalcParams<"calc.treePower">;
+        if (!this.opts.profiles.has(p.profile)) {
+          throw new CalcServiceError("invalid_params", "Unknown calc profile", p.profile);
+        }
+        return this.withBuild(p.handle, (worker, wh) =>
+          worker.call("calc.treePower", { ...p, handle: wh }, this.opts.config.requestTimeoutMs),
+        );
+      }
+      case "build.describeTree": {
+        const p = params as CalcParams<"build.describeTree">;
+        return this.withBuild(p.handle, (worker, wh) =>
+          worker.call("build.describeTree", { handle: wh }, this.opts.config.requestTimeoutMs),
         );
       }
       case "calc.evalBatch":
