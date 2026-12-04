@@ -10,6 +10,7 @@
   "jobIdleTimeoutMinutes": 20,
   "jobMaxMinutes": 720,
   "attachFailuresPerMinute": 10,
+  "restorableRevisions": 5,
   "pipelines": {
     "poc": {
       "$comment": "Proof-of-concept pipeline (S2 → S3 → S4 → S5.gems) to prove the loop end to end; replaced by packages/agents.",

@@ -84,6 +84,8 @@ test("the guide list shows each build once and keeps the rest in a closed archiv
   );
   // The list needs the desktop app; a minimal bridge stands in for it.
   await page.addInitScript(() => {
+    // The first start offer is not what this test looks at.
+    window.localStorage.setItem("astrolabe.claudeSetupSeen", "1");
     const status = {
       appVersion: "0.0.0",
       server: { state: "ready", port: 1, calcEngine: "pob", dataReleaseId: "poe2-0.5.5.11+r16" },

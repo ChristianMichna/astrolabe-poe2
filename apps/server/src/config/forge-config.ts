@@ -40,6 +40,11 @@ export const ForgeConfig = z
     jobMaxResumes: z.int().nonnegative(),
     /** Failed forge.attach calls allowed per minute before attach is refused (guessing guard). */
     attachFailuresPerMinute: z.int().positive(),
+    /**
+     * How many earlier revisions of a guide keep the run's results so they can be put back; older
+     * revisions stay readable but cannot be restored (each snapshot is about the size of the run).
+     */
+    restorableRevisions: z.int().positive(),
     pipelines: z.object({ poc: PocPipelineConfig }),
   })
   .refine(

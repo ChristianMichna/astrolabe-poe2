@@ -287,6 +287,17 @@ async function boot(): Promise<void> {
   });
   await win.loadURL(APP_URL);
 
+  const sync = config.dataSync;
+  const userAgent = `Astrolabe/${app.getVersion()} (+https://github.com/${sync.repo})`;
+  // The page's session blocks every foreign host. Game data updates use a session of their own
+  // (like electron-updater does) that allows only the GitHub API and the configured download hosts.
+  const dataSession = sync.enabled
+    ? session.fromPartition("astrolabe-data-sync", { cache: false })
+    : undefined;
+  dataSession?.webRequest.onBeforeRequest((details, callback) => {
+    callback({ cancel: !isDataSyncUrl(details.url, sync.allowedRedirectHosts) });
+  });
+
   // Server start comes after the window so the person sees progress or the error, not nothing.
   try {
     const catalogDir = await findDataRelease(dirs, process.env["ASTROLABE_DATA_RELEASE"]);
@@ -298,6 +309,20 @@ async function boot(): Promise<void> {
       stagesConfigPath: dirs.stagesConfigPath,
       releasesDir: dirs.downloadedReleasesDir,
       exampleGuidesDir: dirs.exampleGuidesDir,
+      // "Reload from GitHub" asks the API through the data session, only when the player presses it.
+      ...(dataSession === undefined || !sync.exampleGuides.enabled
+        ? {}
+        : {
+            exampleGuidesGithub: {
+              repo: sync.repo,
+              ref: sync.exampleGuides.ref,
+              path: sync.exampleGuides.path,
+              userAgent,
+              timeoutMs: sync.exampleGuides.timeoutSeconds * 1000,
+              maxFileBytes: sync.exampleGuides.maxFileMegabytes * 1_048_576,
+              fetch: (url: string, init?: RequestInit) => dataSession.fetch(url, init),
+            },
+          }),
       craftConfigPath: dirs.craftConfigPath,
       remeasureConfigPath: dirs.remeasureConfigPath,
       reviewConfigPath: dirs.reviewConfigPath,
@@ -341,15 +366,8 @@ async function boot(): Promise<void> {
     });
   }
 
-  if (config.dataSync.enabled) {
+  if (dataSession !== undefined) {
     const sync = config.dataSync;
-    const userAgent = `Astrolabe/${app.getVersion()} (+https://github.com/${sync.repo})`;
-    // The page's session blocks every foreign host. Game data updates use a session of their own
-    // (like electron-updater does) that allows only the GitHub API and the configured download hosts.
-    const dataSession = session.fromPartition("astrolabe-data-sync", { cache: false });
-    dataSession.webRequest.onBeforeRequest((details, callback) => {
-      callback({ cancel: !isDataSyncUrl(details.url, sync.allowedRedirectHosts) });
-    });
     const fetchLike = (url: string, init?: RequestInit) => dataSession.fetch(url, init);
     const listTimeout = sync.listTimeoutSeconds * 1000;
     const installTimeout = sync.installTimeoutMinutes * 60_000;

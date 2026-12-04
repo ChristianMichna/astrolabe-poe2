@@ -46,6 +46,13 @@ const config: DesktopConfig = {
     maxDecompressionRatio: 1,
     maxEntries: 1,
     leftoverMinAgeMinutes: 1,
+    exampleGuides: {
+      enabled: true,
+      ref: "main",
+      path: "examples/guides",
+      timeoutSeconds: 1,
+      maxFileMegabytes: 1,
+    },
     guideRecheck: { requestTimeoutSeconds: 1, waitMinutes: 1, pollSeconds: 1 },
     patchNotice: {
       enabled: true,

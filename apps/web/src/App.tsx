@@ -7,6 +7,7 @@ import { GuidePage } from "./views/GuidePage";
 import { ImportPage } from "./views/ImportPage";
 import { PassiveTreePage } from "./views/PassiveTreePage";
 import { PlanWithClaude } from "./views/PlanWithClaude";
+import { SetupPage } from "./views/SetupPage";
 
 export function App() {
   const route = useRoute();
@@ -22,6 +23,8 @@ export function App() {
         <ImportPage />
       ) : route === "catalog" ? (
         <CatalogPage />
+      ) : route === "setup" ? (
+        <SetupPage />
       ) : route === "plan" ? (
         <PlanWithClaude />
       ) : (

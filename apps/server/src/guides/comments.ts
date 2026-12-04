@@ -3,6 +3,7 @@ import {
   type GuideComment,
   type GuideCommentStatus,
   type GuideSectionInfo,
+  GuideVersionsView,
   sectionSlug,
   stageSectionKey,
 } from "@astrolabe/contracts/guide";
@@ -51,6 +52,8 @@ function statusOf(run: RunRecord, section: string, at: string): GuideCommentStat
   if (stored !== undefined && Date.parse(stored.at) >= Date.parse(at)) {
     return run.phase === "done" ? "applied" : "working";
   }
+  // The player put an earlier version of the guide back after the comment: its change is gone.
+  if (run.restores.some((restore) => Date.parse(restore.at) >= Date.parse(at))) return "reverted";
   if (run.phase === "failed") return "failed";
   // A finished run never hands the comment over: the section is gone (a redone choice dropped it).
   if (run.phase === "done") return "failed";
@@ -152,5 +155,55 @@ export function buildCommentsView(guideId: string, run: RunRecord | undefined): 
     sections,
     comments,
     revisions: run.revisions.length,
+  });
+}
+
+/** Cut of a version's date: the guide's own `generatedAt`, when it is a date. */
+function generatedAt(guide: unknown): string | undefined {
+  const value = (guide as { metadata?: { generatedAt?: unknown } } | null)?.metadata?.generatedAt;
+  return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : undefined;
+}
+
+/**
+ * The versions of a guide a run made, newest first: the revisions that comments or restores
+ * replaced and the one the guide shows now. `kept` names the revisions whose run results were kept
+ * (the ones that can be put back) and what replaced each.
+ */
+export function buildVersionsView(
+  guideId: string,
+  run: RunRecord | undefined,
+  kept: ReadonlyMap<number, string>,
+): GuideVersionsView {
+  if (run === undefined) return GuideVersionsView.parse({ guideId, versions: [] });
+  const earlier = run.revisions.map((guide, revision) => {
+    const createdAt = generatedAt(guide);
+    const replacedBy = kept.get(revision);
+    return {
+      revision,
+      current: false,
+      ...(createdAt === undefined ? {} : { createdAt }),
+      ...(replacedBy === undefined ? {} : { replacedBy }),
+      restorable: kept.has(revision),
+    };
+  });
+  const currentAt = generatedAt(run.results["S11.guide"]?.value);
+  const versions = [
+    ...earlier,
+    {
+      revision: run.revisions.length,
+      current: true,
+      ...(currentAt === undefined ? {} : { createdAt: currentAt }),
+      restorable: false,
+    },
+  ].reverse();
+  return GuideVersionsView.parse({
+    guideId,
+    versions,
+    ...(run.phase === "done"
+      ? {}
+      : {
+          restoreBlocked:
+            "Claude is still working on a comment. A version can be put back when it is done.",
+        }),
   });
 }
