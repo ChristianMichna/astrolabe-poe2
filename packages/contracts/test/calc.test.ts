@@ -29,6 +29,7 @@ describe("CalcMethods", () => {
     expect(Object.keys(CalcMethods).sort()).toEqual(
       [
         "build.applyPatch",
+        "build.describeTree",
         "build.export",
         "build.load",
         "build.release",
@@ -36,6 +37,7 @@ describe("CalcMethods", () => {
         "calc.itemPower",
         "calc.nodePower",
         "calc.stats",
+        "calc.treePower",
         "calc.validate",
         "meta.version",
       ].sort(),

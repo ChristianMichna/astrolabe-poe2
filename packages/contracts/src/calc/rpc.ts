@@ -8,7 +8,7 @@ import {
   PobVersion,
   Sha256,
 } from "../common/version.js";
-import { NodeAttribute } from "../build/state.js";
+import { NodeAttribute, TreeState } from "../build/state.js";
 import { CalcResult, StatMap, UnsupportedMod } from "./result.js";
 
 /*
@@ -142,6 +142,51 @@ const CandidateError = z.object({ kind: CalcErrorKind, detail: z.string().option
  */
 const Deltas = StatMap.describe("Metric -> change against the base state");
 
+/**
+ * What one passive is worth to the build, as Path of Building's own power report measures it
+ * (CalcsTab:PowerBuilder, contracts 0.61.0): the passive alone is added to the tree (or, when it is
+ * allocated, taken out of it) in PoB's calculator and compared with the build as it is.
+ */
+export const TreePowerNode = z.object({
+  nodeId: PassiveNodeId,
+  /** `allocate`: the passive is not allocated and is measured added alone (without its path); `remove`: it is allocated and measured taken out alone. */
+  change: z.enum(["allocate", "remove"]),
+  /**
+   * PoB's offence power of the change (CalcsTab:CalculateCombinedOffDefStat): the relative change of
+   * the combined damage per second, minions included (0.1 = 10 % more). Negative = less damage.
+   * Absent when the build deals no damage in PoB (a relative change of zero has no value).
+   */
+  offence: z.number().optional(),
+  /**
+   * PoB's defence power of the change (same function): PoB's weighted sum of the changes in life,
+   * armour, energy shield, evasion and their regeneration. A score, not a stat; negative = less.
+   */
+  defence: z.number(),
+  /**
+   * Unallocated passives on PoB's shortest path to the passive, the passive included (PoB's
+   * `pathDist`). Absent for an allocated passive and for one PoB has no path to.
+   */
+  distance: z.int().positive().optional(),
+  /** Change of each asked metric that the change moves; a metric it leaves as it is, is left out. */
+  deltas: Deltas,
+});
+export type TreePowerNode = z.infer<typeof TreePowerNode>;
+
+/** The tree of a loaded build as Path of Building holds it (contracts 0.61.0). */
+export const BuildTree = z.object({
+  /** PoB's class name, which is the catalog's class id. */
+  classId: CharacterClassId,
+  /** The chosen ascendancy (PoB's internal id = the catalog's id, and its name); absent = none. */
+  ascendancy: z.object({ id: AscendancyId, name: z.string().min(1) }).optional(),
+  level: z.int().positive(),
+  /**
+   * Allocated passives without the class and ascendancy starts; `ascendancy` lists the ascendancy's
+   * passives, `allocated` all others with their weapon set and attribute choice.
+   */
+  tree: TreeState,
+});
+export type BuildTree = z.infer<typeof BuildTree>;
+
 const method = <P extends z.ZodType, R extends z.ZodType>(params: P, result: R) => ({
   params,
   result,
@@ -236,6 +281,30 @@ export const CalcMethods = {
       ),
     }),
   ),
+  /**
+   * Path of Building's power report for every passive of the main tree and of the build's
+   * ascendancy (not those of other ascendancies, not the starts, not passives without stats, not
+   * passives PoB keeps locked): each one alone added to the tree, or taken out when allocated, in
+   * PoB's own calculator (CalcsTab:PowerBuilder). `max` is PoB's `powerMax`: the largest offence and
+   * defence power of an unallocated passive of the main tree that PoB has a path to; PoB scales its
+   * heat map by it. A metric missing in the base fails the request.
+   */
+  "calc.treePower": method(
+    z.object({
+      handle: BuildHandle,
+      profile: CalcProfileId,
+      overrides: ConfigOverrides.optional(),
+      mainSkill: z.string().min(1).optional(),
+      metrics: MetricList,
+    }),
+    z.object({
+      base: CalcResult,
+      max: z.object({ offence: z.number().nonnegative(), defence: z.number().nonnegative() }),
+      nodes: z.array(TreePowerNode),
+    }),
+  ),
+  /** Class, ascendancy, level and allocated passives of a loaded build, read from Path of Building. */
+  "build.describeTree": method(z.object({ handle: BuildHandle }), BuildTree),
   /**
    * What a mod or a whole item is worth in one gear slot: each candidate is put into `slot` of a
    * temporary copy of the build, calculated by PoB and compared with the current build (deltas of
