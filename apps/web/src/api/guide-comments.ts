@@ -51,3 +51,8 @@ export function postGuideComment(
     body: JSON.stringify(body),
   });
 }
+
+/** Removes a local note of a guide from a file. */
+export function deleteGuideComment(guideId: string, commentId: string): Promise<GuideCommentsView> {
+  return call(`${url(guideId)}/${encodeURIComponent(commentId)}`, { method: "DELETE" });
+}

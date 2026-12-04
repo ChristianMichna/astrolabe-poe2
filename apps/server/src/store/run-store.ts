@@ -10,6 +10,14 @@ import { RunRecord } from "../engine/run-record.js";
 import type { Logger } from "../logger.js";
 import { GuidePatchCheck, PatchCheckOutcome, RemeasureOutcome } from "@astrolabe/contracts";
 
+/** A player's note on a section of a guide from a file. */
+export interface GuideNote {
+  readonly noteId: string;
+  readonly section: string;
+  readonly text: string;
+  readonly createdAt: string;
+}
+
 /**
  * SQLite store for runs and their event log (node:sqlite, no native
  * add-on to build for Windows). One JSON row per run; events append-only.
@@ -41,6 +49,15 @@ export class RunStore {
         guide TEXT NOT NULL,
         imported_at TEXT NOT NULL
       );
+      -- Local notes on guides that came from a file (no run to work comments off in).
+      CREATE TABLE IF NOT EXISTS guide_notes (
+        note_id TEXT PRIMARY KEY,
+        guide_id TEXT NOT NULL,
+        section TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS guide_notes_guide ON guide_notes(guide_id, created_at);
       CREATE TABLE IF NOT EXISTS patch_checks (
         guide_id TEXT NOT NULL,
         to_release_id TEXT NOT NULL,
@@ -195,6 +212,37 @@ export class RunStore {
       if (error instanceof ForgeError) throw error;
       throw new Error(`Guide ${guideId} could not be stored`, { cause: error });
     }
+  }
+
+  /** The local notes of a guide from a file, oldest first. */
+  listGuideNotes(guideId: string): GuideNote[] {
+    return this.db
+      .prepare(
+        "SELECT note_id, section, text, created_at FROM guide_notes WHERE guide_id = ? ORDER BY created_at, rowid",
+      )
+      .all(guideId)
+      .map((row) => ({
+        noteId: String(row["note_id"]),
+        section: String(row["section"]),
+        text: String(row["text"]),
+        createdAt: String(row["created_at"]),
+      }));
+  }
+
+  addGuideNote(guideId: string, note: GuideNote): void {
+    this.db
+      .prepare(
+        "INSERT INTO guide_notes (note_id, guide_id, section, text, created_at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(note.noteId, guideId, note.section, note.text, note.createdAt);
+  }
+
+  /** Removes one note; false if the guide has no such note. */
+  deleteGuideNote(guideId: string, noteId: string): boolean {
+    const result = this.db
+      .prepare("DELETE FROM guide_notes WHERE guide_id = ? AND note_id = ?")
+      .run(guideId, noteId);
+    return Number(result.changes) > 0;
   }
 
   /** Ids of all stored guides: guides of runs, newest first, then imported ones, newest first. */

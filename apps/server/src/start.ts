@@ -518,6 +518,11 @@ async function startWithStores(
     listGuideIds: () => store.listGuideIds(),
     guideOrigin: (id) => store.guideOrigin(id),
     importGuide: (file, at) => store.importGuide(file, at),
+    guideNotes: {
+      list: (id) => store.listGuideNotes(id),
+      add: (id, note) => store.addGuideNote(id, note),
+      remove: (id, noteId) => store.deleteGuideNote(id, noteId),
+    },
     engine,
     catalog,
     calc,

@@ -15,7 +15,7 @@ import {
   type GuideCommentsView,
   type GuideSectionKey,
 } from "@astrolabe/contracts/guide";
-import { loadGuideComments, postGuideComment } from "../api/guide-comments";
+import { deleteGuideComment, loadGuideComments, postGuideComment } from "../api/guide-comments";
 import { getDesktopBridge, type OpenClaudeResult } from "../desktop/bridge";
 
 /** How often the comment states are read again while Claude still has comments to work off. */
@@ -29,6 +29,8 @@ type State =
 interface CommentsApi {
   readonly state: State;
   send(section: GuideSectionKey, text: string): Promise<void>;
+  /** Removes a local note (guides from a file only). */
+  remove(commentId: string): Promise<void>;
 }
 
 const CommentsContext = createContext<CommentsApi | undefined>(undefined);
@@ -114,6 +116,10 @@ export function GuideCommentsProvider({
         const view = await postGuideComment(guideId, section, text);
         setState({ status: "ready", view });
       },
+      remove: async (commentId) => {
+        const view = await deleteGuideComment(guideId, commentId);
+        setState({ status: "ready", view });
+      },
     }),
     [guideId, state],
   );
@@ -125,12 +131,14 @@ const STATUS_TEXT: Record<GuideComment["status"], string> = {
   working: "Claude is rewriting",
   applied: "Applied",
   failed: "Stopped",
+  note: "Note",
 };
 const STATUS_TONE = {
   queued: "warning",
   working: "info",
   applied: "success",
   failed: "danger",
+  note: "neutral",
 } as const;
 
 /** What a comment sets off beyond rewriting text, by effect (rewrite needs no hint). */
@@ -158,10 +166,11 @@ export function CommentsBanner() {
   }
   if (api.state.status !== "ready") return null;
   const { view } = api.state;
-  // A guide from a file (example or import) has no run Claude could work in: say so, not silence.
+  // A guide from a file (example or import) has no run Claude could work in: its comments are
+  // notes on this computer, and the banner says so.
   if (view.runId === undefined && view.reason !== undefined) {
     return (
-      <Callout tone="info" title="Comments are not available for this guide">
+      <Callout tone="info" title="Comments on this guide are notes">
         {view.reason}
       </Callout>
     );
@@ -232,6 +241,8 @@ export function SectionComments({
   const info = view.sections.find((s) => s.key === sectionKey);
   if (info === undefined) return null;
   const mine = view.comments.filter((c) => c.section === sectionKey);
+  // Without a run (example or import) a comment is a note that stays on this computer.
+  const notesOnly = view.runId === undefined;
   const submit = (): void => {
     setBusy(true);
     setFailure(undefined);
@@ -254,6 +265,24 @@ export function SectionComments({
           {mine.map((c) => (
             <li key={c.commentId}>
               <Badge tone={STATUS_TONE[c.status]}>{STATUS_TEXT[c.status]}</Badge> {c.text}
+              {c.status === "note" ? (
+                <>
+                  {" "}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      void api.remove(c.commentId).catch((error: unknown) => {
+                        setFailure(
+                          error instanceof Error ? error.message : "The note could not be removed.",
+                        );
+                      })
+                    }
+                  >
+                    Remove
+                  </Button>
+                </>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -266,9 +295,13 @@ export function SectionComments({
             if (text.trim() !== "") submit();
           }}
         >
-          {EFFECT_HINT[info.effect] !== undefined ? <p>{EFFECT_HINT[info.effect]}</p> : null}
+          {notesOnly ? (
+            <p>Saved as a note on this computer. Claude does not rewrite this guide.</p>
+          ) : EFFECT_HINT[info.effect] !== undefined ? (
+            <p>{EFFECT_HINT[info.effect]}</p>
+          ) : null}
           <label>
-            What should change in “{label}”?
+            {notesOnly ? `Your note on “${label}”` : `What should change in “${label}”?`}
             <textarea
               value={text}
               rows={4}
@@ -286,7 +319,7 @@ export function SectionComments({
               busy={busy}
               disabled={text.trim() === ""}
             >
-              Send to Claude
+              {notesOnly ? "Save note" : "Send to Claude"}
             </Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
               Cancel
@@ -295,7 +328,7 @@ export function SectionComments({
         </form>
       ) : (
         <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-          Comment on {label}
+          {notesOnly ? "Add note on" : "Comment on"} {label}
         </Button>
       )}
     </div>

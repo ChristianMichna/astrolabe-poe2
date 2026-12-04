@@ -79,7 +79,8 @@
               "queued",
               "working",
               "applied",
-              "failed"
+              "failed",
+              "note"
             ]
           }
         },
