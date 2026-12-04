@@ -27,6 +27,12 @@ Bei Befunden bleibt dieselbe Aufgabe offen (`attempt + 1`, Befunde in
 Frontend (Frage „Retry the task" / „Abort the run"). Deterministische Schritte
 (z. B. S3-Skelettrechnung) macht der Server ohne Claude.
 
+Gibt eine Prüfung (S10) einen Guide-Teil zurück, bekommt die Aufgabe, die ihn
+neu schreibt, die Befunde in `findings`. Dieselben Befunde gehen an die
+Kürzungsaufgabe des Teils (`S9.cut-*`), die direkt danach kommt, damit sie
+nicht streicht, was die Befunde beantwortet. Weitergereichte Befunde gelten nur
+bis zum Start der nächsten Aufgabe.
+
 | MCP-Werkzeug                    | Vertrag          | Zweck                                                                                                                                                                                                          |
 | ------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `forge_attach`                  | `forge.attach`   | Sitzungscode → Lauf, erste Aufgabe                                                                                                                                                                             |

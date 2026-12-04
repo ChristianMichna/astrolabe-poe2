@@ -17,6 +17,8 @@ import {
 import type { ForgeConfig } from "../config/forge-config.js";
 import {
   commentEffect,
+  CUT_KEY_PREFIX,
+  cutKey,
   type CraftSimPort,
   type ItemPowerPort,
   type PricePort,
@@ -668,7 +670,7 @@ export class ForgeEngine {
               key: spec.key,
               type: spec.type,
               attempt: 1,
-              findings: this.takeReturned(r, spec.type),
+              findings: this.startFindings(r, spec.type),
               feedback: [],
               startedAt: this.now().toISOString(),
             };
@@ -744,6 +746,22 @@ export class ForgeEngine {
       }
       r.current = null;
     }
+  }
+
+  /**
+   * The findings a new task starts with. A returned guide part is shortened again after it is
+   * rewritten (S9 cut round), and the cut must keep what answers the findings: they go on to the
+   * cut task, which comes right after the part. Carried findings last until the next task starts.
+   */
+  private startFindings(r: RunRecord, type: string): Finding[] {
+    r.returned = Object.fromEntries(
+      Object.entries(r.returned).filter(([key]) => !key.startsWith(CUT_KEY_PREFIX) || key === type),
+    );
+    const findings = this.takeReturned(r, type);
+    if (findings.length > 0 && type.startsWith("S9.") && !type.startsWith(CUT_KEY_PREFIX)) {
+      r.returned = { ...r.returned, [cutKey(type)]: findings };
+    }
+    return findings;
   }
 
   /** Gate findings returned to a stage are shown to the task that redoes it. */
