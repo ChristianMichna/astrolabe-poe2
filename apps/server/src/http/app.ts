@@ -21,6 +21,8 @@ import {
   PobItemCheckRequest,
   PobItemCheckView,
   PobUpgradeJobId,
+  RespecPlanJobId,
+  RespecPlanRequest,
   PobUpgradeRequest,
   SkillRankingClasses,
   SkillRankingJobId,
@@ -32,6 +34,7 @@ import { CalcId, CalcProfileId, EntityKind } from "@astrolabe/contracts/common";
 import type { RunEvent } from "@astrolabe/contracts/events";
 import { summarizeRunTiming } from "../engine/run-timing.js";
 import type { UpgradeReviewJobs } from "../review/upgrade-jobs.js";
+import type { RespecPlanJobs } from "../review/respec-jobs.js";
 import type { SkillRankingJobs } from "../calc/skill-ranking.js";
 import { renderRunTelemetry } from "../telemetry-text.js";
 import { UserIntervention } from "@astrolabe/contracts/forge";
@@ -144,6 +147,11 @@ export interface AppOptions extends ForgeMcpDeps {
    */
   upgradeReviews?: UpgradeReviewJobs;
   /**
+   * Respec plans (a pasted character moved to a guide stage's tree) as jobs (F-18); absent
+   * without PoB or without the review config, then the routes say so.
+   */
+  respecPlans?: RespecPlanJobs;
+  /**
    * One item copied in the game against a pasted build (F-29): PoB measures the item in each slot
    * it fits; absent without PoB or without the review config, then the route says so.
    */
@@ -203,6 +211,7 @@ const GuideViewQuery = z.object({ revision: z.coerce.number().int().min(0).optio
 const POB_IMPORT_BODY_LIMIT_BYTES = POB_IMPORT_MAX_CODE_CHARS * 4 + 1024;
 const UpgradeJobParams = z.object({ jobId: PobUpgradeJobId });
 const RankingJobParams = z.object({ jobId: SkillRankingJobId });
+const RespecJobParams = z.object({ jobId: RespecPlanJobId });
 const GuideParams = z.object({ guideId: z.string().min(1).max(200) });
 const CatalogBrowseParams = z.object({ kind: EntityKind, id: z.string().min(1).max(512) });
 const GuideCommentParams = GuideParams.extend({ commentId: z.string().min(1).max(64) });
@@ -946,6 +955,45 @@ export function createApp(options: AppOptions): FastifyInstance {
       return reply.code(202).send(options.upgradeReviews.start(code));
     },
   );
+
+  // Respec plan of a pasted character to a guide stage's tree (F-18): starts a job; PoB measures for minutes.
+  app.post(
+    "/api/respec-plan",
+    { bodyLimit: POB_IMPORT_BODY_LIMIT_BYTES * 2 },
+    async (request, reply) => {
+      const body = RespecPlanRequest.parse(request.body);
+      if (options.respecPlans === undefined) {
+        throw new ForgeError(
+          "calc_unavailable",
+          options.importPobCode === undefined
+            ? (options.catalogOnlyReason ?? "The respec plan needs the Path of Building engine.")
+            : (options.reviewUnavailableReason ?? "The respec plan is not configured."),
+        );
+      }
+      return reply.code(202).send(options.respecPlans.start(body));
+    },
+  );
+
+  // The state of a respec plan: running with progress, done with the view, or failed.
+  app.get("/api/respec-plan/:jobId", async (request, reply) => {
+    const { jobId } = RespecJobParams.parse(request.params);
+    if (options.respecPlans === undefined) {
+      throw new ForgeError(
+        "calc_unavailable",
+        options.reviewUnavailableReason ?? "The respec plan is not available in this app.",
+      );
+    }
+    const job = options.respecPlans.get(jobId);
+    if (job === undefined) {
+      return reply.code(404).send({
+        error: {
+          code: "not_found",
+          message: "This plan is unknown or too old. Plan the respec again.",
+        },
+      });
+    }
+    return job;
+  });
 
   // One item copied in the game against a pasted build (F-29): a few PoB calculations, so it answers directly.
   app.post("/api/pob/item-check", { bodyLimit: POB_IMPORT_BODY_LIMIT_BYTES }, async (request) => {

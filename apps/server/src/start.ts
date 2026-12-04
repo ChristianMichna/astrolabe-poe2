@@ -46,6 +46,8 @@ import { loadUpgradeReviewConfig } from "./review/upgrade-config.js";
 import { checkItem } from "./review/item-check.js";
 import { reviewUpgrades } from "./review/upgrades.js";
 import { UpgradeReviewJobs } from "./review/upgrade-jobs.js";
+import { RespecPlanJobs } from "./review/respec-jobs.js";
+import { planRespecOnPob } from "./review/respec-plan.js";
 import type { Logger } from "./logger.js";
 import { createPocPipeline } from "./pipelines/poc-pipeline.js";
 import { createGuideRevalidate } from "./tools/guide-revalidate.js";
@@ -951,7 +953,9 @@ async function upgradeReviewOf(
   review: { pool: PobPool; renderItem: ItemTextRenderer } | undefined,
   catalog: CatalogPort,
   economy: PriceSource | undefined,
-): Promise<Pick<AppOptions, "upgradeReviews" | "checkPobItem" | "reviewUnavailableReason">> {
+): Promise<
+  Pick<AppOptions, "upgradeReviews" | "respecPlans" | "checkPobItem" | "reviewUnavailableReason">
+> {
   if (review === undefined) return {};
   if (options.reviewConfigPath === undefined) {
     return { reviewUnavailableReason: "Upgrade paths are not configured (no review config)." };
@@ -968,6 +972,15 @@ async function upgradeReviewOf(
   return {
     upgradeReviews: new UpgradeReviewJobs(
       (code, run) => reviewUpgrades(deps, code, run),
+      options.logger,
+    ),
+    respecPlans: new RespecPlanJobs(
+      (request, run) =>
+        planRespecOnPob(
+          { calc: review.pool, catalog, config, logger: options.logger },
+          request,
+          run,
+        ),
       options.logger,
     ),
     checkPobItem: (code, itemText) => checkItem(deps, code, itemText),

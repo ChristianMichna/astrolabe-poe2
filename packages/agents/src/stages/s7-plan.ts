@@ -210,7 +210,7 @@ export function planJob(
             slot: entry.slot,
             priority: entry.priority,
             target: entry.target,
-            alternatives: [],
+            alternatives: entry.alternatives ?? [],
             acquisition: entry.acquisition,
             cost,
           });

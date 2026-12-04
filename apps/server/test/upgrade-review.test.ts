@@ -263,6 +263,7 @@ const config = UpgradeReviewConfig.parse({
   screenChunk: 2,
   maxMeasured: 10,
   maxPathSteps: 5,
+  respecMaxSteps: 24,
 });
 
 const deps = (over: Partial<UpgradeReviewDeps> = {}): UpgradeReviewDeps & { calc: ScriptedPob } =>

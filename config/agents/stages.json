@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-12",
+  "promptVersion": "forge-prompts-13",
   "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
@@ -130,6 +130,14 @@
     ],
     "calcProfiles": ["mapping", "pinnacle"],
     "extraCalcProfiles": { "endgame": ["uber"] },
+    "alternatives": {
+      "$comment": "Product owner, 4.12.2026: two to three alternatives in most slots, one or two of them uniques. minUniques binds only where the catalog has a unique the slot accepts; examples is how many such uniques a finding names. The guide writes one note per alternative (S9.slot-*, alternative_unmentioned). exemptSlots: minor slots without alternatives rules, so 'most slots' holds.",
+      "min": 2,
+      "max": 3,
+      "minUniques": 1,
+      "examples": 6,
+      "exemptSlots": ["Charm 1", "Charm 2", "Charm 3", "Flask 1", "Flask 2"]
+    },
     "objective": {
       "weights": {
         "CombinedDPS": 1,

@@ -217,3 +217,26 @@ export function buildTreeView(
     issues,
   };
 }
+
+/**
+ * Two views drawn as one tree, e.g. the main tree and the build's ascendancy (which sits in its
+ * own part of the same plane). Node ids are unique across both; `issues` are joined.
+ */
+export function mergeTreeViews(a: PassiveTreeView, b: PassiveTreeView): PassiveTreeView {
+  const neighbours = new Map<string, readonly string[]>(a.neighbours);
+  for (const [id, list] of b.neighbours)
+    neighbours.set(id, [...(neighbours.get(id) ?? []), ...list]);
+  return {
+    nodes: new Map([...a.nodes, ...b.nodes]),
+    edges: [...a.edges, ...b.edges],
+    groups: [...a.groups, ...b.groups.filter((g) => !a.groups.some((o) => o.id === g.id))],
+    bounds: {
+      minX: Math.min(a.bounds.minX, b.bounds.minX),
+      minY: Math.min(a.bounds.minY, b.bounds.minY),
+      maxX: Math.max(a.bounds.maxX, b.bounds.maxX),
+      maxY: Math.max(a.bounds.maxY, b.bounds.maxY),
+    },
+    neighbours,
+    issues: [...a.issues, ...b.issues.filter((i) => !a.issues.includes(i))],
+  };
+}

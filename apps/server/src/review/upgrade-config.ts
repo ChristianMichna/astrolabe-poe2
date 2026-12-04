@@ -18,6 +18,8 @@ export const UpgradeReviewConfig = z
     screenChunk: z.int().positive(),
     maxMeasured: z.int().positive(),
     maxPathSteps: z.int().positive(),
+    /** The respec plan stops after this many steps (F-18). */
+    respecMaxSteps: z.int().positive(),
     minPriceAmount: z.number().nonnegative().optional(),
     minConfidence: z.enum(["low", "medium", "high"]).optional(),
   })

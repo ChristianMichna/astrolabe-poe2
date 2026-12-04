@@ -154,6 +154,7 @@ const config = UpgradeReviewConfig.parse({
   screenChunk: 2,
   maxMeasured: 10,
   maxPathSteps: 5,
+  respecMaxSteps: 24,
 });
 const deps = (calc: CalcRequester) => ({
   calc,

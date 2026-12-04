@@ -127,6 +127,16 @@ export interface TreeBackdropArt {
     readonly y: number;
     readonly size: number;
   };
+  /**
+   * The portrait of the ascendancy in its own part of the tree, where its nodes are drawn; given
+   * when the ascendancy is part of the drawn tree.
+   */
+  readonly ascendancyPortrait?: {
+    readonly image: ImageBitmap | HTMLImageElement | HTMLCanvasElement;
+    readonly x: number;
+    readonly y: number;
+    readonly size: number;
+  };
   readonly effects: readonly TreeBackdropRect[];
   /** Node id to its index in `effects`. */
   readonly nodeEffects: Readonly<Record<string, number>>;
@@ -418,6 +428,10 @@ export class TreeRenderer {
     const sheet = source(art.image);
     if (art.portrait !== undefined) {
       const { image, x, y, size } = art.portrait;
+      this.backdropLayer.addChild(placed(texture(source(image)), x, y, size));
+    }
+    if (art.ascendancyPortrait !== undefined) {
+      const { image, x, y, size } = art.ascendancyPortrait;
       this.backdropLayer.addChild(placed(texture(source(image)), x, y, size));
     }
     if (art.centre !== undefined) {

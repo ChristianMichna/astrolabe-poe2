@@ -5,6 +5,7 @@ import type { PipelineContext } from "../src/pipeline.js";
 import { createForgePipeline } from "../src/pipeline-forge.js";
 import {
   type S7Config,
+  alternativeFindings,
   geared,
   gearKey,
   gearTask,
@@ -201,6 +202,39 @@ describe("S7 gear", () => {
       expect(await make().check?.(ok, ctx)).toEqual([]);
     });
 
+    it("checks the alternatives like the target: catalog, class and rarity", async () => {
+      const entities = {
+        FixBase: { itemClass: "ClassX" },
+        WrongBase: { itemClass: "ClassY" },
+        FixUnique: { baseItemId: "FixBase" },
+      } as Record<string, unknown>;
+      const ctx = {
+        ...(checkCtx() as object),
+        catalog: {
+          get: (r: { id: string }) => ({ entity: entities[r.id] }),
+          release: { rarities: { rarities: [{ id: "FixRare", name: "Fix" }] } },
+        },
+      } as never;
+      const wrongClass: ItemSpec = { ...(crafted as object), baseItemId: "WrongBase" } as never;
+      const wrongRarity: ItemSpec = { ...(crafted as object), rarity: "Nope" } as never;
+      const gear = {
+        slots: [
+          { ...choice("SlotA", unique), alternatives: [wrongClass, wrongRarity] },
+          choice("SlotB", unique),
+        ],
+      };
+      const findings = await make().check?.(gear, ctx);
+      expect(findings?.map((f) => [f.code, f.path])).toEqual([
+        ["unknown_rarity", "/slots/0/alternatives/1/rarity"],
+        ["item_not_allowed_in_slot", "/slots/0/alternatives/0"],
+      ]);
+      expect(
+        make()
+          .entities?.(gear as never)
+          .map((e) => e.path),
+      ).toContain("/slots/0/alternatives/1/baseItemId");
+    });
+
     it("flags an item whose base class cannot be resolved", async () => {
       const noBase = {
         ...(checkCtx() as object),
@@ -258,6 +292,146 @@ describe("S7 gear", () => {
         "calc_missing",
       ]);
     });
+  });
+});
+
+describe("S7 alternatives", () => {
+  const rules = {
+    ...s7,
+    slots: [...s7.slots, { id: "SlotC", dependsOnSlot: "SlotA" }, { id: "Minor" }],
+    alternatives: { min: 2, max: 3, minUniques: 1, examples: 2, exemptSlots: ["Minor"] },
+  };
+  const entities: Record<
+    string,
+    { id?: string; name?: string; itemClass?: string; baseItemId?: string }
+  > = {
+    FixBase: { itemClass: "ClassX" },
+    OtherBase: { itemClass: "ClassY" },
+    PartialBase: { itemClass: "ClassZ" },
+    FixPartial: { itemClass: "ClassZ" },
+    FixUnique: { id: "FixUnique", name: "Fix Unique", baseItemId: "FixBase" },
+    U2: { id: "U2", name: "Second Unique", baseItemId: "FixBase" },
+    U3: { id: "U3", name: "Third Unique", baseItemId: "OtherBase" },
+    U4: { id: "U4", name: "Fourth Unique", baseItemId: "FixPartial" },
+    U5: { id: "U5", name: "Fifth Unique", baseItemId: "PartialBase" },
+  };
+  const ctx = (uniques = ["FixUnique", "U2", "U3"], exclusions: object[] = []) =>
+    ({
+      run: { request: { exclusions }, interventions: [] },
+      catalog: {
+        get: (r: { id: string }) =>
+          entities[r.id] === undefined ? undefined : { entity: entities[r.id] },
+        list: () => uniques.map((id) => ({ entity: entities[id] })),
+      },
+    }) as never as PipelineContext;
+  const u = (id: string): ItemSpec => ({ kind: "unique", uniqueId: id as never });
+  const withAlts = (target: ItemSpec, alternatives: ItemSpec[]) => ({
+    slots: [{ ...choice("SlotA", target), alternatives }],
+  });
+  const codes = (c: unknown, over = ctx()) =>
+    alternativeFindings(c as never, rules, over).map((f) => f.code);
+
+  it("asks for nothing without the config block", () => {
+    expect(alternativeFindings(withAlts(crafted, []) as never, s7, ctx())).toEqual([]);
+  });
+
+  it("accepts two to three alternatives with a unique that fits the slot", () => {
+    expect(codes(withAlts(crafted, [u("U2"), crafted]))).toEqual(["alternative_repeated"]);
+    expect(
+      codes(withAlts(crafted, [u("U2"), { ...crafted, baseItemId: "OtherBase" as never }])),
+    ).toEqual([]);
+  });
+
+  it("counts alternatives against min and max", () => {
+    expect(codes(withAlts(crafted, [u("U2")]))).toEqual(["too_few_alternatives"]);
+    const many = [
+      u("U2"),
+      u("FixUnique"),
+      u("U3"),
+      { ...crafted, baseItemId: "OtherBase" as never },
+    ];
+    expect(codes(withAlts(crafted, many as ItemSpec[]))).toEqual(["too_many_alternatives"]);
+    // An older answer without the field counts as none.
+    expect(codes({ slots: [choice("SlotA", crafted)] })).toEqual([
+      "too_few_alternatives",
+      "alternative_unique_missing",
+    ]);
+  });
+
+  it("asks for a unique only where the catalog has one the slot accepts, and names examples", () => {
+    const rares = withAlts(u("FixUnique"), [
+      { ...crafted, baseItemId: "OtherBase" as never },
+      crafted,
+    ]);
+    const found = alternativeFindings(rares as never, rules, ctx());
+    expect(found.map((f) => f.code)).toEqual(["alternative_unique_missing"]);
+    // U3 sits on a base the slot does not take; the target itself is not an example.
+    expect(found[0]?.message).toContain("Second Unique");
+    expect(found[0]?.message).not.toContain("Third Unique");
+    expect(found[0]?.message).not.toContain("Fix Unique,");
+    expect(codes(rares, ctx(["FixUnique", "U3"]))).toEqual([]);
+  });
+
+  const rares = [{ ...crafted, baseItemId: "OtherBase" as never }, crafted];
+
+  it("offers only uniques of the target's item class", () => {
+    // Target in ClassY: U3 is the only unique of that class, so it is the example, not U2.
+    const other = {
+      slots: [
+        {
+          ...choice("SlotB", { ...crafted, baseItemId: "OtherBase" as never }),
+          alternatives: [crafted, { ...crafted, mods: [] }],
+        },
+      ],
+    };
+    const found = alternativeFindings(other as never, rules, ctx());
+    expect(found.map((f) => f.code)).toEqual(["alternative_unique_missing"]);
+    expect(found[0]?.message).toContain("Third Unique");
+    expect(found[0]?.message).not.toContain("Second Unique");
+    // A target on a partial base opens only the uniques on the slot's partial bases.
+    const partial = withAlts({ ...crafted, baseItemId: "FixPartial" as never }, rares);
+    const msg = alternativeFindings(partial as never, rules, ctx(["U4", "U5"]))[0]?.message;
+    expect(msg).toContain("Fourth Unique");
+    expect(msg).not.toContain("Fifth Unique");
+  });
+
+  it("leaves out uniques the player excluded and targets of other slots", () => {
+    const one = withAlts(u("FixUnique"), rares);
+    expect(codes(one, ctx(["FixUnique", "U2"], [{ kind: "uniqueItem", id: "U2" }]))).toEqual([]);
+    const two = {
+      slots: [...one.slots, { ...choice("SlotB", u("U2")), alternatives: rares }],
+    };
+    expect(codes(two, ctx(["FixUnique", "U2"]))).toEqual([]);
+  });
+
+  it("tells the task how many alternatives and which slots are exempt", () => {
+    const task = gearTask(
+      {
+        run: { request: {}, interventions: [] },
+        result: () => undefined,
+        latest: () => undefined,
+      } as never as PipelineContext,
+      { promptVersion: "t" } as StageConfig,
+      rules,
+      { id: "low", label: "Low" },
+      {} as never,
+      { state: { items: [] } } as never,
+      [],
+      { status: "notMeasured", note: "n" },
+    );
+    expect((task.context as { alternatives?: unknown }).alternatives).toEqual({
+      min: 2,
+      max: 3,
+      minUniques: 1,
+      exemptSlots: ["Minor"],
+    });
+  });
+
+  it("asks a dependent slot for no unique and an exempt slot for nothing", () => {
+    expect(codes({ slots: [{ ...choice("SlotC", u("FixUnique")), alternatives: rares }] })).toEqual(
+      [],
+    );
+    expect(codes({ slots: [choice("Minor", crafted)] })).toEqual([]);
   });
 });
 

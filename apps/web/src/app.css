@@ -3160,3 +3160,217 @@ code {
 .guide-edit__measure {
   margin-top: var(--space-2, 8px);
 }
+
+/* Compare page: radar, build picker and value table. */
+.compare__picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-3);
+  margin: 0 0 var(--ef-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.compare__pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ef-space-3);
+}
+
+.compare__problem,
+.compare__missing {
+  color: var(--ef-color-text-faint);
+  font-size: var(--ef-text-xs);
+}
+
+.compare__body {
+  display: grid;
+  grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
+  gap: var(--ef-space-5);
+  align-items: start;
+}
+
+@media (max-width: 70rem) {
+  .compare__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.compare__legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-2);
+  margin: var(--ef-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ef-text-sm);
+}
+
+.compare__legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-space-2);
+}
+
+.compare__swatch {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--radar-colour);
+}
+
+.compare__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare__table :is(th, td) {
+  padding: var(--ef-space-2) var(--ef-space-3);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: var(--ef-hairline) solid var(--ef-color-line);
+}
+
+.compare__table td {
+  font-family: var(--ef-font-mono);
+  text-transform: capitalize;
+}
+
+.compare__table td .compare__missing {
+  text-transform: none;
+}
+
+.compare__off {
+  color: var(--ef-color-text-faint);
+  font-size: var(--ef-text-xs);
+  font-weight: normal;
+}
+
+.compare-radar {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.compare-radar__ring {
+  fill: none;
+  stroke: var(--ef-color-line);
+  stroke-width: 1;
+}
+
+.compare-radar__ring--outer {
+  stroke: var(--ef-color-line-strong);
+}
+
+.compare-radar__spoke {
+  stroke: var(--ef-color-line);
+  stroke-width: 1;
+}
+
+.compare-radar__label {
+  fill: var(--ef-color-text-muted);
+  font-family: var(--ef-font-mono);
+  font-size: 10px;
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+}
+
+.compare-radar__series--0 {
+  --radar-colour: var(--ef-color-verdigris);
+}
+
+.compare-radar__series--1 {
+  --radar-colour: var(--ef-color-warning);
+}
+
+.compare-radar__series--2 {
+  --radar-colour: var(--ef-color-rarity-magic);
+}
+
+.compare-radar__series--3 {
+  --radar-colour: var(--ef-color-prov-derived);
+}
+
+.compare-radar__series--4 {
+  --radar-colour: var(--ef-color-danger-bright);
+}
+
+.compare-radar__series polygon {
+  fill: var(--radar-colour);
+  fill-opacity: 0.12;
+  stroke: var(--radar-colour);
+  stroke-width: 1.5;
+}
+
+.compare-radar__series circle {
+  fill: var(--ef-color-ground);
+  stroke: var(--radar-colour);
+  stroke-width: 1.5;
+}
+
+/* Respec plan on the Import page. */
+.respec__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ef-space-3);
+}
+
+.respec__controls input[type="number"] {
+  width: 8rem;
+  padding: var(--ef-space-2) var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: var(--ef-color-inset);
+  color: var(--ef-color-text);
+  font: inherit;
+}
+
+.respec__progress,
+.respec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-3);
+  margin-top: var(--ef-space-3);
+}
+
+.respec__ends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-5);
+  margin: 0;
+}
+
+.respec__number {
+  margin-right: var(--ef-space-3);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-sm);
+  color: var(--ef-color-text-muted);
+}
+
+.respec__number strong {
+  color: var(--ef-color-text-strong);
+}
+
+.respec__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-3);
+  margin: 0;
+  padding-left: var(--ef-space-5);
+}
+
+.respec__step {
+  padding: var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+}
+
+.respec__step h3 {
+  margin: 0 0 var(--ef-space-2);
+  font-size: var(--ef-text-md, 1rem);
+}
+
+.respec__step p {
+  margin: var(--ef-space-1) 0;
+}
