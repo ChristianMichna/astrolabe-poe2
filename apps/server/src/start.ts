@@ -34,6 +34,7 @@ import { loadForgeConfig } from "./config/forge-config.js";
 import { ForgeEngine } from "./engine/forge-engine.js";
 import { createApp, LOOPBACK_HOST, type AppOptions } from "./http/app.js";
 import { loadUpgradeReviewConfig } from "./review/upgrade-config.js";
+import { checkItem } from "./review/item-check.js";
 import { reviewUpgrades } from "./review/upgrades.js";
 import { UpgradeReviewJobs } from "./review/upgrade-jobs.js";
 import type { Logger } from "./logger.js";
@@ -856,7 +857,7 @@ async function upgradeReviewOf(
   review: { pool: PobPool; renderItem: ItemTextRenderer } | undefined,
   catalog: CatalogPort,
   economy: PriceSource | undefined,
-): Promise<Pick<AppOptions, "upgradeReviews" | "reviewUnavailableReason">> {
+): Promise<Pick<AppOptions, "upgradeReviews" | "checkPobItem" | "reviewUnavailableReason">> {
   if (review === undefined) return {};
   if (options.reviewConfigPath === undefined) {
     return { reviewUnavailableReason: "Upgrade paths are not configured (no review config)." };
@@ -875,5 +876,6 @@ async function upgradeReviewOf(
       (code, run) => reviewUpgrades(deps, code, run),
       options.logger,
     ),
+    checkPobItem: (code, itemText) => checkItem(deps, code, itemText),
   };
 }
