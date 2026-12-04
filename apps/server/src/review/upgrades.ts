@@ -121,7 +121,7 @@ class Tally {
   }
 }
 
-const pobSource = (r: CalcResult): PobSource => ({
+export const pobSource = (r: CalcResult): PobSource => ({
   kind: "pob",
   pobVersion: r.pobVersion,
   dataReleaseId: r.dataReleaseId,
@@ -129,7 +129,7 @@ const pobSource = (r: CalcResult): PobSource => ({
   calcId: r.calcId,
 });
 
-const measurementOf = (r: CalcResult, metrics: readonly string[]): ReviewMeasurement => ({
+export const measurementOf = (r: CalcResult, metrics: readonly string[]): ReviewMeasurement => ({
   stats: Object.fromEntries(
     metrics.flatMap((m) => (r.stats[m] === undefined ? [] : [[m, r.stats[m]]])),
   ),
@@ -137,7 +137,7 @@ const measurementOf = (r: CalcResult, metrics: readonly string[]): ReviewMeasure
 });
 
 /** An error's text for the view; never empty (the contract needs a message). */
-const messageOf = (error: unknown): string => {
+export const messageOf = (error: unknown): string => {
   const text = error instanceof Error ? error.message : String(error);
   return text.trim() === "" ? "Path of Building gave no reason." : text;
 };
@@ -149,7 +149,7 @@ function weak(guard: ReviewGuard, value: number | undefined): boolean {
 }
 
 /** Weighted relative gain; a missing or zero base output leaves it undefined, with the reason. */
-function weightedGain(
+export function weightedGain(
   weights: Readonly<Record<string, number>>,
   base: Readonly<Record<string, number>>,
   deltas: Readonly<Record<string, number>>,
@@ -210,13 +210,13 @@ export function summedPrice(prices: readonly OkPrice[]): MeasuredPrice {
   };
 }
 
-interface Effect {
+export interface Effect {
   gain: { value: number } | { reason: string };
   fixes: string[];
   opens: string[];
 }
 
-function effectOf(
+export function effectOf(
   config: UpgradeReviewConfig,
   guards: readonly ReviewGuard[],
   base: Readonly<Record<string, number>>,
@@ -255,7 +255,7 @@ function sortValueOf(u: ReviewUpgrade): number {
 }
 
 /** Which gear slots of the release a base item goes into (PoB's slot rules from the release). */
-function slotsFor(base: BaseItem, slots: readonly ItemSlot[]): ItemSlot[] {
+export function slotsFor(base: BaseItem, slots: readonly ItemSlot[]): ItemSlot[] {
   return slots.filter(
     (s) => s.itemClasses.includes(base.itemClass) || (s.partialBases?.includes(base.id) ?? false),
   );
@@ -833,7 +833,7 @@ async function measuredUpgrade(
 }
 
 /** Stable text of the weights, so a formula version changes when they do. */
-function weightsKey(weights: Readonly<Record<string, number>>): string {
+export function weightsKey(weights: Readonly<Record<string, number>>): string {
   return Object.entries(weights)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([k, v]) => `${k}=${String(v)}`)

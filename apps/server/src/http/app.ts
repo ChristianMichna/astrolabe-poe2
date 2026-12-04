@@ -16,6 +16,8 @@ import {
   POB_IMPORT_MAX_CODE_CHARS,
   PobImportRequest,
   PobImportView,
+  PobItemCheckRequest,
+  PobItemCheckView,
   PobUpgradeJobId,
   PobUpgradeRequest,
 } from "@astrolabe/contracts/calc";
@@ -125,6 +127,11 @@ export interface AppOptions extends ForgeMcpDeps {
    * config/review/upgrades.json, then the routes say so.
    */
   upgradeReviews?: UpgradeReviewJobs;
+  /**
+   * One item copied in the game against a pasted build (F-29): PoB measures the item in each slot
+   * it fits; absent without PoB or without the review config, then the route says so.
+   */
+  checkPobItem?: (code: string, itemText: string) => Promise<PobItemCheckView>;
   /** Why `upgradeReviews` is absent although PoB runs (e.g. no review config). */
   reviewUnavailableReason?: string;
   /** The run that made a guide (see `RunStore.findRunByGuideId`); enables the comment routes. */
@@ -757,6 +764,20 @@ export function createApp(options: AppOptions): FastifyInstance {
       return reply.code(202).send(options.upgradeReviews.start(code));
     },
   );
+
+  // One item copied in the game against a pasted build (F-29): a few PoB calculations, so it answers directly.
+  app.post("/api/pob/item-check", { bodyLimit: POB_IMPORT_BODY_LIMIT_BYTES }, async (request) => {
+    const { code, itemText } = PobItemCheckRequest.parse(request.body);
+    if (options.checkPobItem === undefined) {
+      throw new ForgeError(
+        "calc_unavailable",
+        options.importPobCode === undefined
+          ? (options.catalogOnlyReason ?? "Checking an item needs the Path of Building engine.")
+          : (options.reviewUnavailableReason ?? "Checking an item is not configured."),
+      );
+    }
+    return PobItemCheckView.parse(await options.checkPobItem(code, itemText));
+  });
 
   // Market prices of catalog items (F-14), for the guide's gear cards: the same answer as the
   // economy.price tool. Without an economy (switched off in the app) the route says so.

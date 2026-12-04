@@ -139,4 +139,37 @@ describe("/api/pob/upgrades", () => {
     });
     expect(answer.statusCode).toBe(400);
   });
+
+  it("checks one item: passes the code and the text on, 409 without the engine, 400 for empty text", async () => {
+    const seen: string[] = [];
+    const checked = make({
+      importPobCode: () => Promise.reject(new Error()),
+      checkPobItem: (code, itemText) => {
+        seen.push(code, itemText);
+        return Promise.reject(new Error("stand-in"));
+      },
+    });
+    const failed = await checked.inject({
+      method: "POST",
+      url: "/api/pob/item-check",
+      headers,
+      payload: { code: "fixture-code", itemText: " Rarity: Rare " },
+    });
+    expect(failed.statusCode).toBe(500);
+    expect(seen).toEqual(["fixture-code", "Rarity: Rare"]);
+    const none = await make({}).inject({
+      method: "POST",
+      url: "/api/pob/item-check",
+      headers,
+      payload: { code: "x", itemText: "Rarity: Rare" },
+    });
+    expect(none.statusCode).toBe(409);
+    const empty = await make({}).inject({
+      method: "POST",
+      url: "/api/pob/item-check",
+      headers,
+      payload: { code: "x", itemText: "  " },
+    });
+    expect(empty.statusCode).toBe(400);
+  });
 });
