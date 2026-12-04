@@ -58,6 +58,8 @@ export const DesktopConfig = z.object({
       folders: z.array(z.string().min(1)).min(1),
       maxFiles: z.int().positive(),
       maxDepth: z.int().nonnegative(),
+      maxEntries: z.int().positive(),
+      maxCodeChars: z.int().positive(),
       maxFileMegabytes: z.int().positive(),
     })
     .strict(),

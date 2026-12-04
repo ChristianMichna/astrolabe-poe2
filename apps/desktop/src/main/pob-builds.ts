@@ -1,6 +1,6 @@
 import { deflateSync } from "node:zlib";
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { open, readdir, realpath, stat } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { PobBuildEntry, PobBuildFile, PobBuildList } from "../shared/bridge.js";
 
 /*
@@ -15,12 +15,20 @@ export interface PobBuildsSettings {
   readonly folders: readonly string[];
   readonly maxFiles: number;
   readonly maxDepth: number;
+  /** Upper bound of directory entries looked at while listing, matches or not. */
+  readonly maxEntries: number;
   readonly maxFileBytes: number;
+  /** Longest PoB code the server accepts; a larger build is refused here with a clear text. */
+  readonly maxCodeChars: number;
 }
 
 export class PobBuildsError extends Error {
   override readonly name = "PobBuildsError";
 }
+
+const RESERVED_DEVICE_NAME = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+// eslint-disable-next-line no-control-regex -- control characters are exactly what is rejected
+const FORBIDDEN_CHARACTERS = /[\u0000-\u001f<>:"|?*]/;
 
 /** A build id is a relative path with forward slashes that ends in .xml and goes nowhere else. */
 function checkId(id: unknown): string {
@@ -30,10 +38,17 @@ function checkId(id: unknown): string {
     id.length > 400 ||
     !id.toLowerCase().endsWith(".xml") ||
     id.includes("\\") ||
-    id.includes("\0") ||
     id.startsWith("/") ||
-    /^[A-Za-z]:/.test(id) ||
-    id.split("/").some((part) => part === ".." || part === "." || part === "")
+    FORBIDDEN_CHARACTERS.test(id) ||
+    id
+      .split("/")
+      .some(
+        (part) =>
+          part === "" ||
+          part.endsWith(".") ||
+          part.endsWith(" ") ||
+          RESERVED_DEVICE_NAME.test(part),
+      )
   ) {
     throw new PobBuildsError("That is not a build in the Path of Building folder.");
   }
@@ -63,6 +78,7 @@ export async function listBuilds(
 ): Promise<{ builds: PobBuildEntry[]; truncated: boolean }> {
   const found: PobBuildEntry[] = [];
   let truncated = false;
+  let visited = 0;
   const walk = async (dir: string, depth: number): Promise<void> => {
     let entries;
     try {
@@ -74,7 +90,8 @@ export async function listBuilds(
       return;
     }
     for (const entry of entries) {
-      if (found.length >= settings.maxFiles) {
+      visited += 1;
+      if (found.length >= settings.maxFiles || visited > settings.maxEntries) {
         truncated = true;
         return;
       }
@@ -98,6 +115,26 @@ export async function listBuilds(
   return { builds: found, truncated };
 }
 
+/** Reads a regular file of at most `maxBytes`; a file that grows while reading is refused too. */
+async function readBounded(path: string, maxBytes: number): Promise<string> {
+  try {
+    const handle = await open(path, "r");
+    try {
+      if (!(await handle.stat()).isFile()) throw new PobBuildsError("That is not a build file.");
+      const buffer = Buffer.alloc(maxBytes + 1);
+      const { bytesRead } = await handle.read(buffer, 0, maxBytes + 1, 0);
+      if (bytesRead > maxBytes) throw new PobBuildsError("The build file is too large to import.");
+      return buffer.subarray(0, bytesRead).toString("utf8");
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    if (error instanceof PobBuildsError) throw error;
+    // The system message names the full path (with the user name): keep it out of the page.
+    throw new PobBuildsError("The build file cannot be read.", { cause: error });
+  }
+}
+
 /** One saved build as a Path of Building code (the same format its export makes). */
 export async function readBuild(
   folder: string,
@@ -114,15 +151,11 @@ export async function readBuild(
     throw new PobBuildsError("The build file is gone. Choose it again.", { cause: error });
   }
   // A link inside the folder must not lead out of it.
-  if (!real.startsWith(realFolder + sep)) {
+  const inside = relative(realFolder, real);
+  if (inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
     throw new PobBuildsError("That is not a build in the Path of Building folder.");
   }
-  const info = await stat(real);
-  if (!info.isFile()) throw new PobBuildsError("That is not a build file.");
-  if (info.size > settings.maxFileBytes) {
-    throw new PobBuildsError("The build file is too large to import.");
-  }
-  const xml = await readFile(real, "utf8");
+  const xml = await readBounded(real, settings.maxFileBytes);
   if (!/^\s*(<\?xml[^>]*\?>\s*)?<PathOfBuilding/.test(xml)) {
     throw new PobBuildsError("This file is not a Path of Building build.");
   }
@@ -130,6 +163,9 @@ export async function readBuild(
     .toString("base64")
     .replace(/\+/g, "-")
     .replace(/\//g, "_");
+  if (code.length > settings.maxCodeChars) {
+    throw new PobBuildsError("The build is too large to import.");
+  }
   return { id, name: id.replace(/^.*\//, "").replace(/\.xml$/i, ""), code };
 }
 

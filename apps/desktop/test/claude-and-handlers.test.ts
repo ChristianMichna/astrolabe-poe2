@@ -20,7 +20,14 @@ const config: DesktopConfig = {
   diagnostics: { logFileName: "astrolabe.log", maxLogKilobytes: 1, reportLogKilobytes: 1 },
   notifications: { enabled: true },
   economy: { enabled: true },
-  pobBuilds: { folders: ["PoB/Builds"], maxFiles: 10, maxDepth: 1, maxFileMegabytes: 1 },
+  pobBuilds: {
+    folders: ["PoB/Builds"],
+    maxFiles: 10,
+    maxDepth: 1,
+    maxEntries: 100,
+    maxFileMegabytes: 1,
+    maxCodeChars: 1000,
+  },
   citations: { allowedHosts: ["example.test"] },
   update: { enabled: true, firstCheckDelaySeconds: 1, checkIntervalHours: 1 },
   dataSync: {

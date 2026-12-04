@@ -6,7 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PobBuilds, PobBuildsError, listBuilds, readBuild } from "../src/main/pob-builds.js";
 
 // Fantasy builds: only the file handling is checked, not real Path of Building data.
-const SETTINGS = { folders: ["PoB/Builds"], maxFiles: 5, maxDepth: 1, maxFileBytes: 2000 };
+const SETTINGS = {
+  folders: ["PoB/Builds"],
+  maxFiles: 5,
+  maxDepth: 1,
+  maxEntries: 50,
+  maxFileBytes: 2000,
+  maxCodeChars: 100000,
+};
 const XML = '<?xml version="1.0"?>\n<PathOfBuilding2><Build level="1"/></PathOfBuilding2>';
 
 let docs: string;
@@ -73,9 +80,34 @@ describe("readBuild", () => {
       "Mine.txt",
       "",
       "a//b.xml",
+      "Mine/foo.txt:evil.xml",
+      "CON.xml",
+      "dir/nul.xml",
+      "dir. /x.xml",
+      "a/b?.xml",
     ]) {
       expect((await failure(readBuild(folder, id, SETTINGS))) instanceof PobBuildsError).toBe(true);
     }
+  });
+
+  it("stops listing after the entry budget and reports it", async () => {
+    for (let i = 0; i < 8; i++) await writeFile(join(folder, `other${i}.txt`), "x");
+    await file("Mine.xml");
+    const listed = await listBuilds(folder, { ...SETTINGS, maxEntries: 3 });
+    expect(listed.truncated).toBe(true);
+  });
+
+  it("works when the folder is a file-system root style path with a trailing separator", async () => {
+    await file("Mine.xml");
+    const built = await readBuild(folder + "/", "Mine.xml", SETTINGS);
+    expect(built.name).toBe("Mine");
+  });
+
+  it("refuses a build whose code is larger than the server accepts", async () => {
+    await file("Mine.xml");
+    expect(
+      (await failure(readBuild(folder, "Mine.xml", { ...SETTINGS, maxCodeChars: 5 }))).message,
+    ).toMatch(/too large/);
   });
 
   it("refuses a link that leads out of the folder", async () => {

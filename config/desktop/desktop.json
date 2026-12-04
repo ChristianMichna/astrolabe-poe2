@@ -28,7 +28,9 @@
     "folders": ["Path of Building (PoE2)/Builds", "Path of Building Community (PoE2)/Builds"],
     "maxFiles": 500,
     "maxDepth": 3,
-    "maxFileMegabytes": 8
+    "maxEntries": 20000,
+    "maxFileMegabytes": 2,
+    "maxCodeChars": 1000000
   },
   "citations": {
     "$comment": "Hosts a citation link in a guide may open in the browser (exact host or subdomain). The same list is the research allowlist in config/agents/research.json.",

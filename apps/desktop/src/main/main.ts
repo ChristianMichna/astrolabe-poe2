@@ -228,6 +228,8 @@ async function boot(): Promise<void> {
         folders: config.pobBuilds.folders,
         maxFiles: config.pobBuilds.maxFiles,
         maxDepth: config.pobBuilds.maxDepth,
+        maxEntries: config.pobBuilds.maxEntries,
+        maxCodeChars: config.pobBuilds.maxCodeChars,
         maxFileBytes: config.pobBuilds.maxFileMegabytes * 1024 * 1024,
       },
       documentsDir: () => app.getPath("documents"),
@@ -246,11 +248,15 @@ async function boot(): Promise<void> {
         await writeFile(pobFolderFile, JSON.stringify({ folder }), "utf8");
       },
       pickFolder: async (defaultPath) => {
-        const result = await dialog.showOpenDialog({
+        const options = {
           title: "Choose the Path of Building builds folder",
           defaultPath,
-          properties: ["openDirectory"],
-        });
+          properties: ["openDirectory" as const],
+        };
+        const result =
+          mainWindow === undefined
+            ? await dialog.showOpenDialog(options)
+            : await dialog.showOpenDialog(mainWindow, options);
         return result.canceled ? undefined : result.filePaths[0];
       },
     }),
