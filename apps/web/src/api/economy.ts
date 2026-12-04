@@ -24,16 +24,16 @@ export interface UniquePrice {
   readonly currencyName: string | undefined;
 }
 
-export async function loadUniquePrice(
-  uniqueId: UniqueItemId,
-  signal?: AbortSignal,
-): Promise<UniquePrice> {
+async function askPrices(
+  items: readonly { kind: "uniqueItem"; id: UniqueItemId }[],
+  signal: AbortSignal | undefined,
+): Promise<PriceAnswer> {
   let response: Response;
   try {
     response = await fetch("/api/economy/price", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ items: [{ kind: "uniqueItem", id: uniqueId }] }),
+      body: JSON.stringify({ items }),
       ...(signal ? { signal } : {}),
     });
   } catch (error) {
@@ -56,10 +56,27 @@ export async function loadUniquePrice(
       cause: answer.error,
     });
   }
-  return {
-    answer: answer.data,
-    currencyName: await currencyNameOf(answer.data.inCurrencyItemId, signal),
-  };
+  return answer.data;
+}
+
+export async function loadUniquePrice(
+  uniqueId: UniqueItemId,
+  signal?: AbortSignal,
+): Promise<UniquePrice> {
+  const answer = await askPrices([{ kind: "uniqueItem", id: uniqueId }], signal);
+  return { answer, currencyName: await currencyNameOf(answer.inCurrencyItemId, signal) };
+}
+
+/** The prices of several uniques in one request (at most the contract's limit per call). */
+export async function loadUniquePrices(
+  uniqueIds: readonly UniqueItemId[],
+  signal?: AbortSignal,
+): Promise<UniquePrice> {
+  const answer = await askPrices(
+    uniqueIds.map((id) => ({ kind: "uniqueItem" as const, id })),
+    signal,
+  );
+  return { answer, currencyName: await currencyNameOf(answer.inCurrencyItemId, signal) };
 }
 
 /**

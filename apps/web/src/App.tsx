@@ -1,5 +1,6 @@
 import { AppShell } from "./shell/AppShell";
 import { useRoute } from "./shell/route";
+import { ComparePage } from "./views/ComparePage";
 import { CatalogPage } from "./views/CatalogPage";
 import { Credits } from "./views/Credits";
 import { DesignSystem } from "./views/DesignSystem";
@@ -25,6 +26,8 @@ export function App() {
         <TreeEditorPage />
       ) : route === "ranking" ? (
         <SkillRankingPage />
+      ) : route === "compare" ? (
+        <ComparePage />
       ) : route === "import" ? (
         <ImportPage />
       ) : route === "catalog" ? (

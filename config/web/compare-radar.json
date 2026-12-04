@@ -1,0 +1,34 @@
+{
+  "$comment": "What the Compare page (apps/web) puts on its radar, in this order. Every measured axis (kind stat) takes the first of its `stats` that Path of Building reported for the stage and is drawn as the share of the best compared build, so the radar says who is ahead, never what the value is; the table under it names the PoB values with version and profile. `cost` is the market price of the unique items of the stage's gear tier (crafted items have no price, Christian 3.12.2026), drawn as the cheapest compared build over this one, a price below `costFloor` (in the price book's reference currency) counts as the floor so a free build does not push the others to the centre. `complexity` is the guide's own rating, drawn by `complexityScores` (1 = outer edge). An axis is only drawn when every compared build has a value for it; the others are listed under the chart with the reason, never drawn as 0. Display choices, not game facts; every number comes from PoB or the market.",
+  "maxSeries": 5,
+  "costFloor": 1,
+  "complexityScores": { "low": 1, "medium": 0.6, "high": 0.3 },
+  "axes": [
+    {
+      "id": "damage",
+      "label": "Damage",
+      "kind": "stat",
+      "stats": ["MinionCombinedDPS", "CombinedDPS"],
+      "unit": "damage per second",
+      "format": "integer"
+    },
+    {
+      "id": "defence",
+      "label": "Defence",
+      "kind": "stat",
+      "stats": ["TotalEHP"],
+      "unit": "effective health",
+      "format": "integer"
+    },
+    {
+      "id": "speed",
+      "label": "Skill speed",
+      "kind": "stat",
+      "stats": ["Speed"],
+      "unit": "uses per second",
+      "format": "decimal2"
+    },
+    { "id": "cost", "label": "Affordability", "kind": "cost" },
+    { "id": "complexity", "label": "Simplicity", "kind": "complexity" }
+  ]
+}
