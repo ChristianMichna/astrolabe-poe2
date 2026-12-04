@@ -199,6 +199,24 @@ verwirft dessen Kürzung gleich mit. Kürzungen gibt es nur in Läufen mit
 Inhaltsplan (`s9.cut` verlangt `s9.outline`), damit ältere Guides beim ersten Kommentar nicht alle
 Teile auf einmal kürzen; Teile hinter dem ersten ungeschriebenen warten.
 
+## Stimm-Runde (S9.voice-*)
+
+Mit `s9.voice` (verlangt `s9.cut`) bekommt jede genannte Schreibaufgabe nach ihrer Kürzung eine
+dritte Aufgabe, die den gekürzten Teil umformuliert, damit er wie von einem erfahrenen
+Guide-Autor klingt (`voiceTask`, Prompt `S9_VOICE`). Umformulieren ist frei, die App hält aber
+die Form (`voiceProblems`):
+
+- dieselben Felder und Listeneinträge in derselben Reihenfolge, andere Werte unverändert
+- dieselben Entitäts-, Calc- und Quellsegmente (innerhalb eines Textes verschiebbar)
+- je Text mindestens `minOverlap` der Inhaltswörter (ohne Stoppwörter aus `s9.style`)
+- keine Verneinung oder Einschränkung weniger (`s9.cut.keepWords`)
+- insgesamt höchstens `maxGrowth` mal so viele Wörter (1 = nicht länger)
+
+Danach gelten alle Prüfungen der Schreibaufgabe erneut. Die Runde wird mit dem Fingerabdruck der
+Kürzung gespeichert, auf der sie arbeitet; `writtenResult` nimmt die Stimm-Fassung, sonst die
+Kürzung, sonst den Teil. `nextRound` fragt je Teil erst die Kürzung, dann die Stimm-Runde, bevor
+der nächste Teil geschrieben wird. Ein Kommentar auf den Teil verwirft beide Runden.
+
 ## Synergie-Entdeckung (F-26, ADR-0008)
 
 `discoverSynergies` misst Synergie-Kandidaten (aus `packages/synergy`) mit PoB. Je Kandidat und

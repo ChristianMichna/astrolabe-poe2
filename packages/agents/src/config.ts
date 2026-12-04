@@ -486,6 +486,21 @@ export const StageConfig = z
           })
           .optional(),
         /**
+         * Voice round after the cut (S9.voice-*): a third task rewords the shortened part so it
+         * reads like an experienced guide writer; the app holds the shape, the segments, the
+         * length and most content words. `tasks` names the writing tasks that get one. Uses the
+         * cut's keep words and the style's stop words. Absent: no voice round.
+         */
+        voice: z
+          .object({
+            tasks: z.array(z.string().min(1)).min(1),
+            /** At most this many words, as a share of the text worked on (1 = not longer). */
+            maxGrowth: z.number().positive(),
+            /** A text keeps at least this share of its content words. */
+            minOverlap: z.number().min(0).max(1),
+          })
+          .optional(),
+        /**
          * Content plan before the writers (S9.outline-*): every statement of the guide once, with
          * the one part it belongs to. Caps are the developers' brevity bar, not game facts.
          * Absent: no content plan, the writers plan on their own.
@@ -562,6 +577,10 @@ export const StageConfig = z
       .refine((s9) => s9.cut === undefined || s9.outline !== undefined, {
         message: "s9.cut needs s9.outline: only runs with a content plan get cuts",
         path: ["cut"],
+      })
+      .refine((s9) => s9.voice === undefined || s9.cut !== undefined, {
+        message: "s9.voice needs s9.cut: the voice round rewords the cut and keeps its keep words",
+        path: ["voice"],
       })
       .optional(),
     s2: z.object({
