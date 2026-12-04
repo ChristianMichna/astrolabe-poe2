@@ -83,6 +83,11 @@
   --ef-tree-respec: var(--ef-color-warning);
   --ef-tree-search: var(--ef-color-rarity-rare);
   --ef-tree-hover: var(--ef-color-text-strong);
+  /* Node power heat map (tree editor), Path of Building's red/blue scheme: offence red,
+     defence blue, the strong part of both adds green so passives good at both read light. */
+  --ef-tree-power-offence: #ff3b2a;
+  --ef-tree-power-defence: #2f7bff;
+  --ef-tree-power-both: #4cffa0;
   --ef-tree-glow: radial-gradient(circle at 50% 50%, rgb(79 209 181 / 4%), transparent 62%);
   --ef-tree-stage-glow: linear-gradient(180deg, transparent, rgb(79 209 181 / 6%));
   --ef-tree-hud-shade: radial-gradient(ellipse at 0 0, rgb(7 9 10 / 88%) 30%, transparent 72%);

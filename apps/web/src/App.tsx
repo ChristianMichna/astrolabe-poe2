@@ -6,6 +6,7 @@ import { DesignSystem } from "./views/DesignSystem";
 import { GuidePage } from "./views/GuidePage";
 import { ImportPage } from "./views/ImportPage";
 import { PassiveTreePage } from "./views/PassiveTreePage";
+import { TreeEditorPage } from "./views/TreeEditorPage";
 import { PlanWithClaude } from "./views/PlanWithClaude";
 import { SetupPage } from "./views/SetupPage";
 
@@ -19,6 +20,8 @@ export function App() {
         <DesignSystem />
       ) : route === "tree" ? (
         <PassiveTreePage />
+      ) : route === "editor" ? (
+        <TreeEditorPage />
       ) : route === "import" ? (
         <ImportPage />
       ) : route === "catalog" ? (

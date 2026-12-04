@@ -45,7 +45,19 @@ export interface TreeHighlight {
   readonly matches: ReadonlySet<string>;
   /** Taken in a later stage: a thin ring in the "new" colour, no fill (absent: none). */
   readonly planned?: ReadonlySet<string>;
+  /**
+   * Path of Building's heat map (see tree-power.ts): colour and strength (0..1) per passive that
+   * could be allocated. Present = the heat map is on; passives without an entry are dimmed.
+   */
+  readonly heat?: ReadonlyMap<string, { readonly color: number; readonly strength: number }>;
+  /** Passives a click would allocate (the path to the hovered one) or refund. */
+  readonly preview?: ReadonlySet<string>;
 }
+
+/** Icon brightness of a passive without gain while the heat map is on (PoB draws them dark). */
+const HEAT_IDLE_TINT = 0x3a3a3a;
+/** Glow behind a heated passive: radius factor and opacity at full strength. */
+const HEAT_GLOW = { radius: 1.9, alpha: 0.42, minAlpha: 0.1 };
 
 export interface TreeCamera {
   /** Screen pixels per tree unit. */
@@ -254,6 +266,7 @@ export class TreeRenderer {
   private readonly engraving = new Graphics();
   private readonly baseEdges = new Graphics();
   private readonly activeEdges = new Graphics();
+  private readonly heatLayer = new Graphics();
   private readonly nodes = new Graphics();
   private readonly iconLayer = new Container();
   private readonly frameLayer = new Container();
@@ -294,6 +307,7 @@ export class TreeRenderer {
       this.connectorLayer,
       this.baseEdges,
       this.activeEdges,
+      this.heatLayer,
       this.nodes,
       this.iconLayer,
       this.frameLayer,
@@ -544,6 +558,12 @@ export class TreeRenderer {
     const lit = litNodes(this.options.view, this.highlight);
     for (const [id, art] of this.art) {
       const look = artLook(lit.has(id));
+      const heat = this.highlight.heat;
+      if (heat !== undefined && !lit.has(id)) {
+        if (art.icon !== undefined) art.icon.tint = heat.get(id)?.color ?? HEAT_IDLE_TINT;
+        if (art.frame !== undefined) art.frame.sprite.texture = art.frame.textures[look.frame];
+        continue;
+      }
       if (art.icon !== undefined) art.icon.tint = look.tint;
       if (art.frame !== undefined) art.frame.sprite.texture = art.frame.textures[look.frame];
     }
@@ -1005,6 +1025,31 @@ export class TreeRenderer {
 
     for (const n of nodes(h.matches)) o.circle(n.x, n.y, this.radius(n) + this.px(6));
     o.stroke({ width: Math.max(8, this.px(1.5)), color: c.search });
+
+    this.drawHeat(litNodes(view, h));
+    for (const n of nodes(h.preview ?? [])) o.circle(n.x, n.y, this.radius(n) * 1.3 + this.px(3));
+    o.stroke({ width: Math.max(6, this.px(1.2)), color: c.hover, alpha: 0.85 });
+  }
+
+  /**
+   * The heat map under the nodes: a glow in the heat colour, stronger for stronger passives, and the
+   * plain shape filled with it where a passive has no picture (pictures are tinted in tintIcons).
+   */
+  private drawHeat(lit: ReadonlySet<string>): void {
+    const g = this.heatLayer.clear();
+    const heat = this.highlight.heat;
+    if (heat === undefined) return;
+    const { view } = this.options;
+    for (const [id, { color, strength }] of heat) {
+      const n = view.nodes.get(id);
+      if (n === undefined || lit.has(id)) continue;
+      g.circle(n.x, n.y, this.radius(n) * HEAT_GLOW.radius * this.ringScale(n));
+      g.fill({ color, alpha: Math.max(HEAT_GLOW.minAlpha, HEAT_GLOW.alpha * strength) });
+      if (!this.hasIcon(n)) {
+        this.shapePath(g, n, 1);
+        g.fill({ color });
+      }
+    }
   }
 
   /**

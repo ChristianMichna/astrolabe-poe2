@@ -1,19 +1,14 @@
 import { useMemo } from "react";
-import { Callout, Panel, PassiveTree, buildTimeline, buildTreeView } from "@astrolabe/ui";
-import type { GuideView, PassiveTreeData } from "@astrolabe/contracts/guide";
-import type { TreeIconSheet } from "@astrolabe/ui";
-import {
-  loadPassiveTree,
-  loadTreeBackdrop,
-  loadTreeIconSheet,
-  type LoadedTreeBackdrop,
-} from "../api/guides";
+import { Button, Callout, Panel, PassiveTree, buildTimeline, buildTreeView } from "@astrolabe/ui";
+import type { GuideView } from "@astrolabe/contracts/guide";
+import { loadTreeWithArt, type LoadedTreeData } from "./tree-art";
 import { useLoaded } from "../api/use-loaded";
 import { useReleasedImage, useReleasedImages } from "./use-released-image";
 import { nameOf } from "../guide/RichTextView";
 import { treeStageInputs } from "../guide/tree-stages";
 import { SectionComments } from "./SectionComments";
 import { showsAppData } from "../guide/app-data";
+import { editorHref } from "../shell/route";
 
 /*
  * The passive tree of a guide: its allocation, stage by stage, on the tree of the data release
@@ -26,47 +21,6 @@ const SKIPPED_SHOWN = 10;
 interface StageProps {
   readonly stageIndex?: number | undefined;
   readonly onStageChange?: ((index: number) => void) | undefined;
-}
-
-interface LoadedTreeData {
-  readonly data: PassiveTreeData;
-  /** Absent when the pictures could not be loaded; `iconsProblem` says why. */
-  readonly iconSheet?: TreeIconSheet;
-  /** Connections and background; absent when they could not be loaded (`backdropProblem` says why). */
-  readonly backdrop?: LoadedTreeBackdrop;
-  readonly iconsProblem?: string;
-  readonly backdropProblem?: string;
-}
-
-const problemOf = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message : fallback;
-
-/**
- * The tree comes first; its pictures are an extra whose failure is shown, not hidden. The node
- * pictures and the backdrop load side by side. When both fail (as outside the desktop app), one
- * notice says so: the icons' problem, whose "plain shapes" covers the plain lines too.
- */
-async function loadTreeWithArt(signal: AbortSignal, ascendancyId: string): Promise<LoadedTreeData> {
-  const data = await loadPassiveTree(signal);
-  const [icons, backdrop] = await Promise.allSettled([
-    loadTreeIconSheet(signal),
-    loadTreeBackdrop(ascendancyId, signal),
-  ]);
-  if (signal.aborted) {
-    const image = icons.status === "fulfilled" ? icons.value.image : undefined;
-    if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
-    if (backdrop.status === "fulfilled") for (const b of backdrop.value.bitmaps) b.close();
-    throw new DOMException("Aborted", "AbortError");
-  }
-  return {
-    data,
-    ...(icons.status === "fulfilled"
-      ? { iconSheet: icons.value }
-      : { iconsProblem: problemOf(icons.reason, "The icons could not be loaded.") }),
-    ...(backdrop.status === "fulfilled"
-      ? { backdrop: backdrop.value }
-      : { backdropProblem: problemOf(backdrop.reason, "The backdrop could not be loaded.") }),
-  };
 }
 
 function TreeBody({
@@ -167,8 +121,23 @@ function LoadedTree({ view, stageIndex, onStageChange }: { view: GuideView } & S
     (signal) => loadTreeWithArt(signal, ascendancyId),
     `${view.catalogReleaseId}/${ascendancyId}`,
   );
+  const stage =
+    stageIndex === undefined
+      ? undefined
+      : [...view.guide.progression.stages].sort((a, b) => a.order - b.order)[stageIndex];
+  const edit =
+    stage === undefined ? undefined : (
+      <Button
+        size="sm"
+        onClick={() => {
+          window.location.hash = editorHref(view.guide.metadata.guideId, stage.key);
+        }}
+      >
+        Edit this tree
+      </Button>
+    );
   return (
-    <Panel title="Passive tree" kicker="By stage">
+    <Panel title="Passive tree" kicker="By stage" actions={edit}>
       {loaded.status === "loading" ? <p role="status">Loading tree data…</p> : null}
       {loaded.status === "error" ? (
         <Callout tone="danger" title="Tree data could not be loaded">
