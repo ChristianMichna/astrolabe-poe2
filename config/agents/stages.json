@@ -200,7 +200,7 @@
     "guideSpecFile": "guide-spec.json",
     "researchFile": "research.json",
     "cut": {
-      "$comment": "Cut round after each written part (product owner's blind test, 3.12.2026): a second task shortens the part by deleting only; the app checks it. Crafting guides are one line and get none.",
+      "$comment": "Cut round after each written part (product owner's blind test, 3.12.2026): a second task shortens the part by deleting only; the app checks it. Crafting guides are one line and get none. keepWords go only with their whole sentence (language, not game knowledge). Needs the content plan.",
       "tasks": [
         "S9.summary",
         "S9.mechanics",
@@ -211,6 +211,25 @@
         "S9.stage-*",
         "S9.tier-*",
         "S9.slot-*"
+      ],
+      "keepWords": [
+        "not",
+        "no",
+        "never",
+        "nor",
+        "none",
+        "cannot",
+        "can't",
+        "don't",
+        "doesn't",
+        "isn't",
+        "aren't",
+        "won't",
+        "shouldn't",
+        "without",
+        "only",
+        "unless",
+        "except"
       ]
     },
     "outline": {

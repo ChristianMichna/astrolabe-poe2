@@ -59,7 +59,7 @@ import {
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
 import { contentPlanStep, outlineAreas } from "./stages/s9-outline-step.js";
-import { cutTask, needsCut } from "./stages/s9-cut.js";
+import { cutTask, nextCut } from "./stages/s9-cut.js";
 import { taskKeyMatches } from "./guide-spec.js";
 import { S9_PRESSURE_KEY, pressureStep } from "./stages/s9-pressure.js";
 import { S9_SUPPORTS_KEY, gearedEndgame, supportsStep } from "./stages/support-contribution.js";
@@ -564,13 +564,15 @@ function planGuide(
   });
   if (planStep !== undefined) return planStep;
   // The cut round: each written part is shortened by deletion before the next one is written.
-  const cutTasks = config.s9?.cut?.tasks ?? [];
-  const cuts = (key: string): boolean =>
-    cutTasks.some((p) => taskKeyMatches(p, key)) && needsCut(ctx, key);
-  const sectionToCut = S9_SECTIONS.find((s) => cuts(sectionKey(s)));
+  const cut = config.s9?.cut;
+  const cutTasks = cut?.tasks ?? [];
+  const cutRules = { keepWords: cut?.keepWords ?? [] };
+  const sectionToCut = nextCut(ctx, cutTasks, S9_SECTIONS.map(sectionKey));
   if (sectionToCut !== undefined) {
-    const writing = sectionTask(ctx, config, sectionToCut, { chosen, target, plans });
-    return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion) };
+    const section = S9_SECTIONS.find((s) => sectionKey(s) === sectionToCut);
+    if (section === undefined) throw new Error(`${sectionToCut} is no section`);
+    const writing = sectionTask(ctx, config, section, { chosen, target, plans });
+    return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion, cutRules) };
   }
   const research = config.s9?.research;
   if (open !== undefined) {
@@ -591,10 +593,16 @@ function planGuide(
       gear: gear.data,
       crafting: crafting.data.plans,
     };
-    const toCut = detailItems(detailPlans).find((i) => cuts(i.key));
+    const items = detailItems(detailPlans);
+    const detailToCut = nextCut(
+      ctx,
+      cutTasks,
+      items.map((i) => i.key),
+    );
+    const toCut = items.find((i) => i.key === detailToCut);
     if (toCut !== undefined) {
       const writing = detailTask(ctx, config, toCut, { plans: detailPlans, target });
-      return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion) };
+      return { kind: "task", spec: cutTask(ctx, writing, config.promptVersion, cutRules) };
     }
     const next = detailItems(detailPlans).find((i) => ctx.result(i.key) === undefined);
     if (next !== undefined) {

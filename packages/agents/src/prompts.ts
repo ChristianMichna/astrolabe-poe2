@@ -152,8 +152,8 @@ export const S9_OUTLINE_FOCUS: Record<"gear" | "progression" | "guide", string> 
 
 export const S9_CUT = [
   "Shorten one part of the player's build guide (context.draft) by deleting only, then return the whole part in the same shape.",
-  "Delete what the reader does not need: a statement made twice, a reason a veteran sees without being told, filler, a sentence that announces the next one, hedging, and list entries that change nothing the player does. Keep every instruction, threshold, fallback and trigger, and every entity of the statements under outline.yours.",
-  "Never add, reorder or reword: every text must read as the original with words or segments removed, and list entries keep their order. Fix capital letters and punctuation only where a deletion needs it. The checks of the original task apply again, so keep the least number of entries and words they ask for.",
+  "Delete what the reader does not need: a statement this part makes twice, a reason a veteran sees without being told, filler, a sentence that announces the next one, hedging, and list entries that change nothing the player does. Keep every instruction, threshold, fallback and trigger, every entity of the statements under outline.yours, and what the player's comments under context.comments ask for. If findings are listed, the part was returned: keep what answers them.",
+  "Never add, reorder or reword: every text must read as the original with words or segments removed, and list entries keep their order. Fix capital letters, and add a full stop or comma only where a deletion needs it. A negation or limit such as not, never or only goes only with its whole sentence. The checks of the original task apply again, so keep the least number of entries and words they ask for.",
 ].join(" ");
 
 export const S9_RESEARCH = [

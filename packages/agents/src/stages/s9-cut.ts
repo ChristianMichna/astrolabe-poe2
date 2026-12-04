@@ -1,16 +1,22 @@
+import { z } from "zod";
 import type { Finding } from "@astrolabe/contracts/build";
 import type { JsonValue } from "@astrolabe/contracts/common";
+import { taskKeyMatches } from "../guide-spec.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
 import { S9_CUT } from "../prompts.js";
+import { plannedFacts } from "./s9-outline.js";
 
 /*
  * S9 cut round (product owner's blind test, 3.12.2026): after a part of the guide is written, a
  * second task shortens it by deleting only. The app checks that the answer is the original with
  * words, segments or list entries removed (nothing added, reordered or reworded) and holds it to
  * every check of the writing task again, so depth minimums, the content plan and the style rules
- * still hold. The guide then uses the shortened part. A cut that no longer is a deletion of the
- * stored part (the part was written again after a return or a comment) is stale: the guide falls
- * back to the part and the cut is asked again.
+ * still hold. The guide then uses the shortened part.
+ *
+ * A cut is stored with the fingerprint of the part it shortened. When the part is written again
+ * (after a return or a comment) the fingerprint no longer fits: the guide falls back to the part
+ * and the cut is asked again. Only runs with a content plan get cuts, so a guide written before
+ * the cut round never gets them all at once on its first comment.
  */
 
 export const CUT_KEY_PREFIX = "S9.cut-";
@@ -23,6 +29,14 @@ export const cutKey = (writingKey: string): string => {
 
 type Json = JsonValue;
 
+/** Rules of the deletion check (config `s9.cut`). */
+export interface CutRules {
+  /** Words that only go together with their whole sentence (negations, limits). Lower case. */
+  readonly keepWords: readonly string[];
+}
+
+const NO_RULES: CutRules = { keepWords: [] };
+
 const isSegment = (v: unknown): v is Record<string, Json> =>
   typeof v === "object" &&
   v !== null &&
@@ -32,17 +46,65 @@ const isSegment = (v: unknown): v is Record<string, Json> =>
 const isRichText = (v: unknown): v is Record<string, Json>[] =>
   Array.isArray(v) && v.length > 0 && v.every(isSegment);
 
-/** Words without case and punctuation, plus one token per non-text segment. */
-function tokens(text: readonly Record<string, Json>[]): string[] {
-  return text.flatMap((seg) =>
-    seg.type === "text" && typeof seg.text === "string"
-      ? seg.text
-          .toLowerCase()
-          .split(/\s+/)
-          .map((w) => w.replace(/[^\p{L}\p{N}'+#%-]/gu, ""))
-          .filter((w) => w.length > 0)
-      : [JSON.stringify(seg)],
-  );
+const WORD = "[\\p{L}\\p{N}'+#%-]";
+const TOKEN = new RegExp(`${WORD}+|[^\\s\\p{L}\\p{N}'+#%-]`, "gu");
+/** Marks a deletion may need where it joins what is left; any other mark must be the original's. */
+const FREE_MARKS = new Set([".", ","]);
+const SENTENCE_END = new Set([".", "!", "?"]);
+
+interface Token {
+  readonly t: string;
+  /** Index of the original sentence the token belongs to. */
+  readonly sentence: number;
+}
+
+/** Words and marks without case, plus one token per non-text segment; free marks left out. */
+function tokens(text: readonly Record<string, Json>[]): Token[] {
+  const out: Token[] = [];
+  let sentence = 0;
+  for (const seg of text) {
+    if (seg.type !== "text" || typeof seg.text !== "string") {
+      out.push({ t: JSON.stringify(seg), sentence });
+      continue;
+    }
+    const words =
+      seg.text
+        .toLowerCase()
+        .replace(/[\u2018\u2019]/g, "'")
+        .match(TOKEN) ?? [];
+    for (const t of words) {
+      if (!FREE_MARKS.has(t)) out.push({ t, sentence });
+      if (SENTENCE_END.has(t)) sentence += 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * Whether `cut` is `original` with tokens left out, order kept, and every sentence that keeps a
+ * token also keeping its keep words. A search over all alignments (not the first greedy one), so a
+ * sentence deleted whole never counts as kept because one of its words also occurs later.
+ */
+function textIsDeletion(original: Token[], cut: Token[], keep: ReadonlySet<string>): boolean {
+  // States: (matched tokens of cut, current sentence keeps a token, current sentence lost a keep word).
+  let states = new Set<number>([0]);
+  for (const [i, a] of original.entries()) {
+    const next = new Set<number>();
+    for (const s of states) {
+      const j = s >> 2;
+      const used = (s & 2) !== 0;
+      const dropped = (s & 1) !== 0 || keep.has(a.t);
+      next.add((j << 2) | (used ? 2 : 0) | (dropped ? 1 : 0));
+      if (j < cut.length && cut[j]?.t === a.t)
+        next.add(((j + 1) << 2) | 2 | ((s & 1) !== 0 ? 1 : 0));
+    }
+    const boundary = i + 1 === original.length || original[i + 1]?.sentence !== a.sentence;
+    states = boundary
+      ? new Set([...next].filter((s) => (s & 3) !== 3).map((s) => (s >> 2) << 2))
+      : next;
+    if (states.size === 0) return false;
+  }
+  return [...states].some((s) => s >> 2 === cut.length);
 }
 
 /** Whether `b` is `a` with elements left out, order kept. */
@@ -57,19 +119,32 @@ function subsequence<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => 
 }
 
 /** Where `cut` is not `original` with parts deleted; empty when it is a pure deletion. */
-export function deletionProblems(original: unknown, cut: unknown, path = ""): string[] {
+export function deletionProblems(
+  original: unknown,
+  cut: unknown,
+  path = "",
+  rules: CutRules = NO_RULES,
+): string[] {
   if (isRichText(original) && isRichText(cut)) {
-    return subsequence(tokens(original), tokens(cut), (x, y) => x === y)
-      ? []
-      : [`${path || "/"}: the text adds, reorders or rewords words`];
+    const a = tokens(original);
+    const b = tokens(cut);
+    if (textIsDeletion(a, b, new Set(rules.keepWords))) return [];
+    return [
+      textIsDeletion(a, b, new Set())
+        ? `${path || "/"}: the text drops a word such as ${rules.keepWords
+            .slice(0, 3)
+            .map((w) => `"${w}"`)
+            .join(" or ")} from a sentence it keeps, which turns the meaning`
+        : `${path || "/"}: the text adds, reorders or rewords words or marks`,
+    ];
   }
   if (Array.isArray(original) && Array.isArray(cut)) {
-    const ok = subsequence(original, cut, (x, y) => deletionProblems(x, y).length === 0);
-    if (ok) return [];
+    const fits = (x: unknown, y: unknown) => deletionProblems(x, y, "", rules).length === 0;
+    if (subsequence(original, cut, fits)) return [];
     // Name the first entry that has no match, for a finding the writer can act on.
     let i = 0;
     for (const [j, y] of cut.entries()) {
-      while (i < original.length && deletionProblems(original[i], y).length > 0) i += 1;
+      while (i < original.length && !fits(original[i], y)) i += 1;
       if (i === original.length) {
         return [`${path}/${String(j)}: this entry is not one of the original's, shortened`];
       }
@@ -87,8 +162,8 @@ export function deletionProblems(original: unknown, cut: unknown, path = ""): st
   ) {
     const o = original as Record<string, unknown>;
     return Object.entries(cut as Record<string, unknown>).flatMap(([k, v]) =>
-      k in o
-        ? deletionProblems(o[k], v, `${path}/${k}`)
+      Object.hasOwn(o, k)
+        ? deletionProblems(o[k], v, `${path}/${k}`, rules)
         : [`${path}/${k}: the original has no such field`],
     );
   }
@@ -97,13 +172,33 @@ export function deletionProblems(original: unknown, cut: unknown, path = ""): st
     : [`${path || "/"}: a value changed; only deleting is allowed`];
 }
 
-/** Whether the stored cut of a part is a deletion of the part as it is stored now. */
-function cutIsCurrent(ctx: PipelineContext, writingKey: string): boolean {
+/** A short fingerprint of a stored part (FNV-1a, two seeds), to tie its cut to this version. */
+export function fingerprint(value: unknown): string {
+  const s = JSON.stringify(value);
+  const hash = (seed: number) => {
+    let h = seed >>> 0;
+    for (let i = 0; i < s.length; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(16).padStart(8, "0");
+  };
+  return `${hash(0x811c9dc5)}${hash(0x9747b28c)}`;
+}
+
+/** A stored cut: the shortened part and the fingerprint of the part it shortened. */
+const StoredCut = z.object({ of: z.string(), part: z.unknown() });
+
+/** The stored cut of a part, if it was made from the part as it is stored now. */
+function currentCut(ctx: PipelineContext, writingKey: string): JsonValue | undefined {
   const original = ctx.result(writingKey);
-  const cut = ctx.result(cutKey(writingKey));
-  return (
-    original !== undefined && cut !== undefined && deletionProblems(original, cut).length === 0
-  );
+  const stored = StoredCut.safeParse(ctx.result(cutKey(writingKey)));
+  if (original === undefined || !stored.success) return undefined;
+  if (stored.data.of !== fingerprint(original)) return undefined;
+  // The fingerprint ties the cut to the part; the deletion check stays as a safety net.
+  return deletionProblems(original, stored.data.part).length === 0
+    ? (stored.data.part as JsonValue)
+    : undefined;
 }
 
 /**
@@ -111,27 +206,51 @@ function cutIsCurrent(ctx: PipelineContext, writingKey: string): boolean {
  * part as written (also when the cut round is off).
  */
 export function writtenResult(ctx: PipelineContext, writingKey: string): JsonValue | undefined {
-  return cutIsCurrent(ctx, writingKey) ? ctx.result(cutKey(writingKey)) : ctx.result(writingKey);
+  return currentCut(ctx, writingKey) ?? ctx.result(writingKey);
 }
 
 /** Whether a written part still needs its cut: none stored, or one for an older version. */
 export function needsCut(ctx: PipelineContext, writingKey: string): boolean {
-  return ctx.result(writingKey) !== undefined && !cutIsCurrent(ctx, writingKey);
+  return ctx.result(writingKey) !== undefined && currentCut(ctx, writingKey) === undefined;
+}
+
+/**
+ * The part to cut next among `keys` (in writing order), if any: the first written part the cut
+ * round names whose cut is missing or stale. Parts after the first unwritten one wait, so the cut
+ * task (which holds the writing task's checks) never needs a part that is not there. Runs without a
+ * content plan (written before the cut round existed) get no cuts.
+ */
+export function nextCut(
+  ctx: PipelineContext,
+  patterns: readonly string[],
+  keys: readonly string[],
+): string | undefined {
+  if (patterns.length === 0 || plannedFacts(ctx).length === 0) return undefined;
+  for (const key of keys) {
+    if (ctx.result(key) === undefined) return undefined;
+    if (patterns.some((p) => taskKeyMatches(p, key)) && needsCut(ctx, key)) return key;
+  }
+  return undefined;
 }
 
 /**
  * The cut task of a written part: the writing task's schema and checks, plus the deletion check
- * against the stored part. `writing` is the writing task as it would be asked now.
+ * against the stored part. `writing` is the writing task as it would be asked now. The answer is
+ * stored with the fingerprint of the part; Claude sees and sends only the part.
  */
 export function cutTask(
   ctx: PipelineContext,
   writing: AnyTaskSpec,
   promptVersion: string,
+  rules: CutRules,
 ): AnyTaskSpec {
   const original = ctx.result(writing.key);
   if (original === undefined) throw new Error(`${writing.key} is not written yet; nothing to cut`);
+  const of = fingerprint(original);
   const context = writing.context as Record<string, Json>;
-  return defineTask<unknown>({
+  const comments = ctx.commentsOn?.(writing.key) ?? [];
+  type Stored = { of: string; part: unknown };
+  return defineTask<Stored>({
     key: cutKey(writing.key),
     type: cutKey(writing.key),
     promptVersion,
@@ -139,22 +258,27 @@ export function cutTask(
     context: {
       part: writing.key,
       draft: original,
-      // What the part must keep: its statements of the content plan.
+      // What the part must keep: its statements of the content plan and what the player asked for.
       ...(context.outline === undefined ? {} : { outline: context.outline }),
+      ...(comments.length === 0 ? {} : { comments: [...comments] }),
     },
-    schema: writing.schema,
+    schema: writing.schema.transform((part): Stored => ({ of, part })),
     allowedTools: [],
-    ...(writing.entities === undefined ? {} : { entities: writing.entities }),
-    ...(writing.richText === undefined ? {} : { richText: writing.richText }),
-    check: async (payload, pctx): Promise<Finding[]> => {
-      const problems = deletionProblems(original, payload);
-      const own = (await writing.check?.(payload, pctx)) ?? [];
+    ...(writing.entities === undefined
+      ? {}
+      : { entities: (a: Stored) => writing.entities?.(a.part) ?? [] }),
+    ...(writing.richText === undefined
+      ? {}
+      : { richText: (a: Stored) => writing.richText?.(a.part) ?? [] }),
+    check: async (a, pctx): Promise<Finding[]> => {
+      const problems = deletionProblems(original, a.part, "", rules);
+      const own = (await writing.check?.(a.part, pctx)) ?? [];
       return [
         ...(problems.length === 0
           ? []
           : [
               {
-                gate: "schema" as const,
+                gate: "G7" as const,
                 severity: "error" as const,
                 code: "cut_not_deletion",
                 message: `Only delete: ${problems.slice(0, 4).join("; ")}.`.slice(0, 2000),
