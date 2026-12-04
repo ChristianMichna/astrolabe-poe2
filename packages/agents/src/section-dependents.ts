@@ -3,13 +3,13 @@ import { S6_NOTES_KEY } from "./stages/s6-progression.js";
 import { S7_GEAR_PREFIX } from "./stages/s7-gear.js";
 import { S8_CRAFT_PREFIX, S8_PLAN_KEY } from "./stages/s8-craft.js";
 import { craftDetailKey } from "./stages/s9-detail.js";
-import { CUT_KEY_PREFIX } from "./stages/s9-cut.js";
+import { CUT_KEY_PREFIX, cutKey } from "./stages/s9-cut.js";
 import { OUTLINE_KEY_PREFIX } from "./stages/s9-outline.js";
 
 /**
  * What a comment on a section of a finished guide sets off (validation S10 and publishing S11
  * always run again):
- * - `rewrite`: Claude writes the section again; only its own result is dropped.
+ * - `rewrite`: Claude writes the section again; only its own result (and its cut) is dropped.
  * - `remeasure`: Claude plans a crafting strategy again; the priced plans and the text about the
  *   plan go with it, so the simulator and the price feed measure it again.
  * - `rebuild`: Claude chooses again (gem setup, gear of a tier) and everything built on the choice
@@ -27,7 +27,8 @@ export function commentEffect(section: string): CommentEffect | undefined {
   // A cut is the shortened view of its part: the comment goes to the part, whose cut is then
   // asked again (its fingerprint no longer fits).
   if (section.startsWith(CUT_KEY_PREFIX)) return undefined;
-  if (section.startsWith("S9.")) return { effect: "rewrite", drop: [section] };
+  // The cut of the part goes with it: the comment may ask for what the cut had deleted.
+  if (section.startsWith("S9.")) return { effect: "rewrite", drop: [section, cutKey(section)] };
   if (section.startsWith(S8_CRAFT_PREFIX)) {
     return { effect: "remeasure", drop: [section, S8_PLAN_KEY, craftDetailKey(section)] };
   }

@@ -277,7 +277,10 @@ describe("content plan step", () => {
 
   it("does not take comments on the content plan", () => {
     expect(commentEffect("S9.outline-gear")).toBeUndefined();
-    expect(commentEffect("S9.summary")).toEqual({ effect: "rewrite", drop: ["S9.summary"] });
+    expect(commentEffect("S9.summary")).toEqual({
+      effect: "rewrite",
+      drop: ["S9.summary", "S9.cut-summary"],
+    });
   });
 
   it("does nothing without the outline setting", () => {

@@ -52,16 +52,24 @@ describe("deletion check", () => {
       kind: "campaign",
     };
     expect(deletionProblems(original, cut)).toEqual([]);
-    expect(deletionProblems(original, { intro: original.intro })).toEqual([]);
+  });
+
+  it("keeps every field and a list that had entries, so nothing falls back to another value", () => {
+    expect(deletionProblems(original, { intro: original.intro })).toEqual([
+      "/notes: keep this field; shorten it instead",
+      "/kind: keep this field; shorten it instead",
+    ]);
+    expect(deletionProblems(original, { ...original, notes: [] })).toEqual([
+      "/notes: keep at least one entry of this list",
+    ]);
   });
 
   it("rejects added, reordered or reworded words", () => {
-    expect(deletionProblems(original, { intro: text("Socket the red gem first.") })).toEqual([
+    const intro = (t: string) => deletionProblems(original, { ...original, intro: text(t) });
+    expect(intro("Socket the red gem first.")).toEqual([
       "/intro: the text adds, reorders or rewords words or marks",
     ]);
-    expect(deletionProblems(original, { intro: text("First socket the blue gem.") })).toHaveLength(
-      1,
-    );
+    expect(intro("First socket the blue gem.")).toHaveLength(1);
   });
 
   it("lets a deletion add only a full stop or comma, and reads curly apostrophes as plain", () => {
@@ -80,13 +88,15 @@ describe("deletion check", () => {
   it("drops a negation or limit only with its whole sentence", () => {
     const torch = { intro: text("Do not use the torch. Use the lantern only in caves.") };
     expect(deletionProblems(torch, { intro: text("Use the torch.") }, "", rules)).toEqual([
-      '/intro: the text drops a word such as "not" or "never" or "only" from a sentence it keeps, which turns the meaning',
+      '/intro: the text drops "not" from a sentence it keeps, which turns the meaning; keep the word or delete the whole sentence',
     ]);
     // The first sentence goes whole, although its words recur in the second one.
     expect(deletionProblems(torch, { intro: text("Use the lantern only.") }, "", rules)).toEqual(
       [],
     );
-    expect(deletionProblems(torch, { intro: text("Use the lantern.") }, "", rules)).toHaveLength(1);
+    expect(deletionProblems(torch, { intro: text("Use the lantern.") }, "", rules)).toEqual([
+      '/intro: the text drops "only" from a sentence it keeps, which turns the meaning; keep the word or delete the whole sentence',
+    ]);
     expect(deletionProblems(torch, { intro: text("Use the lantern.") })).toEqual([]);
   });
 
@@ -94,18 +104,16 @@ describe("deletion check", () => {
     const withEntity = {
       notes: [{ reason: [gem("Blue"), { type: "text" as const, text: " lit at night." }] }],
     };
-    expect(deletionProblems(original, withEntity)).toEqual([
+    const problems = (change: object) => deletionProblems(original, { ...original, ...change });
+    expect(problems(withEntity)).toEqual([
       "/notes/0: this entry is not one of the original's, shortened",
     ]);
-    const reordered = { notes: [original.notes[2], original.notes[0]] };
-    expect(deletionProblems(original, reordered)).toHaveLength(1);
-    expect(deletionProblems(original, { kind: "endgame" })).toEqual([
+    expect(problems({ notes: [original.notes[2], original.notes[0]] })).toHaveLength(1);
+    expect(problems({ kind: "endgame" })).toEqual([
       "/kind: a value changed; only deleting is allowed",
     ]);
-    expect(deletionProblems(original, { extra: text("New.") })).toEqual([
-      "/extra: the original has no such field",
-    ]);
-    expect(deletionProblems(original, { toString: text("x") })).toEqual([
+    expect(problems({ extra: text("New.") })).toEqual(["/extra: the original has no such field"]);
+    expect(problems({ toString: text("x") })).toEqual([
       "/toString: the original has no such field",
     ]);
   });
@@ -116,7 +124,7 @@ const ctx = (results: Record<string, unknown>, comments: Record<string, string[]
     result: (k: string) => results[k],
     commentsOn: (s: string) => comments[s] ?? [],
   }) as never as PipelineContext;
-const short = { intro: text("Socket the blue gem first.") };
+const short = { ...original, intro: text("Socket the blue gem first.") };
 const stored = (of: unknown, part: unknown) => ({ of: fingerprint(of), part });
 
 describe("cut results", () => {
@@ -138,21 +146,19 @@ describe("cut results", () => {
     const stale = ctx({ "S9.summary": extended, "S9.cut-summary": stored(original, short) });
     expect(writtenResult(stale, "S9.summary")).toBe(extended);
     expect(needsCut(stale, "S9.summary")).toBe(true);
-    // A cut in an old shape, or one that is no deletion although the fingerprint fits.
+    // A cut in an old shape.
     expect(needsCut(ctx({ "S9.summary": original, "S9.cut-summary": short }), "S9.summary")).toBe(
       true,
     );
-    const forged = ctx({
-      "S9.summary": original,
-      "S9.cut-summary": stored(original, { intro: text("Take the red gem.") }),
-    });
-    expect(writtenResult(forged, "S9.summary")).toBe(original);
     expect(needsCut(ctx({}), "S9.summary")).toBe(false);
   });
 
-  it("takes no comments: they go to the part", () => {
+  it("takes no comments: they go to the part, and drop the part's cut with it", () => {
     expect(commentEffect("S9.cut-summary")).toBeUndefined();
-    expect(commentEffect("S9.summary")).toEqual({ effect: "rewrite", drop: ["S9.summary"] });
+    expect(commentEffect("S9.summary")).toEqual({
+      effect: "rewrite",
+      drop: ["S9.summary", "S9.cut-summary"],
+    });
   });
 });
 
@@ -201,7 +207,7 @@ describe("cut task", () => {
     instructions: "Write it.",
     promptVersion: "t",
     context: { outline: { yours: [] } },
-    schema: z.object({ intro: z.unknown() }),
+    schema: z.looseObject({ intro: z.unknown() }),
     allowedTools: [],
     entities: () => [{ path: "/intro/0/ref", ref: { kind: "gem", id: "Blue" } }],
     check: (p) =>
@@ -239,7 +245,9 @@ describe("cut task", () => {
     const codes = async (p: unknown) =>
       ((await spec.check?.(parse(p), ctx({}))) ?? []).map((f) => f.code);
     expect(await codes(short)).toEqual([]);
-    expect(await codes({ intro: text("Socket the gem first.") })).toEqual(["too_thin"]);
+    expect(await codes({ ...original, intro: text("Socket the gem first.") })).toEqual([
+      "too_thin",
+    ]);
     expect(await codes({ intro: text("Socket the green gem.") })).toEqual([
       "cut_not_deletion",
       "too_thin",

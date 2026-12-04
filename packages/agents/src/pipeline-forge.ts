@@ -60,6 +60,7 @@ import {
 import { detailItems, detailTask } from "./stages/s9-detail.js";
 import { contentPlanStep, outlineAreas } from "./stages/s9-outline-step.js";
 import { cutTask, nextCut } from "./stages/s9-cut.js";
+import { plannedFacts } from "./stages/s9-outline.js";
 import { taskKeyMatches } from "./guide-spec.js";
 import { S9_PRESSURE_KEY, pressureStep } from "./stages/s9-pressure.js";
 import { S9_SUPPORTS_KEY, gearedEndgame, supportsStep } from "./stages/support-contribution.js";
@@ -695,6 +696,13 @@ function craftTaskCount(ctx: PipelineContext): number {
 function cutTaskCount(ctx: PipelineContext, config: StageConfig): number {
   const tasks = config.s9?.cut?.tasks;
   if (tasks === undefined) return 0;
+  // A run that wrote a section without a content plan gets no cuts (see `nextCut`).
+  if (
+    plannedFacts(ctx).length === 0 &&
+    S9_SECTIONS.some((s) => ctx.result(sectionKey(s)) !== undefined)
+  ) {
+    return 0;
+  }
   const progression = ProgressionPlan.safeParse(ctx.result(S6_PLAN_KEY));
   const gear = GearPlan.safeParse(ctx.result(S7_PLAN_KEY));
   const crafting = z.object({ plans: z.array(CraftingPlan) }).safeParse(ctx.result(S8_PLAN_KEY));

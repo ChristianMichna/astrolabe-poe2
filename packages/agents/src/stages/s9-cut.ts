@@ -15,7 +15,7 @@ import { plannedFacts } from "./s9-outline.js";
  *
  * A cut is stored with the fingerprint of the part it shortened. When the part is written again
  * (after a return or a comment) the fingerprint no longer fits: the guide falls back to the part
- * and the cut is asked again. Only runs with a content plan get cuts, so a guide written before
+ * and the cut is asked again; a comment on the part also drops its cut. Only runs with a content plan get cuts, so a guide written before
  * the cut round never gets them all at once on its first comment.
  */
 
@@ -129,16 +129,19 @@ export function deletionProblems(
     const a = tokens(original);
     const b = tokens(cut);
     if (textIsDeletion(a, b, new Set(rules.keepWords))) return [];
+    if (!textIsDeletion(a, b, new Set())) {
+      return [`${path || "/"}: the text adds, reorders or rewords words or marks`];
+    }
+    const dropped = rules.keepWords.filter((w) => !textIsDeletion(a, b, new Set([w])));
     return [
-      textIsDeletion(a, b, new Set())
-        ? `${path || "/"}: the text drops a word such as ${rules.keepWords
-            .slice(0, 3)
-            .map((w) => `"${w}"`)
-            .join(" or ")} from a sentence it keeps, which turns the meaning`
-        : `${path || "/"}: the text adds, reorders or rewords words or marks`,
+      `${path || "/"}: the text drops ${dropped.map((w) => `"${w}"`).join(", ")} from a sentence it keeps, which turns the meaning; keep the word or delete the whole sentence`,
     ];
   }
   if (Array.isArray(original) && Array.isArray(cut)) {
+    // An empty list can mean something else than a short one (a correction list replaces a plan).
+    if (original.length > 0 && cut.length === 0) {
+      return [`${path || "/"}: keep at least one entry of this list`];
+    }
     const fits = (x: unknown, y: unknown) => deletionProblems(x, y, "", rules).length === 0;
     if (subsequence(original, cut, fits)) return [];
     // Name the first entry that has no match, for a finding the writer can act on.
@@ -161,11 +164,19 @@ export function deletionProblems(
     !Array.isArray(cut)
   ) {
     const o = original as Record<string, unknown>;
-    return Object.entries(cut as Record<string, unknown>).flatMap(([k, v]) =>
-      Object.hasOwn(o, k)
-        ? deletionProblems(o[k], v, `${path}/${k}`, rules)
-        : [`${path}/${k}: the original has no such field`],
-    );
+    const c = cut as Record<string, unknown>;
+    // A field left out can turn the meaning (an override falls back to the plan): shorten, keep it.
+    const missing = Object.keys(o)
+      .filter((k) => o[k] !== undefined && !Object.hasOwn(c, k))
+      .map((k) => `${path}/${k}: keep this field; shorten it instead`);
+    return [
+      ...missing,
+      ...Object.entries(c).flatMap(([k, v]) =>
+        Object.hasOwn(o, k)
+          ? deletionProblems(o[k], v, `${path}/${k}`, rules)
+          : [`${path}/${k}: the original has no such field`],
+      ),
+    ];
   }
   return JSON.stringify(original) === JSON.stringify(cut)
     ? []
@@ -194,11 +205,8 @@ function currentCut(ctx: PipelineContext, writingKey: string): JsonValue | undef
   const original = ctx.result(writingKey);
   const stored = StoredCut.safeParse(ctx.result(cutKey(writingKey)));
   if (original === undefined || !stored.success) return undefined;
-  if (stored.data.of !== fingerprint(original)) return undefined;
-  // The fingerprint ties the cut to the part; the deletion check stays as a safety net.
-  return deletionProblems(original, stored.data.part).length === 0
-    ? (stored.data.part as JsonValue)
-    : undefined;
+  // The cut was held to the deletion check when it was submitted against exactly this part.
+  return stored.data.of === fingerprint(original) ? (stored.data.part as JsonValue) : undefined;
 }
 
 /**
