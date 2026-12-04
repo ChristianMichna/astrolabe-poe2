@@ -882,3 +882,153 @@
   margin: var(--ef-space-2) 0 0;
   padding-left: var(--ef-space-4);
 }
+
+/* ---------------------------------------------------------------- tree editor */
+
+.ef-tree-editor {
+  --ef-tree-side-width: 22rem;
+}
+
+.ef-tree-editor .ef-tree__side {
+  overflow-y: auto;
+  scrollbar-color: var(--ef-color-line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.ef-tree-editor[aria-busy="true"] .ef-tree__main {
+  cursor: progress;
+}
+
+.ef-tree-editor__actions {
+  display: flex;
+  gap: var(--ef-space-2);
+  margin-top: var(--ef-space-3);
+  pointer-events: auto;
+}
+
+.ef-tree-editor__note {
+  margin-top: var(--ef-space-2);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: 0.06em;
+  color: var(--ef-color-text-muted);
+}
+
+.ef-tree__legend [data-key="offence"]::before {
+  background: var(--ef-tree-power-offence);
+}
+
+.ef-tree__legend [data-key="defence"]::before {
+  background: var(--ef-tree-power-defence);
+}
+
+.ef-tree__legend [data-key="both"]::before {
+  background: linear-gradient(
+    90deg,
+    var(--ef-tree-power-offence),
+    var(--ef-tree-power-both),
+    var(--ef-tree-power-defence)
+  );
+}
+
+.ef-tree-editor__power {
+  padding-top: var(--ef-space-4);
+  border-top: var(--ef-hairline) solid var(--ef-color-line);
+}
+
+.ef-tree-editor__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-3);
+  align-items: end;
+  margin-bottom: var(--ef-space-3);
+}
+
+.ef-tree-editor__controls label {
+  display: grid;
+  gap: var(--ef-space-1);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-faint);
+}
+
+.ef-tree-editor__controls select {
+  height: var(--ef-tree-control-size);
+  padding: 0 var(--ef-space-2);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  border-radius: 0;
+  background: var(--ef-color-surface-1);
+  color: var(--ef-color-text);
+  font-family: var(--ef-font-body);
+  font-size: var(--ef-text-sm);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.ef-tree-editor__controls .ef-tree-editor__check {
+  display: flex;
+  gap: var(--ef-space-2);
+  align-items: center;
+  height: var(--ef-tree-control-size);
+}
+
+.ef-tree-editor__check input {
+  accent-color: var(--ef-color-verdigris);
+}
+
+.ef-tree-editor__top button {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.ef-tree-editor__gain {
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-color-prov-pob);
+  white-space: nowrap;
+}
+
+.ef-tree-card__power {
+  margin-top: var(--ef-space-3);
+  padding-top: var(--ef-space-3);
+  border-top: var(--ef-hairline) solid var(--ef-color-line);
+}
+
+.ef-tree-card__power-head {
+  margin-top: var(--ef-space-2);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-prov-pob);
+}
+
+.ef-tree-card__power dl {
+  display: grid;
+  gap: 2px;
+  margin: var(--ef-space-2) 0 0;
+}
+
+.ef-tree-card__power dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ef-space-3);
+  font-size: var(--ef-text-sm);
+}
+
+.ef-tree-card__power dt {
+  color: var(--ef-color-text-muted);
+}
+
+.ef-tree-card__power dd {
+  margin: 0;
+  font-family: var(--ef-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-color-text-strong);
+}
+
+.ef-tree-card__power [data-key="offence"] dd {
+  color: var(--ef-tree-power-offence);
+}

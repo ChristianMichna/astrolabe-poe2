@@ -2943,3 +2943,96 @@ code {
   gap: var(--ef-space-4);
   margin-top: var(--ef-space-3);
 }
+
+/* Tree editor (F-06) */
+.tree-editor-source {
+  margin-bottom: var(--ef-space-4);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  background: var(--ef-color-surface-1);
+}
+.tree-editor-source > summary {
+  cursor: pointer;
+  padding: var(--ef-space-2) var(--ef-space-3);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-muted);
+}
+.tree-editor-source > summary:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+}
+.tree-editor-source__body {
+  display: grid;
+  gap: var(--ef-space-3);
+  padding: 0 var(--ef-space-3) var(--ef-space-3);
+}
+.tree-editor-numbers {
+  display: grid;
+  gap: var(--ef-space-2);
+  padding-bottom: var(--ef-space-4);
+  border-bottom: var(--ef-hairline) solid var(--ef-color-line);
+}
+.tree-editor-numbers[aria-busy="true"] dl {
+  opacity: 0.6;
+}
+.tree-editor-numbers__profile {
+  display: flex;
+  gap: var(--ef-space-2);
+  align-items: center;
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-faint);
+}
+.tree-editor-numbers__profile select {
+  padding: var(--ef-space-1) var(--ef-space-2);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  border-radius: 0;
+  background: var(--ef-color-surface-1);
+  color: var(--ef-color-text);
+  font-family: var(--ef-font-body);
+  font-size: var(--ef-text-sm);
+  text-transform: none;
+}
+.tree-editor-numbers dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.tree-editor-numbers dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ef-space-2);
+  align-items: baseline;
+  padding: 2px 0;
+  border-bottom: var(--ef-hairline) solid var(--ef-color-line);
+}
+.tree-editor-numbers dt {
+  font-size: var(--ef-text-sm);
+  color: var(--ef-color-text-muted);
+}
+.tree-editor-numbers dd {
+  display: flex;
+  gap: var(--ef-space-2);
+  align-items: baseline;
+  margin: 0;
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-color-text);
+}
+.tree-editor-numbers [data-emphasis="true"] dd {
+  font-size: var(--ef-text-md);
+  color: var(--ef-color-text-strong);
+}
+.tree-editor-numbers__delta {
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-prov-pob);
+}
+.tree-editor-numbers__missing {
+  font-family: var(--ef-font-body);
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-faint);
+}

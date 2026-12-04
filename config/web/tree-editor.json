@@ -1,0 +1,92 @@
+{
+  "$comment": "What the tree editor (apps/web, page Tree Editor) shows. `metrics` are Path of Building output names (the same names as config/web/guide-stats.json and config/agents/stages.json): the numbers panel shows them with the change against the opened build, the passive card shows their change per passive from PoB's power report, and `heat: true` offers the stat as its own heat map (PoB's \"single stat\"). `emphasis` marks the lead numbers. `hideWhenReported`/`onlyWhenReported` as in guide-stats.json. The first heat map is PoB's own (offence and defence power) under `combinedLabel`. Which stats are shown is a display choice and not a game fact; every number comes from PoB. `powerDelayMs`: wait after the last click before PoB measures every passive (the report takes seconds and holds the build's worker, so a short wait makes the next click wait behind it). `historySteps`: steps Undo can go back. `topCount`: rows of the list of the best passives. `searchMinChars`: shortest search text that filters.",
+  "combinedLabel": "Damage and defence",
+  "powerDelayMs": 1200,
+  "historySteps": 50,
+  "topCount": 14,
+  "searchMinChars": 2,
+  "metrics": [
+    {
+      "stat": "CombinedDPS",
+      "label": "Damage per second",
+      "format": "integer",
+      "emphasis": true,
+      "heat": true,
+      "hideWhenReported": "MinionCombinedDPS"
+    },
+    {
+      "stat": "MinionCombinedDPS",
+      "label": "Minion damage per second",
+      "format": "integer",
+      "emphasis": true,
+      "heat": true,
+      "onlyWhenReported": true
+    },
+    {
+      "stat": "TotalEHP",
+      "label": "Effective health",
+      "format": "integer",
+      "emphasis": true,
+      "heat": true
+    },
+    {
+      "stat": "Life",
+      "label": "Life",
+      "format": "integer",
+      "heat": true
+    },
+    {
+      "stat": "EnergyShield",
+      "label": "Energy shield",
+      "format": "integer",
+      "heat": true
+    },
+    {
+      "stat": "Armour",
+      "label": "Armour",
+      "format": "integer",
+      "heat": true
+    },
+    {
+      "stat": "Evasion",
+      "label": "Evasion",
+      "format": "integer",
+      "heat": true
+    },
+    {
+      "stat": "SpiritUnreserved",
+      "label": "Spirit free",
+      "format": "integer"
+    },
+    {
+      "stat": "MissingFireResist",
+      "label": "Fire resistance missing",
+      "format": "integer"
+    },
+    {
+      "stat": "MissingColdResist",
+      "label": "Cold resistance missing",
+      "format": "integer"
+    },
+    {
+      "stat": "MissingLightningResist",
+      "label": "Lightning resistance missing",
+      "format": "integer"
+    },
+    {
+      "stat": "Str",
+      "label": "Strength",
+      "format": "integer"
+    },
+    {
+      "stat": "Dex",
+      "label": "Dexterity",
+      "format": "integer"
+    },
+    {
+      "stat": "Int",
+      "label": "Intelligence",
+      "format": "integer"
+    }
+  ]
+}

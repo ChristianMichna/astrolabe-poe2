@@ -47,6 +47,14 @@ export type {
 } from "./components/provenance-model";
 
 export { PassiveTree } from "./tree/PassiveTree";
+export { PassiveTreeEditor } from "./tree/PassiveTreeEditor";
+export type {
+  PassiveTreeEditorProps,
+  TreeEditorHeatOption,
+  TreeEditorMetric,
+  TreeEditorPowerView,
+} from "./tree/PassiveTreeEditor";
+export type { HeatMode, NodePower } from "./tree/tree-power";
 export type { PassiveTreeProps } from "./tree/PassiveTree";
 export type {
   TreeBackdropArt,
