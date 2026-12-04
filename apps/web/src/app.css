@@ -3036,3 +3036,91 @@ code {
   font-size: var(--ef-text-xs);
   color: var(--ef-color-text-faint);
 }
+
+/* Skill ranking of a class: class picker, progress and the table of measured skills. */
+.skill-ranking__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-3);
+  align-items: flex-end;
+}
+
+.skill-ranking__class {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-1);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-faint);
+}
+
+.skill-ranking__class select {
+  min-width: 14rem;
+  padding: var(--ef-space-1) var(--ef-space-2);
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  border-radius: 0;
+  background: var(--ef-color-surface-1);
+  color: var(--ef-color-text);
+  font-family: var(--ef-font-body);
+  font-size: var(--ef-text-sm);
+  text-transform: none;
+}
+
+.skill-ranking__progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-space-2);
+}
+
+.skill-ranking__progress progress {
+  width: 100%;
+  accent-color: var(--ef-color-verdigris);
+}
+
+.skill-ranking__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.skill-ranking__table :is(th, td) {
+  padding: var(--ef-space-2) var(--ef-space-3);
+  text-align: left;
+  border-bottom: var(--ef-hairline) solid var(--ef-color-line);
+}
+
+.skill-ranking__table td:nth-child(n + 3) {
+  font-family: var(--ef-font-mono);
+}
+
+.skill-ranking__sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ef-color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.skill-ranking__sort[aria-pressed="true"] {
+  color: var(--ef-color-verdigris);
+}
+
+.skill-ranking__sort:focus-visible {
+  outline: 2px solid var(--ef-color-focus);
+  outline-offset: 1px;
+}
+
+.skill-ranking__kind,
+.skill-ranking__minion,
+.skill-ranking__none {
+  color: var(--ef-color-text-faint);
+  font-size: var(--ef-text-xs);
+}
+
+.skill-ranking__failed {
+  margin-top: var(--ef-space-3);
+  color: var(--ef-color-text-muted);
+}

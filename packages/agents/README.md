@@ -119,6 +119,14 @@ brauchen keine). Die Waffe hat keine Modifikatoren und wandert über S4 bis S6 i
 Gear-Stufen (S7) ersetzen alle Items. Fehlt der Slot im Release oder die Rechnung scheitert, ist das ein
 sichtbarer Fehler, kein stiller Verzicht.
 
+## Skill-Rangliste
+
+`skillRanking` (`config/agents/stages.json`, optional) steuert die Skill-Rangliste der App (Server
+`calc/skill-ranking.ts`): `gemKinds` sind die Gem-Arten des Daten-Release, die als Hauptskill gemessen werden,
+`stats` die PoB-Ausgaben je Skill, `concurrency` wie viele Skills gleichzeitig gemessen werden. Gemessen wird das
+S3-Skelett ohne Passives mit `s3.level` und `s3.placeholderWeapon`. Fehlt der Abschnitt, sagt die App, dass die
+Rangliste nicht eingerichtet ist.
+
 Grenzen: Die Platzhalter-Waffe steht im Zustand der Stufen; der `.build`-Export lässt Items ohne Modifikatoren weg und
 nennt den Slot in `omitted`; die Gear-Stufen ersetzen sie in den Messungen von S7 und S10, nicht in den
 veröffentlichten Stufen. Gewählt wird nach der Zielfunktion von S3

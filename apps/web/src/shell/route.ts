@@ -4,7 +4,16 @@ import { useSyncExternalStore } from "react";
 // path-based routing has no server to fall back on.
 
 export type RouteId =
-  "tree" | "editor" | "design" | "plan" | "guide" | "credits" | "catalog" | "import" | "setup";
+  | "tree"
+  | "editor"
+  | "ranking"
+  | "design"
+  | "plan"
+  | "guide"
+  | "credits"
+  | "catalog"
+  | "import"
+  | "setup";
 
 export interface NavEntry {
   readonly id: RouteId | "crafting";
@@ -23,6 +32,7 @@ export const NAV: readonly NavEntry[] = [
   { id: "catalog", label: "Catalog", href: "#/catalog", desktopOnly: true },
   { id: "import", label: "Import", href: "#/import", desktopOnly: true },
   { id: "editor", label: "Tree Editor", href: "#/editor", desktopOnly: true },
+  { id: "ranking", label: "Skill Ranking", href: "#/ranking", desktopOnly: true },
   { id: "tree", label: "Passive Tree", href: "#/tree" },
   { id: "crafting", label: "Crafting", upcoming: true },
   { id: "design", label: "Design System", href: "#/design" },
@@ -33,6 +43,7 @@ export function parseRoute(hash: string): RouteId {
   if (hash === "#/tree") return "tree";
   if (hash === "#/plan") return "plan";
   if (hash === "#/editor" || hash.startsWith("#/editor/")) return "editor";
+  if (hash === "#/ranking") return "ranking";
   if (hash === "#/import") return "import";
   if (hash === "#/setup") return "setup";
   if (hash === "#/catalog" || hash.startsWith("#/catalog/")) return "catalog";
