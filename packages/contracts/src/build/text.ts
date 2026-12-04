@@ -19,7 +19,7 @@ export const TextSegment = z.discriminatedUnion("type", [
   z.object({ type: z.literal("entity"), ref: EntityRef }),
   /**
    * A citation: the id of a research finding of the same guide (`GuideDocument.research`). Since
-   * 0.59.0 guides do not cite and views drop the segment (`withoutCitations`); it stays valid.
+   * 0.61.0 guides do not cite and views drop the segment (`withoutCitations`); it stays valid.
    */
   z.object({ type: z.literal("source"), id: ResearchFindingId }),
 ]);

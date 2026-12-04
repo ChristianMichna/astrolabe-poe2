@@ -8,7 +8,7 @@ import { ResearchFindingId, RichText, type TextSegment } from "../build/text.js"
  * (patch notes, wikis, community guides), kept with its source. A finding is a short paraphrase,
  * never copied text, and it never carries a game number: numbers in a claim are `calc` segments
  * like everywhere else, and where a finding contradicts a measurement the measurement wins.
- * Since 0.59.0 the guide text cites nothing: the pages are listed once under Further reading
+ * Since 0.61.0 the guide text cites nothing: the pages are listed once under Further reading
  * (`furtherReading`). Older guides still carry `source` segments; `withoutCitations` drops them.
  */
 
@@ -108,7 +108,7 @@ export function furtherReading(findings: readonly ResearchFinding[]): FurtherRea
 const CLOSES_UP = /^[\s.,;:!?)\]]/;
 
 /**
- * The text without its `source` segments, as the guide shows it since 0.59.0. Where a citation
+ * The text without its `source` segments, as the guide shows it since 0.61.0. Where a citation
  * stood between a space and a punctuation mark ("the act " · citation · "."), the space before it
  * goes too, so no "act ." is left; a space before a citation at the end goes as well.
  */
