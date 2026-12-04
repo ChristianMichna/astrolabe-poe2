@@ -48,6 +48,7 @@ const config = {
   screenChunk: 4,
   maxMeasured: 2,
   maxPathSteps: 5,
+  respecMaxSteps: 24,
 } as UpgradeReviewConfig;
 
 const tree = (allocated: string[], classId = "fixture-class") => ({

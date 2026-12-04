@@ -39,7 +39,7 @@ export interface RespecRun {
 }
 
 const DEFAULT_ATTRIBUTE_NOTE =
-  "Attribute choices of passives you keep stay as they are in your build.";
+  "Attribute choices and weapon-set assignments of passives you keep stay as they are in your build.";
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -153,7 +153,21 @@ export async function planRespecOnPob(
       new Set<string>(start.tree.ascendancy),
     );
     const mine = new Map(start.tree.allocated.map((a) => [String(a.nodeId), a]));
-    const theirs = new Map(goalTree.tree.allocated.map((a) => [String(a.nodeId), a]));
+    const available = new Set<string>(start.tree.ascendancy);
+    const lockedOf = new Map(
+      nodes.flatMap((n) =>
+        n.unlockedBy?.nodeIds.some((id) => !available.has(id)) === true
+          ? ([[String(n.id), n]] as const)
+          : [],
+      ),
+    );
+    // Passives of the guide that need an ascendancy the character has not unlocked stay out.
+    const theirs = new Map(
+      goalTree.tree.allocated
+        .filter((a) => !lockedOf.has(String(a.nodeId)))
+        .map((a) => [String(a.nodeId), a]),
+    );
+    const leftOut = goalTree.tree.allocated.length - theirs.size;
     const unknown = [...mine.keys(), ...theirs.keys()].filter((id) => !graph.has(id));
     if (unknown.length > 0) {
       throw new ForgeError(
@@ -185,7 +199,7 @@ export async function planRespecOnPob(
       current: new Set(mine.keys()),
       goal: new Set(theirs.keys()),
       unspent: request.unspentPoints,
-      maxSteps: config.maxPathSteps * 4,
+      maxSteps: config.respecMaxSteps,
       ...(run.signal === undefined ? {} : { signal: run.signal }),
       onMeasured: (n) => progress("plan", n, n),
       score: async (trees) => {
@@ -208,7 +222,13 @@ export async function planRespecOnPob(
               out.push(undefined);
               return;
             }
-            out.push(scoreOf((m) => (base.stats[m] as number) + (entry.deltas[m] ?? 0)));
+            // A weighted output PoB left out of the change is a candidate it did not calculate.
+            if (metrics.some((m) => entry.deltas[m] === undefined)) {
+              deps.logger.info("respec plan: a candidate tree lacked a weighted output");
+              out.push(undefined);
+              return;
+            }
+            out.push(scoreOf((m) => (base.stats[m] as number) + (entry.deltas[m] as number)));
           });
         }
         return out;
@@ -228,7 +248,17 @@ export async function planRespecOnPob(
           `Path of Building did not take a tree of the plan as given: ${patched.warnings.join("; ")}`,
         );
       }
-      return calc.request("calc.stats", { handle: patched.handle, profile });
+      const stats = await calc.request("calc.stats", { handle: patched.handle, profile });
+      // The plan can have many steps: give the handle back now, not when the plan is done.
+      await calc.request("build.release", { handle: patched.handle }).then(
+        () => handles.splice(handles.indexOf(patched.handle), 1),
+        (error: unknown) =>
+          deps.logger.warn("respec plan: build handle not released", {
+            handle: patched.handle,
+            cause: messageOf(error),
+          }),
+      );
+      return stats;
     };
     const total = planned.steps.length + 1;
     let previous = scoreOf((m) => base.stats[m] as number);
@@ -263,6 +293,11 @@ export async function planRespecOnPob(
     if (goalTree.ascendancy !== undefined) {
       notes.push(
         "The guide's ascendancy points are not part of this plan; yours stay as they are.",
+      );
+    }
+    if (leftOut > 0) {
+      notes.push(
+        `${String(leftOut)} passives of the guide need an ascendancy you have not unlocked and are left out.`,
       );
     }
     const meta = await calc.request("meta.version", {});

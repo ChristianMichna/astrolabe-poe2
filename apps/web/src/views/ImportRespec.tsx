@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CalcResult, RespecPlanJob, RespecPlanView } from "@astrolabe/contracts/calc";
+import {
+  RESPEC_PLAN_MAX_UNSPENT,
+  type CalcResult,
+  type RespecPlanJob,
+  type RespecPlanView,
+} from "@astrolabe/contracts/calc";
 import type { GuideListItem } from "@astrolabe/contracts/guide";
 import { Badge, Button, Callout, Panel, formatNumber } from "@astrolabe/ui";
 import { loadStagePobCode } from "../api/pob-code";
@@ -65,7 +70,7 @@ export function ImportRespec({
   useEffect(() => () => latest.current?.abort(), []);
 
   const points = Number(unspent);
-  const pointsOk = Number.isInteger(points) && points >= 0 && points <= 200;
+  const pointsOk = Number.isInteger(points) && points >= 0 && points <= RESPEC_PLAN_MAX_UNSPENT;
 
   const start = () => {
     if (chosenGuide === undefined || chosenStage === undefined || !pointsOk) return;
@@ -153,7 +158,7 @@ export function ImportRespec({
             <input
               type="number"
               min={0}
-              max={200}
+              max={RESPEC_PLAN_MAX_UNSPENT}
               step={1}
               inputMode="numeric"
               value={unspent}
@@ -244,11 +249,11 @@ function PlanResult({ view }: { view: RespecPlanView }) {
     <div className="respec">
       <p className="catalog__note">
         Numbers from Path of Building {view.pobVersion}, profile {view.calcProfile}. The gain of a
-        step is the change in damage and effective health together (weights{" "}
+        step is the change in the weighted outputs (
         {Object.entries(view.weights)
-          .map(([k, w]) => `${k} ${String(w)}`)
+          .map(([k, w]) => `${k} × ${String(w)}`)
           .join(", ")}
-        ), as a share of your build as pasted.
+        ), each as a share of your build as pasted.
       </p>
       {view.loadWarnings.length === 0 ? null : (
         <Callout tone="warning" title="Path of Building noticed problems while loading the builds">

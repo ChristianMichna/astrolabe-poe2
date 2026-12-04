@@ -102,6 +102,20 @@ describe("planRespec", () => {
     expect(plan.remaining?.reason).toContain("more unspent points");
   });
 
+  it("takes the part of a long branch the points cover, nearest to the tree first", async () => {
+    const plan = await planRespec({
+      graph,
+      current: set("a"),
+      goal: set("a", "b", "c"),
+      unspent: 1,
+      maxSteps: 5,
+      score: valueScorer({ b: 1, c: 1 }),
+    });
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.steps[0]).toMatchObject({ add: ["b"], remove: [], pointsLeft: 0 });
+    expect(plan.remaining?.add).toEqual(["c"]);
+  });
+
   it("uses unspent points for plain additions", async () => {
     const plan = await planRespec({
       graph,

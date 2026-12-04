@@ -175,6 +175,47 @@ function candidatesFrom(
     for (const gone of smallest(paying)) {
       out.push({ remove: gone, add: group, tree: without(grown, gone), pointsLeft: pay(gone) });
     }
+    if (paying.length === 0) {
+      // The whole group is out of reach now: take the part of it the points cover, nearest to the
+      // tree first, and the rest in a later step.
+      out.push(...partialCandidates(graph, tree, group, toGive, free, attached));
+    }
+  }
+  return out;
+}
+
+/** Part of a group that is too big to pay for in one step: its first passives from the tree on. */
+function partialCandidates(
+  graph: TreeGraph,
+  tree: ReadonlySet<string>,
+  group: readonly string[],
+  toGive: ReadonlySet<string>,
+  free: number,
+  attached: ReadonlySet<string>,
+): Candidate[] {
+  const inGroup = new Set(group);
+  const order: string[] = [];
+  const seen = new Set<string>();
+  const queue = group.filter((id) => graph.neighbors(id).some((n) => attached.has(n))).sort();
+  for (const id of queue) seen.add(id);
+  for (let at = 0; at < queue.length; at++) {
+    const id = queue[at] as string;
+    order.push(id);
+    for (const next of graph.neighbors(id)) {
+      if (inGroup.has(next) && !seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  const out: Candidate[] = [];
+  for (const gone of [[], ...removable(graph, tree, toGive)]) {
+    const take = Math.min(order.length - 1, free + gone.length);
+    if (take < 1) continue;
+    const add = order.slice(0, take);
+    const next = without(new Set([...tree, ...add]), gone);
+    if (reachable(graph, next, new Set()).size !== next.size + 1) continue;
+    out.push({ remove: gone, add, tree: next, pointsLeft: free + gone.length - take });
   }
   return out;
 }
@@ -215,8 +256,8 @@ export async function planRespec(input: StepInput): Promise<StepPlan> {
     if (options.length === 0) {
       const needs = [...input.goal].filter((id) => !tree.has(id)).length;
       return finish(
-        needs > 0 && free === 0
-          ? "No further step is possible with the points available: the rest of the goal tree needs more unspent points."
+        needs > 0
+          ? "No further step is possible with the points available: the rest of the goal tree needs more unspent points, or passives that cannot be given up without cutting the tree off from the class start."
           : "No further step keeps the tree connected to the class start.",
       );
     }
