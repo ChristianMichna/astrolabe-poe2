@@ -17,6 +17,8 @@ import {
 import type { ForgeConfig } from "../config/forge-config.js";
 import {
   commentEffect,
+  CUT_KEY_PREFIX,
+  cutKey,
   type CraftSimPort,
   type ItemPowerPort,
   type PricePort,
@@ -58,6 +60,12 @@ export const ESCALATION_ABORT = "Abort the run";
 /** Added to the instructions of a task the gates returned or rejected with findings. */
 const RETURNED_INSTRUCTIONS =
   "The validation gates returned this task: the open problems are listed in `findings` (message and path). Redo the answer so that every listed finding is fixed.";
+/**
+ * Added instead to the instructions of a cut task (S9.cut-*) with findings: a cut cannot fix a
+ * finding by writing, only keep what answers it.
+ */
+const CUT_RETURNED_INSTRUCTIONS =
+  "This part was returned by the validation gates, or your last answer failed its checks: the problems are listed in `findings` (message and path). You still may only delete. Keep every passage that answers a returned finding, and answer a check finding by deleting less or differently.";
 /**
  * Added to the instructions of a task the player commented on (the comment is in `feedback`).
  * The rules of the task stay: ids from the catalog, numbers only as calculation references.
@@ -470,7 +478,9 @@ export class ForgeEngine {
           attempt: current.attempt,
           maxAttempts,
         });
-        current.findings = errors;
+        // Findings a gate returned the task with (they name their part) stay with the retry, so a
+        // rejected attempt does not lose what the redo is for.
+        current.findings = [...errors, ...current.findings.filter((f) => f.returnTo !== undefined)];
         if (current.attempt >= maxAttempts) {
           this.openAsk(tx, {
             origin: "escalation",
@@ -668,7 +678,7 @@ export class ForgeEngine {
               key: spec.key,
               type: spec.type,
               attempt: 1,
-              findings: this.takeReturned(r, spec.type),
+              findings: this.startFindings(r, spec.type),
               feedback: [],
               startedAt: this.now().toISOString(),
             };
@@ -746,6 +756,22 @@ export class ForgeEngine {
     }
   }
 
+  /**
+   * The findings a new task starts with. A returned guide part is shortened again after it is
+   * rewritten (S9 cut round), and the cut must keep what answers the findings: they go on to the
+   * cut task, which comes right after the part. Carried findings last until the next task starts.
+   */
+  private startFindings(r: RunRecord, type: string): Finding[] {
+    r.returned = Object.fromEntries(
+      Object.entries(r.returned).filter(([key]) => !key.startsWith(CUT_KEY_PREFIX) || key === type),
+    );
+    const findings = this.takeReturned(r, type);
+    if (findings.length > 0 && type.startsWith("S9.") && !type.startsWith(CUT_KEY_PREFIX)) {
+      r.returned = { ...r.returned, [cutKey(type)]: findings };
+    }
+    return findings;
+  }
+
   /** Gate findings returned to a stage are shown to the task that redoes it. */
   private takeReturned(r: RunRecord, type: string): Finding[] {
     const key = Object.keys(r.returned).find((k) => type === k || type.startsWith(`${k}.`));
@@ -764,7 +790,13 @@ export class ForgeEngine {
       maxAttempts: this.options.config.maxAttemptsPerTask,
       instructions: [
         spec.instructions,
-        ...(r.current.findings.length > 0 ? [RETURNED_INSTRUCTIONS] : []),
+        ...(r.current.findings.length === 0
+          ? []
+          : [
+              spec.type.startsWith(CUT_KEY_PREFIX)
+                ? CUT_RETURNED_INSTRUCTIONS
+                : RETURNED_INSTRUCTIONS,
+            ]),
         ...(r.current.feedback.some((f) => f.kind === "comment") ? [COMMENT_INSTRUCTIONS] : []),
       ].join(" "),
       promptVersion: spec.promptVersion,

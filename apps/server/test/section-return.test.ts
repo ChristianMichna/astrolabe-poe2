@@ -96,6 +96,125 @@ describe("a gate returns one guide section", () => {
     expect(reports).toBe(2);
   });
 
+  /**
+   * S9.summary with a cut after it (asked again whenever the summary changes), S9.faq, a report,
+   * one return of the summary, then S9.after. With `between`, S9.between comes after a rewritten
+   * summary and before its cut.
+   */
+  function cutRun(between: boolean) {
+    let reports = 0;
+    const write = (key: string, schema: z.ZodType<object>) => ({
+      kind: "task" as const,
+      spec: defineTask<object>({
+        key,
+        type: key,
+        instructions: `Do ${key}.`,
+        promptVersion: "t",
+        context: {},
+        schema,
+        allowedTools: [],
+      }),
+    });
+    const text = z.object({ text: z.string() });
+    const pipeline: Pipeline = {
+      id: "section-cut",
+      plan: (ctx) => {
+        const summary = ctx.result("S9.summary") as { text: string } | undefined;
+        if (summary === undefined) return write("S9.summary", text);
+        const rewritten = summary.text !== "s1";
+        if (between && rewritten && ctx.result("S9.between") === undefined) {
+          return write("S9.between", text);
+        }
+        const cut = ctx.result("S9.cut-summary") as { of: string } | undefined;
+        if (cut?.of !== summary.text) {
+          return write("S9.cut-summary", z.object({ of: z.string().min(1) }));
+        }
+        if (ctx.result("S9.faq") === undefined) return write("S9.faq", text);
+        if (ctx.result("S10.report") === undefined) {
+          return {
+            kind: "server",
+            key: "S10.report",
+            type: "S10",
+            run: async () => ({ n: ++reports }),
+          };
+        }
+        if (reports === 1) {
+          return {
+            kind: "return",
+            stage: "S9.summary",
+            findings: [finding],
+            maxReturns: 2,
+            summary: "x",
+          };
+        }
+        if (ctx.result("S9.after") === undefined) return write("S9.after", text);
+        return { kind: "done" };
+      },
+    };
+    const store = new RunStore(":memory:");
+    const engine = new ForgeEngine({
+      store,
+      catalog: fixtureCatalog(),
+      calc: new PersistedCalc(new CalcFake({ dataReleaseId: RELEASE }), store),
+      config: CONFIG,
+      pipelines: [pipeline],
+      calcProfiles: CONFIG.pipelines.poc.calcProfiles,
+    });
+    return engine;
+  }
+
+  async function driver(engine: ForgeEngine) {
+    const { runId, sessionCode } = await engine.createRun(REQUEST, "section-cut");
+    let step = (await engine.attach(sessionCode)).next;
+    return {
+      step: () => step,
+      answer: async (payload: Record<string, string>, accepted = true) => {
+        const t = task(step);
+        const out = await engine.submit({ runId, taskId: t.taskId, attempt: t.attempt, payload });
+        if ((out.result === "accepted") !== accepted) throw new Error(`unexpected ${out.result}`);
+        step = out.next;
+      },
+    };
+  }
+
+  it("shows the findings of a returned part to its cut, and to no later task", async () => {
+    const run = await driver(cutRun(false));
+    await run.answer({ text: "s1" });
+    expect(task(run.step()).findings).toEqual([]);
+    await run.answer({ of: "s1" });
+    await run.answer({ text: "faq" });
+    // Returned: the summary is written again, then cut again, both with the findings.
+    expect(task(run.step())).toMatchObject({
+      type: "S9.summary",
+      findings: [{ code: "critic_issue" }],
+    });
+    await run.answer({ text: "s2" });
+    const cut = task(run.step());
+    expect(cut).toMatchObject({ type: "S9.cut-summary", findings: [{ code: "critic_issue" }] });
+    // A cut may only delete: it is told to keep what answers the findings, not to fix them.
+    expect(cut.instructions).toContain("may only delete");
+    expect(cut.instructions).not.toContain("Redo the answer");
+    // A rejected attempt keeps the returned findings next to the check's own.
+    await run.answer({ of: "" }, false);
+    expect(task(run.step()).findings.map((f) => f.code)).toContain("critic_issue");
+    expect(task(run.step()).findings.length).toBeGreaterThan(1);
+    await run.answer({ of: "s2" });
+    expect(task(run.step())).toMatchObject({ type: "S9.after", findings: [] });
+    await run.answer({ text: "after" });
+    expect(run.step()).toMatchObject({ kind: "done" });
+  });
+
+  it("drops carried findings when another task starts before the cut", async () => {
+    const run = await driver(cutRun(true));
+    await run.answer({ text: "s1" });
+    await run.answer({ of: "s1" });
+    await run.answer({ text: "faq" });
+    await run.answer({ text: "s2" });
+    expect(task(run.step())).toMatchObject({ type: "S9.between", findings: [] });
+    await run.answer({ text: "between" });
+    expect(task(run.step())).toMatchObject({ type: "S9.cut-summary", findings: [] });
+  });
+
   it("counts the returns of each part, so pairing parts does not stretch the budget", async () => {
     let reports = 0;
     const pipeline: Pipeline = {
