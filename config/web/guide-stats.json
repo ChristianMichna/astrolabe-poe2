@@ -1,21 +1,28 @@
 {
-  "$comment": "Which engine numbers the guide page shows for every stage, and under which label. `stat` is a Path of Building output name (see config/agents/stages.json, the stats of the S10 gates); `calcProfiles` is the order in which the calc profiles of a stage are tried. Which stats are shown is a display choice and not a game fact. `hideWhenReported` hides the row when the result contains that other stat (the minion damage replaces the player's own 0). `onlyWhenReported` shows the row only when the result contains the stat (PoB reports the minion stats only for a skill that creates a minion, and the player's own damage is then 0). `endgameGearProfiles` (product owner, 29.11.2026: also against uber) are the extra profiles S7 measures on the last gear tier (config/agents/stages.json s7.extraCalcProfiles.endgame); the gear view of that tier shows each in an own panel under `label`, with the same stats; a missing or failed calculation is said as such. Every profile id must be a file in config/calc-profiles/. Nothing is calculated here: the numbers come from the stored results.",
+  "$comment": "Which engine numbers the guide page shows for every stage, and under which label. `stat` is a Path of Building output name (see config/agents/stages.json, the stats of the S10 gates); `calcProfiles` is the order in which the calc profiles of a stage are tried. Which stats are shown is a display choice and not a game fact. `hideWhenReported` hides the row when the result contains that other stat (the minion damage replaces the player's own 0). `onlyWhenReported` shows the row only when the result contains the stat (PoB reports the minion stats only for a skill that creates a minion, and the player's own damage is then 0). `endgameGearProfiles` (product owner, 29.11.2026: also against uber) are the extra profiles S7 measures on the last gear tier (config/agents/stages.json s7.extraCalcProfiles.endgame); the gear view of that tier shows each in an own panel under `label`, with the same stats; a missing or failed calculation is said as such. `gainLabel` is the short phrase the gear view uses for a change of the stat (for example +900 damage); without it the label is used. Every profile id must be a file in config/calc-profiles/. Nothing is calculated here: the numbers come from the stored results.",
   "calcProfiles": ["mapping", "pinnacle"],
   "endgameGearProfiles": [{ "profile": "uber", "label": "Uber pinnacle boss (endgame gear)" }],
   "stats": [
     {
       "stat": "CombinedDPS",
       "label": "Damage per second",
+      "gainLabel": "damage",
       "emphasis": true,
       "hideWhenReported": "MinionCombinedDPS"
     },
     {
       "stat": "MinionCombinedDPS",
       "label": "Minion damage per second",
+      "gainLabel": "minion damage",
       "emphasis": true,
       "onlyWhenReported": true
     },
-    { "stat": "TotalEHP", "label": "Effective health", "emphasis": true },
+    {
+      "stat": "TotalEHP",
+      "label": "Effective health",
+      "gainLabel": "effective health",
+      "emphasis": true
+    },
     { "stat": "SpiritUnreserved", "label": "Spirit free" },
     { "stat": "MissingFireResist", "label": "Fire resistance missing" },
     { "stat": "MissingColdResist", "label": "Cold resistance missing" },

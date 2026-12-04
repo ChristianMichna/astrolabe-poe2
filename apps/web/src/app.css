@@ -2199,12 +2199,6 @@ code {
   }
 }
 
-.gear-after .gear-next {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-
 /* The budget tabs and their note share one line; the note sits in the panel head. */
 .gear-panel .ef-panel__actions {
   min-width: 0;
@@ -2245,58 +2239,144 @@ code {
   color: var(--ef-color-text-faint);
 }
 
-/* "What to improve next" of a tier: numbered entries, each a ledger of measured numbers. */
-.gear-next {
-  margin-top: var(--ef-space-6);
-  padding-top: var(--ef-space-4);
-  border-top: var(--ef-hairline) solid var(--ef-color-line);
-  max-width: var(--ef-measure);
+/* What to improve next, in the gear view: a row under the doll and a line in the picked slot. */
+.gear-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-space-2) var(--ef-space-4);
 }
 
-.gear-next__lead {
-  margin: 0 0 var(--ef-space-2);
-  color: var(--ef-color-text-muted);
+.gear-after .gear-order {
+  margin: 0;
+}
+
+.gear-order--none {
+  margin: 0;
   font-size: var(--ef-text-sm);
-}
-
-.gear-next__numbers > summary {
-  cursor: pointer;
-  width: fit-content;
-  font-size: var(--ef-text-xs);
   color: var(--ef-color-text-faint);
 }
 
-.gear-next__numbers[open] > summary {
-  margin-bottom: var(--ef-space-2);
-}
-
-.gear-next__list {
-  display: grid;
-  gap: var(--ef-space-2);
-  margin: 0;
-  padding-left: var(--ef-space-6);
-}
-
-.gear-next__head {
-  margin: 0;
-}
-
-.gear-next__slot {
+.gear-order__title {
   font-family: var(--ef-font-mono);
   font-size: var(--ef-text-xs);
   text-transform: uppercase;
   letter-spacing: var(--ef-tracking-caps);
-  color: var(--ef-color-verdigris);
-}
-
-.gear-next__from,
-.gear-next__with,
-.gear-next__more {
   color: var(--ef-color-text-muted);
 }
 
-.gear-next__with {
-  margin: 0 0 var(--ef-space-2);
+.gear-order__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gear-order__slot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-space-2);
+  padding: var(--ef-space-1) var(--ef-space-3) var(--ef-space-1) var(--ef-space-2);
+  border: var(--ef-hairline) solid var(--ef-color-line);
+  background: none;
+  color: var(--ef-color-text);
+  font: inherit;
+  font-size: var(--ef-text-sm);
+  cursor: pointer;
+}
+
+.gear-order__slot:hover,
+.gear-order__slot[aria-current="true"] {
+  border-color: var(--ef-color-verdigris);
+}
+
+.gear-order__slot:focus-visible {
+  outline: 1px solid var(--ef-color-verdigris);
+  outline-offset: 2px;
+}
+
+.gear-upgrades {
+  display: grid;
+  gap: var(--ef-space-2);
+  margin-bottom: var(--ef-space-4);
+}
+
+.gear-upgrade {
+  /* One line and the fold-out summary: the same height with or without an entry. */
+  min-height: 6rem;
+  padding: var(--ef-space-2) var(--ef-space-3);
+  border-left: 2px solid var(--ef-color-verdigris);
+  background: var(--ef-color-surface-3);
+}
+
+.gear-upgrade[data-skip] {
+  border-left-color: var(--ef-color-line);
+  color: var(--ef-color-text-muted);
+}
+
+/* Two fixed rows (item, then the gain), so the height never depends on the window width. */
+.gear-upgrade__line {
+  display: grid;
+  gap: var(--ef-space-1);
+}
+
+.gear-upgrade__what,
+.gear-upgrade__facts {
+  margin: 0;
+  min-width: 0;
+}
+
+.gear-upgrade__what {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gear-upgrade__what .gear-mark {
+  margin-right: var(--ef-space-2);
+}
+
+.gear-upgrade__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-space-1) var(--ef-space-3);
+  min-height: 1.5rem;
+}
+
+.gear-upgrade__from,
+.gear-upgrade__price {
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-sm);
+}
+
+.gear-upgrade__gain {
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-sm);
+  color: var(--ef-color-text-strong);
+}
+
+.gear-upgrade__issue {
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-faint);
+}
+
+.gear-upgrade__issue[role="alert"] {
+  color: var(--ef-color-danger-bright);
+}
+
+.gear-upgrade__more > summary {
+  cursor: pointer;
+  width: fit-content;
+  margin-top: var(--ef-space-1);
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-faint);
+}
+
+.gear-upgrade__more[open] > summary {
+  margin-bottom: var(--ef-space-2);
 }
 
 .gear-stage-note {
