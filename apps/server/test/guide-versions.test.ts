@@ -52,7 +52,10 @@ const task = (step: ForgeStep) => {
 
 async function twoVersions() {
   const store = new RunStore(":memory:");
+  // Every reading of the clock is a second later: comment, result and restore are ordered by time.
+  let tick = Date.parse("2026-12-04T10:00:00Z");
   const engine = new ForgeEngine({
+    now: () => new Date((tick += 1000)),
     store,
     catalog: fixtureCatalog(),
     calc: new PersistedCalc(new CalcFake({ dataReleaseId: RELEASE }), store),
