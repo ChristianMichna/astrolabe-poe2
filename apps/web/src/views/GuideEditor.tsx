@@ -40,11 +40,13 @@ export function GuideEditor({
   );
   const [tierId, setTierId] = useState(tiers.at(-1)?.budgetTier ?? "");
   const [edits, setEdits] = useState<GuideEdit[]>([]);
+  // Names of the picked entities, which the guide's own name list does not know yet.
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const [picking, setPicking] = useState<Pick | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(undefined);
 
-  const name = (id: string): string => view.names[id] ?? id;
+  const name = (id: string): string => view.names[id] ?? picked[id] ?? id;
   const itemName = (tier: string, slot: string): string =>
     view.gear.find((g) => g.budgetTier === tier && g.slot === slot)?.target?.name ??
     "a crafted item";
@@ -202,8 +204,7 @@ export function GuideEditor({
               const edit = picking.edit(id);
               setEdits((all) => withEdit(all, edit));
               setPicking(undefined);
-              // The picked name is shown before the next read of the guide knows it.
-              view.names[id] ??= label;
+              setPicked((all) => ({ ...all, [id]: label }));
             }}
           />
         )}

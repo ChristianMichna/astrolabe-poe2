@@ -65,6 +65,7 @@ function deps(options: { failProfile?: boolean; price?: GuideEditDeps["price"] }
   };
   const known = new Set(["Gem/New", "Gem/Support", "Fixture/Gems/Main", "Unique/New"]);
   const catalog = {
+    dataReleaseId: source.metadata.dataReleaseId,
     get: (ref: { id: string }) =>
       known.has(ref.id) || ref.id === "Fixture Unique"
         ? { kind: "gem", id: ref.id, name: `name of ${ref.id}`, entity: {} }
@@ -193,6 +194,94 @@ describe("editGuide", () => {
     await expect(editGuide(failing, source, [gem({})])).rejects.toMatchObject({
       code: "calc_unavailable",
       message: expect.stringContaining("PoB said no"),
+    });
+  });
+});
+
+describe("editGuide: what is derived from the old numbers", () => {
+  const item = {
+    kind: "item" as const,
+    budgetTier: "tier-a",
+    slot: "FixtureSlot",
+    uniqueId: "Unique/New" as never,
+  };
+
+  it("marks the gain of every slot of a changed tier and the lists that depend on it", async () => {
+    const { deps: d } = deps();
+    const out = await editGuide(d, source, [item]);
+    for (const tier of out.guide.gear.tiers) {
+      expect(tier.upgradeOrder.every((u) => u.gainPerCost.status === "uncalibrated")).toBe(true);
+      expect(tier.nextUpgrades?.status).toBe("unavailable");
+    }
+  });
+
+  it("measures the tiers on the run's target and hands the endgame gems to it", async () => {
+    const { deps: d, asked } = deps();
+    const target = { ...source.progression.stages[0]?.state, skills: [], items: [] } as never;
+    const out = await editGuide(
+      d,
+      source,
+      [{ kind: "gem", stageKey: "stage-1", skillKey: "main", gemId: "Gem/New" as never }],
+      target,
+    );
+    const tierAsk = asked[1] as { state: { skills: { gem: { gemId: string } }[] } };
+    expect(tierAsk.state.skills[0]?.gem.gemId).toBe("Gem/New");
+    expect(out.targetSkills?.[0]?.gem.gemId).toBe("Gem/New");
+    const patched = patchRunResult(
+      "S5.target",
+      { state: { level: 9, skills: [] } },
+      out.guide,
+      out.targetSkills,
+    ) as {
+      state: { level: number; skills: { gem: { gemId: string } }[] };
+    };
+    expect(patched.state.level).toBe(9);
+    expect(patched.state.skills[0]?.gem.gemId).toBe("Gem/New");
+  });
+
+  it("does not take a stale price book for a price and asks for the guide's league", async () => {
+    const asks: unknown[] = [];
+    const { deps: d } = deps({
+      price: (input) => {
+        asks.push(input);
+        return Promise.resolve({ league: "L", freshness: "stale", prices: [] }) as never;
+      },
+    });
+    const withLeague = PublishedGuide.parse({
+      ...base,
+      request: { ...base.request, league: "Fixture League" },
+    });
+    const out = await editGuide(d, withLeague, [item]);
+    expect(asks[0]).toMatchObject({ league: "Fixture League" });
+    expect(out.guide.gear.tiers[0]?.slots[0]?.cost.status).toBe("uncalibrated");
+  });
+
+  it("refuses a gem of another kind and a guide of another data release", async () => {
+    const { deps: d } = deps();
+    const kinds: Record<string, string> = { "Fixture/Gems/Support": "support", "Gem/New": "skill" };
+    const catalog = {
+      dataReleaseId: source.metadata.dataReleaseId,
+      get: (ref: { id: string }) => ({
+        kind: "gem",
+        id: ref.id,
+        name: ref.id,
+        entity: { kind: kinds[ref.id] },
+      }),
+    } as unknown as CatalogPort;
+    await expect(
+      editGuide({ ...d, catalog }, source, [
+        {
+          kind: "gem",
+          stageKey: "stage-1",
+          skillKey: "main",
+          supportIndex: 0,
+          gemId: "Gem/New" as never,
+        },
+      ]),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/cannot take the place/) });
+    const other = { ...d.catalog, dataReleaseId: "poe2-0.0.1+r1" } as unknown as CatalogPort;
+    await expect(editGuide({ ...d, catalog: other }, source, [item])).rejects.toMatchObject({
+      message: expect.stringMatching(/revalidated/),
     });
   });
 });

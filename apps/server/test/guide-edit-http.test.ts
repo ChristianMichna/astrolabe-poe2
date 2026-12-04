@@ -69,6 +69,7 @@ async function setup(engineKind: "pob" | "fake" = "pob") {
     getResult: (id) => Promise.resolve(results.get(id)),
   };
   const catalog = {
+    dataReleaseId: RELEASE,
     get: (ref: { id: string }) => ({ kind: "gem", id: ref.id, name: ref.id, entity: {} }),
   } as unknown as CatalogPort;
   const app = createApp({

@@ -8,6 +8,7 @@ import type { JsonValue } from "@astrolabe/contracts/common";
 import {
   BuildRequest,
   type BuildState,
+  TargetBuild,
   CandidateComparisonView,
   type ProgressionStage,
 } from "@astrolabe/contracts/build";
@@ -668,6 +669,7 @@ export function createApp(options: AppOptions): FastifyInstance {
         "The guide changed while you edited it. Open the newest version and edit again.",
       );
     }
+    const targetResult = TargetBuild.safeParse(run.results["S5.target"]?.value);
     const outcome = await editGuide(
       {
         calc: options.calc,
@@ -677,12 +679,14 @@ export function createApp(options: AppOptions): FastifyInstance {
       },
       stored.data,
       body.edits,
+      targetResult.success ? targetResult.data.state : undefined,
     );
     await engine.applyHandEdit(run.runId, {
       expectedRevision: body.expectedRevision,
       replacedBy: `Edited by hand: ${outcome.applied.join("; ").slice(0, 300)}`,
       guide: JSON.parse(JSON.stringify(outcome.guide)) as JsonValue,
-      patch: (key, value) => patchRunResult(key, value, outcome.guide) as JsonValue,
+      patch: (key, value) =>
+        patchRunResult(key, value, outcome.guide, outcome.targetSkills) as JsonValue,
     });
     const after = commentRun(guideId) ?? run;
     const view: GuideEditView = {

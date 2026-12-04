@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
-import type { CalcId, CalcOutcome, CalcProfileId } from "@astrolabe/contracts";
+import type { BuildState, CalcId, CalcOutcome, CalcProfileId } from "@astrolabe/contracts";
 import { PublishedGuide, type GuideEdit, type GuideEditMeasure } from "@astrolabe/contracts";
 import type { EconomyTools } from "@astrolabe/contracts/economy";
 import { ForgeError } from "../engine/errors.js";
@@ -26,6 +26,8 @@ export interface GuideEditDeps {
 
 export interface GuideEditOutcome {
   guide: PublishedGuide;
+  /** The skill setups the S5 target takes over when the endgame stage's gems changed. */
+  targetSkills?: Stage["state"]["skills"];
   applied: string[];
   measured: GuideEditMeasure[];
   notes: string[];
@@ -60,7 +62,14 @@ export async function editGuide(
   deps: GuideEditDeps,
   source: PublishedGuide,
   edits: readonly GuideEdit[],
+  /** The run's S5 target: S7 measures the tiers on it, so the edit does too. */
+  target?: BuildState,
 ): Promise<GuideEditOutcome> {
+  if (deps.catalog.dataReleaseId !== source.metadata.dataReleaseId) {
+    throw invalid(
+      `The guide was made with ${source.metadata.dataReleaseId} and the app runs ${deps.catalog.dataReleaseId}; edit it after it is revalidated.`,
+    );
+  }
   const guide = structuredClone(source);
   const stages = guide.progression.stages;
   const applied: string[] = [];
@@ -86,6 +95,15 @@ export async function editGuide(
       if (deps.catalog.get({ kind: "gem", id: edit.gemId }) === undefined) {
         throw invalid(`The data release has no gem ${edit.gemId}.`);
       }
+      const was = deps.catalog.get({ kind: "gem", id: target.gemId })?.entity as
+        { kind?: string } | undefined;
+      const now = deps.catalog.get({ kind: "gem", id: edit.gemId })?.entity as
+        { kind?: string; levels?: { level: number }[] } | undefined;
+      if (was?.kind !== undefined && now?.kind !== undefined && was.kind !== now.kind) {
+        throw invalid(
+          `${nameOf(deps.catalog, "gem", edit.gemId)} is a ${now.kind} gem and cannot take the place of ${nameOf(deps.catalog, "gem", target.gemId)}, a ${was.kind} gem.`,
+        );
+      }
       if (target.gemId === edit.gemId) {
         throw invalid(`${nameOf(deps.catalog, "gem", edit.gemId)} is already in that place.`);
       }
@@ -93,6 +111,15 @@ export async function editGuide(
         `${stage.label}: ${nameOf(deps.catalog, "gem", target.gemId)} → ${nameOf(deps.catalog, "gem", edit.gemId)}`,
       );
       target.gemId = edit.gemId;
+      // A level the new gem does not have is not calculated; it is kept inside the gem's range.
+      const levels = now?.levels?.map((l) => l.level) ?? [];
+      if (levels.length > 0) {
+        const fitted = Math.min(Math.max(target.level, Math.min(...levels)), Math.max(...levels));
+        if (fitted !== target.level) {
+          target.level = fitted;
+          notes.add("A gem level the new gem does not have was set to the nearest it has.");
+        }
+      }
       dirtyStages.add(stage.key);
       notes.add("The texts of the changed stage still describe the gem you replaced.");
       continue;
@@ -123,7 +150,7 @@ export async function editGuide(
     );
     slot.target = next;
     // How the player gets it, and what the old item's text said, no longer hold.
-    slot.acquisition = "trade";
+    slot.acquisition = guide.request.mode.ssf ? "drop" : "trade";
     delete slot.craftingPlanKey;
     delete slot.guide;
     const ranked = tier.upgradeOrder.find((u) => u.slot === slot.slot);
@@ -151,7 +178,34 @@ export async function editGuide(
     for (const tier of guide.gear.tiers) dirtyTiers.add(tier.budgetTier);
   }
 
-  await priceSlots(deps, pricedSlots, notes);
+  // What was derived from the old numbers is not valid for a tier whose gear or build changed, and
+  // the "what to improve next" list of the tier above it takes its items from the tier below.
+  const tiers = guide.gear.tiers;
+  for (const [i, tier] of tiers.entries()) {
+    if (!dirtyTiers.has(tier.budgetTier)) continue;
+    for (const entry of tier.upgradeOrder) {
+      if (entry.gainPerCost.status === "uncalibrated") continue;
+      entry.gainPerCost = {
+        status: "uncalibrated",
+        reason:
+          "The gear or the build of this tier was changed by hand; the gain was not measured again.",
+      };
+    }
+    for (const t of [tier, tiers[i + 1]]) {
+      if (t?.nextUpgrades === undefined || t.nextUpgrades.status === "unavailable") continue;
+      t.nextUpgrades = {
+        status: "unavailable",
+        reason: "A tier it depends on was changed by hand; the list was not made again.",
+      };
+    }
+  }
+  if (dirtyTiers.size > 0) {
+    notes.add(
+      "The gain per cost and the “what to improve next” lists of the changed tiers were not calculated again.",
+    );
+  }
+
+  await priceSlots(deps, pricedSlots, notes, guide.request.league);
 
   const overrides = guide.request.calcOverrides;
   const measured: GuideEditMeasure[] = [];
@@ -159,6 +213,8 @@ export async function editGuide(
     subject: string,
     state: Stage["state"],
     outcomes: Record<string, CalcOutcome>,
+    /** Profiles that are only informational: like S7, a failure there is stored as failed. */
+    informational: ReadonlySet<string> = new Set(),
   ): Promise<Record<string, CalcOutcome>> => {
     const profiles = Object.keys(outcomes) as CalcProfileId[];
     if (profiles.length === 0) return outcomes;
@@ -175,6 +231,15 @@ export async function editGuide(
     const next: Record<string, CalcOutcome> = {};
     for (const profile of profiles) {
       const outcome = answer[profile];
+      if (informational.has(profile) && (outcome === undefined || outcome.status === "failed")) {
+        next[profile] =
+          outcome ??
+          ({
+            status: "failed",
+            error: { code: "calc_missing", message: "The engine returned no result." },
+          } as CalcOutcome);
+        continue;
+      }
       if (outcome === undefined || outcome.status === "failed") {
         throw new ForgeError(
           "calc_unavailable",
@@ -203,6 +268,10 @@ export async function editGuide(
     if (!dirtyStages.has(stage.key)) continue;
     stage.calcs = await remeasure(stage.label, stage.state, stage.calcs);
   }
+  const targetSkills =
+    endgame !== undefined && dirtyStages.has(endgame.key)
+      ? structuredClone(endgame.state.skills)
+      : undefined;
   for (const tier of guide.gear.tiers) {
     if (!dirtyTiers.has(tier.budgetTier)) continue;
     if (endgame === undefined) throw invalid("The guide has no stage to wear the gear.");
@@ -210,10 +279,23 @@ export async function editGuide(
       notes.add(`Tier ${tier.budgetTier} has no measurement to calculate again.`);
       continue;
     }
+    // The tiers are measured on the S5 target as S7 does (with the endgame stage's gems when they
+    // were changed); without it the endgame stage's state stands in, and the answer says so.
+    const base: BuildState =
+      target === undefined ? endgame.state : { ...target, skills: targetSkills ?? target.skills };
+    if (target === undefined) {
+      notes.add(
+        "The run's target build is not stored, so the gear was measured on the endgame stage.",
+      );
+    }
+    const informational = new Set(
+      Object.keys(tier.calcs).filter((p) => !Object.hasOwn(endgame.calcs, p)),
+    );
     tier.calcs = await remeasure(
       `Gear: ${tier.budgetTier}`,
-      { ...endgame.state, items: tier.slots.map((s) => ({ slot: s.slot, item: s.target })) },
+      { ...base, items: tier.slots.map((s) => ({ slot: s.slot, item: s.target })) },
       tier.calcs,
+      informational,
     );
   }
 
@@ -228,7 +310,13 @@ export async function editGuide(
       cause: parsed.error,
     });
   }
-  return { guide: parsed.data, applied, measured, notes: [...notes] };
+  return {
+    guide: parsed.data,
+    ...(targetSkills === undefined ? {} : { targetSkills }),
+    applied,
+    measured,
+    notes: [...notes],
+  };
 }
 
 /** Market price of the new unique items, one lookup; without a price the cost says why. */
@@ -236,6 +324,7 @@ async function priceSlots(
   deps: GuideEditDeps,
   slots: readonly { tier: Tier; slot: Slot }[],
   notes: Set<string>,
+  league: string | undefined,
 ): Promise<void> {
   if (slots.length === 0) return;
   const uncalibrated = (reason: string): MeasuredPrice => ({ status: "uncalibrated", reason });
@@ -259,11 +348,19 @@ async function priceSlots(
   ];
   let answer: PriceOutput;
   try {
-    answer = await deps.price({ items: ids.map((id) => ({ kind: "uniqueItem" as const, id })) });
+    answer = await deps.price({
+      ...(league === undefined ? {} : { league }),
+      items: ids.map((id) => ({ kind: "uniqueItem" as const, id })),
+    });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
     set({ status: "failed", error: { code: "price_fetch_failed", message } });
     notes.add("The price of a changed item could not be fetched; its cost shows the error.");
+    return;
+  }
+  if (answer.freshness === "stale") {
+    set(uncalibrated("The price refresh failed and only an older price book exists."));
+    notes.add("The price book is out of date, so a changed slot has no cost.");
     return;
   }
   set(
@@ -278,7 +375,20 @@ async function priceSlots(
  * each tier), so a later comment that makes a part again starts from the edited guide.
  * Returns the value unchanged for a result the edit does not touch.
  */
-export function patchRunResult(key: string, value: unknown, guide: PublishedGuide): unknown {
+export function patchRunResult(
+  key: string,
+  value: unknown,
+  guide: PublishedGuide,
+  targetSkills?: Stage["state"]["skills"],
+): unknown {
+  if (
+    key === "S5.target" &&
+    targetSkills !== undefined &&
+    isRecord(value) &&
+    isRecord(value["state"])
+  ) {
+    return { ...value, state: { ...value["state"], skills: structuredClone(targetSkills) } };
+  }
   const fromStage = (stage: unknown): unknown => {
     if (!isRecord(stage) || typeof stage["key"] !== "string") return stage;
     const edited = guide.progression.stages.find((s) => s.key === stage["key"]);
@@ -337,9 +447,11 @@ export function patchRunResult(key: string, value: unknown, guide: PublishedGuid
       slots: value["slots"].map((slot: unknown) => {
         if (!isRecord(slot)) return slot;
         const now = edited.slots.find((s) => s.slot === slot["slot"]);
-        return now === undefined || isDeepStrictEqual(slot["target"], now.target)
-          ? slot
-          : { ...slot, target: structuredClone(now.target), acquisition: now.acquisition };
+        if (now === undefined || isDeepStrictEqual(slot["target"], now.target)) return slot;
+        // Claude's reasons for the item that was replaced no longer hold.
+        const rest = { ...slot };
+        delete rest["rationale"];
+        return { ...rest, target: structuredClone(now.target), acquisition: now.acquisition };
       }),
     };
   }
