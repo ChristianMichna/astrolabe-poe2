@@ -95,7 +95,6 @@ describe("GuideEditor", () => {
     const changes = await screen.findAllByRole("button", { name: "Change" });
     // rows: skill gem, its support, then the helmet
     fireEvent.click(changes[1] as HTMLElement);
-    fireEvent.change(screen.getByLabelText(/Search a gem/), { target: { value: "new" } });
     fireEvent.click(await screen.findByRole("button", { name: "New Support" }));
     expect(screen.getAllByText(/Old Support → New Support/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Calculate and save/ }));
