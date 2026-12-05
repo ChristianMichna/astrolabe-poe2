@@ -185,11 +185,26 @@ export function PassiveTree({
   const state = useMemo(() => stateAt(timeline, cursor, stageHint), [timeline, cursor, stageHint]);
   const stage = timeline.stages[state.stage];
   // The main tree and the ascendancy are one tree on the canvas.
+  // Keyed by the views and pictures themselves, not by the props that wrap them: a parent that
+  // rebuilds `ascendancy` or `backdrop` on every render must not make the canvas start over (and
+  // re-centre the camera) each time the stage changes.
+  const ascendancyView = ascendancy?.view;
   const drawn = useMemo(
-    () => (ascendancy ? mergeTreeViews(view, ascendancy.view) : view),
-    [view, ascendancy],
+    () => (ascendancyView ? mergeTreeViews(view, ascendancyView) : view),
+    [view, ascendancyView],
   );
-  const art = useMemo(() => (backdrop ? backdropWithAscendancy(backdrop) : undefined), [backdrop]);
+  const mainArt = backdrop?.main;
+  const ascendancyArt = backdrop?.ascendancy;
+  const art = useMemo(
+    () =>
+      mainArt === undefined
+        ? undefined
+        : backdropWithAscendancy({
+            main: mainArt,
+            ...(ascendancyArt === undefined ? {} : { ascendancy: ascendancyArt }),
+          }),
+    [mainArt, ascendancyArt],
+  );
   const matches = useMemo(() => searchNodes(drawn, query), [drawn, query]);
   // The ascendancy nodes the guide takes in any stage, in the order it takes them: those not yet
   // taken at the cursor show as planned, so the ascendancy is visible in every stage.
