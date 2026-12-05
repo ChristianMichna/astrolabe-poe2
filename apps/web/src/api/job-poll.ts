@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ApiError, UNREACHABLE } from "./client";
 
 /*
- * Server jobs (upgrade review, skill ranking): sending, checking an answer, and following a job
+ * Server jobs (upgrade review, respec plan): sending, checking an answer, and following a job
  * until it is no longer running. A few passing failures in a row (no answer, or a fault of the
  * server) are waited out.
  */

@@ -9,7 +9,7 @@ import {
   SkillProfile,
 } from "@astrolabe/contracts/build";
 import { CatalogShard } from "@astrolabe/contracts/catalog";
-import { CalcId, GemId } from "@astrolabe/contracts/common";
+import { CalcId } from "@astrolabe/contracts/common";
 import { MemoryCatalog } from "../src/catalog/memory-catalog.js";
 import { CalcFake } from "../src/calc/calc-fake.js";
 import { PersistedCalc } from "../src/calc/persisted-calc.js";
@@ -302,35 +302,6 @@ describe("PobSkeleton", () => {
         },
       ]);
       expect((withBuild.mock.calls[0]?.[0] as { items: unknown[] }).items).toHaveLength(1);
-    });
-
-    it("measures the bare skeleton of the skill ranking: no passives, skill alone, weapon", async () => {
-      const calc = engine({ LowBow: 50, LowMace: 10 });
-      const { skeleton, optimize } = setup(
-        optimized,
-        undefined,
-        withWeapons,
-        {},
-        { placeholderWeapon: slotConfig, calc, settings: { calcProfiles: ["as-saved", "other"] } },
-      );
-      const out = await skeleton.bareSkeleton({
-        request: { preferences: { priorities: {} }, calcOverrides: {} },
-        classId: "FixClassA",
-        mainSkillId: GemId.parse("FixGemMain"),
-      });
-      expect(out.calcProfile).toBe("as-saved");
-      expect(out.outcome).toEqual({ status: "ok", calcId: "calc-LowBow" });
-      expect(out.state).toMatchObject({
-        classId: "FixClassA",
-        level: 10,
-        tree: { allocated: [] },
-        skills: [{ role: "main", gem: { gemId: "FixGemMain" }, supports: [] }],
-        items: [{ slot: "Weapon 1", item: { baseItemId: "LowBow" } }],
-      });
-      expect(out.state.ascendancyId).toBeUndefined();
-      expect(optimize).not.toHaveBeenCalled();
-      // the final measurement asks only the first profile
-      expect(calc.calculate.mock.calls.at(-1)?.[0]).toMatchObject({ profiles: ["as-saved"] });
     });
 
     it("leaves out a weapon whose requirement PoB reports as unmet for the class", async () => {

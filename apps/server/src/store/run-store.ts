@@ -81,12 +81,8 @@ export class RunStore {
         checked_at TEXT NOT NULL,
         PRIMARY KEY (guide_id, to_release_id)
       );
-      -- Finished skill rankings (calc/skill-ranking.ts); the key names class, PoB, data and settings.
-      CREATE TABLE IF NOT EXISTS skill_rankings (
-        cache_key TEXT PRIMARY KEY,
-        view TEXT NOT NULL,
-        saved_at TEXT NOT NULL
-      );
+      -- The skill ranking (0.62.0) was removed again; its stored rankings go with it.
+      DROP TABLE IF EXISTS skill_rankings;
       CREATE TABLE IF NOT EXISTS events (
         run_id TEXT NOT NULL,
         seq INTEGER NOT NULL,
@@ -351,28 +347,6 @@ export class RunStore {
    * guide, so one bad row neither hides the others nor passes as a verdict. A row whose guide
    * id is not even a guide id cannot belong to any guide: it is logged and left out.
    */
-  /** Stores a finished skill ranking under its key (replacing an older one). */
-  saveSkillRanking(cacheKey: string, view: unknown, savedAt: string): void {
-    this.db
-      .prepare(
-        `INSERT INTO skill_rankings (cache_key, view, saved_at) VALUES (?, ?, ?)
-         ON CONFLICT(cache_key) DO UPDATE SET view = excluded.view, saved_at = excluded.saved_at`,
-      )
-      .run(cacheKey, JSON.stringify(view), savedAt);
-  }
-
-  /** The stored skill ranking of a key as parsed JSON (the caller checks it), or undefined. */
-  loadSkillRanking(cacheKey: string): unknown {
-    const row = this.db
-      .prepare("SELECT view FROM skill_rankings WHERE cache_key = ?")
-      .get(cacheKey);
-    const text = row?.["view"];
-    if (text === undefined) return undefined;
-    if (typeof text !== "string")
-      throw new Error(`The stored skill ranking ${cacheKey} is not text`);
-    return JSON.parse(text) as unknown;
-  }
-
   listPatchChecks(toReleaseId: string): GuidePatchCheck[] {
     const checks: GuidePatchCheck[] = [];
     const rows = this.db

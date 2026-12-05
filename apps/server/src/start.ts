@@ -20,14 +20,7 @@ import { PobCalc, type CalcRequester } from "./calc/pob-calc.js";
 import type { ItemTextRenderer } from "@astrolabe/calc-client";
 import { createItemRenderer } from "./calc/item-text.js";
 import { fakeItemPower, ItemPowerService } from "./calc/item-power.js";
-import { PobSkeleton, type PobSkeletonOptions } from "./calc/skeleton.js";
-import {
-  RANKING_KEPT_RESULTS,
-  rankingClasses,
-  SkillRanker,
-  SkillRankingJobs,
-  storedRankings,
-} from "./calc/skill-ranking.js";
+import { PobSkeleton } from "./calc/skeleton.js";
 import { importExampleGuides } from "./guides/example-guides.js";
 import { reloadExampleGuides, type ExampleGuidesGithub } from "./guides/example-reload.js";
 import {
@@ -265,9 +258,6 @@ async function startWithStores(
   let itemPower: ItemPowerService | undefined;
   let review: { pool: PobPool; renderItem: ItemTextRenderer } | undefined;
   let treeEditorPool: PobPool | undefined;
-  let skillRanking: AppOptions["skillRanking"];
-  let rankingCalc: PobCalc | undefined;
-  let skillRankingUnavailableReason: string | undefined;
   // Catalog-only mode: no engine, or the installed PoB does not fit the data release.
   let catalogOnly: string | undefined;
   if (options.calc === "none") {
@@ -313,7 +303,7 @@ async function startWithStores(
       withBuild: (state, fn) => pob.withBuild(state, fn),
       renderItem,
     });
-    const skeletonOptions: PobSkeletonOptions = {
+    skeleton = new PobSkeleton({
       pob: pobCalc,
       pool,
       calc,
@@ -358,61 +348,7 @@ async function startWithStores(
             },
           }),
       logger: options.logger,
-    };
-    skeleton = new PobSkeleton(skeletonOptions);
-    if (stages.skillRanking === undefined) {
-      skillRankingUnavailableReason =
-        "The skill ranking is not configured (stages.json skillRanking).";
-    } else {
-      // The ranking measures thousands of builds: its results stay out of the run database, and
-      // its own PobCalc keeps only the newest (each skill's result is read right after it).
-      const ownCalc = new PobCalc({
-        pool,
-        bases: new ClassBaseBuilds(pool),
-        renderItem,
-        logger: options.logger,
-        maxResults: RANKING_KEPT_RESULTS,
-      });
-      rankingCalc = ownCalc;
-      const ranker = new SkillRanker({
-        skeleton: new PobSkeleton({ ...skeletonOptions, pob: ownCalc, calc: ownCalc }),
-        getResult: (id) => ownCalc.getResult(id),
-        catalog,
-        pobVersion: options.calc.pobVersion,
-        settings: {
-          gemKinds: stages.skillRanking.gemKinds,
-          ...(stages.skillRanking.anyTags === undefined
-            ? {}
-            : { anyTags: stages.skillRanking.anyTags }),
-          stats: stages.skillRanking.stats,
-          level: stages.s3.level,
-          // stages.json requires at least one profile (min 1), as the skeleton assumes too.
-          calcProfile: stages.s3.calcProfiles[0] as (typeof stages.s3.calcProfiles)[number],
-          concurrency: stages.skillRanking.concurrency,
-        },
-        logger: options.logger,
-      });
-      skillRanking = {
-        jobs: new SkillRankingJobs((r, run) => ranker.rank(r, run), options.logger, {
-          validate: (r) => ranker.check(r),
-          cache: storedRankings({
-            store,
-            pobVersion: options.calc.pobVersion,
-            dataReleaseId: catalog.dataReleaseId,
-            // Everything in the stage config that decides the skeleton's numbers.
-            settingsKey: JSON.stringify([
-              stages.skillRanking,
-              stages.s3,
-              stages.maxGemLevel,
-              stages.attributes,
-              stages.minion ?? null,
-            ]),
-            logger: options.logger,
-          }),
-        }),
-        classes: () => rankingClasses(catalog),
-      };
-    }
+    });
   }
   // The profiles numbers of a run may come from: the PoC's and, with PoB, the stages'.
   const stageProfiles =
@@ -574,8 +510,6 @@ async function startWithStores(
           importPobCode: pobCalc.importCode.bind(pobCalc),
         }),
     ...(treeEditor === undefined ? {} : { treeEditor: (r) => treeEditor.calc(r) }),
-    ...(skillRanking === undefined ? {} : { skillRanking }),
-    ...(skillRankingUnavailableReason === undefined ? {} : { skillRankingUnavailableReason }),
     ...(craft === undefined ? {} : { craft }),
     ...(economy === undefined
       ? {}
@@ -630,7 +564,6 @@ async function startWithStores(
       await sweeper?.stop();
       await treeEditor?.close();
       await pobCalc?.close();
-      await rankingCalc?.close();
       if (typeof options.calc === "object") await options.calc.pool.close();
     } finally {
       closeAll(options.logger, [() => synergyStore.close(), () => store.close()]);

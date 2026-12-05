@@ -80,25 +80,6 @@ export const StageConfig = z
           ),
       })
       .optional(),
-    /**
-     * Skill ranking of a class (app page, no AI): every gem of `gemKinds` measured on the S3
-     * skeleton without passives. Absent: the app offers no ranking.
-     */
-    skillRanking: z
-      .object({
-        /** Gem kinds (`Gem.kind` of the release) that rank as main skills. */
-        gemKinds: z.array(z.string().min(1)).min(1),
-        /**
-         * A ranked gem carries at least one of these tags of the release; leaves out skills that
-         * only an ascendancy or an item grants. Absent = every gem of `gemKinds`.
-         */
-        anyTags: z.array(z.string().min(1)).min(1).optional(),
-        /** PoB outputs measured per skill, in the order the page offers them for sorting. */
-        stats: z.array(z.string().min(1)).min(1),
-        /** Skills measured at the same time (more than the PoB workers just wait in the pool's queue). */
-        concurrency: z.int().positive(),
-      })
-      .optional(),
     s1: z.object({
       /** Upper bound per list a profile may contain (keeps tasks small). */
       maxListItems: z.int().positive(),
