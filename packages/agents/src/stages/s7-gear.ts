@@ -8,13 +8,22 @@ import {
   Rationale,
   type TargetBuild,
 } from "@astrolabe/contracts/build";
-import type { DataRelease } from "@astrolabe/contracts/catalog";
+import { type DataRelease, Mod, UniqueItem } from "@astrolabe/contracts/catalog";
 import type { EntityRef, JsonValue } from "@astrolabe/contracts/common";
 import type { StageConfig } from "../config.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
 import { S7_GEAR } from "../prompts.js";
 import { requestContext } from "./context.js";
 import { rejectedFindings, userEntities } from "./s2-candidates.js";
+import {
+  answerFindings,
+  metIds,
+  type PlanRequirement,
+  type PlanResearch,
+  planResearchContext,
+  RequirementAnswer,
+  requirementsOf,
+} from "./s5-research.js";
 
 export const S7_GEAR_PREFIX = "S7.gear-";
 
@@ -238,6 +247,8 @@ export const GearChoice = z.object({
       }),
     )
     .min(1),
+  /** The last tier's answers to the gearMod requirements of the plan research (else empty). */
+  requirements: z.array(RequirementAnswer).optional(),
 });
 export type GearChoice = z.infer<typeof GearChoice>;
 
@@ -307,6 +318,52 @@ export function geared(target: BuildState, choice: GearChoice): BuildState {
   };
 }
 
+/** Requirement kinds the gear answers. */
+export const GEAR_REQUIREMENT_KINDS = ["gearMod"] as const;
+
+/** Catalog mod groups of a mod id (empty when the mod is unknown). */
+function modGroups(ctx: Pick<PipelineContext, "catalog">, modId: string): string[] {
+  const entry = ctx.catalog.get({ kind: "mod", id: modId });
+  const mod = entry === undefined ? undefined : Mod.safeParse(entry.entity);
+  return mod?.success === true ? mod.data.groups : [];
+}
+
+/**
+ * Every gearMod requirement is answered, and a met one is carried by a target item of the tier: a
+ * crafted mod or a unique's line with the same mod id or a mod group in common.
+ */
+export function gearRequirementFindings(
+  ctx: Pick<PipelineContext, "catalog">,
+  requirements: readonly PlanRequirement[],
+  choice: GearChoice,
+): Finding[] {
+  const answers = choice.requirements ?? [];
+  const out = answerFindings(requirements, answers);
+  const carried = choice.slots.flatMap((s) => {
+    if (s.target.kind === "crafted") return s.target.mods.map((m) => m.modId as string);
+    const entry = ctx.catalog.get({ kind: "uniqueItem", id: s.target.uniqueId });
+    const unique = entry === undefined ? undefined : UniqueItem.safeParse(entry.entity);
+    if (unique?.success !== true) return [];
+    return unique.data.mods.flatMap((l) => (l.modId === undefined ? [] : [l.modId as string]));
+  });
+  const carriedGroups = new Set(carried.flatMap((id) => modGroups(ctx, id)));
+  const met = metIds(answers);
+  for (const r of requirements) {
+    if (!met.has(r.id)) continue;
+    const groups = modGroups(ctx, r.subject.id);
+    if (carried.includes(r.subject.id) || groups.some((g) => carriedGroups.has(g))) continue;
+    out.push({
+      gate: "G3",
+      severity: "error",
+      code: "requirement_not_met",
+      message: `${r.id} is answered as met, but no target item of this tier carries the mod or one of its family. Add it to a crafted item or decline it with a measurement.`,
+      path: `/requirements/${String(answers.findIndex((a) => a.id === r.id))}`,
+      entity: r.subject,
+    });
+  }
+  return out;
+}
+
 /** S7 part 1: the gear of one budget tier (Claude), checked against the catalog and measured with PoB. */
 export function gearTask(
   ctx: PipelineContext,
@@ -318,7 +375,11 @@ export function gearTask(
   earlier: readonly { tier: string; gear: JsonValue }[],
   /** What the synergy scan of S7 found (`synergyContext`). */
   synergies: JsonValue,
+  /** The plan research; its gearMod requirements are answered by the run's last tier. */
+  research?: PlanResearch,
+  lastTier = false,
 ): AnyTaskSpec {
+  const requirements = requirementsOf(research, GEAR_REQUIREMENT_KINDS);
   return defineTask<GearChoice>({
     key: gearKey(tier.id),
     type: `S7.gear-${tier.id}`,
@@ -343,6 +404,8 @@ export function gearTask(
       earlierTiers: earlier as unknown as JsonValue,
       targetBuild: JSON.parse(JSON.stringify(target)) as JsonValue,
       synergies,
+      research: planResearchContext(research, GEAR_REQUIREMENT_KINDS),
+      answersRequirements: lastTier && requirements.length > 0,
     },
     schema: GearChoice,
     allowedTools: [
@@ -367,10 +430,15 @@ export function gearTask(
             : [{ path: `/slots/${i}/rationale/${j}/subject`, ref: r.subject }],
         ),
       ]),
-    richText: (c) =>
-      c.slots.flatMap((s, i) =>
+    richText: (c) => [
+      ...c.slots.flatMap((s, i) =>
         s.rationale.map((r, j) => ({ path: `/slots/${i}/rationale/${j}/reason`, text: r.reason })),
       ),
+      ...(c.requirements ?? []).map((r, i) => ({
+        path: `/requirements/${i}/reason`,
+        text: r.reason,
+      })),
+    ],
     check: async (c, checkCtx) => {
       const findings: Finding[] = [];
       const seen = new Set<string>();
@@ -478,6 +546,22 @@ export function gearTask(
           }
         });
       }
+      findings.push(
+        ...(lastTier
+          ? gearRequirementFindings(checkCtx, requirements, c)
+          : (c.requirements ?? []).length === 0
+            ? []
+            : [
+                {
+                  gate: "schema" as const,
+                  severity: "error" as const,
+                  code: "requirements_not_this_tier",
+                  message:
+                    "Only the run's last gear tier answers the gearMod requirements; leave requirements empty here.",
+                  path: "/requirements",
+                },
+              ]),
+      );
       const repeated = sameGearAsPrevious(c, earlier);
       if (repeated !== undefined) {
         findings.push({

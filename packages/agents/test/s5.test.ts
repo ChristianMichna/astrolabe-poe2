@@ -179,6 +179,8 @@ describe("gemTask support check", () => {
         },
       ],
       rationale: [],
+      requirements: [],
+      roleGaps: [],
     }) as never;
   const spec = gemTask(
     ctx,
@@ -206,5 +208,156 @@ describe("gemTask support check", () => {
       { skeleton: { skills: [], items: [], tree: { allocated: [], ascendancy: [] } } } as never,
     );
     expect(await plain.check?.(submit("S1") as never, ctx)).toEqual([]);
+  });
+});
+
+describe("gemTask with roles, research and a secondary setup", () => {
+  /** Invented gems: two skills, a support in two tiers. Damage depends on the main skill measured. */
+  const gemEntry = (id: string, name: string, kind: string, levels = [1]) => ({
+    kind: "gem" as const,
+    id,
+    name,
+    entity: Gem.parse({
+      id,
+      name,
+      kind,
+      tags: [],
+      levels: levels.map((level) => ({
+        level,
+        requirements: { level: 0, attributes: {} },
+        stats: {},
+        statSetTexts: [],
+      })),
+    }),
+  });
+  const entries = [
+    gemEntry("Main", "Main", "Skill"),
+    gemEntry("Boss", "Boss", "Skill"),
+    gemEntry("Primer", "Primer", "Skill", [1, 2, 3]),
+    gemEntry("S1", "Fury I", "Support"),
+    gemEntry("S2", "Fury II", "Support"),
+  ];
+  const results = new Map<string, Record<string, number>>();
+  const asked: (string | undefined)[] = [];
+  let bossDamage = 40;
+  const ctx = {
+    run: {
+      interventions: [],
+      request: { exclusions: [], mode: {}, budget: {}, dataReleaseId: "r", skillIdea: "x" },
+    },
+    catalog: {
+      get: (ref: { id: string }) => entries.find((e) => e.id === ref.id),
+      list: () => entries,
+    },
+    calc: {
+      engine: "fake",
+      calculate: ({
+        state,
+        profiles,
+        mainSkill,
+      }: {
+        state: { skills: { key: string; supports: { gemId: string }[] }[] };
+        profiles: string[];
+        mainSkill?: string;
+      }) => {
+        asked.push(mainSkill);
+        const measured = state.skills.find((x) => x.key === (mainSkill ?? "main"));
+        const supported = (measured?.supports ?? []).length;
+        const out: Record<string, unknown> = {};
+        for (const p of profiles) {
+          const id = `c${String(results.size + 1)}`;
+          const dps = mainSkill === "boss" ? bossDamage + supported * 10 : 100;
+          results.set(id, { CombinedDPS: dps });
+          out[p] = { status: "ok", calcId: id };
+        }
+        return Promise.resolve(out);
+      },
+      getResult: (id: string) => Promise.resolve({ stats: results.get(id) }),
+    },
+    result: () => undefined,
+    latest: () => undefined,
+  } as unknown as PipelineContext;
+  const s5 = {
+    level: 20,
+    calcProfiles: ["pinnacle"],
+    roles: { required: ["main", "secondary", "movement"], damageMetrics: ["CombinedDPS"] },
+    supportCheck: {
+      metrics: ["CombinedDPS"],
+      minRelativeChange: 0.001,
+      roles: ["main", "secondary"],
+      measureAsMain: ["secondary"],
+    },
+  } as never;
+  const config = { promptVersion: "t", maxGemLevel: 20 } as unknown as StageConfig;
+  const skeleton = {
+    skeleton: { skills: [], items: [], tree: { allocated: [], ascendancy: [] } },
+  } as never;
+  const research = {
+    webAccess: true,
+    findings: [],
+    requirements: [
+      {
+        id: "primer-low",
+        kind: "keepGemLow",
+        subject: { kind: "gem", id: "Primer" },
+        findingIds: ["f"],
+        reason: [{ type: "text", text: "Players keep it low." }],
+      },
+    ],
+  } as never;
+  const bar = (primerLevel = 1, bossSupports = ["S1"]) => ({
+    skills: [
+      { key: "main", role: "main", gem: { gemId: "Main", level: 1, quality: 0 }, supports: [] },
+      {
+        key: "boss",
+        role: "secondary",
+        gem: { gemId: "Boss", level: 1, quality: 0 },
+        supports: bossSupports.map((gemId) => ({ gemId, level: 1, quality: 0 })),
+      },
+      {
+        key: "primer",
+        role: "movement",
+        gem: { gemId: "Primer", level: primerLevel, quality: 0 },
+        supports: [],
+      },
+    ],
+    rationale: [{ reason: [{ type: "text", text: "Fixture." }] }],
+    requirements: [
+      { id: "primer-low", status: "met", reason: [{ type: "text", text: "Kept low." }] },
+    ],
+    roleGaps: [],
+  });
+  const spec = gemTask(ctx, config, s5, {} as never, skeleton, research);
+
+  it("puts the roles and the research requirements into the context", () => {
+    const context = spec.context as {
+      roles: { required: string[] };
+      research: { requirements: { id: string }[] };
+    };
+    expect(context.roles.required).toEqual(["main", "secondary", "movement"]);
+    expect(context.research.requirements.map((r) => r.id)).toEqual(["primer-low"]);
+  });
+
+  it("measures the secondary setup and its supports as the main skill", async () => {
+    asked.length = 0;
+    expect(await spec.check?.(bar() as never, ctx)).toEqual([]);
+    expect(asked).toContain("boss");
+  });
+
+  it("lets a gem kept low on purpose sit below its highest level", async () => {
+    expect(await spec.check?.(bar(1) as never, ctx)).toEqual([]);
+    const codes = (await spec.check?.(bar(3) as never, ctx))?.map((f) => f.code);
+    expect(codes).toEqual(["requirement_not_met"]);
+  });
+
+  it("sends back a missing role and a secondary setup without damage", async () => {
+    const noMovement = { ...bar(), skills: bar().skills.slice(0, 2) };
+    expect((await spec.check?.(noMovement as never, ctx))?.map((f) => f.code)).toContain(
+      "role_missing",
+    );
+    bossDamage = 0;
+    const out = await spec.check?.(bar(1, []) as never, ctx);
+    bossDamage = 40;
+    expect(out?.map((f) => f.code)).toEqual(["secondary_no_damage"]);
   });
 });

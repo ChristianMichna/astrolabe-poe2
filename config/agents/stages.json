@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-13",
+  "promptVersion": "forge-prompts-15",
   "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
@@ -67,7 +67,19 @@
         "$comment": "Supports come in tiers as separate gems whose names end in a roman numeral (\"Name I\", \"Name II\"); the first group is the name without it. A tier that raises a tracked stat by more than minRelativeChange (2%) and lowers none sends S5.gems back. The share is above the no-effect share on purpose: a tier that wins by a hair is not worth a return.",
         "namePattern": "^(.*\\S)\\s+(?:I|II|III|IV|V|VI|VII|VIII|IX|X)$",
         "minRelativeChange": 0.02
-      }
+      },
+      "measureAsMainComment": "Roles whose setups are measured as PoB's main skill when their supports are checked (calc.stats mainSkill): a boss skill's supports change its own damage, never the main skill's. Before 5.12.2026 every support was measured on the main skill, so supports of a second damage skill looked dead and were sent back (Boneshatter vs. Maxroll comparison).",
+      "measureAsMain": ["secondary"]
+    },
+    "research": {
+      "$comment": "Plan research (S5.research, product owner 5.12.2026 after the Boneshatter vs. Maxroll comparison): before the gems are chosen, Claude reads how players set the archetype up and turns it into requirements that S5.gems, the tree search, S6.gems and S7 meet or decline with a measurement. Hosts and the on switch come from research.json. Counts are quality bars, not game facts.",
+      "findings": { "min": 4, "max": 12 },
+      "minRequirements": 3
+    },
+    "roles": {
+      "$comment": "Roles the endgame bar covers with a setup of its own (product owner 5.12.2026: clear, boss damage, buffs, movement; the setup skill of a main skill comes from the research requirements). A role left out needs a measured reason in roleGaps. damageMetrics: a secondary setup measured as main skill must report one of them above zero.",
+      "required": ["main", "secondary", "buff", "movement"],
+      "damageMetrics": ["CombinedDPS", "MinionCombinedDPS"]
     }
   },
   "s6": {
@@ -77,6 +89,10 @@
       { "stage": "act-2", "points": 2 },
       { "stage": "act-3", "points": 4 }
     ],
+    "gemsComment": "S6.gems: Claude plans the skill bar of every campaign stage (leveling skills, supports that grow act by act) before the tree is ordered into stages; the endgame stage plays the S5 target bar. maxSupports caps the supports per skill by the end of a stage. It is a product-owner planning setting, not game data: the catalog has no schedule for when a character gets more supports. act-1 follows a community leveling guide (checked 5.12.2026: https://maxroll.gg/poe2/build-guides/boneshatter-titan-leveling-guide, two supports per skill in act 1, more in later acts); act-2 to act-5 are a planning ramp chosen by us towards the target bar, not a game rule. A stage left out takes the target bar's most supports; a key that is not a campaign stage of the release stops the run with a message. Check after every patch; remove the block to let every stage play the target bar.",
+    "gems": {
+      "maxSupports": { "act-1": 2, "act-2": 3, "act-3": 3, "act-4": 4, "act-5": 4 }
+    },
     "calcProfiles": ["mapping", "pinnacle"],
     "objective": {
       "weights": {

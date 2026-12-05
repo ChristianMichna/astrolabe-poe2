@@ -156,6 +156,31 @@ describe("s6 ascendancy unlocks", () => {
 });
 
 describe("S6 stages", () => {
+  it("hands each stage its own bar from S6.gems and leaves the others to the target", async () => {
+    const optimizeProgression = vi.fn<(input: unknown) => Promise<never>>(() =>
+      Promise.resolve([] as never),
+    );
+    const bar = [{ key: "lv" }] as never[];
+    const step = stagesJob(
+      { ...(noProgressionCtx as object), progression: { optimizeProgression } } as never,
+      s6,
+      {} as never,
+      {} as never,
+      {} as never,
+      undefined,
+      new Map([["early", bar]]),
+    );
+    if (step.kind !== "job") throw new Error(`expected a job, got ${step.kind}`);
+    await step.run({ run: { request: {} } } as never);
+    const call = optimizeProgression.mock.calls[0]?.[0] as {
+      stages: { key: string; skills?: unknown }[];
+    };
+    expect(call.stages.map((s) => [s.key, s.skills])).toEqual([
+      ["early", bar],
+      ["late", undefined],
+    ]);
+  });
+
   it("blocks visibly without the PoB progression service", () => {
     const step = stagesJob(noProgressionCtx, s6, {} as never, {} as never, {} as never);
     expect(step).toMatchObject({ kind: "blocked", error: { code: "progression_unavailable" } });

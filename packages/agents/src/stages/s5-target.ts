@@ -22,8 +22,21 @@ import { S3_KEY } from "./s3-evaluate.js";
 import {
   betterTierFindings,
   noEffectFindings,
+  sameSupportOf,
   supportContributions,
 } from "./support-contribution.js";
+import {
+  answerFindings,
+  GEM_REQUIREMENT_KINDS,
+  gemRequirementFindings,
+  keptLowGems,
+  type PlanResearch,
+  planResearchContext,
+  RequirementAnswer,
+  requirementsOf,
+  roleFindings,
+  RoleGap,
+} from "./s5-research.js";
 
 export const S5_GEMS_KEY = "S5.gems";
 export const S5_STEER_KEY = "S5.steer";
@@ -73,6 +86,10 @@ export function targetSize(release: DataRelease | undefined): TargetSize | strin
 export const GemSetupSubmission = z.object({
   skills: z.array(SkillSetup).min(1),
   rationale: z.array(Rationale).min(1),
+  /** Answers to the plan research requirements this stage owns (empty without research). */
+  requirements: z.array(RequirementAnswer).default([]),
+  /** Required roles the bar leaves out, each with a measured reason. */
+  roleGaps: z.array(RoleGap).default([]),
 });
 export type GemSetupSubmission = z.infer<typeof GemSetupSubmission>;
 
@@ -116,6 +133,8 @@ export function gemLevelFindings(
   skills: GemSetupSubmission["skills"],
   characterLevel: number,
   maxGemLevel: number,
+  /** Gems a met research requirement keeps low on purpose: any catalog level up to the highest. */
+  keptLow: ReadonlySet<string> = new Set(),
 ): Finding[] {
   const findings: Finding[] = [];
   skills.forEach((setup, i) => {
@@ -133,6 +152,7 @@ export function gemLevelFindings(
       const expected = highestUsableGemLevel(gem, characterLevel, maxGemLevel);
       if (ref.level === expected) continue;
       const known = gem.levels.some((l) => l.level === ref.level);
+      if (known && keptLow.has(ref.gemId) && ref.level < expected) continue;
       findings.push({
         gate: "G3",
         severity: "error",
@@ -155,7 +175,11 @@ export function gemTask(
   s5: S5Config,
   chosen: ArchetypeCandidate,
   evaluation: ArchetypeEvaluation,
+  research?: PlanResearch,
 ): AnyTaskSpec {
+  const requirements = requirementsOf(research, GEM_REQUIREMENT_KINDS);
+  const sameSupport = sameSupportOf(ctx.catalog, s5.supportCheck?.tiers);
+  const requiredRoles = s5.roles?.required ?? [];
   return defineTask<GemSetupSubmission>({
     key: S5_GEMS_KEY,
     type: "S5.gems",
@@ -167,6 +191,8 @@ export function gemTask(
       skeletonEvaluation: JSON.parse(JSON.stringify(evaluation)) as JsonValue,
       targetCharacterLevel: s5.level,
       maxGemLevel: config.maxGemLevel,
+      roles: { required: [...requiredRoles] },
+      research: planResearchContext(research, GEM_REQUIREMENT_KINDS),
     },
     schema: GemSetupSubmission,
     allowedTools: ["catalog_search", "catalog_get", "calc_evaluate"],
@@ -182,8 +208,11 @@ export function gemTask(
         r.subject === undefined ? [] : [{ path: `/rationale/${i}/subject`, ref: r.subject }],
       ),
     ],
-    richText: (s) =>
-      s.rationale.map((r, i) => ({ path: `/rationale/${i}/reason`, text: r.reason })),
+    richText: (s) => [
+      ...s.rationale.map((r, i) => ({ path: `/rationale/${i}/reason`, text: r.reason })),
+      ...s.requirements.map((r, i) => ({ path: `/requirements/${i}/reason`, text: r.reason })),
+      ...s.roleGaps.map((r, i) => ({ path: `/roleGaps/${i}/reason`, text: r.reason })),
+    ],
     check: async (s, checkCtx) => {
       const findings: Finding[] = [];
       const mains = s.skills.filter((x) => x.role === "main");
@@ -220,8 +249,19 @@ export function gemTask(
           ]),
         ),
       );
-      findings.push(...gemLevelFindings(checkCtx, s.skills, s5.level, config.maxGemLevel));
-      if (findings.length > 0) return findings;
+      const keptLow = keptLowGems(requirements, s.requirements);
+      findings.push(
+        ...gemLevelFindings(checkCtx, s.skills, s5.level, config.maxGemLevel, keptLow),
+        ...answerFindings(requirements, s.requirements),
+        ...gemRequirementFindings(requirements, s.requirements, s.skills, sameSupport, (gemId) => {
+          const entry = checkCtx.catalog.get({ kind: "gem", id: gemId });
+          return entry === undefined
+            ? undefined
+            : highestUsableGemLevel(Gem.parse(entry.entity), s5.level, config.maxGemLevel);
+        }),
+        ...roleFindings(requiredRoles, s.skills, s.roleGaps),
+      );
+      if (findings.some((f) => f.severity === "error")) return findings;
       const state = targetStart(evaluation.skeleton, s, s5);
       const outcomes = await checkCtx.calc.calculate({ state, profiles: s5.calcProfiles });
       for (const [profile, outcome] of Object.entries(outcomes)) {
@@ -235,7 +275,11 @@ export function gemTask(
           });
         }
       }
-      if (findings.length > 0 || s5.supportCheck === undefined) return findings;
+      if (findings.some((f) => f.severity === "error")) return findings;
+      findings.push(...(await secondaryDamageFindings(checkCtx, state, s5)));
+      if (findings.some((f) => f.severity === "error") || s5.supportCheck === undefined) {
+        return findings;
+      }
       // Every support must do something the engine measures; a dead slot goes back by name.
       // Measured like the setup itself: on the empty tree without gear (see README).
       const contributions = await supportContributions(
@@ -246,7 +290,7 @@ export function gemTask(
         outcomes,
       );
       const noEffect = noEffectFindings(contributions, state, s5.supportCheck.roles);
-      if (noEffect.some((f) => f.severity === "error")) return noEffect;
+      if (noEffect.some((f) => f.severity === "error")) return [...findings, ...noEffect];
       // Supports come in tiers (separate catalog gems); the engine, not the name, says which is better.
       const tiers = await betterTierFindings(
         checkCtx.calc,
@@ -258,9 +302,65 @@ export function gemTask(
         config.maxGemLevel,
         outcomes,
       );
-      return [...noEffect, ...tiers];
+      return [...findings, ...noEffect, ...tiers];
     },
   });
+}
+
+/**
+ * A secondary setup is a second damage skill (the one for bosses, say): measured as PoB's main
+ * skill, it must deal damage in some profile, or it holds a bar slot for nothing. Failed
+ * calculations go back as such, never as "no damage".
+ */
+async function secondaryDamageFindings(
+  ctx: Pick<PipelineContext, "calc">,
+  state: BuildState,
+  s5: S5Config,
+): Promise<Finding[]> {
+  const metrics = s5.roles?.damageMetrics;
+  if (metrics === undefined) return [];
+  const findings: Finding[] = [];
+  for (const [i, setup] of state.skills.entries()) {
+    if (setup.role !== "secondary") continue;
+    const outcomes = await ctx.calc.calculate({
+      state,
+      profiles: s5.calcProfiles,
+      mainSkill: setup.key,
+    });
+    let deals = false;
+    const failed: string[] = [];
+    for (const [profile, outcome] of Object.entries(outcomes)) {
+      if (outcome.status === "failed") {
+        failed.push(`${profile}: ${outcome.error.message}`);
+        continue;
+      }
+      const result = await ctx.calc.getResult(outcome.calcId);
+      if (result === undefined) {
+        failed.push(`${profile}: result ${outcome.calcId} is not stored`);
+        continue;
+      }
+      if (metrics.some((m) => (result.stats[m] ?? 0) > 0)) deals = true;
+    }
+    if (failed.length > 0) {
+      findings.push({
+        gate: "G2",
+        severity: "error",
+        code: "calc_failed",
+        message: `The engine could not measure ${setup.key} as the main skill: ${failed.join("; ")}`,
+        path: `/skills/${String(i)}`,
+      });
+    } else if (!deals) {
+      findings.push({
+        gate: "G3",
+        severity: "error",
+        code: "secondary_no_damage",
+        message: `Path of Building measures no damage for ${setup.key} as the main skill. A secondary setup is a damage skill; give it another role or replace it.`,
+        path: `/skills/${String(i)}/role`,
+        entity: { kind: "gem", id: setup.gem.gemId },
+      });
+    }
+  }
+  return findings;
 }
 
 /** What a player's comment on the tree turns into: constraints for the tree search. */

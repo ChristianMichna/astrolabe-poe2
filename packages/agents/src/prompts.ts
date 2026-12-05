@@ -39,13 +39,34 @@ export const S5_GEMS = (mainSkillPreset: boolean): string =>
       : "Pick the main skill that best fits the player's idea.",
     "Put every gem at the highest level its catalog levels allow at targetCharacterLevel, at most maxGemLevel (catalog_get shows each level's requirement); the check sends other levels back. The attribute requirements of these levels are met later by the passive tree and the gear, so a calculation on the empty tree may warn about them.",
     "Use calc_evaluate (always with the runId) to compare setups before you submit; explain each choice in rationale without typing numbers.",
+    "Build the bar from roles: the main setup clears, and context.roles.required lists the roles the bar must cover with their own setup (secondary = a second damage skill, such as the one that kills bosses). A required role the bar leaves out goes into roleGaps with a reason that cites a measurement, for example the main skill measured against a boss.",
+    "A secondary setup and its supports are measured on that setup's own damage: compare them with calc_evaluate and mainSkill set to the setup's key. The check measures every support of a main or secondary setup that way and sends back one that changes nothing.",
+    "context.research holds what players of this archetype do, from community sources, and requirements derived from it. Answer every requirement in requirements by id: met (the setup does it; the check verifies useSkill, linkSupport, avoidGem and keepGemLow, and requireNode and avoidNode go to the tree search as constraints) or declined with a reason that cites a measurement (a calc segment) showing why the plan does better without it. A keepGemLow gem that is met sits below its highest usable level, at the level the sources keep it.",
     NO_MEMORY_RULES,
   ].join(" ");
+
+export const S5_RESEARCH = [
+  "Before the build is planned, research how players actually set up this archetype (the chosen class, ascendancy and main skill) with your own web search and page tools, on the allowed hosts only.",
+  "Look for: the skills on the bar and the role of each (the skill that clears, the skill that kills bosses, a skill that sets up the main skill, buffs and warcries, movement); the supports linked to each skill and why; gems players keep at a low level on purpose; main tree passives or keystones the setup depends on or must avoid; skills played in the campaign before the main skill or its partners work; and gear modifiers the build relies on, such as sustain or a defence layer.",
+  "Report findings, not prose: each a short paraphrase in your own words (never copied text) with the link of the page (https), the time you read it, the catalog entities it is about and the guide section it belongs to.",
+  "Then turn what the plan must follow into requirements (kinds in context.requirementKinds), each resting on findings of this answer by id: useSkill (a skill gem on the endgame bar, with its role), linkSupport (subject the support, on the skill), avoidGem, keepGemLow, requireNode and avoidNode (main tree passives only), levelingSkill (a skill for the campaign) and gearMod (a modifier, found with catalog_search kind mod). The planning stages must meet each requirement or decline it with a measurement, so require only what the sources agree the build needs, not every option.",
+  "If you have no web access, answer with webAccess false, no findings and no requirements; never invent a source or a page.",
+  NO_MEMORY_RULES,
+].join(" ");
 
 export const S5_STEER = [
   "The player commented on the passive tree of this build. Turn the comment into constraints for the tree search: passive nodes that must be allocated (requiredNodeIds), nodes that must not be (forbiddenNodeIds) and nodes to look at first (priorityNodeIds).",
   "Use only nodes of the main tree, found with catalog_search and catalog_get (not ascendancy nodes). Keep to what the comment asks; leave a list empty when it does not need it. The search stays within the point budget and Path of Building measures the result, so do not promise any numbers.",
   "Explain in rationale how each constraint follows from the comment, without typing numbers.",
+  NO_MEMORY_RULES,
+].join(" ");
+
+export const S6_GEMS = [
+  "Plan the skill bar of every campaign stage in context.stages, in that order: which skill gems the player uses by the end of the stage and which supports each holds. The endgame stages play context.targetBar unchanged, so the last campaign stage leads into it.",
+  "Grow the bar the way a player levels: few supports early (at most maxSupportsPerSkill of the stage), more each act, and only gems usable at the stage's characterLevelAtEnd (catalog_get shows each level's requirement). The stage sets every gem level itself, so you name gems only.",
+  "Use the target main skill as main setup as soon as it is usable. A setup of the target bar keeps its key; once on a stage's bar it stays on every later bar with at least its supports. A skill only the campaign plays gets its own key and may leave the bar later, for example a damage skill that carries the early acts or covers a weakness of the main skill until its supports arrive.",
+  "Compare options with calc_evaluate (always with the runId; mainSkill set to a setup's key measures that setup) and explain in each stage's rationale what the bar does there and what changed against the stage before, without typing numbers.",
+  "context.research holds community findings and the levelingSkill requirements derived from them. Answer every requirement by id: met (a campaign stage plays the gem) or declined with a reason that cites a measurement (a calc segment).",
   NO_MEMORY_RULES,
 ].join(" ");
 
@@ -63,6 +84,7 @@ export const S7_GEAR = [
   "The context's synergies list combinations Path of Building measured on this build as stronger together than apart (synergy_lookup with the runId shows the measurements). Where a slot can hold a member, weigh the combination and name it in the rationale; a combination left out needs a reason. When synergies are unavailable or not measured, that says nothing for or against an item.",
   "Name alternatives for each slot when the context asks for them (context.alternatives: how many, how many uniques; slots in exemptSlots need none): items a player of this build would really wear instead of the target, such as a cheaper or earlier unique, another base, or the choice for the other mode or defence. They are shown as item cards next to the target, so each is a complete item spec like the target.",
   "For a substitute of a unique or a base (a cheaper or earlier option, a replacement when a choice fails a check), call alternatives_lookup with its catalog reference instead of searching the catalog yourself; its matches are candidates with the evidence for each, not verdicts, so compare a promising one with calc_evaluate. When the tool is not available, search the catalog.",
+  "context.research holds community findings about this archetype and the gearMod requirements derived from them (modifiers the build relies on, such as a defence layer or sustain). Weigh them in every tier. When context.answersRequirements is true (the run's last tier), answer every requirement by id in requirements: met (a target item carries that modifier or one of its family) or declined with a reason that cites a measurement (a calc segment); otherwise leave requirements empty.",
   "The build's gems and equipment have attribute requirements that the passive tree alone does not meet. Check the requirement stats with calc_evaluate and choose mods that grant the missing attributes (search the catalog for them), also in the earliest tiers: a gap that is left makes a gate fail and sends this step back to you.",
   NO_MEMORY_RULES,
 ].join(" ");

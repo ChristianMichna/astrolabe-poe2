@@ -12,6 +12,7 @@ import {
   RichText,
   type NodeAttribute,
   type SkillProfile,
+  type SkillSetup,
 } from "@astrolabe/contracts/build";
 import { CalcProfileId, PassiveNodeId, type JsonValue } from "@astrolabe/contracts/common";
 import { chooseAttributes, choicesOf, type AttributeChoiceConfig } from "../attribute-choice.js";
@@ -89,6 +90,9 @@ export function ascendancyPointsByStage(s6: S6Config): Map<string, number> | str
   return out;
 }
 
+const skillsOf = (skills: readonly SkillSetup[] | undefined) =>
+  skills === undefined ? {} : { skills };
+
 /** S6 part 1: orders the target tree into nested stages (PoB optimiser, background job). */
 export function stagesJob(
   ctx: PipelineContext,
@@ -97,6 +101,8 @@ export function stagesJob(
   chosen: ArchetypeCandidate,
   target: TargetBuild,
   attributeChoice?: AttributeChoiceConfig,
+  /** The bar of each campaign stage (S6.gems) by stage key; a stage without one plays the target's. */
+  stageSkills: ReadonlyMap<string, readonly SkillSetup[]> = new Map(),
 ): PlanStep {
   const progression = ctx.progression;
   if (progression === undefined) {
@@ -142,6 +148,7 @@ export function stagesJob(
           level: s.levelRange[1],
           ...respecGain(s6, s.kind),
           ...(unlocked.has(s.key) ? { ascendancyPoints: unlocked.get(s.key) as number } : {}),
+          ...skillsOf(stageSkills.get(s.key)),
         })),
         ...(runCtx.progress === undefined ? {} : { onProgress: () => runCtx.progress?.() }),
         ...(finishStage === undefined ? {} : { finishStage }),

@@ -176,6 +176,34 @@ export const StageConfig = z
                 minRelativeChange: z.number().nonnegative(),
               })
               .optional(),
+            /**
+             * Roles whose setups are measured as PoB's main skill (`mainSkill`) when their
+             * supports are checked: a boss skill's supports change its own damage, never the main
+             * skill's. Absent: every setup is measured on the build's main skill.
+             */
+            measureAsMain: z.array(SkillSetup.shape.role).optional(),
+          })
+          .optional(),
+        /**
+         * Plan research (S5.research): community findings turned into requirements every planning
+         * stage meets or declines with a measurement. Runs only when s9 research is on (hosts and
+         * switch come from there). Counts are quality bars of the developers, not game facts.
+         */
+        research: z
+          .object({
+            findings: z.object({ min: z.int().nonnegative(), max: z.int().positive() }),
+            minRequirements: z.int().nonnegative(),
+          })
+          .optional(),
+        /**
+         * Roles the endgame bar must cover with a setup of its own (S5.gems). A role left out
+         * needs a reason with a measurement (roleGaps). `damageMetrics`: PoB stats of which a
+         * secondary setup, measured as main skill, must report one above zero.
+         */
+        roles: z
+          .object({
+            required: z.array(SkillSetup.shape.role).default([]),
+            damageMetrics: z.array(z.string().min(1)).min(1),
           })
           .optional(),
       })
@@ -272,6 +300,17 @@ export const StageConfig = z
               }
             });
           }),
+        /**
+         * S6.gems: Claude plans the bar of every campaign stage (leveling skills, supports growing
+         * act by act) before the tree is ordered. Absent: every stage plays the target's bar.
+         * `maxSupports` caps the supports per skill by the end of a stage (stage key → count); a
+         * product-owner planning setting, not game data. A stage left out takes the target's most.
+         */
+        gems: z
+          .object({
+            maxSupports: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.int().nonnegative()),
+          })
+          .optional(),
         calcProfiles: z.array(CalcProfileId).min(1),
         objective: z.object({
           weights: z.record(z.string().min(1), z.number()),

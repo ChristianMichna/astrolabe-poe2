@@ -7,6 +7,7 @@ import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.
 import { S9_RESEARCH, S9_RESEARCH_FOCUS } from "../prompts.js";
 import { hostAllowed, type ResearchConfig } from "../research-config.js";
 import { requestContext } from "./context.js";
+import { planResearch } from "./s5-research.js";
 
 /*
  * S9 research (ADR-0006): before a section of the guide is written, one task per researched
@@ -50,9 +51,12 @@ export function researchAnswer(
   return parsed.success ? parsed.data : undefined;
 }
 
-/** All findings accepted so far, in guide order. */
+/** All findings accepted so far: the plan research's first, then the sections' in guide order. */
 export function allFindings(ctx: PipelineContext): ResearchFinding[] {
-  return ResearchSection.options.flatMap((s) => researchAnswer(ctx, s)?.findings ?? []);
+  return [
+    ...(planResearch(ctx)?.findings ?? []),
+    ...ResearchSection.options.flatMap((s) => researchAnswer(ctx, s)?.findings ?? []),
+  ];
 }
 
 /**
@@ -65,9 +69,11 @@ export function researchContext(
 ): JsonValue | undefined {
   const answer = researchAnswer(ctx, section);
   if (answer === undefined) return undefined;
+  // The plan research's findings for this section were read before the plan; the writer sees them too.
+  const planned = (planResearch(ctx)?.findings ?? []).filter((f) => f.section === section);
   return {
     available: answer.webAccess,
-    findings: answer.findings.map((f) => ({
+    findings: [...planned, ...answer.findings].map((f) => ({
       id: f.id,
       topic: f.topic,
       claim: JSON.parse(JSON.stringify(f.claim)) as JsonValue,
@@ -171,11 +177,12 @@ export function researchTask(
   section: Exclude<ResearchSection, "progression" | "gear" | "crafting">,
   inputs: ResearchInputs,
 ): AnyTaskSpec {
-  const taken = new Set(
-    ResearchSection.options
+  const taken = new Set([
+    ...(planResearch(ctx)?.findings ?? []).map((f) => f.id),
+    ...ResearchSection.options
       .filter((s) => s !== section)
       .flatMap((s) => (researchAnswer(ctx, s)?.findings ?? []).map((f) => f.id)),
-  );
+  ]);
   const check = researchCheck(section, research, taken);
   return defineTask<ResearchAnswer>({
     key: researchKey(section),
