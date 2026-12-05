@@ -392,6 +392,15 @@ export const StageConfig = z
             examples: z.int().positive(),
             /** Slots without alternatives rules (minor slots such as charms and flasks). */
             exemptSlots: z.array(z.string().min(1)).default([]),
+            /**
+             * PoB check of every alternative (product owner, 5.12.2026: clearly weaker or too
+             * expensive uniques drop out). Each alternative is worn in place of the target and
+             * measured with `objective.calcProfile`; its weighted change (`objective.weights`,
+             * relative to the target, divided by the sum of the weights) must not fall below
+             * `-maxLoss`. A unique that costs more than the unique it replaces must not measure
+             * weaker. Without this block alternatives are not measured.
+             */
+            measure: z.object({ maxLoss: z.number().positive().max(1) }).optional(),
           })
           .refine((a) => a.min <= a.max && a.minUniques <= a.max, {
             message: "alternatives needs min <= max and minUniques <= max",

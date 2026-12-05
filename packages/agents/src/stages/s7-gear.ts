@@ -9,6 +9,7 @@ import {
   type TargetBuild,
 } from "@astrolabe/contracts/build";
 import { type DataRelease, Mod, UniqueItem } from "@astrolabe/contracts/catalog";
+import type { PricedItemRef } from "@astrolabe/contracts";
 import type { EntityRef, JsonValue } from "@astrolabe/contracts/common";
 import type { StageConfig } from "../config.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
@@ -26,6 +27,159 @@ import {
 } from "./s5-research.js";
 
 export const S7_GEAR_PREFIX = "S7.gear-";
+
+/** Weighted change of `stats` against `base` (objective weights), divided by the weights' sum. */
+export function weightedChange(
+  weights: Readonly<Record<string, number>>,
+  base: Readonly<Record<string, number>>,
+  stats: Readonly<Record<string, number>>,
+): { value: number } | { reason: string } {
+  let change = 0;
+  let total = 0;
+  for (const [stat, weight] of Object.entries(weights)) {
+    const b = base[stat];
+    const v = stats[stat];
+    if (b === undefined || v === undefined) return { reason: `${stat} is missing in the result` };
+    if (b === 0) return { reason: `${stat} is zero for the target, so a change is undefined` };
+    change += (weight * (v - b)) / Math.abs(b);
+    total += Math.abs(weight);
+  }
+  return total === 0 ? { reason: "the objective has no weights" } : { value: change / total };
+}
+
+const percent = (x: number): string => `${String(Math.round(x * 100))}%`;
+
+/**
+ * PoB check of the alternatives (`s7.alternatives.measure`, product owner 5.12.2026): every
+ * alternative of a slot that is not exempt is worn in place of the target and measured with
+ * `objective.calcProfile`. One that loses more than `maxLoss` of the weighted objective is
+ * clearly weaker; a unique that costs more than the unique target and does not measure stronger
+ * is too expensive. A failed measurement or price lookup is a finding, never a pass.
+ */
+export async function alternativeMeasureFindings(
+  choice: GearChoice,
+  s7: S7Config,
+  state: BuildState,
+  baseStats: Readonly<Record<string, number>>,
+  ctx: PipelineContext,
+): Promise<Finding[]> {
+  const rules = s7.alternatives;
+  const measure = rules?.measure;
+  if (rules === undefined || measure === undefined) return [];
+  const exempt = new Set(rules.exemptSlots);
+  const profile = s7.objective.calcProfile;
+  const jobs = choice.slots.flatMap((s, i) =>
+    exempt.has(s.slot)
+      ? []
+      : (s.alternatives ?? []).map((alternative, k) => ({ s, i, k, alternative })),
+  );
+  if (jobs.length === 0) return [];
+
+  // Prices of the unique targets and unique alternatives, in one call.
+  const uniqueIds = new Set<string>();
+  for (const { s, alternative } of jobs) {
+    if (alternative.kind === "unique" && s.target.kind === "unique") {
+      uniqueIds.add(alternative.uniqueId);
+      uniqueIds.add(s.target.uniqueId);
+    }
+  }
+  const findings: Finding[] = [];
+  const prices = new Map<string, { amount: number; currencyItemId: string }>();
+  if (uniqueIds.size > 0 && ctx.economy !== undefined) {
+    try {
+      const answer = await ctx.economy.price({
+        ...(ctx.run.request.league === undefined ? {} : { league: ctx.run.request.league }),
+        items: [...uniqueIds].map((id) => ({ kind: "uniqueItem", id }) as PricedItemRef),
+      });
+      for (const p of answer.prices) {
+        if (p.price.status === "ok") prices.set(p.item.id, p.price.value);
+      }
+    } catch (cause) {
+      findings.push({
+        gate: "G7",
+        severity: "warning",
+        code: "alternative_price_unchecked",
+        message: `The prices of the unique alternatives could not be fetched (${cause instanceof Error ? cause.message : String(cause)}), so whether one costs more than its target was not checked.`,
+        path: "/slots",
+      });
+    }
+  }
+
+  const measured = await Promise.all(
+    jobs.map(async (job) => {
+      const swapped = geared(state, {
+        slots: choice.slots.map((x) => (x === job.s ? { ...x, target: job.alternative } : x)),
+      });
+      try {
+        const outcome = (await ctx.calc.calculate({ state: swapped, profiles: [profile] }))[
+          profile
+        ];
+        if (outcome === undefined) return { job, error: "the engine returned no result" };
+        if (outcome.status === "failed") return { job, error: outcome.error.message };
+        const result = await ctx.calc.getResult(outcome.calcId);
+        if (result === undefined) return { job, error: `result ${outcome.calcId} is not stored` };
+        return { job, stats: result.stats };
+      } catch (cause) {
+        return { job, error: cause instanceof Error ? cause.message : String(cause) };
+      }
+    }),
+  );
+  for (const m of measured) {
+    const { s, i, k, alternative } = m.job;
+    const path = `/slots/${String(i)}/alternatives/${String(k)}`;
+    if ("error" in m) {
+      findings.push({
+        gate: "G2",
+        severity: "error",
+        code: "alternative_calc_failed",
+        message: `Path of Building could not measure this alternative for ${s.slot} (profile ${profile}): ${m.error}. Name an item PoB can calculate.`,
+        path,
+      });
+      continue;
+    }
+    const change = weightedChange(s7.objective.weights, baseStats, m.stats);
+    if ("reason" in change) {
+      findings.push({
+        gate: "G2",
+        severity: "error",
+        code: "alternative_calc_failed",
+        message: `This alternative for ${s.slot} cannot be compared with the target: ${change.reason}.`,
+        path,
+      });
+      continue;
+    }
+    if (change.value < -measure.maxLoss) {
+      findings.push({
+        gate: "G7",
+        severity: "error",
+        code: "alternative_too_weak",
+        message: `Worn instead of the target, this alternative for ${s.slot} measures ${percent(-change.value)} weaker on the weighted objective (PoB, profile ${profile}); at most ${percent(measure.maxLoss)} is allowed. Replace it with an item a player of this build would really wear: cheaper or earlier but still playable, or one that trades damage for defence. Compare candidates with calc_evaluate.`,
+        path,
+      });
+      continue;
+    }
+    if (alternative.kind === "unique" && s.target.kind === "unique") {
+      const own = prices.get(alternative.uniqueId);
+      const target = prices.get(s.target.uniqueId);
+      if (
+        own !== undefined &&
+        target !== undefined &&
+        own.currencyItemId === target.currencyItemId &&
+        own.amount > target.amount &&
+        change.value <= 0
+      ) {
+        findings.push({
+          gate: "G7",
+          severity: "error",
+          code: "alternative_too_expensive",
+          message: `This unique costs more on the market than the target of ${s.slot} and does not measure stronger (PoB, profile ${profile}), so no player would take it instead. Name a cheaper or stronger alternative.`,
+          path,
+        });
+      }
+    }
+  }
+  return findings;
+}
 
 /** Result key of one budget tier. */
 export const gearKey = (tierId: string): string => `${S7_GEAR_PREFIX}${tierId}`;
@@ -605,6 +759,21 @@ export function gearTask(
           });
         }
       }
+      const main = outcomes[s7.objective.calcProfile];
+      if (
+        findings.some((f) => f.severity === "error") ||
+        s7.alternatives?.measure === undefined ||
+        main?.status !== "ok"
+      ) {
+        return findings;
+      }
+      const baseResult = await checkCtx.calc.getResult(main.calcId);
+      if (baseResult === undefined) {
+        throw new Error(`The gear measurement ${main.calcId} is not stored`);
+      }
+      findings.push(
+        ...(await alternativeMeasureFindings(c, s7, target.state, baseResult.stats, checkCtx)),
+      );
       return findings;
     },
   });

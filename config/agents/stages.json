@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-15",
+  "promptVersion": "forge-prompts-16",
   "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
@@ -150,7 +150,11 @@
       "max": 3,
       "minUniques": 1,
       "examples": 6,
-      "exemptSlots": ["Charm 1", "Charm 2", "Charm 3", "Flask 1", "Flask 2"]
+      "exemptSlots": ["Charm 1", "Charm 2", "Charm 3", "Flask 1", "Flask 2"],
+      "measure": {
+        "$comment": "Product owner, 5.12.2026: alternatives are measured with PoB so clearly weaker or too expensive uniques drop out. maxLoss: largest weighted loss against the target (objective.weights, 0..1) an alternative may have; cheaper and earlier options may be weaker, not crippling.",
+        "maxLoss": 0.4
+      }
     },
     "objective": {
       "weights": {
