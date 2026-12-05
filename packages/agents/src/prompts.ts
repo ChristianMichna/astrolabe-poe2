@@ -61,6 +61,15 @@ export const S5_STEER = [
   NO_MEMORY_RULES,
 ].join(" ");
 
+export const S6_GEMS = [
+  "Plan the skill bar of every campaign stage in context.stages, in that order: which skill gems the player uses by the end of the stage and which supports each holds. The endgame stages play context.targetBar unchanged, so the last campaign stage leads into it.",
+  "Grow the bar the way a player levels: few supports early (at most maxSupportsPerSkill of the stage), more each act, and only gems usable at the stage's characterLevelAtEnd (catalog_get shows each level's requirement). The stage sets every gem level itself, so you name gems only.",
+  "Use the target main skill as main setup as soon as it is usable. A setup of the target bar keeps its key; once on a stage's bar it stays on every later bar with at least its supports. A skill only the campaign plays gets its own key and may leave the bar later, for example a damage skill that carries the early acts or covers a weakness of the main skill until its supports arrive.",
+  "Compare options with calc_evaluate (always with the runId; mainSkill set to a setup's key measures that setup) and explain in each stage's rationale what the bar does there and what changed against the stage before, without typing numbers.",
+  "context.research holds community findings and the levelingSkill requirements derived from them. Answer every requirement by id: met (a campaign stage plays the gem) or declined with a reason that cites a measurement (a calc segment).",
+  NO_MEMORY_RULES,
+].join(" ");
+
 export const S6_NOTES = [
   "For each progression stage, write what the player does in it (tasks), what can go wrong (dangers) and why the stage looks as it does (rationale).",
   "Use exactly the stage keys given in the context, each once. The passive allocations and their measurements are fixed and come from Path of Building; you only describe them.",

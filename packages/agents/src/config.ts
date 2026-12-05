@@ -300,6 +300,17 @@ export const StageConfig = z
               }
             });
           }),
+        /**
+         * S6.gems: Claude plans the bar of every campaign stage (leveling skills, supports growing
+         * act by act) before the tree is ordered. Absent: every stage plays the target's bar.
+         * `maxSupports` caps the supports per skill by the end of a stage (stage key → count); a
+         * product-owner planning setting, not game data. A stage left out takes the target's most.
+         */
+        gems: z
+          .object({
+            maxSupports: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.int().nonnegative()),
+          })
+          .optional(),
         calcProfiles: z.array(CalcProfileId).min(1),
         objective: z.object({
           weights: z.record(z.string().min(1), z.number()),

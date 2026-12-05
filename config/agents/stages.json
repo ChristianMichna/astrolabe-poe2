@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-14",
+  "promptVersion": "forge-prompts-15",
   "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
@@ -89,6 +89,10 @@
       { "stage": "act-2", "points": 2 },
       { "stage": "act-3", "points": 4 }
     ],
+    "gemsComment": "S6.gems: Claude plans the skill bar of every campaign stage (leveling skills, supports that grow act by act) before the tree is ordered into stages; the endgame stage plays the S5 target bar. maxSupports caps the supports per skill by the end of a stage. It is a product-owner planning setting, not game data: support sockets come from currency drops, and the catalog has no socket schedule. Values follow the leveling pattern of community guides (checked 5.12.2026: https://maxroll.gg/poe2/build-guides/boneshatter-titan-leveling-guide links two supports per skill in act 1 and adds more act by act). A stage left out takes the target bar's most supports. Check after every patch; remove the block to let every stage play the target bar.",
+    "gems": {
+      "maxSupports": { "act-1": 2, "act-2": 3, "act-3": 3, "act-4": 4, "act-5": 4 }
+    },
     "calcProfiles": ["mapping", "pinnacle"],
     "objective": {
       "weights": {

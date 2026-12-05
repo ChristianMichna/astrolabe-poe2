@@ -1,6 +1,12 @@
 import type { AttributeChoiceConfig } from "./attribute-choice.js";
 import { z } from "zod";
-import { type ArchetypeCandidate, SkillProfile } from "@astrolabe/contracts/build";
+import { type ArchetypeCandidate, SkillProfile, type SkillSetup } from "@astrolabe/contracts/build";
+import {
+  S6_GEMS_KEY,
+  StageGemsSubmission,
+  stageGemsTask,
+  stageSkillSetups,
+} from "./stages/s6-gems.js";
 import type { JsonValue } from "@astrolabe/contracts/common";
 import type { UserIntervention } from "@astrolabe/contracts/forge";
 import type { StageConfig } from "./config.js";
@@ -147,6 +153,7 @@ function createPlainPipeline(config: StageConfig): Pipeline {
       (config.s5 === undefined ? 0 : 1) +
       (planResearchEnabled(config) ? 1 : 0) +
       (config.s6 === undefined ? 0 : 1) +
+      (config.s6?.gems === undefined ? 0 : 1) +
       (config.s7 === undefined ? 0 : (tiersOf(config.s7, ctx.run.request.budget)?.length ?? 0)) +
       craftTaskCount(ctx) +
       S9_SECTIONS.length +
@@ -436,9 +443,33 @@ function planProgression(
       },
     };
   }
+  // With s6.gems Claude plans each campaign stage's bar before the tree is ordered into stages.
+  const stageSkills = new Map<string, SkillSetup[]>();
+  if (s6.gems !== undefined) {
+    const planned = ctx.result(S6_GEMS_KEY);
+    if (planned === undefined) {
+      return {
+        kind: "task",
+        spec: stageGemsTask(ctx, config, s6, s6.gems, chosen, target.data, planResearch(ctx)),
+      };
+    }
+    const parsed = StageGemsSubmission.safeParse(planned);
+    if (!parsed.success) {
+      return {
+        kind: "blocked",
+        error: {
+          code: "invalid_stage_gems",
+          message: "The stored S6 stage gems are unreadable. Redo stage S6.gems.",
+        },
+      };
+    }
+    for (const stage of parsed.data.stages) {
+      stageSkills.set(stage.key, stageSkillSetups(stage, target.data, config.maxGemLevel));
+    }
+  }
   const stored = ctx.result(S6_STAGES_KEY);
   if (stored === undefined)
-    return stagesJob(ctx, s6, profile, chosen, target.data, attributeChoiceOf(config));
+    return stagesJob(ctx, s6, profile, chosen, target.data, attributeChoiceOf(config), stageSkills);
   const storedTrees = StoredStages.safeParse(stored);
   if (!storedTrees.success) {
     return {
