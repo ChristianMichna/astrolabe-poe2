@@ -576,7 +576,18 @@ function planGear(
     const synergies = synergyContext(ctx.result(S7_SYNERGY_KEY));
     return {
       kind: "task",
-      spec: gearTask(ctx, config, s7, open, chosen, target, earlier, synergies),
+      spec: gearTask(
+        ctx,
+        config,
+        s7,
+        open,
+        chosen,
+        target,
+        earlier,
+        synergies,
+        planResearch(ctx),
+        open === tiers.at(-1),
+      ),
     };
   }
   if (ctx.result(S7_PLAN_KEY) === undefined) return planJob(ctx, s7, tiers, chosen, target);
