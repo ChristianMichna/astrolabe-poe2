@@ -19,7 +19,11 @@ import { requestContext } from "./context.js";
 import { rejectedFindings } from "./s2-candidates.js";
 import { chooseAttributes, type AttributeChoiceConfig } from "../attribute-choice.js";
 import { S3_KEY } from "./s3-evaluate.js";
-import { noEffectFindings, supportContributions } from "./support-contribution.js";
+import {
+  betterTierFindings,
+  noEffectFindings,
+  supportContributions,
+} from "./support-contribution.js";
 
 export const S5_GEMS_KEY = "S5.gems";
 export const S5_STEER_KEY = "S5.steer";
@@ -241,7 +245,20 @@ export function gemTask(
         s5.supportCheck,
         outcomes,
       );
-      return noEffectFindings(contributions, state, s5.supportCheck.roles);
+      const noEffect = noEffectFindings(contributions, state, s5.supportCheck.roles);
+      if (noEffect.some((f) => f.severity === "error")) return noEffect;
+      // Supports come in tiers (separate catalog gems); the engine, not the name, says which is better.
+      const tiers = await betterTierFindings(
+        checkCtx.calc,
+        checkCtx.catalog,
+        state,
+        s5.calcProfiles,
+        s5.supportCheck,
+        s5.level,
+        config.maxGemLevel,
+        outcomes,
+      );
+      return [...noEffect, ...tiers];
     },
   });
 }

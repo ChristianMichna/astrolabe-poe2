@@ -3,6 +3,7 @@ import type { BuildState } from "@astrolabe/contracts/build";
 import type { PipelineContext } from "../src/pipeline.js";
 import type { CalcPort } from "../src/ports.js";
 import {
+  betterTierFindings,
   changedMetrics,
   gearedEndgame,
   noEffectFindings,
@@ -10,6 +11,7 @@ import {
   supportsContext,
   supportsStep,
   SupportReport,
+  tierSiblings,
 } from "../src/stages/support-contribution.js";
 
 const cfg = { metrics: ["Dps", "Ehp"], minRelativeChange: 0.01, roles: ["main" as const] };
@@ -181,5 +183,115 @@ describe("support contribution", () => {
     );
     expect(report.status === "measured" && report.supports).toHaveLength(3);
     expect(supportsContext(undefined)).toMatchObject({ status: "unavailable" });
+  });
+});
+
+describe("support tiers", () => {
+  const entry = (
+    id: string,
+    name: string,
+    levels = [{ level: 1, requirements: { level: 0 } }],
+  ) => ({
+    ref: { kind: "gem" as const, id },
+    entity: {
+      id,
+      name,
+      kind: "Support",
+      tags: [],
+      description: "A fantasy support.",
+      levels: levels.map((l) => ({
+        level: l.level,
+        requirements: { level: l.requirements.level, attributes: { str: 0, dex: 0, int: 0 } },
+        stats: {},
+        statSetTexts: [],
+      })),
+    },
+  });
+  const entries = [
+    entry("Tier1", "Fury I"),
+    entry("Tier2", "Fury II"),
+    entry("Tier3", "Fury III"),
+    entry("Other", "Fury Of Rage"),
+    entry("Plain", "Plain Support"),
+  ];
+  const catalog = {
+    get: (ref: { id: string }) => entries.find((e) => e.ref.id === ref.id),
+    list: () => entries,
+  } as never;
+
+  it("finds the other tiers by name only and skips gems without a tier suffix", () => {
+    expect(tierSiblings(catalog, "Tier1" as never).map((g) => g.id)).toEqual(["Tier2", "Tier3"]);
+    expect(tierSiblings(catalog, "Tier2" as never).map((g) => g.id)).toEqual(["Tier1", "Tier3"]);
+    expect(tierSiblings(catalog, "Plain" as never)).toEqual([]);
+    expect(tierSiblings(catalog, "Unknown" as never)).toEqual([]);
+  });
+
+  /** Tier2 adds damage, Tier3 adds damage but loses defence, Tier1 is the base. */
+  function tierCalc(): CalcPort {
+    const results = new Map<string, Record<string, number>>();
+    let n = 0;
+    return {
+      engine: "fake",
+      calculate: ({ state: s, profiles }) => {
+        const ids: string[] = s.skills.flatMap((x) => x.supports.map((g) => g.gemId));
+        const stats = {
+          Dps: ids.includes("Tier2") ? 150 : ids.includes("Tier3") ? 200 : 100,
+          Ehp: ids.includes("Tier3") ? 5 : 10,
+        };
+        const out: Record<string, unknown> = {};
+        for (const p of profiles) {
+          const id = `calc-${(n += 1)}`;
+          results.set(id, stats);
+          out[p] = { status: "ok", calcId: id };
+        }
+        return Promise.resolve(out as never);
+      },
+      getResult: (id) => Promise.resolve({ stats: results.get(id) } as never),
+    };
+  }
+  const tiered = {
+    skills: [{ key: "main", role: "main", gem: gem("Main"), supports: [gem("Tier1")] }],
+  } as never as BuildState;
+
+  it("sends back a support whose other tier is measured better and names only that tier", async () => {
+    const calc = tierCalc();
+    const full = await calc.calculate({ state: tiered, profiles: ["map"] as never });
+    const findings = await betterTierFindings(
+      calc,
+      catalog,
+      tiered,
+      ["map"] as never,
+      cfg,
+      80,
+      20,
+      full,
+    );
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      code: "support_tier_better",
+      severity: "error",
+      path: "/skills/0/supports/0/gemId",
+      entity: { kind: "gem", id: "Tier1" },
+    });
+    expect(findings[0]?.message).toContain("Fury II");
+    expect(findings[0]?.message).not.toContain("Fury III");
+  });
+
+  it("accepts the best tier and ignores skills outside the checked roles", async () => {
+    const best = {
+      skills: [{ key: "main", role: "main", gem: gem("Main"), supports: [gem("Tier2")] }],
+    } as never as BuildState;
+    const calc = tierCalc();
+    const full = await calc.calculate({ state: best, profiles: ["map"] as never });
+    expect(
+      await betterTierFindings(calc, catalog, best, ["map"] as never, cfg, 80, 20, full),
+    ).toEqual([]);
+    const utility = {
+      skills: [{ key: "u", role: "utility", gem: gem("Main"), supports: [gem("Tier1")] }],
+    } as never as BuildState;
+    const fullU = await calc.calculate({ state: utility, profiles: ["map"] as never });
+    expect(
+      await betterTierFindings(calc, catalog, utility, ["map"] as never, cfg, 80, 20, fullU),
+    ).toEqual([]);
   });
 });
