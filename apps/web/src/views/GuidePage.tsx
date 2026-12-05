@@ -14,6 +14,7 @@ import {
   type ArchivedGuide,
   type GuideListItem,
   type GuideListView,
+  type GuideEditView,
   type GuideView,
 } from "@astrolabe/contracts/guide";
 import { CraftingSection, gearTitle, craftingPlansOf, shownWithGear } from "./GuideCrafting";
@@ -50,6 +51,7 @@ import { MarkdownExportButton } from "./MarkdownExport";
 import { ExampleGuidesReload, GuideFileExportButton, GuideImportButton } from "./GuideFile";
 import { CommentsBanner, GuideCommentsProvider, SectionComments } from "./SectionComments";
 import { RevisionDiffPanel } from "./RevisionDiffPanel";
+import { GuideEditor } from "./GuideEditor";
 import { GuideVersions } from "./GuideVersions";
 import { SetupOffer } from "./SetupOffer";
 import { PageHeader } from "../shell/PageHeader";
@@ -288,6 +290,12 @@ function GuideDetail({ guideId }: { guideId: string }) {
   const reread = useCallback(() => setRevisionReads((n) => n + 1), []);
   // A restored version changes the comment states too: the comments are read again.
   const [restores, setRestores] = useState(0);
+  // What the last hand edit changed: saving reads the guide again, so the page keeps the answer.
+  const [lastEdit, setLastEdit] = useState<GuideEditView | undefined>(undefined);
+  const edited = useCallback((done: GuideEditView) => {
+    setLastEdit(done);
+    setRevisionReads((n) => n + 1);
+  }, []);
   const restored = useCallback(() => {
     setRevisionReads((n) => n + 1);
     setRestores((n) => n + 1);
@@ -313,7 +321,13 @@ function GuideDetail({ guideId }: { guideId: string }) {
   }
   return (
     <GuideCommentsProvider key={restores} guideId={guideId} onApplied={reread}>
-      <GuideBody view={loaded.value} guideId={guideId} onRestored={restored} />
+      <GuideBody
+        view={loaded.value}
+        guideId={guideId}
+        onRestored={restored}
+        lastEdit={lastEdit}
+        onEdited={edited}
+      />
     </GuideCommentsProvider>
   );
 }
@@ -335,10 +349,14 @@ function GuideBody({
   view,
   guideId,
   onRestored,
+  lastEdit,
+  onEdited,
 }: {
   view: GuideView;
   guideId: string;
   onRestored: () => void;
+  lastEdit: GuideEditView | undefined;
+  onEdited: (done: GuideEditView) => void;
 }) {
   const desktop = useDesktopStatus();
   const { guide } = view;
@@ -423,6 +441,7 @@ function GuideBody({
         <CommentsBanner />
         <RevisionDiffPanel guideId={guideId} view={view} />
         <GuideVersions guideId={guideId} onRestored={onRestored} />
+        <GuideEditor view={view} guideId={guideId} lastEdit={lastEdit} onSaved={onEdited} />
         {view.current ? null : view.carriedOver !== undefined ? (
           <Callout
             tone={view.carriedOver.verdict === "unaffected" ? "info" : "warning"}

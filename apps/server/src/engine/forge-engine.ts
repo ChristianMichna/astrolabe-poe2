@@ -1215,6 +1215,56 @@ export class ForgeEngine {
     });
   }
 
+  /**
+   * Saves a guide the player edited by hand as the next revision (F-17). The guide that shows now
+   * is kept as a revision of its own first, with the results of this moment, so the player can put
+   * it back. `patch` carries the change into the results the run keeps, so a later comment that
+   * makes a part again starts from the edited guide.
+   */
+  async applyHandEdit(
+    runId: string,
+    input: {
+      expectedRevision: number;
+      replacedBy: string;
+      guide: JsonValue;
+      patch: (key: string, value: JsonValue) => JsonValue;
+    },
+  ): Promise<void> {
+    await this.mutate(runId, (tx) => {
+      const r = tx.record;
+      if (r.phase !== "done") {
+        throw new ForgeError(
+          "invalid_request",
+          "A guide can be edited when it is finished, not while Claude works on a comment.",
+        );
+      }
+      const current = r.results["S11.guide"];
+      if (current === undefined) {
+        throw new ForgeError("invalid_request", "The run has no finished guide to edit.");
+      }
+      if (r.revisions.length !== input.expectedRevision) {
+        throw new ForgeError(
+          "invalid_request",
+          "The guide changed while you edited it. Open the newest version and edit again.",
+        );
+      }
+      r.revisions.push(current.value);
+      tx.snapshots.push({
+        revision: r.revisions.length - 1,
+        results: JSON.stringify(r.results),
+        replacedBy: input.replacedBy,
+      });
+      for (const [key, result] of Object.entries(r.results)) {
+        if (key !== "S11.guide") result.value = input.patch(key, result.value);
+      }
+      current.value = input.guide;
+      current.at = this.now().toISOString();
+      this.stampRevision(r);
+      if (r.guideId !== undefined) tx.emit({ type: "guide.ready", guideId: r.guideId });
+      return Promise.resolve();
+    });
+  }
+
   /** The published guide of a reopened run is the next revision of the same guide. */
   private stampRevision(r: RunRecord): void {
     const stored = r.results["S11.guide"];

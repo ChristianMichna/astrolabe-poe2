@@ -3205,6 +3205,42 @@ code {
   color: var(--ef-color-text-muted);
 }
 
+/* Edit a guide by hand (F-17) */
+.guide-edit {
+  margin: var(--space-3, 12px) 0;
+}
+.guide-edit__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-4, 16px);
+}
+.guide-edit__rows,
+.guide-edit__pending ul,
+.guide-edit__hits {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-2, 8px) 0;
+}
+.guide-edit__rows li,
+.guide-edit__pending li {
+  display: flex;
+  gap: var(--space-2, 8px);
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+.guide-edit__hits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+.guide-edit__picker {
+  margin: var(--space-3, 12px) 0;
+}
+.guide-edit__measure {
+  margin-top: var(--space-2, 8px);
+}
+
 /* Compare page: radar, build picker and value table. */
 .compare__picks {
   display: flex;

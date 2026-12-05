@@ -9,3 +9,4 @@ export * from "./research.js";
 export * from "./catalog-browse.js";
 export * from "./example-reload.js";
 export * from "./versions.js";
+export * from "./edit.js";

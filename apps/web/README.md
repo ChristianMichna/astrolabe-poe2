@@ -87,3 +87,5 @@ Desktop-App (`apps/desktop`, `astrolabe://app/`) und als Vorschau im Browser (Gu
 - `live/useRunNotifications.ts`: ruft `window.astrolabe.notify(kind)`, wenn `noticeFor` (in
   `live/run-state.ts`) eine frische Änderung des Laufs meldet (fertig, Frage, Fehler). Gilt nur,
   solange die Seite „Plan with Claude“ offen ist. Details zum Main-Teil: `apps/desktop/README.md`.
+
+- **Guide von Hand anpassen** (`views/GuideEditor.tsx`, `api/guide-edit.ts`, `guide/guide-edit.ts`; F-17): Auf der Guide-Seite unter „Edit by hand“ (nur für einen Guide, den die App gemacht hat, erkennbar an der Versionsliste): Stufe oder Gear-Tier wählen, bei einem Gem oder einer Gear-Zeile „Change“, im Katalog suchen, wählen. Mehrere Änderungen werden gesammelt und mit „Calculate and save as a new version“ an den Server geschickt; PoB rechnet neu, die Seite zeigt die geänderten Werte (konfigurierte Stats aus `config/web/guide-stats.json`, vorher/nachher) und was die Änderung unverändert lässt. Der bisherige Guide bleibt in der Versionsliste.

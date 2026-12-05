@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineTask, type Pipeline } from "@astrolabe/agents";
+import type { JsonValue } from "@astrolabe/contracts/common";
 import type { ForgeStep } from "@astrolabe/contracts/forge";
 import { CalcFake } from "../src/calc/calc-fake.js";
 import { PersistedCalc } from "../src/calc/persisted-calc.js";
@@ -167,5 +168,37 @@ describe("guide versions", () => {
     expect(buildCommentsView(runId, store.findRunByGuideId(runId)).comments[0]?.status).toBe(
       "reverted",
     );
+  });
+
+  it("keeps the guide shown before a hand edit as a version, carries the edit into the results and refuses a stale edit", async () => {
+    const { engine, store, runId } = await twoVersions();
+    const edited = { metadata: { guideId: runId, revision: 0 }, summary: { text: "by hand" } };
+    const patch = (key: string, value: JsonValue): JsonValue =>
+      key === "S9.summary" ? { text: "by hand" } : value;
+    await expect(
+      engine.applyHandEdit(runId, { expectedRevision: 0, replacedBy: "x", guide: edited, patch }),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/changed while you edited/) });
+    await engine.applyHandEdit(runId, {
+      expectedRevision: 1,
+      replacedBy: "Edited by hand: gem",
+      guide: edited,
+      patch,
+    });
+    expect(summaryOf(store, runId)).toMatchObject({
+      summary: { text: "by hand" },
+      metadata: { revision: 2 },
+    });
+    const run = store.findRunByGuideId(runId);
+    expect(run?.results["S9.summary"]?.value).toEqual({ text: "by hand" });
+    const versions = buildVersionsView(runId, run, store.listSnapshots(runId)).versions;
+    expect(versions.map((v) => [v.revision, v.current, v.restorable])).toEqual([
+      [2, true, false],
+      [1, false, true],
+      [0, false, true],
+    ]);
+    expect(versions[1]?.replacedBy).toBe("Edited by hand: gem");
+    // the version shown before the edit can be put back
+    await engine.restoreRevision(runId, 1);
+    expect(summaryOf(store, runId)).toMatchObject({ summary: { text: "version one" } });
   });
 });
