@@ -7,6 +7,8 @@ import type { TreeCanvasHandle } from "./TreeCanvas";
 import { TreeCanvas } from "./TreeCanvas";
 import { pathTo, refund, rootsOf } from "./tree-edit";
 import type { PassiveTreeView, TreeNodeShape, TreeNodeView } from "./tree-model";
+import { mergeTreeViews } from "./tree-model";
+import { backdropWithAscendancy } from "./tree-backdrop";
 import {
   heatColors,
   rankValue,
@@ -88,7 +90,9 @@ const KIND_FILTERS: readonly { id: KindFilter; label: string }[] = [
   { id: "keystone", label: "Keystones" },
   { id: "small", label: "Small" },
 ];
-const FOCUS_FRAME = { padding: 0.2, span: 2600, insetSpan: 900 };
+const FOCUS_FRAME = { padding: 0.2, span: 2600, ascendancySpan: 900 };
+/** Framing of the ascendancy as a whole (tree units). */
+const ASCENDANCY_FRAME = { padding: 0.12, span: 2400 };
 
 function matchesKind(n: TreeNodeView, kind: KindFilter): boolean {
   if (kind === "all") return true;
@@ -146,7 +150,6 @@ interface Hover {
   readonly x: number;
   readonly y: number;
   readonly pinned: boolean;
-  readonly inset: boolean;
 }
 
 /**
@@ -178,7 +181,6 @@ export function PassiveTreeEditor({
 }: PassiveTreeEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<TreeCanvasHandle>(null);
-  const insetRef = useRef<TreeCanvasHandle>(null);
   const ids = useId();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
@@ -258,13 +260,13 @@ export function PassiveTreeEditor({
     return path === undefined || path.length === 0 ? undefined : { kind: "allocate", path };
   };
 
-  const click = (id: string | null, inset: boolean) => {
+  const click = (id: string | null) => {
     if (id === null) return setHover(null);
     if (busy) return;
     const result = clickResult(id);
     if (result === undefined) {
-      const pos = (inset ? insetRef : canvasRef).current?.project(id);
-      if (pos) setHover({ id, ...pos, pinned: true, inset });
+      const pos = canvasRef.current?.project(id);
+      if (pos) setHover({ id, ...pos, pinned: true });
       return;
     }
     onChange(result.kind === "allocate" ? new Set([...allocated, ...result.path]) : result.next);
@@ -303,11 +305,13 @@ export function PassiveTreeEditor({
     },
     [filtering, kind, query, searchMinChars],
   );
-  const matches = useMemo(() => matchesOf(view), [matchesOf, view]);
-  const insetMatches = useMemo(
-    () => (ascendancy ? matchesOf(ascendancy.view) : new Set<string>()),
-    [matchesOf, ascendancy],
+  // The main tree and the ascendancy are one tree on the canvas, as in Path of Building.
+  const drawn = useMemo(
+    () => (ascendancy ? mergeTreeViews(view, ascendancy.view) : view),
+    [view, ascendancy],
   );
+  const art = useMemo(() => (backdrop ? backdropWithAscendancy(backdrop) : undefined), [backdrop]);
+  const matches = useMemo(() => matchesOf(drawn), [matchesOf, drawn]);
 
   const preview = useMemo(() => {
     if (hover === null || hover.pinned) return new Set<string>();
@@ -338,10 +342,6 @@ export function PassiveTreeEditor({
     }),
     [allocated, added, refunded, matches, heat, preview],
   );
-  const insetHighlight = useMemo(
-    (): TreeHighlight => ({ ...mainHighlight, matches: insetMatches }),
-    [mainHighlight, insetMatches],
-  );
 
   const top = useMemo(() => {
     if (power === undefined || heatOption === undefined) return [];
@@ -363,11 +363,22 @@ export function PassiveTreeEditor({
   }, [power, heatOption, perPoint, kind, query, nodeOf, topCount, searchMinChars]);
 
   const focusNode = (id: string) => {
-    const inset = !view.nodes.has(id);
-    const ref = inset ? insetRef : canvasRef;
-    ref.current?.fit([id], FOCUS_FRAME.padding, inset ? FOCUS_FRAME.insetSpan : FOCUS_FRAME.span);
-    const pos = ref.current?.project(id);
-    if (pos) setHover({ id, ...pos, pinned: true, inset });
+    const inAscendancy = ascendancy?.view.nodes.has(id) === true;
+    canvasRef.current?.fit(
+      [id],
+      FOCUS_FRAME.padding,
+      inAscendancy ? FOCUS_FRAME.ascendancySpan : FOCUS_FRAME.span,
+    );
+    const pos = canvasRef.current?.project(id);
+    if (pos) setHover({ id, ...pos, pinned: true });
+  };
+  const showAscendancy = () => {
+    if (ascendancy)
+      canvasRef.current?.fit(
+        [...ascendancy.view.nodes.keys()],
+        ASCENDANCY_FRAME.padding,
+        ASCENDANCY_FRAME.span,
+      );
   };
 
   const onCamera = useCallback(() => {
@@ -379,8 +390,8 @@ export function PassiveTreeEditor({
     ? [...allocated].filter((id) => ascendancy.view.nodes.has(id)).length
     : 0;
   const hovered = hover ? nodeOf(hover.id) : undefined;
-  const card = (inset: boolean) =>
-    hover && hovered && hover.inset === inset ? (
+  const card = () =>
+    hover && hovered ? (
       <EditorCard
         node={hovered}
         power={power?.nodes.get(hover.id)}
@@ -403,18 +414,18 @@ export function PassiveTreeEditor({
       <div className="ef-tree__stage">
         <TreeCanvas
           ref={canvasRef}
-          view={view}
+          view={drawn}
           iconSheet={iconSheet}
-          backdrop={backdrop?.main}
+          backdrop={art}
           highlight={mainHighlight}
-          focus={hover && !hover.inset ? hover.id : undefined}
+          focus={hover?.id}
           initialFit={mainAllocated}
           label={`Passive tree editor, ${title}`}
           onCamera={onCamera}
           onHover={(hit) =>
-            setHover((h) => (hit ? { ...hit, pinned: false, inset: false } : h?.pinned ? h : null))
+            setHover((h) => (hit ? { ...hit, pinned: false } : h?.pinned ? h : null))
           }
-          onSelect={(id) => click(id, false)}
+          onSelect={(id) => click(id)}
           className="ef-tree__main"
         >
           <div className="ef-tree__hud ef-tree__hud--tl">
@@ -440,6 +451,11 @@ export function PassiveTreeEditor({
                 </div>
               ) : null}
             </dl>
+            {ascendancy ? (
+              <button type="button" className="ef-tree__asc-button" onClick={showAscendancy}>
+                Show ascendancy · {ascendancy.name}
+              </button>
+            ) : null}
             {actions ? <div className="ef-tree-editor__actions">{actions}</div> : null}
           </div>
 
@@ -458,9 +474,7 @@ export function PassiveTreeEditor({
                 onChange={(e) => setQuery(e.currentTarget.value)}
               />
               {filtering ? (
-                <output className="ef-tree__search-count">
-                  {matches.size + insetMatches.size} found
-                </output>
+                <output className="ef-tree__search-count">{matches.size} found</output>
               ) : null}
             </label>
             <div className="ef-tree__zoom" role="group" aria-label="Zoom">
@@ -504,6 +518,19 @@ export function PassiveTreeEditor({
                   <circle cx="8" cy="8" r="2" />
                 </svg>
               </button>
+              {ascendancy ? (
+                <button
+                  type="button"
+                  onClick={showAscendancy}
+                  aria-label="Show the ascendancy"
+                  title={`Show the ${ascendancy.name} ascendancy`}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                    <path d="M8 1.5 14 6l-2.3 7.5H4.3L2 6z" />
+                    <circle cx="8" cy="7.5" r="1.4" />
+                  </svg>
+                </button>
+              ) : null}
             </div>
           </div>
 
@@ -539,41 +566,12 @@ export function PassiveTreeEditor({
           <div className="ef-tree__hud ef-tree__hud--br">
             <ProvenanceBadge provenance={provenance} />
           </div>
-          {card(false)}
+          {card()}
         </TreeCanvas>
       </div>
 
       <aside className="ef-tree__side" aria-label="Tree editor details">
         {side}
-        {ascendancy ? (
-          <section className="ef-tree__inset" aria-label={`Ascendancy ${ascendancy.name}`}>
-            <p className="ef-tree__side-kicker">
-              Ascendancy · {ascAllocated} {ascAllocated === 1 ? "point" : "points"}
-            </p>
-            <h2 className="ef-tree__side-title">{ascendancy.name}</h2>
-            <TreeCanvas
-              ref={insetRef}
-              view={ascendancy.view}
-              iconSheet={iconSheet}
-              backdrop={backdrop?.ascendancy}
-              highlight={insetHighlight}
-              focus={hover?.inset ? hover.id : undefined}
-              bezel={false}
-              onCamera={onCamera}
-              label={`Ascendancy ${ascendancy.name}`}
-              onHover={(hit) =>
-                setHover((h) =>
-                  hit ? { ...hit, pinned: false, inset: true } : h?.pinned ? h : null,
-                )
-              }
-              onSelect={(id) => click(id, true)}
-              className="ef-tree__inset-canvas"
-            >
-              {card(true)}
-            </TreeCanvas>
-          </section>
-        ) : null}
-
         <section className="ef-tree-editor__power" aria-labelledby={`${ids}-top`}>
           <p className="ef-tree__side-kicker">Path of Building · node power</p>
           <h2 id={`${ids}-top`} className="ef-tree__side-title">

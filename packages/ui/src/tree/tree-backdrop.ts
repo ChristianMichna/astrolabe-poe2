@@ -1,4 +1,5 @@
 import type { TreeConnectorArt } from "@astrolabe/contracts/guide";
+import type { TreeBackdropArt } from "./renderer";
 import type { TreeArc, TreeEdgeView, TreeNodeView } from "./tree-model";
 
 /*
@@ -168,4 +169,18 @@ export function addConnection(
   if (a === undefined || b === undefined) return;
   if (edge.arc !== undefined) builder.arc(edge.arc);
   else builder.line(a, b);
+}
+
+/**
+ * The backdrop of a tree that has its ascendancy drawn in it (as Path of Building draws it): the
+ * main backdrop plus the ascendancy's portrait at its own place. Without a portrait, the main one.
+ */
+export function backdropWithAscendancy(backdrop: {
+  readonly main: TreeBackdropArt;
+  readonly ascendancy?: TreeBackdropArt;
+}): TreeBackdropArt {
+  const portrait = backdrop.ascendancy?.portrait;
+  return portrait === undefined
+    ? backdrop.main
+    : { ...backdrop.main, ascendancyPortrait: portrait };
 }
