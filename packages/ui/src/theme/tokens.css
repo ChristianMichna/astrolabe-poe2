@@ -175,6 +175,9 @@
   --ef-tooltip-width: 21.25rem;
   /* hover cards float above everything on the page, sticky bars and the tree included */
   --ef-z-hovercard: 1000;
+  /* the guided tour dims the whole app, hover cards included */
+  --ef-z-tour: 1100;
+  --ef-tour-card-width: 23rem;
   --ef-dial-size: 22.5rem;
   --ef-dial-label-room: 7.5rem;
   --ef-tree-card-width: 18.75rem;

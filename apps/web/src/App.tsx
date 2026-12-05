@@ -10,32 +10,35 @@ import { PassiveTreePage } from "./views/PassiveTreePage";
 import { TreeEditorPage } from "./views/TreeEditorPage";
 import { PlanWithClaude } from "./views/PlanWithClaude";
 import { SetupPage } from "./views/SetupPage";
+import { TourProvider } from "./tour/TourProvider";
 
 export function App() {
   const route = useRoute();
   return (
-    <AppShell route={route}>
-      {route === "about" ? (
-        <About />
-      ) : route === "design" ? (
-        <DesignSystem />
-      ) : route === "tree" ? (
-        <PassiveTreePage />
-      ) : route === "editor" ? (
-        <TreeEditorPage />
-      ) : route === "compare" ? (
-        <ComparePage />
-      ) : route === "import" ? (
-        <ImportPage />
-      ) : route === "catalog" ? (
-        <CatalogPage />
-      ) : route === "setup" ? (
-        <SetupPage />
-      ) : route === "plan" ? (
-        <PlanWithClaude />
-      ) : (
-        <GuidePage />
-      )}
-    </AppShell>
+    <TourProvider>
+      <AppShell route={route}>
+        {route === "about" ? (
+          <About />
+        ) : route === "design" ? (
+          <DesignSystem />
+        ) : route === "tree" ? (
+          <PassiveTreePage />
+        ) : route === "editor" ? (
+          <TreeEditorPage />
+        ) : route === "compare" ? (
+          <ComparePage />
+        ) : route === "import" ? (
+          <ImportPage />
+        ) : route === "catalog" ? (
+          <CatalogPage />
+        ) : route === "setup" ? (
+          <SetupPage />
+        ) : route === "plan" ? (
+          <PlanWithClaude />
+        ) : (
+          <GuidePage />
+        )}
+      </AppShell>
+    </TourProvider>
   );
 }

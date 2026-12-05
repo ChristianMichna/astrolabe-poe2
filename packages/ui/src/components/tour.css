@@ -1,0 +1,186 @@
+/*
+ * Guided tour: the app dims, the element of the step stays lit inside a verdigris frame and an
+ * obsidian card beside it explains it. The spotlight is a frame whose enormous shadow is the dim,
+ * so the lit element needs no copy and glides from one step to the next.
+ */
+.ef-tour {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ef-z-tour);
+}
+
+/* Takes every click, so the app behind cannot be used (or lost in) while the tour runs. */
+.ef-tour__shield {
+  position: fixed;
+  inset: 0;
+}
+
+.ef-tour__dim {
+  position: fixed;
+  inset: 0;
+  background: rgb(4 6 7 / 82%);
+  pointer-events: none;
+  animation: ef-tour-fade var(--ef-duration-base) var(--ef-ease);
+}
+
+.ef-tour__spot {
+  position: fixed;
+  box-shadow:
+    0 0 0 100vmax rgb(4 6 7 / 82%),
+    0 0 0 var(--ef-hairline) var(--ef-color-verdigris),
+    var(--ef-glow-verdigris);
+  pointer-events: none;
+  transition:
+    top var(--ef-duration-base) var(--ef-ease),
+    left var(--ef-duration-base) var(--ef-ease),
+    width var(--ef-duration-base) var(--ef-ease),
+    height var(--ef-duration-base) var(--ef-ease);
+}
+
+.ef-tour__card {
+  position: fixed;
+  box-sizing: border-box;
+  width: min(var(--ef-tour-card-width), calc(100vw - 2 * var(--ef-space-3)));
+  padding: var(--ef-space-4) var(--ef-space-5) var(--ef-space-4);
+  border: var(--ef-hairline) solid var(--ef-color-verdigris-dim);
+  background: var(--ef-glass-sheen), var(--ef-color-surface-2);
+  box-shadow: var(--ef-shadow-tooltip);
+  color: var(--ef-color-text);
+  /* Read by the tour: the room a sticky bar keeps free at the top of the window. */
+  scroll-margin-top: var(--ef-topbar-height);
+  animation: ef-tour-fade var(--ef-duration-base) var(--ef-ease);
+}
+
+.ef-tour__card:focus {
+  outline: none;
+}
+
+.ef-tour__arrow {
+  position: absolute;
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--ef-color-surface-2);
+  border: var(--ef-hairline) solid var(--ef-color-verdigris-dim);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.ef-tour__card--bottom .ef-tour__arrow {
+  top: 0;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.ef-tour__card--top .ef-tour__arrow {
+  top: 100%;
+  border-top: 0;
+  border-left: 0;
+}
+
+.ef-tour__card--right .ef-tour__arrow {
+  left: 0;
+  border-top: 0;
+  border-right: 0;
+}
+
+.ef-tour__card--left .ef-tour__arrow {
+  left: 100%;
+  border-bottom: 0;
+  border-left: 0;
+}
+
+.ef-tour__kicker {
+  margin: 0 0 var(--ef-space-1);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-verdigris-dim);
+}
+
+.ef-tour__title {
+  margin: 0 0 var(--ef-space-2);
+  font-size: var(--ef-text-lg);
+  color: var(--ef-color-text-strong);
+}
+
+.ef-tour__body {
+  font-size: var(--ef-text-sm);
+  line-height: 1.5;
+  color: var(--ef-color-text);
+}
+
+.ef-tour__body p {
+  margin: 0 0 var(--ef-space-2);
+}
+
+.ef-tour__body p:last-child {
+  margin-bottom: 0;
+}
+
+.ef-tour__progress {
+  display: flex;
+  gap: var(--ef-space-1);
+  margin: var(--ef-space-4) 0 var(--ef-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.ef-tour__tick {
+  flex: 1;
+  height: 0.1875rem;
+  background: var(--ef-color-line);
+  transition: background-color var(--ef-duration-base) var(--ef-ease);
+}
+
+.ef-tour__tick--done {
+  background: var(--ef-color-verdigris-deep);
+}
+
+.ef-tour__tick--now {
+  background: var(--ef-color-verdigris);
+  box-shadow: var(--ef-glow-verdigris);
+}
+
+.ef-tour__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ef-space-3);
+}
+
+.ef-tour__nav {
+  display: flex;
+  gap: var(--ef-space-2);
+}
+
+.ef-tour__skip {
+  padding: var(--ef-space-1) 0;
+  border: 0;
+  background: none;
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-faint);
+  cursor: pointer;
+  transition: color var(--ef-duration-fast) var(--ef-ease);
+}
+
+.ef-tour__skip:hover {
+  color: var(--ef-color-text-strong);
+}
+
+.ef-tour__skip:focus-visible {
+  outline: var(--ef-hairline) solid var(--ef-color-focus);
+  outline-offset: 0.125rem;
+}
+
+@keyframes ef-tour-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}

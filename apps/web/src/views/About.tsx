@@ -1,7 +1,8 @@
-import { Panel } from "@astrolabe/ui";
+import { Button, Panel } from "@astrolabe/ui";
 import { useDesktopStatus, type DesktopStatus } from "../desktop/useDesktopStatus";
 import { splitReleaseId } from "../guide/release-id";
 import { UpdateControl, formatTime } from "../shell/UpdateControl";
+import { useTour } from "../tour/TourProvider";
 
 /*
  * The About page: the versions this installation runs and, below them, the credits of the app in
@@ -9,11 +10,23 @@ import { UpdateControl, formatTime } from "../shell/UpdateControl";
  */
 export function About() {
   const desktop = useDesktopStatus();
+  const tour = useTour();
   return (
     <Panel title="About" kicker="Versions and credits">
       <div className="guide-prose credits">
         <h3>Versions</h3>
         <Versions desktop={desktop} />
+        {desktop.kind === "browser" ? null : (
+          <>
+            <h3>Guided tour</h3>
+            <p>A short walk through the top bar: where to connect Claude, plan, read and import.</p>
+            <p>
+              <Button size="sm" onClick={tour.start} disabled={tour.active}>
+                Take the tour
+              </Button>
+            </p>
+          </>
+        )}
         <h3>Game graphics</h3>
         <p>
           Item images and the passive tree art (node icons and frames, connections and backgrounds)

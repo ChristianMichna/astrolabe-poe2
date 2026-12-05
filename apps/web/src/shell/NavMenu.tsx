@@ -49,6 +49,7 @@ export function NavMenu({ group, route }: { group: NavGroup; route: RouteId }) {
         ref={button}
         type="button"
         className="nav__link nav-menu__button"
+        data-tour={`nav-${group.group}`}
         aria-expanded={open}
         aria-controls={listId}
         aria-current={current ? "true" : undefined}

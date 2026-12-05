@@ -38,6 +38,14 @@ export type {
 } from "./components/EntityTooltip";
 export { HoverCard, placeCard } from "./components/HoverCard";
 export type { HoverCardProps } from "./components/HoverCard";
+export { Tour, placePopover } from "./components/Tour";
+export type {
+  TourCloseReason,
+  TourPlace,
+  TourPlacement,
+  TourProps,
+  TourStepView,
+} from "./components/Tour";
 export { formatNumber, provenanceLabel } from "./components/provenance-model";
 export type {
   NumberFormat,
