@@ -5,10 +5,12 @@ import { Badge, Button } from "@astrolabe/ui";
 import { GUIDE_COMMENT_MAX_LENGTH, type GuideComment } from "@astrolabe/contracts/guide";
 import {
   EFFECT_HINT,
+  HandOffResult,
   STATUS_TEXT,
   STATUS_TONE,
   isOpen,
   useComments,
+  useHandOff,
 } from "../views/SectionComments";
 import { locate, resolveTarget, type CommentTarget, type Located } from "./anchors";
 
@@ -41,7 +43,7 @@ interface Placed {
   readonly located: Located | undefined;
 }
 
-const NONE: Placed[] = [];
+const NO_PLACES: ReadonlyMap<string, Located | undefined> = new Map();
 
 interface Composer {
   readonly target: CommentTarget;
@@ -65,7 +67,9 @@ export function ElementComments({ rootRef }: { rootRef: RefObject<HTMLElement | 
   const [filter, setFilter] = useState<"open" | "all">("all");
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [version, tick] = useReducer((n: number) => n + 1, 0);
-  const [items, setItems] = useState<Placed[]>(NONE);
+  const [located, setLocated] = useState<ReadonlyMap<string, Located | undefined>>(NO_PLACES);
+  const [handOffCard, setHandOffCard] = useState(false);
+  const handOff = useHandOff();
   const pointer = useRef<{ x: number; y: number } | undefined>(undefined);
 
   const view = api?.state.status === "ready" ? api.state.view : undefined;
@@ -188,26 +192,30 @@ export function ElementComments({ rootRef }: { rootRef: RefObject<HTMLElement | 
   useEffect(() => {
     const root = rootRef.current;
     if (view === undefined || root === null) {
-      setItems((old) => (old.length === 0 ? old : NONE));
+      setLocated((old) => (old.size === 0 ? old : NO_PLACES));
       return;
     }
-    const next = view.comments.map((comment, i) => ({
-      comment,
-      number: i + 1,
-      located: locate(root, comment.section, comment.anchor),
-    }));
-    setItems((old) =>
-      old.length === next.length &&
-      old.every(
-        (o, i) =>
-          o.comment === next[i]?.comment &&
-          o.located?.element === next[i]?.located?.element &&
-          o.located?.exact === next[i]?.located?.exact,
+    const next = new Map(
+      view.comments.map((c) => [c.commentId, locate(root, c.section, c.anchor)] as const),
+    );
+    setLocated((old) =>
+      old.size === next.size &&
+      [...next].every(
+        ([id, spot]) =>
+          old.has(id) &&
+          old.get(id)?.element === spot?.element &&
+          old.get(id)?.exact === spot?.exact,
       )
         ? old
         : next,
     );
   }, [view, version, rootRef]);
+  // The comments themselves come from the view; only their places depend on the page.
+  const items: Placed[] = (view?.comments ?? []).map((comment, i) => ({
+    comment,
+    number: i + 1,
+    located: located.get(comment.commentId),
+  }));
 
   const reveal = (item: Placed): void => {
     setNotice(undefined);
@@ -307,7 +315,68 @@ export function ElementComments({ rootRef }: { rootRef: RefObject<HTMLElement | 
             {items.length}
           </span>
         </button>
+        <button
+          type="button"
+          className="cmt__tool cmt__tool--send"
+          aria-expanded={handOffCard}
+          disabled={handOff.busy}
+          title={
+            notesOnly
+              ? "This guide came from a file, so Claude cannot rewrite it."
+              : open === 0
+                ? "No comments are waiting for Claude."
+                : "Hand the waiting comments to Claude"
+          }
+          data-ready={!notesOnly && open > 0 ? "" : undefined}
+          onClick={() => {
+            if (!notesOnly && open > 0 && handOff.available && view.runId !== undefined) {
+              handOff.start(view.runId);
+            }
+            setHandOffCard((c) => !c);
+          }}
+        >
+          Send to Claude
+          {open > 0 && !notesOnly ? (
+            <span className="cmt__count" data-open="">
+              {open}
+            </span>
+          ) : null}
+        </button>
       </div>
+
+      {handOffCard ? (
+        <div className="cmt__card cmt__handoff" role="status">
+          {notesOnly ? (
+            <p>
+              This guide came from a file, so Claude cannot rewrite it. Your comments stay as notes
+              on this computer. Make a guide yourself to have Claude work on comments.
+            </p>
+          ) : open === 0 ? (
+            <p>
+              No comments are waiting. Comment on any part of the guide first (press C), then send
+              the comments to Claude here.
+            </p>
+          ) : !handOff.available ? (
+            <p>
+              Your {open === 1 ? "comment is" : `${String(open)} comments are`} waiting. Handing
+              them to Claude works in the Astrolabe app: open the guide there and press this button
+              again.
+            </p>
+          ) : (
+            <>
+              <p>
+                {open === 1 ? "One comment is" : `${String(open)} comments are`} ready for Claude.
+              </p>
+              <HandOffResult opened={handOff.opened} failure={handOff.failure} />
+            </>
+          )}
+          <div className="cmt__actions">
+            <Button size="sm" variant="ghost" onClick={() => setHandOffCard(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {mode && composer === undefined ? (
         <p className="cmt__hint" role="status">
@@ -504,7 +573,7 @@ function ComposerCard({
       {failure === undefined ? null : <p role="alert">{failure}</p>}
       <div className="cmt__actions">
         <Button type="submit" variant="primary" size="sm" busy={busy} disabled={text.trim() === ""}>
-          {notesOnly ? "Save note" : "Send to Claude"}
+          {notesOnly ? "Save note" : "Add comment"}
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel

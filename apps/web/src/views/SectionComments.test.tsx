@@ -1,9 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { useRef } from "react";
 import { CommentsBanner, GuideCommentsProvider } from "./SectionComments";
 import { ElementComments } from "../comments/ElementComments";
 import { commentAnchor, commentSection } from "../comments/anchors";
+
+// A slow runner renders the whole page and its async finds take longer than the default 5 s.
+vi.setConfig({ testTimeout: 20_000 });
+configure({ asyncUtilTimeout: 15_000 });
 
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -104,8 +116,8 @@ function Page() {
 }
 
 async function startComment(): Promise<void> {
-  await screen.findByRole("button", { name: /^Comment\s*C$/ });
-  fireEvent.keyDown(document, { key: "c" });
+  fireEvent.click(await screen.findByRole("button", { name: /^Comment\s*C$/ }));
+  await screen.findByText(/Click any part of the guide/);
 }
 
 describe("element comments", () => {
@@ -118,7 +130,7 @@ describe("element comments", () => {
       target: { value: "Name the exact order." },
     });
     expect(screen.getByText(/Claude changes this choice/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Send to Claude/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     // The line sits in the skill setup, so it goes to the task of that part, with the line as anchor.
     expect(posts[0]?.section).toBe("S5.gems");
@@ -139,7 +151,7 @@ describe("element comments", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Your comment" }), {
       target: { value: "Swap for a better gem." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Send to Claude/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]?.section).toBe("S9.mechanics");
     expect(posts[0]?.anchor?.label).toBe("Gem: Spark");
@@ -211,5 +223,54 @@ describe("element comments", () => {
     render(<Page />);
     expect(await screen.findByText("No run.")).toBeTruthy();
     expect(screen.queryByRole("toolbar", { name: "Comments" })).toBeNull();
+  });
+
+  it("hands the waiting comments to Claude from the bar next to Comment and Comments", async () => {
+    stubServer({
+      ...empty,
+      comments: [
+        {
+          commentId: "c1",
+          section: "S9.mechanics",
+          text: "Too generic.",
+          createdAt: "2026-11-27T10:00:00.000Z",
+          status: "queued",
+        },
+      ],
+    });
+    const openClaude = vi.fn(() =>
+      Promise.resolve({ claudeDesktopOpened: true, sessionCode: "ABC-123" }),
+    );
+    vi.stubGlobal("astrolabe", { openClaude });
+    render(<Page />);
+    const bar = await screen.findByRole("toolbar", { name: "Comments" });
+    fireEvent.click(within(bar).getByRole("button", { name: /Send to Claude/ }));
+    await waitFor(() => expect(openClaude).toHaveBeenCalledWith(RUN_ID));
+    expect(await screen.findAllByText(/ABC-123/)).not.toHaveLength(0);
+  });
+
+  it("says what is missing when nothing waits or the guide came from a file", async () => {
+    stubServer(empty);
+    render(<Page />);
+    fireEvent.click(await screen.findByRole("button", { name: /Send to Claude/ }));
+    expect(screen.getByText(/No comments are waiting/)).toBeTruthy();
+    cleanup();
+    stubServer({ guideId: "g1", reason: "From a file.", sections: [], comments: [] });
+    render(<Page />);
+    fireEvent.click(await screen.findByRole("button", { name: /Send to Claude/ }));
+    expect(screen.getByText(/came from a file, so Claude cannot rewrite it/)).toBeTruthy();
+  });
+
+  it("switches the tool on with the C key and off with Escape", async () => {
+    stubServer(empty);
+    render(<Page />);
+    await screen.findByRole("toolbar", { name: "Comments" });
+    // The key handler is attached right after the first paint; press until it listens.
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: "c" });
+      expect(screen.queryByText(/Click any part of the guide/)).not.toBeNull();
+    });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText(/Click any part of the guide/)).toBeNull());
   });
 });

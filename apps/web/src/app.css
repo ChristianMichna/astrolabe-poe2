@@ -3923,3 +3923,23 @@ html[data-comment-mode] .ef-hovercard__card:not(.ef-hovercard__card--pinned) {
 .cmt__notice {
   color: var(--ef-color-warning);
 }
+
+.cmt__tool--send[data-ready] {
+  color: var(--ef-color-text-on-accent);
+  background: var(--ef-color-warning);
+}
+
+.cmt__tool--send:disabled {
+  cursor: progress;
+}
+
+.cmt__handoff {
+  bottom: calc(var(--ef-space-5) + 3.25rem);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cmt__handoff p {
+  margin: 0;
+  color: var(--ef-color-text);
+}
