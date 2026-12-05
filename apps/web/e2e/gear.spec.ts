@@ -105,10 +105,9 @@ test("the rings sit level on both sides of the body armour", async ({ page }) =>
 });
 
 test("the hover card never keeps the next slot from being hovered", async ({ page }) => {
-  // The picked slot (the first one) shows its card beside the doll, so it has no hover card.
   const picked = page.locator(".gear-cell", { hasText: "Weapon 1" }).first();
   await picked.hover();
-  await expect(picked.locator(".gear-cell__hover")).toHaveCount(0);
+  await expect(picked.locator(".gear-cell__hover")).toBeVisible();
   const helmet = page.locator(".gear-cell", { hasText: "Helmet" }).first();
   await helmet.hover();
   const card = helmet.locator(".gear-cell__hover");
@@ -143,6 +142,27 @@ test("a hovered slot's card is above the picked slot's detail card", async ({ pa
   // Off the doll, the doll is back in the normal layer (the sticky bars stay above it).
   await page.mouse.move(0, 0);
   await expect(page.locator(".gear-doll").first()).toHaveCSS("z-index", "auto");
+});
+
+test("a slot keeps its hover card after it was clicked", async ({ page }) => {
+  const helmet = page.locator(".gear-cell", { hasText: "Helmet" }).first();
+  await helmet.locator("button").click();
+  await expect(helmet).toHaveAttribute("data-selected", "");
+  // Away and back: the picked slot shows its card again, above the detail beside the doll.
+  await page.mouse.move(0, 0);
+  await expect(helmet.locator(".gear-cell__hover")).toBeHidden();
+  await helmet.hover();
+  const card = helmet.locator(".gear-cell__hover");
+  await expect(card).toBeVisible();
+  const onTop = await card.evaluate((el) => {
+    el.style.pointerEvents = "auto";
+    const r = el.getBoundingClientRect();
+    return [
+      [r.left + r.width / 2, r.top + r.height / 2],
+      [r.right - 4, r.bottom - 4],
+    ].every(([x, y]) => el.contains(document.elementFromPoint(x ?? 0, y ?? 0)));
+  });
+  expect(onTop).toBe(true);
 });
 
 test("a clicked slot does not lift the doll over the sticky bars", async ({ page }) => {
