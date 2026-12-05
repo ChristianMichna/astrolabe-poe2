@@ -194,7 +194,18 @@ eine Notiz.
   mehr als `maxLoss`, kommt `alternative_too_weak`. Ein Unique, das am Markt mehr kostet als das
   Unique-Ziel und nicht stärker misst, ergibt `alternative_too_expensive` (nur bei bekannten Preisen in
   derselben Währung). Scheitert die Messung, kommt `alternative_calc_failed`; scheitert der Preisabruf,
-  eine Warnung `alternative_price_unchecked`. Nichts davon wird still übergangen.
+  eine Warnung `alternative_price_unchecked` (ohne Economy-Dienst ebenso; im SSF-Modus kein
+  Preisvergleich). Scheitert die Engine selbst, wirft die Prüfung, statt Claude den Fehler
+  anzulasten. Nichts davon wird still übergangen.
+  - Swap-Slots (`weaponSet: 2`) werden nicht gemessen, weil das Ziel-Profil sie nicht sieht. In
+    Slots mit `dependsOnSlot`-Bindung wird nur eine Alternative der Item-Klasse des Ziels allein
+    gemessen; eine andere Klasse ergibt die Warnung `alternative_not_measured`. Ist ein Zielwert 0,
+    wird nichts gemessen (`alternatives_not_measured`, Warnung).
+  - Verzicht auf das Unique: Sind alle Uniques der Klasse klar schwächer, nennt Claude mindestens
+    `waiverChecks` davon (bzw. alle offenen) in `weakUniques`. Dann entfällt
+    `alternative_unique_missing`, und jedes genannte Unique wird gemessen. Misst eines spielbar,
+    kommt `weak_unique_playable`; passt eines nicht zum Slot, kommt `weak_unique_unfit`. Ohne
+    `measure` gibt es keinen Verzicht. So kann sich `minUniques` nicht mit `maxLoss` festfahren.
 - `S7.plan` übernimmt die Alternativen in `GearSlotPlan.alternatives`. Ältere Antworten ohne das Feld
   ergeben eine leere Liste.
 - `S9.slot-*` muss jede Alternative des Plans in `alternativesNotes` als Entität nennen

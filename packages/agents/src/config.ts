@@ -398,9 +398,19 @@ export const StageConfig = z
              * measured with `objective.calcProfile`; its weighted change (`objective.weights`,
              * relative to the target, divided by the sum of the weights) must not fall below
              * `-maxLoss`. A unique that costs more than the unique it replaces must not measure
-             * weaker. Without this block alternatives are not measured.
+             * weaker. Swap-set slots are not measured. Without this block alternatives are not
+             * measured and `minUniques` cannot be waived.
              */
-            measure: z.object({ maxLoss: z.number().positive().max(1) }).optional(),
+            measure: z
+              .object({
+                maxLoss: z.number().positive().max(1),
+                /**
+                 * How many open uniques a slot must list in `weakUniques` (each measured clearly
+                 * weaker) to go without a unique alternative; fewer when the catalog has fewer.
+                 */
+                waiverChecks: z.int().positive().default(3),
+              })
+              .optional(),
           })
           .refine((a) => a.min <= a.max && a.minUniques <= a.max, {
             message: "alternatives needs min <= max and minUniques <= max",

@@ -152,8 +152,9 @@
       "examples": 6,
       "exemptSlots": ["Charm 1", "Charm 2", "Charm 3", "Flask 1", "Flask 2"],
       "measure": {
-        "$comment": "Product owner, 5.12.2026: alternatives are measured with PoB so clearly weaker or too expensive uniques drop out. maxLoss: largest weighted loss against the target (objective.weights, 0..1) an alternative may have; cheaper and earlier options may be weaker, not crippling.",
-        "maxLoss": 0.4
+        "$comment": "Product owner, 5.12.2026: alternatives are measured with PoB so clearly weaker or too expensive uniques drop out. maxLoss: largest weighted loss against the target (objective.weights, 0..1) an alternative may have; cheaper and earlier options may be weaker, not crippling. waiverChecks: how many uniques of the item class a slot must show to be clearly weaker (weakUniques, each measured) before it may go without a unique alternative.",
+        "maxLoss": 0.4,
+        "waiverChecks": 3
       }
     },
     "objective": {

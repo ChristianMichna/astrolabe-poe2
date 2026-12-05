@@ -54,7 +54,12 @@ const percent = (x: number): string => `${String(Math.round(x * 100))}%`;
  * alternative of a slot that is not exempt is worn in place of the target and measured with
  * `objective.calcProfile`. One that loses more than `maxLoss` of the weighted objective is
  * clearly weaker; a unique that costs more than the unique target and does not measure stronger
- * is too expensive. A failed measurement or price lookup is a finding, never a pass.
+ * is too expensive. The uniques a slot lists in `weakUniques` (to waive `minUniques`) are
+ * measured too and must be clearly weaker. Swap-set slots are not measured (the objective does
+ * not see them); in a slot tied to another (`dependsOnSlot`) only items of the target's item
+ * class are, so PoB never measures a combination the release does not allow. What is not
+ * measured, or not priced, is named in a warning. PoB failing on one item is a finding; the
+ * engine itself failing throws, so Claude is not blamed for it.
  */
 export async function alternativeMeasureFindings(
   choice: GearChoice,
@@ -66,73 +71,132 @@ export async function alternativeMeasureFindings(
   const rules = s7.alternatives;
   const measure = rules?.measure;
   if (rules === undefined || measure === undefined) return [];
+  const findings: Finding[] = [];
+  const baseCheck = weightedChange(s7.objective.weights, baseStats, baseStats);
+  if ("reason" in baseCheck) {
+    // Nothing an alternative changes can be compared; that is the target gear's state, not Claude's.
+    return [
+      {
+        gate: "G7",
+        severity: "warning",
+        code: "alternatives_not_measured",
+        message: `The alternatives were not measured: ${baseCheck.reason}.`,
+        path: "/slots",
+      },
+    ];
+  }
   const exempt = new Set(rules.exemptSlots);
-  const profile = s7.objective.calcProfile;
-  const jobs = choice.slots.flatMap((s, i) =>
-    exempt.has(s.slot)
-      ? []
-      : (s.alternatives ?? []).map((alternative, k) => ({ s, i, k, alternative })),
+  const tied = new Set(
+    s7.slots.flatMap((r) => (r.dependsOnSlot === undefined ? [] : [r.id, r.dependsOnSlot])),
   );
-  if (jobs.length === 0) return [];
+  const profile = s7.objective.calcProfile;
+  type Job = {
+    s: GearChoice["slots"][number];
+    path: string;
+    item: ItemSpec;
+    /** A `weakUniques` entry: must measure clearly weaker. */
+    weak: boolean;
+  };
+  const jobs: Job[] = [];
+  choice.slots.forEach((s, i) => {
+    if (exempt.has(s.slot)) return;
+    const rule = s7.slots.find((r) => r.id === s.slot);
+    if (rule?.weaponSet === 2) return;
+    const targetClass = baseOf(s.target, ctx)?.itemClass;
+    const items: Job[] = [
+      ...(s.alternatives ?? []).map((item, k) => ({
+        s,
+        path: `/slots/${String(i)}/alternatives/${String(k)}`,
+        item,
+        weak: false,
+      })),
+      ...(s.weakUniques ?? []).map((id, k) => ({
+        s,
+        path: `/slots/${String(i)}/weakUniques/${String(k)}`,
+        item: { kind: "unique", uniqueId: id } as ItemSpec,
+        weak: true,
+      })),
+    ];
+    for (const job of items) {
+      if (tied.has(s.slot) && baseOf(job.item, ctx)?.itemClass !== targetClass) {
+        findings.push({
+          gate: "G7",
+          severity: "warning",
+          code: "alternative_not_measured",
+          message: `This item for ${s.slot} is of another item class than the target, and the slot is tied to another slot, so it was not measured alone.`,
+          path: job.path,
+        });
+      } else {
+        jobs.push(job);
+      }
+    }
+  });
+  if (jobs.length === 0) return findings;
 
-  // Prices of the unique targets and unique alternatives, in one call.
+  // Prices of the unique targets and unique alternatives, in one call (not in solo self-found).
   const uniqueIds = new Set<string>();
-  for (const { s, alternative } of jobs) {
-    if (alternative.kind === "unique" && s.target.kind === "unique") {
-      uniqueIds.add(alternative.uniqueId);
+  for (const { s, item, weak } of jobs) {
+    if (!weak && item.kind === "unique" && s.target.kind === "unique") {
+      uniqueIds.add(item.uniqueId);
       uniqueIds.add(s.target.uniqueId);
     }
   }
-  const findings: Finding[] = [];
   const prices = new Map<string, { amount: number; currencyItemId: string }>();
-  if (uniqueIds.size > 0 && ctx.economy !== undefined) {
-    try {
-      const answer = await ctx.economy.price({
-        ...(ctx.run.request.league === undefined ? {} : { league: ctx.run.request.league }),
-        items: [...uniqueIds].map((id) => ({ kind: "uniqueItem", id }) as PricedItemRef),
-      });
-      for (const p of answer.prices) {
-        if (p.price.status === "ok") prices.set(p.item.id, p.price.value);
+  if (uniqueIds.size > 0 && ctx.run.request.mode?.ssf !== true) {
+    const unchecked = (why: string): Finding => ({
+      gate: "G7",
+      severity: "warning",
+      code: "alternative_price_unchecked",
+      message: `${why}, so whether a unique alternative costs more than its target was not checked.`,
+      path: "/slots",
+    });
+    if (ctx.economy === undefined) {
+      findings.push(unchecked("No economy service is configured"));
+    } else {
+      try {
+        const answer = await ctx.economy.price({
+          ...(ctx.run.request.league === undefined ? {} : { league: ctx.run.request.league }),
+          items: [...uniqueIds].map((id) => ({ kind: "uniqueItem", id }) as PricedItemRef),
+        });
+        for (const p of answer.prices) {
+          if (p.price.status === "ok") prices.set(p.item.id, p.price.value);
+        }
+      } catch (cause) {
+        findings.push(
+          unchecked(
+            `The prices could not be fetched (${cause instanceof Error ? cause.message : String(cause)})`,
+          ),
+        );
       }
-    } catch (cause) {
-      findings.push({
-        gate: "G7",
-        severity: "warning",
-        code: "alternative_price_unchecked",
-        message: `The prices of the unique alternatives could not be fetched (${cause instanceof Error ? cause.message : String(cause)}), so whether one costs more than its target was not checked.`,
-        path: "/slots",
-      });
     }
   }
 
+  // The engine failing throws (not Claude's fault); PoB rejecting one item is a finding.
   const measured = await Promise.all(
     jobs.map(async (job) => {
       const swapped = geared(state, {
-        slots: choice.slots.map((x) => (x === job.s ? { ...x, target: job.alternative } : x)),
+        slots: choice.slots.map((x) => (x === job.s ? { ...x, target: job.item } : x)),
       });
-      try {
-        const outcome = (await ctx.calc.calculate({ state: swapped, profiles: [profile] }))[
-          profile
-        ];
-        if (outcome === undefined) return { job, error: "the engine returned no result" };
-        if (outcome.status === "failed") return { job, error: outcome.error.message };
-        const result = await ctx.calc.getResult(outcome.calcId);
-        if (result === undefined) return { job, error: `result ${outcome.calcId} is not stored` };
-        return { job, stats: result.stats };
-      } catch (cause) {
-        return { job, error: cause instanceof Error ? cause.message : String(cause) };
+      const outcome = (await ctx.calc.calculate({ state: swapped, profiles: [profile] }))[profile];
+      if (outcome === undefined) {
+        throw new Error(
+          `The engine returned no ${profile} result for an alternative of ${job.s.slot}`,
+        );
       }
+      if (outcome.status === "failed") return { job, error: outcome.error.message };
+      const result = await ctx.calc.getResult(outcome.calcId);
+      if (result === undefined) throw new Error(`Calc result ${outcome.calcId} is not stored`);
+      return { job, stats: result.stats };
     }),
   );
   for (const m of measured) {
-    const { s, i, k, alternative } = m.job;
-    const path = `/slots/${String(i)}/alternatives/${String(k)}`;
+    const { s, path, item, weak } = m.job;
     if ("error" in m) {
       findings.push({
         gate: "G2",
         severity: "error",
         code: "alternative_calc_failed",
-        message: `Path of Building could not measure this alternative for ${s.slot} (profile ${profile}): ${m.error}. Name an item PoB can calculate.`,
+        message: `Path of Building could not calculate the build with this item in ${s.slot} (profile ${profile}): ${m.error}. Name another item, or check that this one fits the slot.`,
         path,
       });
       continue;
@@ -140,26 +204,39 @@ export async function alternativeMeasureFindings(
     const change = weightedChange(s7.objective.weights, baseStats, m.stats);
     if ("reason" in change) {
       findings.push({
-        gate: "G2",
-        severity: "error",
-        code: "alternative_calc_failed",
-        message: `This alternative for ${s.slot} cannot be compared with the target: ${change.reason}.`,
+        gate: "G7",
+        severity: "warning",
+        code: "alternative_not_measured",
+        message: `This item for ${s.slot} could not be compared with the target: ${change.reason}.`,
         path,
       });
       continue;
     }
-    if (change.value < -measure.maxLoss) {
+    const tooWeak = change.value < -measure.maxLoss;
+    if (weak) {
+      if (!tooWeak) {
+        findings.push({
+          gate: "G7",
+          severity: "error",
+          code: "weak_unique_playable",
+          message: `This unique, listed in weakUniques for ${s.slot}, measures only ${percent(Math.max(0, -change.value))} weaker (PoB, profile ${profile}); the limit is ${percent(measure.maxLoss)}. It is a playable alternative: name it in alternatives instead.`,
+          path,
+        });
+      }
+      continue;
+    }
+    if (tooWeak) {
       findings.push({
         gate: "G7",
         severity: "error",
         code: "alternative_too_weak",
-        message: `Worn instead of the target, this alternative for ${s.slot} measures ${percent(-change.value)} weaker on the weighted objective (PoB, profile ${profile}); at most ${percent(measure.maxLoss)} is allowed. Replace it with an item a player of this build would really wear: cheaper or earlier but still playable, or one that trades damage for defence. Compare candidates with calc_evaluate.`,
+        message: `Worn instead of the target, this alternative for ${s.slot} measures ${percent(-change.value)} weaker on the weighted objective (PoB, profile ${profile}); at most ${percent(measure.maxLoss)} is allowed. Replace it with an item a player of this build would really wear: cheaper or earlier but still playable, or one that trades damage for defence. Compare candidates with calc_evaluate. If every unique of this item class is that much weaker, list the ones you compared in weakUniques instead.`,
         path,
       });
       continue;
     }
-    if (alternative.kind === "unique" && s.target.kind === "unique") {
-      const own = prices.get(alternative.uniqueId);
+    if (item.kind === "unique" && s.target.kind === "unique") {
+      const own = prices.get(item.uniqueId);
       const target = prices.get(s.target.uniqueId);
       if (
         own !== undefined &&
@@ -370,6 +447,27 @@ export function alternativeFindings(
     ]);
     const open = uniquesFitting(rule, itemClass, ctx).filter((u) => !taken.has(`unique:${u.id}`));
     if (open.length === 0) return;
+    // A waiver: enough open uniques named as clearly weaker; the PoB check confirms each one.
+    const weak = s.weakUniques ?? [];
+    const openIds = new Set(open.map((u) => u.id));
+    weak.forEach((id, k) => {
+      if (!openIds.has(id)) {
+        findings.push({
+          gate: "G7",
+          severity: "error",
+          code: "weak_unique_unfit",
+          message: `${id} is not an open unique of this slot's item class (it is missing, excluded, another slot's target or already an alternative). List only uniques the slot could take instead.`,
+          path: `/slots/${String(i)}/weakUniques/${String(k)}`,
+        });
+      }
+    });
+    const needed = Math.min(rules.measure?.waiverChecks ?? Infinity, open.length);
+    if (
+      rules.measure !== undefined &&
+      new Set(weak.filter((id) => openIds.has(id))).size >= needed
+    ) {
+      return;
+    }
     findings.push({
       gate: "G7",
       severity: "error",
@@ -379,7 +477,11 @@ export function alternativeFindings(
         .map((u) => u.name)
         .join(
           ", ",
-        )}. Use alternatives_lookup with the target to find the closest ones (without it, search the catalog for uniques of this item class), and pick those that suit this build.`,
+        )}. Use alternatives_lookup with the target to find the closest ones (without it, search the catalog for uniques of this item class), and pick those that suit this build.${
+        rules.measure === undefined
+          ? ""
+          : ` If every one of them measures clearly weaker than the target, list at least ${String(Math.min(rules.measure.waiverChecks, open.length))} you compared in weakUniques instead.`
+      }`,
       path,
     });
   });
@@ -398,6 +500,12 @@ export const GearChoice = z.object({
         rationale: z.array(Rationale).min(1),
         /** Other items for this slot: cheaper, earlier or for another mode (the guide's alternatives). */
         alternatives: z.array(ItemSpec).optional(),
+        /**
+         * Uniques of the target's item class compared and found clearly weaker
+         * (`s7.alternatives.measure`); listing enough of them waives `minUniques` for the slot, and
+         * each is measured to confirm it.
+         */
+        weakUniques: z.array(z.string().min(1)).max(10).optional(),
       }),
     )
     .min(1),
