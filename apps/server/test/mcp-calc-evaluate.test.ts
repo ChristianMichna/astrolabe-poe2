@@ -44,23 +44,31 @@ const passiveCatalog = new MemoryCatalog(RELEASE, [
 
 async function evaluate(
   unsupportedMods: readonly UnsupportedMod[] | undefined,
-  options: { catalog?: MemoryCatalog; tamper?: (r: CalcResult) => CalcResult } = {},
+  options: {
+    catalog?: MemoryCatalog;
+    tamper?: (r: CalcResult) => CalcResult;
+    mainSkill?: string;
+    seen?: (string | undefined)[];
+  } = {},
 ) {
   const catalog = options.catalog ?? fixtureCatalog();
   const fake = new CalcFake({
     dataReleaseId: RELEASE,
     ...(unsupportedMods === undefined ? {} : { unsupportedMods }),
   });
-  const { tamper } = options;
+  const { tamper, seen } = options;
   const calc: CalcPort =
-    tamper === undefined
+    tamper === undefined && seen === undefined
       ? fake
       : {
           engine: fake.engine,
-          calculate: (input) => fake.calculate(input),
+          calculate: (input) => {
+            seen?.push(input.mainSkill);
+            return fake.calculate(input);
+          },
           getResult: async (id) => {
             const result = await fake.getResult(id);
-            return result === undefined ? undefined : tamper(result);
+            return result === undefined || tamper === undefined ? result : tamper(result);
           },
         };
   const server = createForgeMcpServer({
@@ -81,13 +89,37 @@ async function evaluate(
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" });
   await Promise.all([server.connect(a), client.connect(b)]);
-  const result = await client.callTool({ name: "calc_evaluate", arguments: { state: STATE } });
+  const result = await client.callTool({
+    name: "calc_evaluate",
+    arguments: {
+      state: STATE,
+      ...(options.mainSkill === undefined ? {} : { mainSkill: options.mainSkill }),
+    },
+  });
   const content = (result as { content: { text: string }[] }).content;
   return {
     isError: (result as { isError?: boolean }).isError === true,
     ...(JSON.parse(content[0]?.text ?? "null") as { results: Record<string, unknown>[] }),
   };
 }
+
+describe("calc_evaluate main skill", () => {
+  it("measures the named setup as the main skill and the build's own without one", async () => {
+    const seen: (string | undefined)[] = [];
+    await evaluate(undefined, { mainSkill: "m", seen });
+    await evaluate(undefined, { seen });
+    expect(seen).toEqual(["m", undefined]);
+  });
+
+  it("gives calc-fake another measurement for another main skill", async () => {
+    const fake = new CalcFake({ dataReleaseId: RELEASE });
+    const state = STATE as never;
+    const own = await fake.calculate({ state, profiles: ["default"] });
+    const named = await fake.calculate({ state, profiles: ["default"], mainSkill: "m" });
+    expect(own["default"]).toMatchObject({ status: "ok" });
+    expect(named["default"]).not.toEqual(own["default"]);
+  });
+});
 
 describe("calc_evaluate and not calculated lines", () => {
   it("names the item slot or passive carrying each line", async () => {

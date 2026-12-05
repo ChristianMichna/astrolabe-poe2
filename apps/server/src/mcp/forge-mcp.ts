@@ -180,7 +180,7 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
       inputSchema: CalcTools["calc.evaluate"].input,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ state, runId }) =>
+    ({ state, runId, mainSkill }) =>
       run(async () => {
         const unknown = entityFindings(deps.catalog, stateEntities(state));
         if (unknown.length > 0)
@@ -191,6 +191,7 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
           state,
           profiles: deps.calcProfiles,
           overrides,
+          ...(mainSkill === undefined ? {} : { mainSkill }),
         });
         const results = await Promise.all(
           Object.entries(outcomes).map(async ([profile, outcome]) => {

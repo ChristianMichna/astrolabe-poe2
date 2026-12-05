@@ -115,8 +115,17 @@ export type CalcEvaluateOutput = z.infer<typeof CalcEvaluateOutput>;
 export const CalcTools = {
   "calc.evaluate": {
     description:
-      "Calculate a build state with the engine and return stats per calc profile. Use the returned calcId and stat names as calc references. Pass the runId so the calculation uses the player's calc settings of that run; results without it cannot be referenced in a run's text. Lines in unsupportedMods are not calculated by the engine; unsupportedModSources names the item slot or passive node carrying each, and unsupportedModsFrom says the same per line with catalog names (a jewel in the passive tree by its socket). Do not rely on them, do not give them numbers, and prefer choices that avoid them. Costs engine time; compare a few variants, not dozens.",
-    input: z.object({ state: BuildState, runId: RunId.optional() }),
+      "Calculate a build state with the engine and return stats per calc profile. Use the returned calcId and stat names as calc references. Pass the runId so the calculation uses the player's calc settings of that run; results without it cannot be referenced in a run's text. Lines in unsupportedMods are not calculated by the engine; unsupportedModSources names the item slot or passive node carrying each, and unsupportedModsFrom says the same per line with catalog names (a jewel in the passive tree by its socket). Do not rely on them, do not give them numbers, and prefer choices that avoid them. Pass mainSkill (a skill setup key) to measure that setup as the main skill, e.g. a boss or secondary damage skill; without it the stats describe the build's main skill. Costs engine time; compare a few variants, not dozens.",
+    input: z.object({
+      state: BuildState,
+      runId: RunId.optional(),
+      /**
+       * Key of the skill setup to measure as the main skill (`SkillSetup.key`). Absent: the
+       * build's main skill. Measures a secondary setup such as a boss skill, whose damage the main
+       * skill's stats never show.
+       */
+      mainSkill: z.string().min(1).max(64).optional(),
+    }),
     output: CalcEvaluateOutput,
   },
 } as const;

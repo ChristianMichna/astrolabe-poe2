@@ -31,13 +31,14 @@ export class CalcFake implements CalcPort {
     state: BuildState;
     profiles: readonly CalcProfileId[];
     overrides?: ConfigOverrides;
+    mainSkill?: string;
   }): Promise<Record<CalcProfileId, CalcOutcome>> {
     const outcomes: Record<CalcProfileId, CalcOutcome> = {};
     const overrides = input.overrides ?? {};
-    const inputHash = createHash("sha256")
-      .update(stableJson(input.state))
-      .update(stableJson(overrides))
-      .digest("hex");
+    // Another main skill is another measurement: it gets its own id and numbers.
+    const hash = createHash("sha256").update(stableJson(input.state)).update(stableJson(overrides));
+    if (input.mainSkill !== undefined) hash.update(`main:${input.mainSkill}`);
+    const inputHash = hash.digest("hex");
     for (const profile of input.profiles) {
       const failure = this.options.failWhen?.(input.state, profile);
       if (failure !== undefined) {

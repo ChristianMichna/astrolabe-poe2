@@ -186,7 +186,9 @@ PoB-Version und Daten-Release in der Antwort, damit Claude sie per `calcRef`
 einbindet. Der Vertrag prüft, dass `unsupportedModsFrom` genau dann vorhanden
 ist, wenn `unsupportedModSources` es ist, und dieselben Zeilen in derselben
 Reihenfolge nennt; Katalog-only-Modus liefert kein `ok`, das Werkzeug meldet
-dort einen Fehler.
+dort einen Fehler. Seit 0.69.0 nimmt `calc.evaluate` optional `mainSkill` (Schlüssel eines
+Skill-Setups): PoB misst dann dieses Setup als Hauptskill, etwa den Boss-Skill neben dem
+Clear-Skill; ohne das Feld misst es den Hauptskill des Builds.
 
 `build.export` nimmt seit 0.32.0 optional `profile`, `overrides` und `mainSkill`:
 Der Worker schreibt sie wie bei `calc.stats` in den Config-Tab und den Hauptskill

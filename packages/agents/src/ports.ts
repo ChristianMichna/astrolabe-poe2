@@ -12,6 +12,7 @@ import type {
   ItemSpec,
   RespecDeclined,
   RespecSkipReason,
+  SkillSetup,
 } from "@astrolabe/contracts/build";
 import type {
   CraftSimRequest,
@@ -49,6 +50,12 @@ export interface CalcPort {
     profiles: readonly CalcProfileId[];
     /** The player's overrides of the calc profiles; they win over `state.config`. */
     overrides?: ConfigOverrides;
+    /**
+     * Key of the skill setup PoB measures as its main skill (`SkillSetup.key`, the socket group
+     * label). Absent: the build's own main skill. Used to measure a secondary setup, e.g. the
+     * damage of a boss skill, which the main skill's stats never show.
+     */
+    mainSkill?: string;
   }): Promise<Record<CalcProfileId, CalcOutcome>>;
   /** Result of an earlier calculation; undefined if the id is unknown. */
   getResult(calcId: CalcId): Promise<CalcResult | undefined>;
@@ -158,6 +165,12 @@ export interface ProgressionRequest {
     level: number;
     respecMinGainRatio?: number;
     ascendancyPoints?: number;
+    /**
+     * The stage's own skill setups (S6.gems): a campaign stage plays other gems and fewer supports
+     * than the target. Their levels are caps; the stage scales them to what its character level
+     * allows. Absent: the target's setups.
+     */
+    skills?: readonly SkillSetup[];
   }[];
   /** Called while the search runs, so the run knows the job is alive. */
   onProgress?: () => void;

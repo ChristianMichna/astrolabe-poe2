@@ -102,6 +102,7 @@ export class PobCalc implements CalcPort {
     state: BuildState;
     profiles: readonly CalcProfileId[];
     overrides?: ConfigOverrides;
+    mainSkill?: string;
   }): Promise<Record<CalcProfileId, CalcOutcome>> {
     if (this.closed) throw new Error("PobCalc is closed");
     const outcomes: Record<CalcProfileId, CalcOutcome> = {};
@@ -124,6 +125,7 @@ export class PobCalc implements CalcPort {
             handle: prepared.handle,
             profile,
             ...(Object.keys(overrides).length === 0 ? {} : { overrides }),
+            ...(input.mainSkill === undefined ? {} : { mainSkill: input.mainSkill }),
           });
           this.results.set(result.calcId, result);
           outcomes[profile] = { status: "ok", calcId: result.calcId };

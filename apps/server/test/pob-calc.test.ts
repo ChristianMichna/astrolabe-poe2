@@ -92,6 +92,17 @@ describe("PobCalc", () => {
     expect(JSON.stringify(calls.find((c) => c.method === "calc.stats"))).not.toContain("overrides");
   });
 
+  it("asks PoB for the named setup as main skill and leaves it out without one", async () => {
+    const { pool, calls } = fakePool();
+    const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });
+    await calc.calculate({ state: wanted, profiles: ["as-saved"], mainSkill: "boss" });
+    const stats = calls.find((c) => c.method === "calc.stats");
+    expect((stats?.params as { mainSkill?: unknown }).mainSkill).toBe("boss");
+    calls.length = 0;
+    await calc.calculate({ state: wanted, profiles: ["as-saved"] });
+    expect(JSON.stringify(calls.find((c) => c.method === "calc.stats"))).not.toContain("mainSkill");
+  });
+
   it("patches the base to the wanted state, calculates per profile and releases the patched handle", async () => {
     const { pool, calls } = fakePool();
     const calc = new PobCalc({ pool, bases, logger: createMemoryLogger() });

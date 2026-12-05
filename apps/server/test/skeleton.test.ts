@@ -4,6 +4,7 @@ import {
   ArchetypeCandidate,
   BuildRequest,
   BuildState,
+  SkillSetup,
   PriorityConfig,
   ProgressionStage,
   SkillProfile,
@@ -760,6 +761,34 @@ describe("PobSkeleton", () => {
       ]);
       expect(calculate).toHaveBeenCalledTimes(2);
       expect(out.map((s) => s.state.level)).toEqual([10, 20]);
+    });
+
+    it("measures a stage with its own skills when the request has them, the others with the target's", async () => {
+      const { skeleton, calculate } = setup(
+        {},
+        wrap([stage("early", ["FixN1"]), stage("late", ["FixN1", "FixN2"])]),
+      );
+      const early = [
+        SkillSetup.parse({
+          key: "main",
+          role: "main",
+          gem: { gemId: "FixGemMain", level: 1 },
+          supports: [],
+        }),
+      ];
+      const out = await skeleton.optimizeProgression({
+        ...input,
+        stages: [
+          { key: "early", budget: 1, level: 10, skills: early },
+          { key: "late", budget: 2, level: 20 },
+        ],
+      });
+      expect(out[0]?.state.skills.map((s) => s.gem.gemId)).toEqual(["FixGemMain"]);
+      expect(out[1]?.state.skills).toEqual([]);
+      const measured = (calculate.mock.calls as unknown as [{ state: BuildState }][]).map(
+        (c) => c[0].state.skills.length,
+      );
+      expect(measured).toEqual([1, 0]);
     });
 
     /** A catalog whose ascendancy is a chain start - Asc1 - Asc2 - Asc3 (the target lists them out of order). */
