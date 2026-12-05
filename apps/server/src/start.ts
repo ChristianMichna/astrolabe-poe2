@@ -502,6 +502,7 @@ async function startWithStores(
       : new TreeEditor({ pool: treeEditorPool, profiles: appProfiles, logger: options.logger });
   const app = createApp({
     assetsDir: options.catalogDir,
+    ...(typeof options.calc === "object" ? { pobVersion: options.calc.pobVersion } : {}),
     ...reviewSetup,
     ...(pobCalc === undefined
       ? {}

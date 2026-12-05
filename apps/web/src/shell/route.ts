@@ -10,33 +10,69 @@ export type RouteId =
   | "design"
   | "plan"
   | "guide"
-  | "credits"
+  | "about"
   | "catalog"
   | "import"
   | "setup";
 
-export interface NavEntry {
-  readonly id: RouteId | "crafting";
+export interface NavLinkEntry {
+  readonly id: RouteId;
   readonly label: string;
-  readonly href?: string;
-  /** Not built yet; shown so the structure of the app is visible. */
-  readonly upcoming?: boolean;
+  readonly href: string;
   /** Needs the desktop shell (local server); hidden in a plain browser. */
   readonly desktopOnly?: boolean;
 }
 
+/** A drop-down of related pages; the bar shows one button instead of each page. */
+export interface NavGroup {
+  readonly group: string;
+  readonly label: string;
+  readonly items: readonly NavLinkEntry[];
+}
+
+export type NavEntry = NavLinkEntry | NavGroup;
+
+export function isNavGroup(entry: NavEntry): entry is NavGroup {
+  return "group" in entry;
+}
+
+/**
+ * The top bar: what a player does every session stays one click away; the helper pages sit in
+ * "Tools". The About page holds the version numbers and credits.
+ */
 export const NAV: readonly NavEntry[] = [
+  { id: "guide", label: "Guides", href: "#/guide", desktopOnly: true },
   { id: "plan", label: "Plan", href: "#/plan", desktopOnly: true },
-  { id: "setup", label: "Connect Claude", href: "#/setup", desktopOnly: true },
-  { id: "guide", label: "Guide", href: "#/guide", desktopOnly: true },
-  { id: "catalog", label: "Catalog", href: "#/catalog", desktopOnly: true },
   { id: "import", label: "Import", href: "#/import", desktopOnly: true },
-  { id: "editor", label: "Tree Editor", href: "#/editor", desktopOnly: true },
-  { id: "compare", label: "Compare", href: "#/compare", desktopOnly: true },
-  { id: "tree", label: "Passive Tree", href: "#/tree" },
-  { id: "crafting", label: "Crafting", upcoming: true },
-  { id: "design", label: "Design System", href: "#/design" },
+  {
+    group: "tools",
+    label: "Tools",
+    items: [
+      { id: "editor", label: "Tree Editor", href: "#/editor", desktopOnly: true },
+      { id: "compare", label: "Compare", href: "#/compare", desktopOnly: true },
+      { id: "catalog", label: "Catalog", href: "#/catalog", desktopOnly: true },
+      { id: "tree", label: "Passive Tree", href: "#/tree" },
+      { id: "design", label: "Design System", href: "#/design" },
+    ],
+  },
+  { id: "setup", label: "Connect Claude", href: "#/setup", desktopOnly: true },
+  { id: "about", label: "About", href: "#/about" },
 ];
+
+/** The bar's entries for this window; a drop-down with a single page left is that page's link. */
+export function visibleNav(inDesktop: boolean): NavEntry[] {
+  const shown: NavEntry[] = [];
+  for (const entry of NAV) {
+    if (!isNavGroup(entry)) {
+      if (inDesktop || entry.desktopOnly !== true) shown.push(entry);
+      continue;
+    }
+    const items = entry.items.filter((item) => inDesktop || item.desktopOnly !== true);
+    if (items.length === 1 && items[0] !== undefined) shown.push(items[0]);
+    else if (items.length > 1) shown.push({ ...entry, items });
+  }
+  return shown;
+}
 
 export function parseRoute(hash: string): RouteId {
   if (hash === "#/design") return "design";
@@ -47,7 +83,8 @@ export function parseRoute(hash: string): RouteId {
   if (hash === "#/import") return "import";
   if (hash === "#/setup") return "setup";
   if (hash === "#/catalog" || hash.startsWith("#/catalog/")) return "catalog";
-  if (hash === "#/credits") return "credits";
+  // "#/credits" is the old address of the page, kept for saved links.
+  if (hash === "#/about" || hash === "#/credits") return "about";
   // The guide list is the start page; unknown hashes land there too.
   return "guide";
 }

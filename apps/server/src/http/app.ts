@@ -115,6 +115,8 @@ export interface AppOptions extends ForgeMcpDeps {
   economyLeague?: () => Promise<string>;
   /** Set in catalog-only mode (no matching engine); shown by /api/health and the app window. */
   catalogOnlyReason?: string;
+  /** Version of the Path of Building the real engine runs; absent without it (fake or no engine). */
+  pobVersion?: string;
   /** Automatic revalidation of stored guides (F-19); absent without a releases directory. */
   guideSweep?: GuideSweeper;
   /** Node icons for the passive tree (`/api/tree/icons.json` and `.png`); absent = the routes answer 404. */
@@ -278,6 +280,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     ok: true,
     calcEngine: engine.calcEngine,
     dataReleaseId: options.catalog.dataReleaseId,
+    ...(options.pobVersion === undefined ? {} : { pobVersion: options.pobVersion }),
     ...(options.synergy === undefined ? {} : { synergy: options.synergy.status() }),
     ...(options.catalogOnlyReason === undefined
       ? {}

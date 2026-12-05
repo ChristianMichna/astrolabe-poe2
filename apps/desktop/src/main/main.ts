@@ -357,6 +357,7 @@ async function boot(): Promise<void> {
         ? {}
         : { catalogOnlyReason: services.catalogOnlyReason }),
       dataReleaseId: services.dataReleaseId,
+      ...(services.pobVersion === undefined ? {} : { pobVersion: services.pobVersion }),
     });
   } catch (error) {
     logger.error("server failed to start", { error });

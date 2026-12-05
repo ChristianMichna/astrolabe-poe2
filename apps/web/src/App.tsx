@@ -2,7 +2,7 @@ import { AppShell } from "./shell/AppShell";
 import { useRoute } from "./shell/route";
 import { ComparePage } from "./views/ComparePage";
 import { CatalogPage } from "./views/CatalogPage";
-import { Credits } from "./views/Credits";
+import { About } from "./views/About";
 import { DesignSystem } from "./views/DesignSystem";
 import { GuidePage } from "./views/GuidePage";
 import { ImportPage } from "./views/ImportPage";
@@ -15,8 +15,8 @@ export function App() {
   const route = useRoute();
   return (
     <AppShell route={route}>
-      {route === "credits" ? (
-        <Credits />
+      {route === "about" ? (
+        <About />
       ) : route === "design" ? (
         <DesignSystem />
       ) : route === "tree" ? (
