@@ -7,6 +7,7 @@ import {
   type CatalogBrowseList,
   type GuideEntityCard,
 } from "@astrolabe/contracts/guide";
+import type { AlternativeKind } from "@astrolabe/contracts/alternatives";
 import type { EntityKind } from "@astrolabe/contracts/common";
 import { loadAlternatives, searchCatalog } from "../api/catalog";
 import { useDebounced } from "../api/use-debounced";
@@ -18,7 +19,7 @@ import { mentionCard, type MentionSource } from "../guide/entity-card";
 import { PageHeader } from "../shell/PageHeader";
 import { alternativesHref, useAlternativesRef } from "../shell/route";
 
-type Kind = "uniqueItem" | "gem" | "baseItem";
+type Kind = AlternativeKind;
 type Strength = "close" | "similar" | "loose";
 
 const KINDS: readonly { kind: Kind; label: string }[] = config.kinds as {
@@ -102,6 +103,12 @@ function AlternativesBrowser() {
   const selected = useAlternativesRef();
   const selectedKind = selected !== undefined && isKind(selected.kind) ? selected.kind : undefined;
   const [kind, setKind] = useState<Kind>(selectedKind ?? KINDS[0]?.kind ?? "uniqueItem");
+  // A route to another kind (back button, a link) brings its tab along with it.
+  const [routeKind, setRouteKind] = useState(selectedKind);
+  if (selectedKind !== routeKind) {
+    setRouteKind(selectedKind);
+    if (selectedKind !== undefined) setKind(selectedKind);
+  }
   const [text, setText] = useState("");
   const q = useDebounced(text, config.searchDelayMs).trim();
   const list = useLoaded(
@@ -246,6 +253,11 @@ function AlternativesDetail({ kind, id }: { kind: Kind; id: string }) {
             Show {weaker.length} loose {weaker.length === 1 ? "match" : "matches"}
           </Button>
         )}
+        {entry.value.nextOffset === undefined ? null : (
+          <p className="catalog__note">
+            The release has more, weaker matches than this page lists.
+          </p>
+        )}
         <p className="catalog__note">
           A match shares stats, tags or mechanics with {subject.name}. Whether it is as strong
           depends on the build.
@@ -309,19 +321,27 @@ function Match({
       `Shares ${String(m.sharedMechanics)} ${m.sharedMechanics === 1 ? "mechanic" : "mechanics"}`,
     );
   }
+  // Items only match within their item class; say so when nothing more readable is left.
+  if (kind !== "gem" && m.sharedLines.length === 0 && facts.length === 0) {
+    facts.push("Same kind of item");
+  }
   return (
     <>
       <div className="alternatives__match-head">
         <EntityMention view={source} entity={m.ref} />
         <Badge tone={badge.tone}>{badge.label}</Badge>
-        <a className="alternatives__next" href={alternativesHref(m.ref)}>
+        <a
+          className="alternatives__next"
+          href={alternativesHref(m.ref)}
+          aria-label={`Alternatives of ${m.name}`}
+        >
           Its alternatives
         </a>
       </div>
       {m.sharedLines.length === 0 ? null : (
         <ul className="alternatives__lines" aria-label="Lines with a stat in common">
-          {m.sharedLines.map((line) => (
-            <li key={line}>{line}</li>
+          {m.sharedLines.map((line, i) => (
+            <li key={`${String(i)}:${line}`}>{line}</li>
           ))}
         </ul>
       )}

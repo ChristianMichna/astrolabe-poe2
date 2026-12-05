@@ -138,8 +138,38 @@ describe("alternatives page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show 1 loose match" }));
     expect(screen.getByText("Delta Gem")).toBeTruthy();
     expect(
-      screen.getAllByRole("link", { name: "Its alternatives" }).map((a) => a.getAttribute("href")),
-    ).toContain("#/alternatives/gem/gem-b");
+      screen.getByRole("link", { name: "Alternatives of Beta Gem" }).getAttribute("href"),
+    ).toBe("#/alternatives/gem/gem-b");
+    expect(screen.queryByText(/more, weaker matches/)).toBeNull();
+  });
+
+  it("says when the release has more matches than the page lists", async () => {
+    window.location.hash = "#/alternatives/gem/gem-a";
+    vi.stubGlobal("fetch", (url: string) =>
+      url.startsWith("/api/catalog/search") ? json(list) : json({ ...entry, nextOffset: 30 }),
+    );
+    render(<AlternativesPage />);
+    await waitFor(() => expect(screen.getByText(/more, weaker matches/)).toBeTruthy());
+  });
+
+  it("brings the tab of the route's kind along when the route changes", async () => {
+    window.location.hash = "#/alternatives/gem/gem-a";
+    vi.stubGlobal("fetch", (url: string) =>
+      url.startsWith("/api/catalog/search") ? json(list) : json(entry),
+    );
+    render(<AlternativesPage />);
+    expect(screen.getByRole("button", { name: "Gems" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Uniques" }));
+    expect(screen.getByRole("button", { name: "Uniques" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    window.location.hash = "#/alternatives/baseItem/base-a";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Base items" }).getAttribute("aria-pressed")).toBe(
+        "true",
+      ),
+    );
   });
 
   it("says so when nothing is close enough, and shows the server's reason on failure", async () => {
