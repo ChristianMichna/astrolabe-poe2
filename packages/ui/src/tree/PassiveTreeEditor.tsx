@@ -411,6 +411,7 @@ export function PassiveTreeEditor({
         node={hovered}
         power={power?.nodes.get(hover.id)}
         allocated={allocated.has(hover.id)}
+        lockedBy={lockedBy(hovered, allocated)}
         changed={added.has(hover.id) ? "added" : refunded.has(hover.id) ? "refunded" : undefined}
         metrics={metrics}
         x={hover.x}
@@ -653,10 +654,18 @@ export function PassiveTreeEditor({
   );
 }
 
+/** The names of the passives still missing before `node` can be taken; empty when it is free. */
+function lockedBy(node: TreeNodeView, allocated: ReadonlySet<string>): string[] {
+  const lock = node.unlockedBy;
+  if (lock === undefined) return [];
+  return lock.nodeIds.flatMap((id, i) => (allocated.has(id) ? [] : [lock.names[i] ?? id]));
+}
+
 function EditorCard({
   node,
   power,
   allocated,
+  lockedBy,
   changed,
   metrics,
   x,
@@ -667,6 +676,8 @@ function EditorCard({
   node: TreeNodeView;
   power: NodePower | undefined;
   allocated: boolean;
+  /** Names of the passives that must be allocated first; empty when the passive is not locked. */
+  lockedBy: readonly string[];
   changed: "added" | "refunded" | undefined;
   metrics: readonly TreeEditorMetric[];
   x: number;
@@ -681,7 +692,9 @@ function EditorCard({
         ? "Removed"
         : allocated
           ? "Allocated"
-          : "Not allocated";
+          : lockedBy.length > 0
+            ? "Locked"
+            : "Not allocated";
   const tone =
     changed === "added"
       ? "new"
@@ -712,6 +725,11 @@ function EditorCard({
             <li key={`${String(i)}:${s}`}>{s}</li>
           ))}
         </ul>
+      ) : null}
+      {lockedBy.length > 0 && !allocated ? (
+        <p className="ef-tree-card__power-head" data-key="locked">
+          Cannot be taken yet: it needs {lockedBy.join(" and ")} first.
+        </p>
       ) : null}
       {power ? (
         <div className="ef-tree-card__power">

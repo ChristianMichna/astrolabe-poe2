@@ -16,6 +16,7 @@ interface NodeInput {
   readonly arcs?: { to: string; center: { x: number; y: number }; radius: number }[];
   readonly classStartFor?: string[];
   readonly ascendancyId?: string;
+  readonly unlockedBy?: { nodeIds: string[] };
   /** false leaves the node without position */
   readonly placed?: boolean;
 }

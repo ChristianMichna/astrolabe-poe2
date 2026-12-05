@@ -42,6 +42,12 @@ export interface TreeNodeView {
   readonly stats: readonly string[];
   readonly ascendancyId?: string;
   readonly classStartFor: readonly string[];
+  /**
+   * The node can only be allocated while all of these passives are (Path of Building's
+   * `unlockConstraint`, e.g. the passives of the Oracle's Unseen Path). Names as the release gives
+   * them, in the order of `nodeIds`; a name is the id where the release does not know the node.
+   */
+  readonly unlockedBy?: { readonly nodeIds: readonly string[]; readonly names: readonly string[] };
 }
 
 export interface TreeArc {
@@ -130,6 +136,8 @@ export function buildTreeView(
   const issues: string[] = [];
   const views = new Map<string, TreeNodeView>();
   const sources = new Map<string, PassiveNode>();
+  // names of the unlocking passives, which may sit in another view (e.g. an ascendancy's)
+  const nameOf = new Map(nodes.map((n) => [n.id, n.name]));
   for (const node of nodes) {
     if (options.include && !options.include(node)) continue;
     const point = node.position.point;
@@ -149,6 +157,14 @@ export function buildTreeView(
       stats: node.stats.map((s) => s.text),
       ...(node.ascendancyId !== undefined ? { ascendancyId: node.ascendancyId } : {}),
       classStartFor: node.classStartFor,
+      ...(node.unlockedBy === undefined
+        ? {}
+        : {
+            unlockedBy: {
+              nodeIds: node.unlockedBy.nodeIds,
+              names: node.unlockedBy.nodeIds.map((id) => nameOf.get(id) ?? id),
+            },
+          }),
     });
   }
 
