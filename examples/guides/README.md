@@ -8,7 +8,9 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
   vollen Katalog und dem aktuellen Pipeline-Stand erzeugt: Gear-Stufen Start, Mid und Endgame unterscheiden sich
   (eigene Plan-Stücke je Stufe, Endgame zusätzlich gegen das Calc-Profil `uber`), Crafting-Pläne je Stufe,
   Stufentexte mit Begründung und Rechenverweis, Qualitätsurteile des unabhängigen Critics (alle Zahlen aus PoB).
-- `boneshatter.json`: Boneshatter-Build (Warrior, Titan) auf derselben Daten-Release r19, ebenso erzeugt.
+- `boneshatter.json`: Boneshatter-Build (Warrior, Titan) auf derselben Daten-Release r19, neu mit der aktuellen Pipeline erzeugt (Stand 5.12.2026, prägnanter Stil
+  wie Spark): Support-Stufen je Support gemessen (Brutality III, Rapid Attacks II, Close Combat II), Ascendancy-Punkte je Stufe, Gear-Stufen Start, Mid und Endgame,
+  keine Crafting-Ratschläge (Vorgabe bis nach dem Release); der unabhängige Critic hat in der letzten Runde nichts Blockierendes mehr gefunden, alle Qualitätsurteile erfüllt.
 - `spark-stormweaver.json`: Spark-Build (Sorceress, Stormweaver) auf Daten-Release poe2-0.5.5.10+r19, der erste Guide aus der
   neuen Pipeline (Stand 4.12.2026, prägnanter Stil: jede Aussage einmal): Inhaltsplan, Kürzungs- und Stimmrunden, Stil-Gates, Ascendancy-Punkte je Stufe (Trials in
   Akt 2, Akt 3 und Endgame). Der unabhängige Critic hat in seiner letzten Runde nichts mehr beanstandet, alle Qualitätsurteile erfüllt;
