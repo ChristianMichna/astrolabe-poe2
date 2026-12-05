@@ -1,40 +1,68 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { CommentsBanner, GuideCommentsProvider, SectionComments } from "./SectionComments";
+import { useRef } from "react";
+import { CommentsBanner, GuideCommentsProvider } from "./SectionComments";
+import { ElementComments } from "../comments/ElementComments";
+import { commentAnchor, commentSection } from "../comments/anchors";
 
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
+
+beforeEach(() => {
+  // jsdom has no layout: every element counts as on screen, and the observers do nothing.
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
+  Element.prototype.scrollIntoView = vi.fn();
+});
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const empty = {
   guideId: "g1",
   runId: RUN_ID,
-  sections: [{ key: "S9.mechanics", label: "How it works" }],
+  sections: [
+    { key: "S9.mechanics", label: "How it works" },
+    { key: "S5.gems", label: "Skill setup", effect: "rebuild" },
+  ],
   comments: [],
 };
 
+interface Posted {
+  section: string;
+  text: string;
+  anchor?: { id: string; label: string; excerpt?: string };
+}
+
 function stubServer(initial: unknown) {
-  const posts: unknown[] = [];
+  const posts: Posted[] = [];
+  const calls: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn((_url: string, init?: RequestInit) => {
+      calls.push(init?.method ?? "GET");
       if (init?.method === "POST") {
-        const body = JSON.parse(String(init.body)) as { section: string; text: string };
+        const body = JSON.parse(String(init.body)) as Posted;
         posts.push(body);
+        const initialView = initial as { runId?: string };
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              ...empty,
+              ...(initial as object),
               comments: [
                 {
                   commentId: "c1",
-                  section: body.section,
-                  text: body.text,
+                  ...body,
                   createdAt: "2026-11-27T10:00:00.000Z",
-                  status: "queued",
+                  status: initialView.runId === undefined ? "note" : "queued",
                 },
               ],
             }),
@@ -42,81 +70,131 @@ function stubServer(initial: unknown) {
           ),
         );
       }
+      if (init?.method === "DELETE") {
+        return Promise.resolve(new Response(JSON.stringify(initial), { status: 200 }));
+      }
       return Promise.resolve(new Response(JSON.stringify(initial), { status: 200 }));
     }),
   );
-  return posts;
+  return { posts, calls };
 }
 
-function page() {
-  return render(
+function Page() {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
     <GuideCommentsProvider guideId="g1">
       <CommentsBanner />
-      <SectionComments sectionKey="S9.mechanics" label="How it works" />
-    </GuideCommentsProvider>,
+      <div ref={ref}>
+        <section {...commentSection("S9.mechanics", "How it works")}>
+          <h3>Core loop</h3>
+          <p>
+            Stack <strong {...commentAnchor("gem:Spark", "Gem: Spark")}>Spark</strong> projectiles.
+          </p>
+          <div {...commentSection("S5.gems", "Skill setup")}>
+            <ul>
+              <li>Cast speed first.</li>
+            </ul>
+          </div>
+          <button type="button">Not a target</button>
+        </section>
+      </div>
+      <ElementComments rootRef={ref} />
+    </GuideCommentsProvider>
   );
 }
 
-describe("section comments", () => {
-  it("sends a comment for the section and shows it as waiting for Claude", async () => {
-    const posts = stubServer(empty);
-    page();
-    fireEvent.click(await screen.findByRole("button", { name: /Comment on How it works/ }));
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Explain the cost curve." } });
+async function startComment(): Promise<void> {
+  await screen.findByRole("button", { name: /^Comment\s*C$/ });
+  fireEvent.keyDown(document, { key: "c" });
+}
+
+describe("element comments", () => {
+  it("pins a comment to the clicked line and sends the element with it", async () => {
+    const { posts } = stubServer(empty);
+    render(<Page />);
+    await startComment();
+    fireEvent.click(screen.getByText("Cast speed first."));
+    fireEvent.change(screen.getByRole("textbox", { name: "Your comment" }), {
+      target: { value: "Name the exact order." },
+    });
+    expect(screen.getByText(/Claude changes this choice/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Send to Claude/ }));
-    await waitFor(() => expect(screen.getByText("Waiting for Claude")).toBeTruthy());
-    expect(posts).toEqual([{ section: "S9.mechanics", text: "Explain the cost curve." }]);
+    await waitFor(() => expect(posts).toHaveLength(1));
+    // The line sits in the skill setup, so it goes to the task of that part, with the line as anchor.
+    expect(posts[0]?.section).toBe("S5.gems");
+    expect(posts[0]?.text).toBe("Name the exact order.");
+    expect(posts[0]?.anchor?.excerpt).toBe("Cast speed first.");
+    expect(posts[0]?.anchor?.label).toBe("Text in Skill setup");
+    expect(
+      await screen.findByRole("button", { name: /Comment 1: Text in Skill setup/ }),
+    ).toBeTruthy();
     expect(screen.getByText("Claude has work from your comments")).toBeTruthy();
   });
 
-  it("offers no comment button for a guide without a run", async () => {
-    stubServer({
-      guideId: "g1",
-      reason: "This guide came from a file.",
-      sections: [],
-      comments: [],
+  it("comments on a named entity inside a line", async () => {
+    const { posts } = stubServer(empty);
+    render(<Page />);
+    await startComment();
+    fireEvent.click(screen.getByText("Spark"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Your comment" }), {
+      target: { value: "Swap for a better gem." },
     });
-    page();
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: /Comment on/ })).toBeNull();
-    expect(screen.getByText("Comments on this guide are notes")).toBeTruthy();
-    expect(screen.getByText("This guide came from a file.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Send to Claude/ }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]?.section).toBe("S9.mechanics");
+    expect(posts[0]?.anchor?.label).toBe("Gem: Spark");
+    expect(posts[0]?.anchor?.id).toBe("S9.mechanics|gem:Spark#0");
+  });
+
+  it("leaves buttons alone while the tool is on", async () => {
+    stubServer(empty);
+    render(<Page />);
+    await startComment();
+    fireEvent.click(screen.getByRole("button", { name: "Not a target" }));
+    expect(screen.queryByRole("dialog", { name: "New comment" })).toBeNull();
+  });
+
+  it("shows an older comment without an anchor on its section and in the list", async () => {
+    stubServer({
+      ...empty,
+      comments: [
+        {
+          commentId: "old",
+          section: "S9.mechanics",
+          text: "Too generic.",
+          createdAt: "2026-11-27T10:00:00.000Z",
+          status: "applied",
+        },
+      ],
+    });
+    render(<Page />);
+    const pin = await screen.findByRole("button", { name: /Comment 1: whole section, Applied/ });
+    expect(pin).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Comments/ }));
+    expect(screen.getByText("Too generic.")).toBeTruthy();
+    expect(screen.getByText("Whole section")).toBeTruthy();
   });
 
   it("saves a note on a guide from a file and can remove it", async () => {
     const view = {
       guideId: "g1",
       reason: "Your comments are saved as notes on this computer.",
-      sections: [{ key: "S9.mechanics", label: "How it works" }],
+      sections: [],
       comments: [] as unknown[],
     };
-    const note = {
-      commentId: "n1",
-      section: "S9.mechanics",
-      text: "Check the cost curve.",
-      createdAt: "2026-12-04T10:00:00.000Z",
-      status: "note",
-    };
-    const calls: string[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((_url: string, init?: RequestInit) => {
-        calls.push(init?.method ?? "GET");
-        if (init?.method === "POST") {
-          return Promise.resolve(
-            new Response(JSON.stringify({ ...view, comments: [note] }), { status: 201 }),
-          );
-        }
-        return Promise.resolve(new Response(JSON.stringify(view), { status: 200 }));
-      }),
-    );
-    page();
-    fireEvent.click(await screen.findByRole("button", { name: /Add note on How it works/ }));
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Check the cost curve." } });
+    const { posts, calls } = stubServer(view);
+    render(<Page />);
+    expect(await screen.findByText("Comments on this guide are notes")).toBeTruthy();
+    await startComment();
+    fireEvent.click(screen.getByText("Cast speed first."));
+    fireEvent.change(screen.getByRole("textbox", { name: "Your comment" }), {
+      target: { value: "Check this." },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Save note/ }));
-    await waitFor(() => expect(screen.getByText("Note")).toBeTruthy());
-    expect(screen.getByText(/Check the cost curve\./)).toBeTruthy();
-    expect(screen.queryByText("Claude has work from your comments")).toBeNull();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    // Without a run, the nearest part of the page is the section; the anchor still names the line.
+    expect(posts[0]?.section).toBe("S5.gems");
+    fireEvent.click(await screen.findByRole("button", { name: /Comment 1: Text in Skill setup/ }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(calls).toContain("DELETE"));
   });
@@ -130,21 +208,8 @@ describe("section comments", () => {
         ),
       ),
     );
-    page();
+    render(<Page />);
     expect(await screen.findByText("No run.")).toBeTruthy();
-  });
-
-  it("says that a crafting strategy comment is measured again", async () => {
-    stubServer({
-      ...empty,
-      sections: [{ key: "S8.craft-a-ring", label: "Crafting strategy", effect: "remeasure" }],
-    });
-    render(
-      <GuideCommentsProvider guideId="g1">
-        <SectionComments sectionKey="S8.craft-a-ring" label="Ring strategy" />
-      </GuideCommentsProvider>,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: /Comment on Ring strategy/ }));
-    expect(screen.getByText(/the simulator and prices measure it again/)).toBeTruthy();
+    expect(screen.queryByRole("toolbar", { name: "Comments" })).toBeNull();
   });
 });

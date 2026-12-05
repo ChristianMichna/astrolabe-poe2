@@ -90,7 +90,18 @@ function partOf(key: string): string | undefined {
  * The rules of the task stay: ids from the catalog, numbers only as calculation references.
  */
 const COMMENT_INSTRUCTIONS =
-  "The player commented on this section of the finished guide: see the feedback entries of kind comment. `previous` is the section as it stood. Write the section again so that it follows the comment, keep what the comment does not criticise, and do not state numbers the comment asks for: if it needs a measurement, calculate it with the tools and reference the result.";
+  "The player commented on this section of the finished guide: see the feedback entries of kind comment. `previous` is the section as it stood. A comment with an `anchor` is pinned to one element of the section (`label` names it, `excerpt` is the text it showed): change that element and keep the rest. Write the section again so that it follows the comment, keep what the comment does not criticise, and do not state numbers the comment asks for: if it needs a measurement, calculate it with the tools and reference the result.";
+
+/** The comment text with the element it is pinned to in front, for tasks that only read text. */
+export function commentTextWithAnchor(comment: {
+  readonly text: string;
+  readonly anchor?: { readonly label: string; readonly excerpt?: string | undefined } | undefined;
+}): string {
+  const { anchor } = comment;
+  if (anchor === undefined) return comment.text;
+  const shown = anchor.excerpt === undefined ? "" : ` (shown as: "${anchor.excerpt}")`;
+  return `About ${anchor.label}${shown}: ${comment.text}`;
+}
 
 export interface ForgeEngineOptions {
   store: RunStore;
@@ -1011,7 +1022,7 @@ export class ForgeEngine {
       commentsOn: (section) =>
         r.interventions.flatMap((e) =>
           e.intervention.kind === "comment" && e.intervention.section === section
-            ? [e.intervention.text]
+            ? [commentTextWithAnchor(e.intervention)]
             : [],
         ),
       result: (key) => r.results[key]?.value,

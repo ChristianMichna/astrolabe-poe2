@@ -208,6 +208,29 @@
                         "minLength": 1,
                         "maxLength": 2000
                       },
+                      "anchor": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 240
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 160
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "maxLength": 400
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label"
+                        ]
+                      },
                       "previous": {
                         "$ref": "#/$defs/__schema0"
                       }

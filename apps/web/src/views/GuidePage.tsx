@@ -49,7 +49,9 @@ import { BuildFileExportButton } from "./BuildFileExport";
 import { StagePobCodeExport } from "./StagePobCode";
 import { MarkdownExportButton } from "./MarkdownExport";
 import { ExampleGuidesReload, GuideFileExportButton, GuideImportButton } from "./GuideFile";
-import { CommentsBanner, GuideCommentsProvider, SectionComments } from "./SectionComments";
+import { CommentsBanner, GuideCommentsProvider } from "./SectionComments";
+import { ElementComments } from "../comments/ElementComments";
+import { commentSection } from "../comments/anchors";
 import { RevisionDiffPanel } from "./RevisionDiffPanel";
 import { GuideEditor } from "./GuideEditor";
 import { GuideVersions } from "./GuideVersions";
@@ -439,6 +441,7 @@ function GuideBody({
         />
         <GuideStatus view={view} />
         <CommentsBanner />
+        <ElementComments rootRef={mainRef} />
         <RevisionDiffPanel guideId={guideId} view={view} />
         <GuideVersions guideId={guideId} onRestored={onRestored} />
         <GuideEditor view={view} guideId={guideId} lastEdit={lastEdit} onSaved={onEdited} />
@@ -466,7 +469,12 @@ function GuideBody({
             {view.unresolved.join(", ")}
           </Callout>
         ) : null}
-        <section id="guide-summary" className="guide-section" tabIndex={-1}>
+        <section
+          id="guide-summary"
+          className="guide-section"
+          tabIndex={-1}
+          {...commentSection("S9.summary", "Overview")}
+        >
           <div className="guide-summary">
             <Panel title="Summary" kicker="At a glance" className="guide-prose">
               {/* One numbered run: introduction, playstyle and scaling read as one list. */}
@@ -525,9 +533,13 @@ function GuideBody({
               </Panel>
             </div>
           </div>
-          <SectionComments sectionKey="S9.summary" label="Overview" />
         </section>
-        <section id="guide-mechanics" className="guide-section guide-prose" tabIndex={-1}>
+        <section
+          id="guide-mechanics"
+          className="guide-section guide-prose"
+          tabIndex={-1}
+          {...commentSection("S9.mechanics", "How it works")}
+        >
           <Panel title="How it works" kicker="Mechanics" variant="recessed">
             <div className="guide-split">
               <div>
@@ -556,8 +568,9 @@ function GuideBody({
                   items={mechanics.interactions}
                   view={view}
                 />
-                <Reasons title="Skill setups" items={mechanics.gemSetups} view={view} />
-                <SectionComments sectionKey="S5.gems" label="Skill setup" />
+                <div {...commentSection("S5.gems", "Skill setup")}>
+                  <Reasons title="Skill setups" items={mechanics.gemSetups} view={view} />
+                </div>
                 {mechanics.defences.length > 0 ? (
                   <>
                     <h3>Defences</h3>
@@ -581,9 +594,13 @@ function GuideBody({
               </div>
             </div>
           </Panel>
-          <SectionComments sectionKey="S9.mechanics" label="How it works" />
         </section>
-        <section id="guide-stages" className="guide-section" tabIndex={-1}>
+        <section
+          id="guide-stages"
+          className="guide-section"
+          tabIndex={-1}
+          {...commentSection("S6.notes", "Stage notes")}
+        >
           <Tabs
             label="Guide stages"
             variant="dial"
@@ -612,7 +629,6 @@ function GuideBody({
               ),
             }))}
           />
-          <SectionComments sectionKey="S6.notes" label="Stage notes" />
         </section>
         <section id="guide-gear" className="guide-section" tabIndex={-1}>
           <GearSection
@@ -646,26 +662,26 @@ function GuideBody({
             id="guide-playstyle"
             className="guide-section guide-section--flow guide-prose"
             tabIndex={-1}
+            {...commentSection("S9.playstyle", "Playstyle")}
           >
             <PlaystyleSection view={view} />
-            <SectionComments sectionKey="S9.playstyle" label="Playstyle" />
           </section>
           <section
             id="guide-atlas"
             className="guide-section guide-section--flow guide-prose"
             tabIndex={-1}
+            {...commentSection("S9.atlas", "Endgame")}
           >
             <AtlasSection view={view} />
-            <SectionComments sectionKey="S9.atlas" label="Endgame" />
           </section>
           {guide.variants.length > 0 ? (
             <section
               id="guide-variants"
               className="guide-section guide-section--flow guide-prose"
               tabIndex={-1}
+              {...commentSection("S9.variants", "Variants")}
             >
               <VariantsSection view={view} />
-              <SectionComments sectionKey="S9.variants" label="Variants" />
             </section>
           ) : null}
           {guide.faq.length > 0 ? (
@@ -673,9 +689,9 @@ function GuideBody({
               id="guide-faq"
               className="guide-section guide-section--flow guide-prose"
               tabIndex={-1}
+              {...commentSection("S9.faq", "Troubleshooting")}
             >
               <FaqSection view={view} />
-              <SectionComments sectionKey="S9.faq" label="Troubleshooting" />
             </section>
           ) : null}
           {guide.research.length > 0 ? (
@@ -823,7 +839,7 @@ function StageView({
       </Panel>
     ) : null;
   return (
-    <div className="stage">
+    <div className="stage" {...commentSection(stageSectionKey(stage.key), stage.label)}>
       <div className="stage__column">
         {stagePanel}
         {hasSide ? skillsPanel : null}
@@ -837,9 +853,6 @@ function StageView({
         ) : (
           skillsPanel
         )}
-      </div>
-      <div className="stage__comments">
-        <SectionComments sectionKey={stageSectionKey(stage.key)} label={stage.label} />
       </div>
     </div>
   );

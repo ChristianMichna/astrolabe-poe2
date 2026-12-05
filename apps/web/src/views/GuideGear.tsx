@@ -15,7 +15,7 @@ import {
   type GuideItemCard,
   type GuideView,
 } from "@astrolabe/contracts/guide";
-import { SectionComments } from "./SectionComments";
+import { commentSection } from "../comments/anchors";
 import { GearUniquePrice } from "./GearUniquePrice";
 import { GearRareTrade } from "./GearRareTrade";
 import { SlotUpgrade, UpgradeOrder, upgradeRanks } from "./GearNextUpgrades";
@@ -198,7 +198,11 @@ function SlotDetail({
   const next = entries[(at + 1) % entries.length];
   const steps = craft?.steps.length ?? 0;
   return (
-    <section className="gear-detail" aria-label={`${entry.slot} details`}>
+    <section
+      className="gear-detail"
+      aria-label={`${entry.slot} details`}
+      {...commentSection(slotSectionKey(entry.budgetTier, entry.slot), `${entry.slot}`)}
+    >
       <header className="gear-detail__head">
         {/* Said when ‹ › or the doll picks another slot; the buttons keep the focus. */}
         <div className="gear-detail__title" aria-live="polite">
@@ -265,10 +269,6 @@ function SlotDetail({
       ) : (
         <>
           <ItemView entry={entry} view={view} />
-          <SectionComments
-            sectionKey={slotSectionKey(entry.budgetTier, entry.slot)}
-            label={`${entry.slot} notes`}
-          />
         </>
       )}
     </section>
@@ -354,7 +354,7 @@ function TierBoard({
   const hasAfter = endgame || plan?.nextUpgrades !== undefined;
   const marks = marksOf(view, tier, entries);
   return (
-    <>
+    <div {...commentSection(gearTierSectionKey(tier), `${tier} gear`)}>
       <div className="gear-board" style={{ "--gear-cols": GEAR_LAYOUT.columns } as CSSProperties}>
         <div className="gear-board__side" data-unstuck={summaryOpen ? "" : undefined}>
           <GearPaperDoll
@@ -415,8 +415,7 @@ function TierBoard({
           />
         </div>
       ) : null}
-      <SectionComments sectionKey={gearTierSectionKey(tier)} label={`${tier} gear choice`} />
-    </>
+    </div>
   );
 }
 

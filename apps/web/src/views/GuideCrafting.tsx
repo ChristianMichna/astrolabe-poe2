@@ -1,6 +1,6 @@
 import type { CraftOnFail, CraftStep, CraftingPlan } from "@astrolabe/contracts/build";
 import { craftTextSectionKey, type GuideView } from "@astrolabe/contracts/guide";
-import { SectionComments } from "./SectionComments";
+import { commentSection } from "../comments/anchors";
 import { Panel, formatNumber, provenanceLabel } from "@astrolabe/ui";
 import type { ValueState } from "@astrolabe/ui";
 import type { Measured } from "@astrolabe/contracts/common";
@@ -197,7 +197,7 @@ export function CraftingPlanBody({ plan, view }: { plan: CraftingPlan; view: Gui
     <>
       {/* Wide windows: the explanation beside the flow of steps it explains. */}
       <div className="craft-plan">
-        <div className="craft-plan__flow">
+        <div className="craft-plan__flow" {...commentSection(plan.key, `${plan.slot} crafting`)}>
           <PlanFigures plan={plan} view={view} />
           <ol className="craft-flow">
             <li className="craft-step craft-step--start">
@@ -231,7 +231,10 @@ export function CraftingPlanBody({ plan, view }: { plan: CraftingPlan; view: Gui
           )}
         </div>
         {plan.guide === undefined ? null : (
-          <div className="craft-plan__text guide-prose">
+          <div
+            className="craft-plan__text guide-prose"
+            {...commentSection(craftTextSectionKey(plan.key), `${plan.slot} crafting text`)}
+          >
             <p>
               <RichTextView text={plan.guide.overview} view={view} />
             </p>
@@ -240,8 +243,6 @@ export function CraftingPlanBody({ plan, view }: { plan: CraftingPlan; view: Gui
           </div>
         )}
       </div>
-      <SectionComments sectionKey={craftTextSectionKey(plan.key)} label={`${plan.slot} text`} />
-      <SectionComments sectionKey={plan.key} label={`${plan.slot} strategy`} />
     </>
   );
 }

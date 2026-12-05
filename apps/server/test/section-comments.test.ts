@@ -218,6 +218,34 @@ describe("section comments", () => {
     expect(faq.feedback.map((f) => (f.kind === "comment" ? f.commentId : f.kind))).toEqual(["c2"]);
   });
 
+  it("hands Claude the element a comment is pinned to and shows it again in the view", async () => {
+    const { engine, store, runId } = await finishedRun();
+    const anchor = {
+      id: "S9.summary|li#1~abc",
+      label: "Text in Overview",
+      excerpt: "Armour carries the defence.",
+    };
+    await engine.intervene(runId, {
+      kind: "comment",
+      commentId: "pinned",
+      section: "S9.summary",
+      text: "Say why.",
+      anchor,
+    });
+    await engine.intervene(runId, {
+      kind: "comment",
+      commentId: "whole",
+      section: "S9.summary",
+      text: "Shorter overall.",
+    });
+    const t = task(await engine.next(runId));
+    const comments = t.feedback.flatMap((f) => (f.kind === "comment" ? [f] : []));
+    expect(comments.map((c) => c.anchor)).toEqual([anchor, undefined]);
+    expect(t.instructions).toMatch(/pinned to one element/);
+    const view = buildCommentsView(runId, store.findRunByGuideId(runId));
+    expect(view.comments.map((c) => c.anchor)).toEqual([anchor, undefined]);
+  });
+
   it("refuses unknown sections and comments before the guide is finished", async () => {
     const { engine, runId } = await finishedRun();
     await expect(

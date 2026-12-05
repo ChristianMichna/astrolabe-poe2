@@ -608,13 +608,16 @@ export function createApp(options: AppOptions): FastifyInstance {
     if (run === undefined) {
       // A guide from a file: the comment is a note that stays on this computer.
       const view = commentsViewOf(guideId);
-      if (!view.sections.some((s) => s.key === body.section)) {
+      // An element comment names its own section (the app picks the nearest part of the guide);
+      // a note is only kept on this computer, so any valid key is fine there.
+      if (body.anchor === undefined && !view.sections.some((s) => s.key === body.section)) {
         throw new ForgeError("invalid_request", `The guide has no section ${body.section}.`);
       }
       options.guideNotes?.add(guideId, {
         noteId: randomUUID(),
         section: body.section,
         text: body.text,
+        ...(body.anchor === undefined ? {} : { anchor: body.anchor }),
         createdAt: new Date().toISOString(),
       });
       return reply.code(201).send(commentsViewOf(guideId));
@@ -624,6 +627,7 @@ export function createApp(options: AppOptions): FastifyInstance {
       commentId: randomUUID(),
       section: body.section,
       text: body.text,
+      ...(body.anchor === undefined ? {} : { anchor: body.anchor }),
     });
     // The run has a new open task; the app shows its session code for Claude.
     return reply.code(201).send(buildCommentsView(guideId, commentRun(guideId) ?? run));

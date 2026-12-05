@@ -4,7 +4,12 @@ import { z } from "zod";
 import { CalcResult } from "@astrolabe/contracts/calc";
 import { PoolBatchSample, RunEvent, RunTelemetryListItem } from "@astrolabe/contracts/events";
 import type { TelemetrySample } from "../engine/run-telemetry.js";
-import { collectCalcIds, type GuideFile, type GuideListItem } from "@astrolabe/contracts/guide";
+import {
+  collectCalcIds,
+  GuideCommentAnchor,
+  type GuideFile,
+  type GuideListItem,
+} from "@astrolabe/contracts/guide";
 import { ForgeError } from "../engine/errors.js";
 import { RunRecord } from "../engine/run-record.js";
 import type { Logger } from "../logger.js";
@@ -24,6 +29,19 @@ export interface GuideNote {
   readonly section: string;
   readonly text: string;
   readonly createdAt: string;
+  /** The element the note is pinned to (JSON of `GuideCommentAnchor`); absent: the whole section. */
+  readonly anchor?: GuideCommentAnchor;
+}
+
+/** The anchor of a stored note; a value that does not match the contract is dropped (section note). */
+function parseAnchor(raw: unknown): GuideCommentAnchor | undefined {
+  if (typeof raw !== "string") return undefined;
+  try {
+    const parsed = GuideCommentAnchor.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -110,19 +128,25 @@ export class RunStore {
 
   /** Adds columns that newer versions need to a database an older version created. */
   private migrate(): void {
-    const hasRemeasure = (): boolean =>
+    // F-19 (contracts 0.33.0): the re-measurement after a Path of Building update; NULL = none.
+    this.addColumn("patch_checks", "remeasure");
+    // Contracts 0.68.0: the element a note is pinned to (JSON); NULL = the whole section.
+    this.addColumn("guide_notes", "anchor");
+  }
+
+  private addColumn(table: string, column: string): void {
+    const has = (): boolean =>
       this.db
-        .prepare("PRAGMA table_info(patch_checks)")
+        .prepare(`PRAGMA table_info(${table})`)
         .all()
-        .some((c) => c["name"] === "remeasure");
-    if (hasRemeasure()) return;
+        .some((c) => c["name"] === column);
+    if (has()) return;
     try {
-      // F-19 (contracts 0.33.0): the re-measurement after a Path of Building update; NULL = none.
-      this.db.exec("ALTER TABLE patch_checks ADD COLUMN remeasure TEXT");
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
     } catch (error) {
       // Another process may have added it in the meantime (two starts on one database).
-      if (!hasRemeasure()) {
-        throw new Error("Adding the remeasure column to patch_checks failed", { cause: error });
+      if (!has()) {
+        throw new Error(`Adding the ${column} column to ${table} failed`, { cause: error });
       }
     }
   }
@@ -236,23 +260,34 @@ export class RunStore {
   listGuideNotes(guideId: string): GuideNote[] {
     return this.db
       .prepare(
-        "SELECT note_id, section, text, created_at FROM guide_notes WHERE guide_id = ? ORDER BY created_at, rowid",
+        "SELECT note_id, section, text, created_at, anchor FROM guide_notes WHERE guide_id = ? ORDER BY created_at, rowid",
       )
       .all(guideId)
-      .map((row) => ({
-        noteId: String(row["note_id"]),
-        section: String(row["section"]),
-        text: String(row["text"]),
-        createdAt: String(row["created_at"]),
-      }));
+      .map((row) => {
+        const anchor = parseAnchor(row["anchor"]);
+        return {
+          noteId: String(row["note_id"]),
+          section: String(row["section"]),
+          text: String(row["text"]),
+          createdAt: String(row["created_at"]),
+          ...(anchor === undefined ? {} : { anchor }),
+        };
+      });
   }
 
   addGuideNote(guideId: string, note: GuideNote): void {
     this.db
       .prepare(
-        "INSERT INTO guide_notes (note_id, guide_id, section, text, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO guide_notes (note_id, guide_id, section, text, created_at, anchor) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .run(note.noteId, guideId, note.section, note.text, note.createdAt);
+      .run(
+        note.noteId,
+        guideId,
+        note.section,
+        note.text,
+        note.createdAt,
+        note.anchor === undefined ? null : JSON.stringify(note.anchor),
+      );
   }
 
   /** Removes one note; false if the guide has no such note. */

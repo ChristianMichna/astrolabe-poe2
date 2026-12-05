@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { commentAnchor } from "../comments/anchors";
 import type { CSSProperties } from "react";
 import { ItemTooltip } from "@astrolabe/ui";
 import type { GuideGearEntry, GuideView } from "@astrolabe/contracts/guide";
@@ -88,6 +89,7 @@ function Cell({
       <button
         type="button"
         className="gear-cell__frame"
+        {...commentAnchor(`slot:${entry.slot}`, `Gear slot: ${entry.slot}`)}
         aria-pressed={selected}
         aria-label={`${entry.slot}: ${entry.target === null ? "not in game data" : `${rarity} ${entry.target.name ?? entry.target.baseName}`}${crafted ? ", crafted" : ""}${order === undefined ? "" : `, upgrade ${String(order)}`}${plan === undefined ? "" : `, ${plan.priority} priority`}`}
         {...(entry.target === null ? {} : { "aria-describedby": tipId })}
