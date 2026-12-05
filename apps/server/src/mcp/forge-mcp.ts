@@ -180,17 +180,33 @@ export function createForgeMcpServer(deps: ForgeMcpDeps): McpServer {
       inputSchema: CalcTools["calc.evaluate"].input,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ state, runId }) =>
+    ({ state, runId, mainSkill }) =>
       run(async () => {
         const unknown = entityFindings(deps.catalog, stateEntities(state));
         if (unknown.length > 0)
           return checkedEvaluateOutput({ status: "rejected", findings: unknown });
+        // A main skill the state does not hold would let PoB measure something else unnoticed.
+        if (mainSkill !== undefined && !state.skills.some((s) => s.key === mainSkill)) {
+          return checkedEvaluateOutput({
+            status: "rejected",
+            findings: [
+              {
+                gate: "schema",
+                severity: "error",
+                code: "unknown_main_skill",
+                message: `mainSkill ${JSON.stringify(mainSkill)} names no skill setup of the state. Use one of: ${state.skills.map((s) => s.key).join(", ")}.`,
+                path: "/mainSkill",
+              },
+            ],
+          });
+        }
         const overrides =
           runId === undefined ? {} : (await engine.view(runId)).request.calcOverrides;
         const outcomes = await deps.calc.calculate({
           state,
           profiles: deps.calcProfiles,
           overrides,
+          ...(mainSkill === undefined ? {} : { mainSkill }),
         });
         const results = await Promise.all(
           Object.entries(outcomes).map(async ([profile, outcome]) => {

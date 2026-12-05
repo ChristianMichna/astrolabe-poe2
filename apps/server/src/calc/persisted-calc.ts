@@ -22,6 +22,7 @@ export class PersistedCalc implements CalcPort {
     state: BuildState;
     profiles: readonly CalcProfileId[];
     overrides?: ConfigOverrides;
+    mainSkill?: string;
   }): Promise<Record<CalcProfileId, CalcOutcome>> {
     const outcomes = await this.inner.calculate(input);
     for (const outcome of Object.values(outcomes)) {

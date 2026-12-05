@@ -721,11 +721,14 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
         level >= input.target.state.level
           ? [...orderedAscendancy]
           : orderedAscendancy.slice(0, Math.max(0, stageInput?.ascendancyPoints ?? 0));
+      // A campaign stage plays its own gems (S6.gems) when the request has them; their levels
+      // are caps like the target's.
       const state = scaleGemLevels(
         BuildState.parse({
           ...base,
           level,
           tree: { allocated: stage.allocated.map((nodeId) => ({ nodeId })), ascendancy },
+          ...(stageInput?.skills === undefined ? {} : { skills: stageInput.skills }),
         }),
         level,
         this.options.catalog,
