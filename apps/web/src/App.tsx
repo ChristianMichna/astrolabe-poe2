@@ -1,6 +1,7 @@
 import { AppShell } from "./shell/AppShell";
 import { useRoute } from "./shell/route";
 import { ComparePage } from "./views/ComparePage";
+import { AlternativesPage } from "./views/AlternativesPage";
 import { CatalogPage } from "./views/CatalogPage";
 import { About } from "./views/About";
 import { DesignSystem } from "./views/DesignSystem";
@@ -29,6 +30,8 @@ export function App() {
         <ImportPage />
       ) : route === "catalog" ? (
         <CatalogPage />
+      ) : route === "alternatives" ? (
+        <AlternativesPage />
       ) : route === "setup" ? (
         <SetupPage />
       ) : route === "plan" ? (

@@ -33,8 +33,12 @@ import { summarizeRunTiming } from "../engine/run-timing.js";
 import type { UpgradeReviewJobs } from "../review/upgrade-jobs.js";
 import type { RespecPlanJobs } from "../review/respec-jobs.js";
 import { renderRunTelemetry } from "../telemetry-text.js";
+import { browseAlternatives } from "../alternatives/alternatives-browse.js";
 import { UserIntervention } from "@astrolabe/contracts/forge";
 import {
+  AlternativesBrowseEntry,
+  AlternativesBrowseParams,
+  AlternativesBrowseQuery,
   CatalogBrowseEntry,
   CatalogBrowseList,
   CatalogBrowseQuery,
@@ -310,6 +314,31 @@ export function createApp(options: AppOptions): FastifyInstance {
       );
     }
     return CatalogBrowseEntry.parse(entry);
+  });
+
+  // The alternatives page (F-27): what can take the place of a unique, gem or base, readable.
+  app.get("/api/alternatives/:kind/:id", async (request) => {
+    const ref = AlternativesBrowseParams.parse(request.params);
+    const query = AlternativesBrowseQuery.parse(request.query);
+    const service = options.alternatives;
+    if (service === undefined) {
+      throw new ForgeError(
+        "alternatives_unavailable",
+        "The alternatives catalog is not set up in this app version.",
+      );
+    }
+    return AlternativesBrowseEntry.parse(
+      browseAlternatives(
+        {
+          catalog: options.catalog,
+          service,
+          browser: catalogBrowser,
+          currentVariantName: service.currentVariantName,
+        },
+        ref,
+        query,
+      ),
+    );
   });
 
   app.get("/api/guides/patch-status", async () => {
