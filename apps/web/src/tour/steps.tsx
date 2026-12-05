@@ -90,8 +90,8 @@ export const TOUR_STEPS: readonly AppTourStep[] = [
     target: ['[data-tour="nav-tools"]'],
     body: (
       <p>
-        The helper pages sit in this menu: the passive tree and its editor, build comparison and the
-        catalog of game data.
+        The helper pages sit in this menu: alternatives, the tree editor, build comparison and the
+        passive tree.
       </p>
     ),
   },
