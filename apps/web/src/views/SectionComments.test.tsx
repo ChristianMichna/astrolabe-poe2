@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useRef } from "react";
 import { CommentsBanner, GuideCommentsProvider } from "./SectionComments";
 import { ElementComments } from "../comments/ElementComments";
@@ -118,7 +118,7 @@ describe("element comments", () => {
       target: { value: "Name the exact order." },
     });
     expect(screen.getByText(/Claude changes this choice/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Send to Claude/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     // The line sits in the skill setup, so it goes to the task of that part, with the line as anchor.
     expect(posts[0]?.section).toBe("S5.gems");
@@ -139,7 +139,7 @@ describe("element comments", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Your comment" }), {
       target: { value: "Swap for a better gem." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Send to Claude/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]?.section).toBe("S9.mechanics");
     expect(posts[0]?.anchor?.label).toBe("Gem: Spark");
@@ -211,5 +211,43 @@ describe("element comments", () => {
     render(<Page />);
     expect(await screen.findByText("No run.")).toBeTruthy();
     expect(screen.queryByRole("toolbar", { name: "Comments" })).toBeNull();
+  });
+
+  it("hands the waiting comments to Claude from the bar next to Comment and Comments", async () => {
+    stubServer({
+      ...empty,
+      comments: [
+        {
+          commentId: "c1",
+          section: "S9.mechanics",
+          text: "Too generic.",
+          createdAt: "2026-11-27T10:00:00.000Z",
+          status: "queued",
+        },
+      ],
+    });
+    const openClaude = vi.fn(() =>
+      Promise.resolve({ claudeDesktopOpened: true, sessionCode: "ABC-123" }),
+    );
+    vi.stubGlobal("astrolabe", { openClaude });
+    Object.defineProperty(window, "astrolabe", { value: { openClaude }, configurable: true });
+    render(<Page />);
+    const bar = await screen.findByRole("toolbar", { name: "Comments" });
+    fireEvent.click(within(bar).getByRole("button", { name: /Send to Claude/ }));
+    await waitFor(() => expect(openClaude).toHaveBeenCalledWith(RUN_ID));
+    expect(await screen.findAllByText(/ABC-123/)).not.toHaveLength(0);
+    Reflect.deleteProperty(window, "astrolabe");
+  });
+
+  it("says what is missing when nothing waits or the guide came from a file", async () => {
+    stubServer(empty);
+    render(<Page />);
+    fireEvent.click(await screen.findByRole("button", { name: /Send to Claude/ }));
+    expect(screen.getByText(/No comments are waiting/)).toBeTruthy();
+    cleanup();
+    stubServer({ guideId: "g1", reason: "From a file.", sections: [], comments: [] });
+    render(<Page />);
+    fireEvent.click(await screen.findByRole("button", { name: /Send to Claude/ }));
+    expect(screen.getByText(/came from a file, so Claude cannot rewrite it/)).toBeTruthy();
   });
 });

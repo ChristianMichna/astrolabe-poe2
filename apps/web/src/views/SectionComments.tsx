@@ -157,13 +157,68 @@ export const EFFECT_HINT: Record<"rewrite" | "remeasure" | "rebuild", string | u
     "Claude changes this choice (for the tree: it turns your comment into nodes the search must take or avoid), Path of Building measures everything from here on again, and the crafting, texts and costs that depend on it are rewritten. You will see a before/after comparison.",
 };
 
-/** Banner above the guide: tells the player when comments wait and how to hand them to Claude. */
-export function CommentsBanner() {
-  const api = useContext(CommentsContext);
+/** The hand-over to Claude Desktop: opens it and puts the start sentence on the clipboard. */
+export function useHandOff(): {
+  readonly available: boolean;
+  readonly busy: boolean;
+  readonly opened: OpenClaudeResult | undefined;
+  readonly failure: string | undefined;
+  start(runId: string): void;
+} {
   const bridge = getDesktopBridge();
   const [opened, setOpened] = useState<OpenClaudeResult | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  return {
+    available: bridge !== undefined,
+    busy,
+    opened,
+    failure,
+    start: (runId) => {
+      if (bridge === undefined) return;
+      setBusy(true);
+      setFailure(undefined);
+      bridge.openClaude(runId).then(
+        (result) => {
+          setOpened(result);
+          setBusy(false);
+        },
+        (error: unknown) => {
+          setFailure(error instanceof Error ? error.message : "Claude could not be opened.");
+          setBusy(false);
+        },
+      );
+    },
+  };
+}
+
+/** What the player does next after the hand-over, or why it failed. */
+export function HandOffResult({
+  opened,
+  failure,
+}: {
+  opened: OpenClaudeResult | undefined;
+  failure: string | undefined;
+}) {
+  return (
+    <>
+      {opened !== undefined ? (
+        <p>
+          {opened.claudeDesktopOpened
+            ? "Paste the start sentence from your clipboard into a new Claude chat."
+            : `${opened.notOpenedReason ?? "Open Claude yourself."} The start sentence is on your clipboard.`}{" "}
+          Session code <code>{opened.sessionCode}</code>.
+        </p>
+      ) : null}
+      {failure !== undefined ? <p role="alert">{failure}</p> : null}
+    </>
+  );
+}
+
+/** Banner above the guide: tells the player when comments wait and how to hand them to Claude. */
+export function CommentsBanner() {
+  const api = useContext(CommentsContext);
+  const handOff = useHandOff();
   if (api === undefined) return null;
   if (api.state.status === "error") {
     return (
@@ -190,40 +245,19 @@ export function CommentsBanner() {
       {waiting === 1 ? "One comment is" : `${String(waiting)} comments are`} waiting. Claude
       rewrites each commented section, Astrolabe checks it again with Path of Building and the guide
       becomes a new revision. Until then the guide stays as it is.{" "}
-      {bridge !== undefined && view.runId !== undefined ? (
+      {handOff.available && view.runId !== undefined ? (
         <Button
           size="sm"
           variant="primary"
-          busy={busy}
+          busy={handOff.busy}
           onClick={() => {
-            const runId = view.runId;
-            if (runId === undefined) return;
-            setBusy(true);
-            setFailure(undefined);
-            bridge.openClaude(runId).then(
-              (result) => {
-                setOpened(result);
-                setBusy(false);
-              },
-              (error: unknown) => {
-                setFailure(error instanceof Error ? error.message : "Claude could not be opened.");
-                setBusy(false);
-              },
-            );
+            if (view.runId !== undefined) handOff.start(view.runId);
           }}
         >
-          Continue with Claude
+          Send to Claude
         </Button>
       ) : null}
-      {opened !== undefined ? (
-        <p>
-          {opened.claudeDesktopOpened
-            ? "Paste the start sentence from your clipboard into a new Claude chat."
-            : `${opened.notOpenedReason ?? "Open Claude yourself."} The start sentence is on your clipboard.`}{" "}
-          Session code <code>{opened.sessionCode}</code>.
-        </p>
-      ) : null}
-      {failure !== undefined ? <p>{failure}</p> : null}
+      <HandOffResult opened={handOff.opened} failure={handOff.failure} />
     </Callout>
   );
 }

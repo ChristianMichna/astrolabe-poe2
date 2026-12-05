@@ -5,10 +5,12 @@ import { Badge, Button } from "@astrolabe/ui";
 import { GUIDE_COMMENT_MAX_LENGTH, type GuideComment } from "@astrolabe/contracts/guide";
 import {
   EFFECT_HINT,
+  HandOffResult,
   STATUS_TEXT,
   STATUS_TONE,
   isOpen,
   useComments,
+  useHandOff,
 } from "../views/SectionComments";
 import { locate, resolveTarget, type CommentTarget, type Located } from "./anchors";
 
@@ -66,6 +68,8 @@ export function ElementComments({ rootRef }: { rootRef: RefObject<HTMLElement | 
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [version, tick] = useReducer((n: number) => n + 1, 0);
   const [items, setItems] = useState<Placed[]>(NONE);
+  const [handOffCard, setHandOffCard] = useState(false);
+  const handOff = useHandOff();
   const pointer = useRef<{ x: number; y: number } | undefined>(undefined);
 
   const view = api?.state.status === "ready" ? api.state.view : undefined;
@@ -307,7 +311,68 @@ export function ElementComments({ rootRef }: { rootRef: RefObject<HTMLElement | 
             {items.length}
           </span>
         </button>
+        <button
+          type="button"
+          className="cmt__tool cmt__tool--send"
+          aria-expanded={handOffCard}
+          disabled={handOff.busy}
+          title={
+            notesOnly
+              ? "This guide came from a file, so Claude cannot rewrite it."
+              : open === 0
+                ? "No comments are waiting for Claude."
+                : "Hand the waiting comments to Claude"
+          }
+          data-ready={!notesOnly && open > 0 ? "" : undefined}
+          onClick={() => {
+            if (!notesOnly && open > 0 && handOff.available && view.runId !== undefined) {
+              handOff.start(view.runId);
+            }
+            setHandOffCard((c) => !c);
+          }}
+        >
+          Send to Claude
+          {open > 0 && !notesOnly ? (
+            <span className="cmt__count" data-open="">
+              {open}
+            </span>
+          ) : null}
+        </button>
       </div>
+
+      {handOffCard ? (
+        <div className="cmt__card cmt__handoff" role="status">
+          {notesOnly ? (
+            <p>
+              This guide came from a file, so Claude cannot rewrite it. Your comments stay as notes
+              on this computer. Make a guide yourself to have Claude work on comments.
+            </p>
+          ) : open === 0 ? (
+            <p>
+              No comments are waiting. Comment on any part of the guide first (press C), then send
+              the comments to Claude here.
+            </p>
+          ) : !handOff.available ? (
+            <p>
+              Your {open === 1 ? "comment is" : `${String(open)} comments are`} waiting. Handing
+              them to Claude works in the Astrolabe app: open the guide there and press this button
+              again.
+            </p>
+          ) : (
+            <>
+              <p>
+                {open === 1 ? "One comment is" : `${String(open)} comments are`} ready for Claude.
+              </p>
+              <HandOffResult opened={handOff.opened} failure={handOff.failure} />
+            </>
+          )}
+          <div className="cmt__actions">
+            <Button size="sm" variant="ghost" onClick={() => setHandOffCard(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {mode && composer === undefined ? (
         <p className="cmt__hint" role="status">
@@ -504,7 +569,7 @@ function ComposerCard({
       {failure === undefined ? null : <p role="alert">{failure}</p>}
       <div className="cmt__actions">
         <Button type="submit" variant="primary" size="sm" busy={busy} disabled={text.trim() === ""}>
-          {notesOnly ? "Save note" : "Send to Claude"}
+          {notesOnly ? "Save note" : "Add comment"}
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
