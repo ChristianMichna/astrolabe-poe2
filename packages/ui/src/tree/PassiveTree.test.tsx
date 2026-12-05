@@ -259,6 +259,8 @@ describe("PassiveTree", () => {
     expect(screen.getByText(/Trial/, { selector: ".ef-tree__list--planned *" })).toBeTruthy();
     const last = calls.highlights.at(-1) as { planned?: Set<string> };
     expect([...(last.planned ?? [])]).toEqual(["x2"]);
+    // planned nodes are lit like allocated ones, so the ascendancy shows as in Path of Building
+    expect((last as { allocated: Set<string> }).allocated.has("x2")).toBe(true);
     cleanup();
     // once the stage that takes the point is reached, it is no longer planned
     await renderAt(1);

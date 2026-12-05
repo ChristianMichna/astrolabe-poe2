@@ -1629,21 +1629,25 @@ code {
 
 /* Hover cards need a pointer that can hover; on touch the selected slot's panel below is the card. */
 @media (hover: hover) {
+  /*
+   * Hover or keyboard focus shows the card, picked slot or not. A mouse click leaves the focus on
+   * the button without :focus-visible, so a clicked slot does not keep its card open.
+   */
   .gear-cell:not([data-dismissed]):hover .gear-cell__hover,
-  .gear-cell:not([data-dismissed]):focus-within .gear-cell__hover {
+  .gear-cell:not([data-dismissed]):has(.gear-cell__frame:focus-visible) .gear-cell__hover {
     display: block;
   }
 
   /*
    * The doll is a stacking context of its own (sticky beside the detail card), so a hover card
-   * would stay under the picked slot's card, which comes later in the page. While a cell that has
-   * a hover card is hovered or keyboard-focused, the whole doll rises to the hover-card layer: the
-   * hovered card is always on top. The picked cell has no card and keeps the focus after a click,
-   * so it never raises the doll (it would cover the sticky bars while the page scrolls).
+   * would stay under the picked slot's card, which comes later in the page. While a cell is
+   * hovered or keyboard-focused, the whole doll rises to the hover-card layer: the hovered card
+   * is always on top, also over the picked slot's detail. A click alone (focus without
+   * :focus-visible) never raises the doll, which would cover the sticky bars while the page scrolls.
    */
   .gear-doll:has(
-    .gear-cell:not([data-dismissed], [data-selected]):hover,
-    .gear-cell:not([data-dismissed], [data-selected]) .gear-cell__frame:focus-visible
+    .gear-cell:not([data-dismissed]):hover,
+    .gear-cell:not([data-dismissed]) .gear-cell__frame:focus-visible
   ) {
     z-index: var(--ef-z-hovercard);
   }
@@ -1905,8 +1909,8 @@ code {
 /* The sticky column is a stacking context: a hovered cell lifts it so its card covers the slot. */
 @media (hover: hover) {
   .gear-board__side:has(
-    .gear-cell:not([data-dismissed], [data-selected]):hover,
-    .gear-cell:not([data-dismissed], [data-selected]) .gear-cell__frame:focus-visible
+    .gear-cell:not([data-dismissed]):hover,
+    .gear-cell:not([data-dismissed]) .gear-cell__frame:focus-visible
   ) {
     z-index: var(--ef-z-hovercard);
   }
