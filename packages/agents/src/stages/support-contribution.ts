@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { BuildState, CalcOutcome, Finding, GearPlan } from "@astrolabe/contracts/build";
 import { CalcId, type CalcProfileId, type JsonValue } from "@astrolabe/contracts/common";
+import { Gem } from "@astrolabe/contracts/catalog";
 import type { StageConfig } from "../config.js";
+import { gemLevelFits, highestUsableGemLevel } from "../gem-levels.js";
 import type { PipelineContext, PlanStep } from "../pipeline.js";
-import type { CalcPort } from "../ports.js";
+import type { CalcPort, CatalogPort } from "../ports.js";
 
 /** Result key of the support measurement for the writers. */
 export const S9_SUPPORTS_KEY = "S9.supports";
@@ -185,6 +187,145 @@ export function noEffectFindings(
       path,
       entity: { kind: "gem", id: c.gemId },
     });
+  }
+  return findings;
+}
+
+/** Tier settings of the support check (absent: tiers are not compared). */
+export type TierConfig = NonNullable<SupportCheckConfig["tiers"]>;
+
+/**
+ * The other tiers of a support gem among `gems`: gems of the same kind whose name matches the
+ * configured pattern with the same first group (the name without the tier mark). Tiers are separate
+ * catalog entries and the catalog does not say which is stronger, so the names are the only link.
+ * Empty for a gem the pattern does not match.
+ */
+export function tierSiblings(gems: readonly Gem[], gemId: string, tiers: TierConfig): Gem[] {
+  const gem = gems.find((g) => g.id === gemId);
+  if (gem === undefined) return [];
+  const pattern = new RegExp(tiers.namePattern);
+  const base = pattern.exec(gem.name)?.[1];
+  if (base === undefined) return [];
+  return gems.filter(
+    (g) => g.id !== gem.id && g.kind === gem.kind && pattern.exec(g.name)?.[1] === base,
+  );
+}
+
+function swapSupport(state: BuildState, skill: number, support: number, gem: Gem, level: number) {
+  return {
+    ...state,
+    skills: state.skills.map((x, xi) =>
+      xi === skill
+        ? {
+            ...x,
+            supports: x.supports.map((g, gi) =>
+              gi === support ? { ...g, gemId: gem.id, level } : g,
+            ),
+          }
+        : x,
+    ),
+  };
+}
+
+type TierVerdict = "better" | "not better" | { unmeasured: string };
+
+/** Whether `next` is better than `now`: a tracked metric rises by more than `share`, none falls by it. */
+function isBetter(now: Stats, next: Stats, metrics: readonly string[], share: number): boolean {
+  const moved = metrics.filter((m) => changedMetrics(now, next, [m], share).length > 0);
+  const rises = moved.filter((m) => (next[m] ?? 0) > (now[m] ?? 0));
+  return rises.length > 0 && rises.length === moved.length;
+}
+
+/**
+ * A support whose other tier measures better goes back by name. The setup is measured again with
+ * each sibling tier in its place (at the highest level the character can use; a tier it cannot
+ * use at all is not offered); a sibling is better when, in every profile, a tracked metric rises
+ * by more than the configured tier share and none falls by that much. A tier that is worse or only
+ * different (say, a trade-off with less damage) does not count, so the finding names only a tier
+ * the engine measures as an upgrade. A calculation that failed for a tier gives a warning with the
+ * reason, never "no better". The base setup is measured by the caller; when it failed, the caller
+ * already reports that and nothing is compared.
+ */
+export async function betterTierFindings(
+  calc: CalcPort,
+  catalog: Pick<CatalogPort, "list">,
+  state: BuildState,
+  profiles: readonly CalcProfileId[],
+  cfg: SupportCheckConfig,
+  characterLevel: number,
+  maxGemLevel: number,
+  fullOutcomes: Readonly<Record<string, CalcOutcome>>,
+): Promise<Finding[]> {
+  const tiers = cfg.tiers;
+  if (tiers === undefined) return [];
+  const base = new Map<string, Stats>();
+  for (const p of profiles) {
+    const s = await statsOf(calc, fullOutcomes[p]);
+    if (typeof s === "string") return [];
+    base.set(p, s.stats);
+  }
+  const gems = catalog.list("gem").map((e) => {
+    try {
+      return Gem.parse(e.entity);
+    } catch (cause) {
+      throw new Error(`Catalog gem ${e.id} does not match the gem contract`, { cause });
+    }
+  });
+  const findings: Finding[] = [];
+  for (const [i, setup] of state.skills.entries()) {
+    if (!cfg.roles.includes(setup.role)) continue;
+    const inSetup = new Set(setup.supports.map((g) => g.gemId));
+    for (const [j, support] of setup.supports.entries()) {
+      const better: Gem[] = [];
+      const path = `/skills/${i}/supports/${j}/gemId`;
+      for (const sibling of tierSiblings(gems, support.gemId, tiers)) {
+        if (inSetup.has(sibling.id)) continue;
+        const level = highestUsableGemLevel(sibling, characterLevel, maxGemLevel);
+        const usable = sibling.levels.find((l) => l.level === level);
+        if (usable === undefined || !gemLevelFits(usable, characterLevel)) continue;
+        const out = await calc.calculate({
+          state: swapSupport(state, i, j, sibling, level),
+          profiles,
+        });
+        let verdict: TierVerdict = "better";
+        for (const p of profiles) {
+          const now = base.get(p);
+          const measured = await statsOf(calc, out[p]);
+          if (now === undefined) {
+            verdict = { unmeasured: `${p}: no calculation of the current setup` };
+            break;
+          }
+          if (typeof measured === "string") {
+            verdict = { unmeasured: `${p}: ${measured}` };
+            break;
+          }
+          if (!isBetter(now, measured.stats, cfg.metrics, tiers.minRelativeChange)) {
+            verdict = "not better";
+            break;
+          }
+        }
+        if (verdict === "better") better.push(sibling);
+        else if (verdict !== "not better") {
+          findings.push({
+            gate: "G3",
+            severity: "warning",
+            code: "support_tier_unmeasured",
+            message: `The tier ${sibling.name} could not be measured in place of this support: ${verdict.unmeasured}`,
+            path,
+            entity: { kind: "gem", id: support.gemId },
+          });
+        }
+      }
+      if (better.length === 0) continue;
+      findings.push({
+        gate: "G3",
+        severity: "error",
+        code: "support_tier_better",
+        message: `Path of Building measures this setup better with another tier of the same support: ${better.map((g) => g.name).join(", ")}. Use a tier the measurement shows as better.`,
+        path,
+        entity: { kind: "gem", id: support.gemId },
+      });
+    }
   }
   return findings;
 }

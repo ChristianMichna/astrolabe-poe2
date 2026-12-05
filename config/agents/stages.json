@@ -62,7 +62,12 @@
       "$comment": "A support of a skill with one of `roles` must change at least one of these PoB stats by more than minRelativeChange (share of the larger value) in some profile when it is removed; S9 hands the same with/without pairs of the endgame build to the writers.",
       "metrics": ["CombinedDPS", "MinionCombinedDPS", "TotalEHP", "MinionTotalEHP"],
       "minRelativeChange": 0.001,
-      "roles": ["main", "secondary", "minion"]
+      "roles": ["main", "secondary", "minion"],
+      "tiers": {
+        "$comment": "Supports come in tiers as separate gems whose names end in a roman numeral (\"Name I\", \"Name II\"); the first group is the name without it. A tier that raises a tracked stat by more than minRelativeChange (2%) and lowers none sends S5.gems back. The share is above the no-effect share on purpose: a tier that wins by a hair is not worth a return.",
+        "namePattern": "^(.*\\S)\\s+(?:I|II|III|IV|V|VI|VII|VIII|IX|X)$",
+        "minRelativeChange": 0.02
+      }
     }
   },
   "s6": {
