@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { channel, heatColors, heatWeights, rankValue, statMax, type NodePower } from "./tree-power";
+import {
+  channel,
+  heatColors,
+  heatGlow,
+  heatWeights,
+  rankValue,
+  statMax,
+  type NodePower,
+} from "./tree-power";
 
 // Made-up power values; the formula is PoB's (PassiveTreeView.lua, RED/BLUE theme).
 const p = (offence: number, defence: number, extra: Partial<NodePower> = {}): NodePower => ({
@@ -65,5 +73,21 @@ describe("PoB heat map", () => {
     expect(rankValue(p(0.1, 0, { distance: 4 }), { kind: "combined" }, MAX, true)).toBe(0.125);
     const life = p(0, 0, { deltas: { Life: 30 }, distance: 3 });
     expect(rankValue(life, { kind: "stat", stat: "Life" }, MAX, true)).toBe(10);
+  });
+
+  it("glows brighter and wider the more a passive is worth, in clear steps", () => {
+    const weak = heatGlow(0.2);
+    const middle = heatGlow(0.6);
+    const strong = heatGlow(1);
+    for (const key of ["radius", "alpha", "ringAlpha"] as const) {
+      expect(weak[key]).toBeLessThan(middle[key]);
+      expect(middle[key]).toBeLessThan(strong[key]);
+    }
+    // PoB's own channel is a square root: a passive at a tenth of the best would otherwise glow at
+    // a third; here it stays close to the weakest glow
+    expect(heatGlow(0.32).alpha).toBeLessThan(0.3);
+    expect(strong.alpha).toBe(1);
+    expect(heatGlow(5)).toEqual(strong);
+    expect(heatGlow(-1)).toEqual(heatGlow(0));
   });
 });

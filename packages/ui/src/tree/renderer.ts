@@ -23,6 +23,7 @@ import {
 } from "pixi.js";
 import type { PassiveTreeView, TreeEdgeView, TreeNodeShape, TreeNodeView } from "./tree-model";
 import { implicitStarts, splitEdges } from "./tree-edges";
+import { heatGlow } from "./tree-power";
 import { artLook, artSizeOf, litNodes, type ArtSize } from "./tree-art";
 import {
   addConnection,
@@ -43,7 +44,7 @@ export interface TreeHighlight {
   readonly refunded: ReadonlySet<string>;
   /** Search hits. */
   readonly matches: ReadonlySet<string>;
-  /** Taken in a later stage: a thin ring in the "new" colour, no fill (absent: none). */
+  /** Taken in a later stage: also in `allocated` (drawn lit), with a thin ring in the "new" colour (absent: none). */
   readonly planned?: ReadonlySet<string>;
   /**
    * Path of Building's heat map (see tree-power.ts): colour and strength (0..1) per passive that
@@ -56,8 +57,12 @@ export interface TreeHighlight {
 
 /** Icon brightness of a passive without gain while the heat map is on (PoB draws them dark). */
 const HEAT_IDLE_TINT = 0x3a3a3a;
-/** Glow behind a heated passive: radius factor and opacity at full strength. */
-const HEAT_GLOW = { radius: 1.9, alpha: 0.42, minAlpha: 0.1 };
+/** The glow is built from this many stacked discs, wide and faint to small and dense (soft edge). */
+const HEAT_GLOW_STEPS = 9;
+/** Opacity of one disc, as a share of the glow's opacity; the discs add up where they overlap. */
+const HEAT_GLOW_STEP_ALPHA = 0.2;
+/** Ring around a heated passive, in the heat colour: radius factor (its opacity follows heatGlow). */
+const HEAT_RING_RADIUS = 1.55;
 
 export interface TreeCamera {
   /** Screen pixels per tree unit. */
@@ -1031,7 +1036,7 @@ export class TreeRenderer {
     }
     o.stroke({ width: ring * 1.2, color: c.respec });
 
-    // planned (taken in a later stage): a thin dim ring
+    // planned (taken in a later stage): lit like the allocated ones, plus a thin dim ring
     for (const n of nodes(h.planned ?? new Set<string>())) {
       o.circle(n.x, n.y, this.radius(n) * 1.5 * this.ringScale(n));
     }
@@ -1057,8 +1062,16 @@ export class TreeRenderer {
     for (const [id, { color, strength }] of heat) {
       const n = view.nodes.get(id);
       if (n === undefined || lit.has(id)) continue;
-      g.circle(n.x, n.y, this.radius(n) * HEAT_GLOW.radius * this.ringScale(n));
-      g.fill({ color, alpha: Math.max(HEAT_GLOW.minAlpha, HEAT_GLOW.alpha * strength) });
+      const glow = heatGlow(strength);
+      // a soft glow: stacked discs from the full radius down to a small, dense core
+      for (let i = 0; i < HEAT_GLOW_STEPS; i++) {
+        const share = 1 - (0.85 * i) / HEAT_GLOW_STEPS;
+        g.circle(n.x, n.y, this.radius(n) * glow.radius * share * this.ringScale(n));
+        g.fill({ color, alpha: glow.alpha * HEAT_GLOW_STEP_ALPHA });
+      }
+      // a bright ring on top of the glow: the best passives stand out from far away
+      g.circle(n.x, n.y, this.radius(n) * HEAT_RING_RADIUS * this.ringScale(n));
+      g.stroke({ width: Math.max(8, this.px(2.2)), color, alpha: glow.ringAlpha });
       if (!this.hasIcon(n)) {
         this.shapePath(g, n, 1);
         g.fill({ color });

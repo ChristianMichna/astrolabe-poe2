@@ -104,6 +104,35 @@ export function heatColors(
   return out;
 }
 
+/** How one heated passive glows: factors of the node's radius, and opacities 0..1. */
+export interface HeatGlow {
+  /** Radius of the glow behind the passive. */
+  readonly radius: number;
+  readonly alpha: number;
+  /** Opacity of the ring around the passive. */
+  readonly ringAlpha: number;
+}
+
+/** Glow of the weakest and the strongest heated passive; in between it follows strength squared. */
+const GLOW_WEAK: HeatGlow = { radius: 1.9, alpha: 0.18, ringAlpha: 0.25 };
+const GLOW_STRONG: HeatGlow = { radius: 3.5, alpha: 1, ringAlpha: 1 };
+
+/**
+ * How brightly a passive of the given heat strength (0..1) glows. PoB's colour channel is a square
+ * root, which makes nearly every passive with any gain look bright; squaring the strength again
+ * spreads the glow so that the passives which matter most stand clearly out from the weak ones.
+ */
+export function heatGlow(strength: number): HeatGlow {
+  const s = Math.min(1, Math.max(0, strength));
+  const t = s * s;
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  return {
+    radius: mix(GLOW_WEAK.radius, GLOW_STRONG.radius),
+    alpha: mix(GLOW_WEAK.alpha, GLOW_STRONG.alpha),
+    ringAlpha: mix(GLOW_WEAK.ringAlpha, GLOW_STRONG.ringAlpha),
+  };
+}
+
 /**
  * The passive's value in a mode, for ranking: the larger of its offence and defence power, each as
  * a share of PoB's max (the two are different scales), or the change of the stat. `perPoint`

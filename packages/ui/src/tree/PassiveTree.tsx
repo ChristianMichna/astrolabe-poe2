@@ -72,7 +72,12 @@ function highlightOf(
   planned?: ReadonlySet<string>,
 ): TreeHighlight {
   return {
-    allocated: state.allocated,
+    // Planned nodes are drawn lit like the allocated ones (as Path of Building lights a chosen
+    // node and its connections); `planned` keeps them apart with a ring and a dim number.
+    allocated:
+      planned === undefined || planned.size === 0
+        ? state.allocated
+        : new Set([...state.allocated, ...planned]),
     added: new Set(state.added.keys()),
     refunded: state.refunded,
     matches,
