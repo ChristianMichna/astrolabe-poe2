@@ -5,6 +5,19 @@ import { keywordSpans } from "@astrolabe/contracts/catalog";
 import type { ItemView } from "@astrolabe/ui";
 import { mentionCard, type MentionCard, type MentionSource } from "./entity-card";
 import { nameOf } from "./RichTextView";
+import { commentAnchor } from "../comments/anchors";
+
+/** How an entity kind is named in the label of a comment ("Gem: Spark"). */
+const KIND_LABEL: Readonly<Record<string, string>> = {
+  gem: "Gem",
+  uniqueItem: "Unique",
+  baseItem: "Base item",
+  passiveNode: "Passive",
+  ascendancy: "Ascendancy",
+  keyword: "Mechanic",
+  mod: "Modifier",
+  currency: "Currency",
+};
 
 /** The card's lines, where a line names an entity with a card, as that entity's own mention. */
 function withLinkedLines(
@@ -117,10 +130,19 @@ export function EntityMention({
       </span>
     );
   }
+  // Every named entity is its own comment target ("Gem: Spark"), the way a pin finds it again.
+  const mark = commentAnchor(
+    `${entity.kind}:${entity.id}`,
+    `${KIND_LABEL[entity.kind] ?? entity.kind}: ${name}`,
+  );
   const label = term ? (
-    <span className="guide-entity guide-entity--term">{children ?? name}</span>
+    <span className="guide-entity guide-entity--term" {...mark}>
+      {children ?? name}
+    </span>
   ) : (
-    <strong className="guide-entity">{children ?? name}</strong>
+    <strong className="guide-entity" {...mark}>
+      {children ?? name}
+    </strong>
   );
   const plain = withCard ? mentionCard(view, entity) : undefined;
   if (plain === undefined) return label;

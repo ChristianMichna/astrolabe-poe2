@@ -80,6 +80,24 @@ describe("notes on a guide from a file", () => {
     expect(del.json<{ comments: unknown[] }>().comments).toEqual([]);
   });
 
+  it("keeps the element a note is pinned to, also for a part the note list does not name", async () => {
+    const { app, store } = setup();
+    const anchor = {
+      id: "S9.slot-start-helmet|li#0~x",
+      label: "Modifier in Helmet",
+      excerpt: "+1",
+    };
+    const post = await app.inject({
+      method: "POST",
+      url,
+      headers,
+      payload: { section: "S9.slot-start-helmet", text: "Wrong stat.", anchor },
+    });
+    expect(post.statusCode).toBe(201);
+    expect(post.json<{ comments: { anchor?: unknown }[] }>().comments[0]?.anchor).toEqual(anchor);
+    expect(store.listGuideNotes(GUIDE_ID)[0]?.anchor).toEqual(anchor);
+  });
+
   it("refuses a section the guide does not have and an unknown guide", async () => {
     const { app } = setup();
     const bad = await app.inject({

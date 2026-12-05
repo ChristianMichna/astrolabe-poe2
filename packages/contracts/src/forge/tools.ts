@@ -3,7 +3,11 @@ import { EntityRef } from "../common/ids.js";
 import { JsonValue } from "../common/json.js";
 import { Finding, TaskType } from "../build/findings.js";
 import { RichText } from "../build/text.js";
-import { GuideSectionKey, GUIDE_COMMENT_MAX_LENGTH } from "../guide/comments.js";
+import {
+  GuideCommentAnchor,
+  GuideSectionKey,
+  GUIDE_COMMENT_MAX_LENGTH,
+} from "../guide/comments.js";
 
 /*
  * MCP tools of the forge loop (ADR-0003): Claude in the user's own client
@@ -41,6 +45,8 @@ export const UserIntervention = z.discriminatedUnion("kind", [
     commentId: z.string().min(1).max(64),
     section: GuideSectionKey,
     text: z.string().min(1).max(GUIDE_COMMENT_MAX_LENGTH),
+    /** The element of the section the player pinned the comment to (change that, keep the rest). */
+    anchor: GuideCommentAnchor.optional(),
     previous: JsonValue.optional(),
   }),
   z.object({ kind: z.literal("pause") }),

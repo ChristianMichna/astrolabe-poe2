@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   GuideCommentsView,
+  type GuideCommentAnchor,
   type GuideCommentRequest,
   type GuideSectionKey,
 } from "@astrolabe/contracts/guide";
@@ -43,8 +44,9 @@ export function postGuideComment(
   guideId: string,
   section: GuideSectionKey,
   text: string,
+  anchor?: GuideCommentAnchor,
 ): Promise<GuideCommentsView> {
-  const body: GuideCommentRequest = { section, text };
+  const body: GuideCommentRequest = { section, text, ...(anchor === undefined ? {} : { anchor }) };
   return call(url(guideId), {
     method: "POST",
     headers: { "content-type": "application/json" },

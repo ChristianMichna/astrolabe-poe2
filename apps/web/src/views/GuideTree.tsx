@@ -6,7 +6,7 @@ import { useLoaded } from "../api/use-loaded";
 import { useReleasedImage, useReleasedImages } from "./use-released-image";
 import { nameOf } from "../guide/RichTextView";
 import { treeStageInputs } from "../guide/tree-stages";
-import { SectionComments } from "./SectionComments";
+import { commentSection } from "../comments/anchors";
 import { showsAppData } from "../guide/app-data";
 import { editorHref } from "../shell/route";
 
@@ -137,22 +137,23 @@ function LoadedTree({ view, stageIndex, onStageChange }: { view: GuideView } & S
       </Button>
     );
   return (
-    <Panel title="Passive tree" kicker="By stage" actions={edit}>
-      {loaded.status === "loading" ? <p role="status">Loading tree data…</p> : null}
-      {loaded.status === "error" ? (
-        <Callout tone="danger" title="Tree data could not be loaded">
-          {loaded.message}
-        </Callout>
-      ) : null}
-      {loaded.status === "ready" ? (
-        <TreeBody
-          view={view}
-          {...loaded.value}
-          stageIndex={stageIndex}
-          onStageChange={onStageChange}
-        />
-      ) : null}
-      <SectionComments sectionKey="S5.steer" label="Passive tree" />
-    </Panel>
+    <div {...commentSection("S5.steer", "Passive tree")}>
+      <Panel title="Passive tree" kicker="By stage" actions={edit}>
+        {loaded.status === "loading" ? <p role="status">Loading tree data…</p> : null}
+        {loaded.status === "error" ? (
+          <Callout tone="danger" title="Tree data could not be loaded">
+            {loaded.message}
+          </Callout>
+        ) : null}
+        {loaded.status === "ready" ? (
+          <TreeBody
+            view={view}
+            {...loaded.value}
+            stageIndex={stageIndex}
+            onStageChange={onStageChange}
+          />
+        ) : null}
+      </Panel>
+    </div>
   );
 }

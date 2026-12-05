@@ -30,10 +30,25 @@ export type GuideSectionKey = z.infer<typeof GuideSectionKey>;
 /** Longest comment text; the text goes to Claude as an instruction for one section. */
 export const GUIDE_COMMENT_MAX_LENGTH = 2000;
 
+/**
+ * The exact element of the guide a comment is pinned to (contracts 0.68.0): a line of text, a gear
+ * slot, a gem, a modifier, a passive. `id` is how the app finds the element again (stable for the
+ * same text in the same section), `label` names it for people and for Claude ("Gem: Spark"), and
+ * `excerpt` is the text the element showed when the player commented, so Claude knows what was meant
+ * even after the guide changed. A comment without an anchor is about the whole section.
+ */
+export const GuideCommentAnchor = z.object({
+  id: z.string().min(1).max(240),
+  label: z.string().min(1).max(160),
+  excerpt: z.string().max(400).optional(),
+});
+export type GuideCommentAnchor = z.infer<typeof GuideCommentAnchor>;
+
 /** Request body of POST /api/guides/:guideId/comments. */
 export const GuideCommentRequest = z.object({
   section: GuideSectionKey,
   text: z.string().trim().min(1).max(GUIDE_COMMENT_MAX_LENGTH),
+  anchor: GuideCommentAnchor.optional(),
 });
 export type GuideCommentRequest = z.infer<typeof GuideCommentRequest>;
 
@@ -59,6 +74,8 @@ export const GuideComment = z.object({
   commentId: z.string().min(1).max(64),
   section: GuideSectionKey,
   text: z.string().min(1).max(GUIDE_COMMENT_MAX_LENGTH),
+  /** The element the comment is pinned to; absent for a comment on the whole section. */
+  anchor: GuideCommentAnchor.optional(),
   createdAt: IsoDateTime,
   status: GuideCommentStatus,
 });
