@@ -964,10 +964,12 @@ describe("S10 measured gates", () => {
   it("checks that skills carry on between stages (G6)", async () => {
     const skill = (over: object = {}) => ({ ...STATE.skills[0], ...over });
     // The last stage's bar is the endgame bar; it defaults to the second stage's.
-    const two = async (second: object[], last: object[] = second) =>
+    const two = async (second: object[], last: object[] = second, gemsPlanned = false) =>
       (
         await runGates(
-          withStats(good),
+          gemsPlanned
+            ? { ...withStats(good), result: (key: string) => (key === "S6.gems" ? {} : undefined) }
+            : withStats(good),
           draft({
             progression: {
               stages: [
@@ -982,8 +984,12 @@ describe("S10 measured gates", () => {
       ).flatMap((g) => g.findings.filter((f) => f.gate === "G6"));
     expect(await two([skill()])).toEqual([]);
     expect((await two([], [skill()])).map((f) => f.code)).toEqual(["skill_lost"]);
-    // A campaign-only skill (not on the endgame bar) may leave the bar.
-    expect(await two([])).toEqual([]);
+    expect((await two([])).map((f) => f.code)).toEqual(["skill_lost"]);
+    // With S6.gems a campaign-only skill (not on the endgame bar) may leave the bar; a skill of the
+    // endgame bar may not, and its finding goes back to S6.gems.
+    expect(await two([], [], true)).toEqual([]);
+    const lost = await two([], [skill()], true);
+    expect(lost.map((f) => [f.code, f.returnTo])).toEqual([["skill_lost", "S6.gems"]]);
     const changed = await two([skill({ gem: { gemId: "Other", level: 1, quality: 0 } })]);
     expect(changed.map((f) => f.code)).toEqual(["skill_gem_changed"]);
     expect(changed[0]?.returnTo).toBe("S5");

@@ -89,6 +89,18 @@ export function campaignStages(s6: S6Config): S6Config["stages"] {
   return s6.stages.filter((s) => s.kind === "campaign");
 }
 
+/**
+ * A message when `s6.gems.maxSupports` names a stage that is not a campaign stage of the table (a
+ * typo or a release with fewer acts), never a silently ignored value.
+ */
+export function supportCapProblem(s6: S6Config, gems: StageGemsConfig): string | undefined {
+  const keys = campaignStages(s6).map((s) => s.key);
+  const unknown = Object.keys(gems.maxSupports).filter((k) => !keys.includes(k));
+  return unknown.length === 0
+    ? undefined
+    : `s6.gems.maxSupports names ${unknown.join(", ")}, which ${unknown.length === 1 ? "is" : "are"} not a campaign stage of the progression (${keys.join(", ")}).`;
+}
+
 /** The support cap of a stage: its configured value, else the most supports a target setup has. */
 function supportCap(gems: StageGemsConfig, stageKey: string, target: TargetBuild): number {
   return (

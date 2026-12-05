@@ -6,6 +6,7 @@ import {
   StageGemsSubmission,
   stageGemsTask,
   stageSkillSetups,
+  supportCapProblem,
 } from "./stages/s6-gems.js";
 import type { JsonValue } from "@astrolabe/contracts/common";
 import type { UserIntervention } from "@astrolabe/contracts/forge";
@@ -371,6 +372,9 @@ function planTarget(
       nodes.required.length === 0 && nodes.forbidden.length === 0
         ? steer
         : mergedSteer(steer, nodes, setup.rationale);
+    if (typeof searchSteer === "string") {
+      return { kind: "blocked", error: { code: "tree_steer_conflict", message: searchSteer } };
+    }
     return treeJob(
       ctx,
       s5,
@@ -389,19 +393,40 @@ function planTarget(
   return planProgression(ctx, config, profile, chosen, targetResult);
 }
 
-/** The player's tree constraints plus the research's node requirements (deduplicated). */
-function mergedSteer(
+/**
+ * The player's tree constraints plus the research's node requirements (deduplicated). The player's
+ * comment wins: a research node the player forbade (or required) is dropped from the other list.
+ * A node the research both requires and avoids, or more nodes than a steer holds, is a message.
+ */
+export function mergedSteer(
   steer: TreeSteer | undefined,
   nodes: { required: string[]; forbidden: string[] },
   rationale: TreeSteer["rationale"],
-): TreeSteer {
+): TreeSteer | string {
   const unique = (ids: readonly string[]) => [...new Set(ids)];
-  return TreeSteer.parse({
-    requiredNodeIds: unique([...(steer?.requiredNodeIds ?? []), ...nodes.required]),
-    forbiddenNodeIds: unique([...(steer?.forbiddenNodeIds ?? []), ...nodes.forbidden]),
+  const both = nodes.required.filter((id) => nodes.forbidden.includes(id));
+  if (both.length > 0) {
+    return `The plan research both requires and avoids the passive nodes ${both.join(", ")}. Redo stage S5.research.`;
+  }
+  const playerRequired: readonly string[] = steer?.requiredNodeIds ?? [];
+  const playerForbidden: readonly string[] = steer?.forbiddenNodeIds ?? [];
+  const merged = {
+    requiredNodeIds: unique([
+      ...playerRequired,
+      ...nodes.required.filter((id) => !playerForbidden.includes(id)),
+    ]),
+    forbiddenNodeIds: unique([
+      ...playerForbidden,
+      ...nodes.forbidden.filter((id) => !playerRequired.includes(id)),
+    ]),
     priorityNodeIds: steer?.priorityNodeIds ?? [],
     rationale: steer?.rationale ?? rationale,
-  });
+  };
+  const parsed = TreeSteer.safeParse(merged);
+  if (!parsed.success) {
+    return `The player's tree constraints and the node requirements of the plan research together exceed what one tree search takes (${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}). Decline some node requirements in S5.gems.`;
+  }
+  return parsed.data;
 }
 
 /** What the attribute choice of S5 and S6 reads from the stage config. */
@@ -446,6 +471,10 @@ function planProgression(
   // With s6.gems Claude plans each campaign stage's bar before the tree is ordered into stages.
   const stageSkills = new Map<string, SkillSetup[]>();
   if (s6.gems !== undefined) {
+    const capProblem = supportCapProblem(s6, s6.gems);
+    if (capProblem !== undefined) {
+      return { kind: "blocked", error: { code: "stage_gems_invalid", message: capProblem } };
+    }
     const planned = ctx.result(S6_GEMS_KEY);
     if (planned === undefined) {
       return {

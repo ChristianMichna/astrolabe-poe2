@@ -131,6 +131,15 @@ describe("S7 gear", () => {
       }) as never;
     const full = { slots: [choice("SlotA", unique), choice("SlotB", unique)] };
 
+    it("lets only the last tier answer the research requirements", async () => {
+      const answered = {
+        ...full,
+        requirements: [{ id: "r", status: "met", reason: [{ type: "text", text: "x" }] }],
+      };
+      const codes = (await make().check?.(answered as never, checkCtx()))?.map((f) => f.code);
+      expect(codes).toEqual(["requirements_not_this_tier"]);
+    });
+
     it("accepts a complete gear set and calculates it with the configured profiles", async () => {
       const calculate = (input: { profiles: string[]; state: { items: unknown[] } }) => {
         expect(input.profiles).toEqual(["default"]);

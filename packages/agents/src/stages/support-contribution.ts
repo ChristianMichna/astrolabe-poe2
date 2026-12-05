@@ -339,7 +339,7 @@ export async function betterTierFindings(
     if (!cfg.roles.includes(setup.role)) continue;
     const mainSkill = measuredAsMain(setup, cfg);
     const base = await baseFor(mainSkill ?? "");
-    if (base === undefined) continue; // the setup itself is unmeasured: the caller reports that
+    if (base === undefined) continue; // unmeasured setup: with s5.roles, secondaryDamageFindings reports it
     const inSetup = new Set(setup.supports.map((g) => g.gemId));
     for (const [j, support] of setup.supports.entries()) {
       const better: Gem[] = [];

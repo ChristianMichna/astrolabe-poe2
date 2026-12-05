@@ -1281,20 +1281,23 @@ export async function runGates(
     ),
   );
   const gemsPlanned = ctx.result(S6_GEMS_KEY) !== undefined;
+  // The endgame bar: the S5 target's, else (no target given) the last stage's.
+  const targetKeys = new Set(
+    (targetBuild?.state ?? draft.progression.stages.at(-1)?.state)?.skills.map((k) => k.key),
+  );
   const g6 = draft.progression.stages.flatMap((s, i) => {
     const path = `/progression/stages/${String(i)}`;
     const out: Finding[] = [];
     // A respec needs no measured cost (product owner, 30.11.2026): what matters is that it stays
     // rare and pays off, which the optimiser's rule decides (minGainRatio, maxRespecs).
     // Continuity: a skill of the previous stage carries on with its gem and at least its supports.
-    // A campaign-only skill (S6.gems; not on the last stage's bar) may leave the bar.
+    // With S6.gems, a campaign-only skill (not on the S5 target bar) may leave the bar.
     const before = draft.progression.stages[i - 1];
-    const finalKeys = new Set(draft.progression.stages.at(-1)?.state.skills.map((k) => k.key));
     for (const old of before?.state.skills ?? []) {
       const now = s.state.skills.find((k) => k.key === old.key);
       let code: string | undefined;
       if (now === undefined) {
-        if (finalKeys.has(old.key)) code = "skill_lost";
+        if (!gemsPlanned || targetKeys.has(old.key)) code = "skill_lost";
       } else if (now.gem.gemId !== old.gem.gemId) code = "skill_gem_changed";
       else if (now.supports.length < old.supports.length) code = "supports_lost";
       if (code !== undefined) {

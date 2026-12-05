@@ -8,7 +8,7 @@ import {
   Rationale,
   type TargetBuild,
 } from "@astrolabe/contracts/build";
-import type { DataRelease } from "@astrolabe/contracts/catalog";
+import { type DataRelease, Mod, UniqueItem } from "@astrolabe/contracts/catalog";
 import type { EntityRef, JsonValue } from "@astrolabe/contracts/common";
 import type { StageConfig } from "../config.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
@@ -324,8 +324,8 @@ export const GEAR_REQUIREMENT_KINDS = ["gearMod"] as const;
 /** Catalog mod groups of a mod id (empty when the mod is unknown). */
 function modGroups(ctx: Pick<PipelineContext, "catalog">, modId: string): string[] {
   const entry = ctx.catalog.get({ kind: "mod", id: modId });
-  if (entry === undefined) return [];
-  return (entry.entity as { groups?: string[] }).groups ?? [];
+  const mod = entry === undefined ? undefined : Mod.safeParse(entry.entity);
+  return mod?.success === true ? mod.data.groups : [];
 }
 
 /**
@@ -342,8 +342,9 @@ export function gearRequirementFindings(
   const carried = choice.slots.flatMap((s) => {
     if (s.target.kind === "crafted") return s.target.mods.map((m) => m.modId as string);
     const entry = ctx.catalog.get({ kind: "uniqueItem", id: s.target.uniqueId });
-    const lines = (entry?.entity as { mods?: { modId?: string }[] } | undefined)?.mods ?? [];
-    return lines.flatMap((l) => (l.modId === undefined ? [] : [l.modId]));
+    const unique = entry === undefined ? undefined : UniqueItem.safeParse(entry.entity);
+    if (unique?.success !== true) return [];
+    return unique.data.mods.flatMap((l) => (l.modId === undefined ? [] : [l.modId as string]));
   });
   const carriedGroups = new Set(carried.flatMap((id) => modGroups(ctx, id)));
   const met = metIds(answers);

@@ -9,6 +9,7 @@ import {
   StageGemsSubmission,
   stageGemsCheck,
   stageSkillSetups,
+  supportCapProblem,
 } from "../src/stages/s6-gems.js";
 import type { S6Config } from "../src/stages/s6-progression.js";
 
@@ -102,6 +103,11 @@ const good = submission(
 );
 
 describe("S6.gems stage bars", () => {
+  it("names a support cap for a stage the table does not have", () => {
+    expect(supportCapProblem(s6, gemsConfig)).toBeUndefined();
+    expect(supportCapProblem(s6, { maxSupports: { "act-9": 2 } })).toContain("act-9");
+  });
+
   it("plans only the campaign stages", () => {
     expect(campaignStages(s6).map((s) => s.key)).toEqual(["act-1", "act-2"]);
   });
