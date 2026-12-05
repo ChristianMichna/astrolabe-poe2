@@ -161,6 +161,21 @@ export const StageConfig = z
              * never sent back.
              */
             roles: z.array(SkillSetup.shape.role).min(1),
+            /**
+             * Support tiers: the release sells a support in tiers as separate gems whose names
+             * differ in a tier mark ("Name I", "Name II"). `namePattern` is a regular expression
+             * whose first group is the name without the mark; gems of the same kind with the same
+             * first group are tiers of each other. Each other tier is measured in the support's
+             * place and a clearly better one (a tracked stat rises by more than `minRelativeChange`,
+             * none falls by that much) sends the setup back (support_tier_better). Absent: tiers are
+             * not compared.
+             */
+            tiers: z
+              .object({
+                namePattern: z.string().min(1),
+                minRelativeChange: z.number().nonnegative(),
+              })
+              .optional(),
           })
           .optional(),
       })
