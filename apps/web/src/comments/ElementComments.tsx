@@ -43,7 +43,7 @@ interface Placed {
   readonly located: Located | undefined;
 }
 
-const NONE: Placed[] = [];
+const NO_PLACES: ReadonlyMap<string, Located | undefined> = new Map();
 
 interface Composer {
   readonly target: CommentTarget;
@@ -67,7 +67,7 @@ export function ElementComments({ rootRef }: { rootRef: RefObject<HTMLElement | 
   const [filter, setFilter] = useState<"open" | "all">("all");
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [version, tick] = useReducer((n: number) => n + 1, 0);
-  const [items, setItems] = useState<Placed[]>(NONE);
+  const [located, setLocated] = useState<ReadonlyMap<string, Located | undefined>>(NO_PLACES);
   const [handOffCard, setHandOffCard] = useState(false);
   const handOff = useHandOff();
   const pointer = useRef<{ x: number; y: number } | undefined>(undefined);
@@ -192,26 +192,30 @@ export function ElementComments({ rootRef }: { rootRef: RefObject<HTMLElement | 
   useEffect(() => {
     const root = rootRef.current;
     if (view === undefined || root === null) {
-      setItems((old) => (old.length === 0 ? old : NONE));
+      setLocated((old) => (old.size === 0 ? old : NO_PLACES));
       return;
     }
-    const next = view.comments.map((comment, i) => ({
-      comment,
-      number: i + 1,
-      located: locate(root, comment.section, comment.anchor),
-    }));
-    setItems((old) =>
-      old.length === next.length &&
-      old.every(
-        (o, i) =>
-          o.comment === next[i]?.comment &&
-          o.located?.element === next[i]?.located?.element &&
-          o.located?.exact === next[i]?.located?.exact,
+    const next = new Map(
+      view.comments.map((c) => [c.commentId, locate(root, c.section, c.anchor)] as const),
+    );
+    setLocated((old) =>
+      old.size === next.size &&
+      [...next].every(
+        ([id, spot]) =>
+          old.has(id) &&
+          old.get(id)?.element === spot?.element &&
+          old.get(id)?.exact === spot?.exact,
       )
         ? old
         : next,
     );
   }, [view, version, rootRef]);
+  // The comments themselves come from the view; only their places depend on the page.
+  const items: Placed[] = (view?.comments ?? []).map((comment, i) => ({
+    comment,
+    number: i + 1,
+    located: located.get(comment.commentId),
+  }));
 
   const reveal = (item: Placed): void => {
     setNotice(undefined);

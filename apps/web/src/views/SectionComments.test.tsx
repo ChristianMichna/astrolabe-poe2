@@ -116,8 +116,8 @@ function Page() {
 }
 
 async function startComment(): Promise<void> {
-  await screen.findByRole("button", { name: /^Comment\s*C$/ });
-  fireEvent.keyDown(document, { key: "c" });
+  fireEvent.click(await screen.findByRole("button", { name: /^Comment\s*C$/ }));
+  await screen.findByText(/Click any part of the guide/);
 }
 
 describe("element comments", () => {
@@ -259,5 +259,18 @@ describe("element comments", () => {
     render(<Page />);
     fireEvent.click(await screen.findByRole("button", { name: /Send to Claude/ }));
     expect(screen.getByText(/came from a file, so Claude cannot rewrite it/)).toBeTruthy();
+  });
+
+  it("switches the tool on with the C key and off with Escape", async () => {
+    stubServer(empty);
+    render(<Page />);
+    await screen.findByRole("toolbar", { name: "Comments" });
+    // The key handler is attached right after the first paint; press until it listens.
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: "c" });
+      expect(screen.queryByText(/Click any part of the guide/)).not.toBeNull();
+    });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText(/Click any part of the guide/)).toBeNull());
   });
 });
