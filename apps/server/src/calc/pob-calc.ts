@@ -160,13 +160,16 @@ export class PobCalc implements CalcPort {
    * The Path of Building build code of exactly `state`, encoded like PoB's own export.
    * With `settings` (the profile and overrides of a result) PoB writes them into the
    * build's Config tab, so the code opens in PoB with that result's numbers; `calcId` is
-   * then the id PoB calculates for the same build and settings now, to compare with the
-   * stored result (it covers PoB version, game data, profile, build state and main skill).
+   * then what PoB calculates for the same build and settings now, to compare with the stored
+   * result: `result` (PoB version, game data, profile, main skill and the stats) and its `calcId`.
+   * Compare `result`, not `calcId`: the id also hashes PoB's saved XML, whose element and
+   * attribute order depends on the worker process, so the same build gets another id each time
+   * PoB starts.
    */
   async exportCode(
     state: BuildState,
     settings?: PobExportSettings,
-  ): Promise<{ code: string; calcId?: CalcId }> {
+  ): Promise<{ code: string; calcId?: CalcId; result?: CalcResult }> {
     return this.withBuild(state, async (handle) => {
       const exported = await this.options.pool.request("build.export", {
         handle,
@@ -178,7 +181,7 @@ export class PobCalc implements CalcPort {
         handle,
         ...exportSettings(settings),
       });
-      return { code: exported.payload, calcId: now.calcId };
+      return { code: exported.payload, calcId: now.calcId, result: now };
     });
   }
 

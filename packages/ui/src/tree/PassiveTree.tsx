@@ -8,6 +8,7 @@ import type { TreeBackdropArt, TreeIconSheet } from "./renderer";
 import { TreeCanvas } from "./TreeCanvas";
 import type { PassiveTreeView, TreeNodeShape, TreeNodeView } from "./tree-model";
 import { mergeTreeViews } from "./tree-model";
+import { backdropWithAscendancy } from "./tree-backdrop";
 import type { TimelineState, TreeTimeline } from "./tree-timeline";
 import { stateAt } from "./tree-timeline";
 import { TreeTimelineRule } from "./TreeTimelineRule";
@@ -188,15 +189,7 @@ export function PassiveTree({
     () => (ascendancy ? mergeTreeViews(view, ascendancy.view) : view),
     [view, ascendancy],
   );
-  const art = useMemo(
-    () =>
-      backdrop?.main === undefined
-        ? undefined
-        : backdrop.ascendancy?.portrait === undefined
-          ? backdrop.main
-          : { ...backdrop.main, ascendancyPortrait: backdrop.ascendancy.portrait },
-    [backdrop],
-  );
+  const art = useMemo(() => (backdrop ? backdropWithAscendancy(backdrop) : undefined), [backdrop]);
   const matches = useMemo(() => searchNodes(drawn, query), [drawn, query]);
   // The ascendancy nodes the guide takes in any stage, in the order it takes them: those not yet
   // taken at the cursor show as planned, so the ascendancy is visible in every stage.
@@ -449,20 +442,15 @@ export function PassiveTree({
               {ascendancy ? (
                 <div data-tone="ascendancy">
                   <dt>Ascendancy</dt>
-                  <dd>
-                    <button
-                      type="button"
-                      className="ef-tree__count-link"
-                      onClick={showAscendancy}
-                      title={`Show the ${ascendancy.name} ascendancy`}
-                      aria-label={`Show the ${ascendancy.name} ascendancy, ${String(ascendancyAllocated)} points`}
-                    >
-                      {ascendancyAllocated}
-                    </button>
-                  </dd>
+                  <dd>{ascendancyAllocated}</dd>
                 </div>
               ) : null}
             </dl>
+            {ascendancy ? (
+              <button type="button" className="ef-tree__asc-button" onClick={showAscendancy}>
+                Show ascendancy · {ascendancy.name}
+              </button>
+            ) : null}
           </div>
 
           <div className="ef-tree__hud ef-tree__hud--tr">

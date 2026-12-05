@@ -4,9 +4,11 @@ import { join } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
+import type { JsonValue } from "@astrolabe/contracts/common";
 import {
   BuildRequest,
   type BuildState,
+  TargetBuild,
   CandidateComparisonView,
   type ProgressionStage,
 } from "@astrolabe/contracts/build";
@@ -40,6 +42,8 @@ import {
   type GuideCommentsView,
   ExampleGuidesReloadRequest,
   GuideRestoreRequest,
+  GuideEditRequest,
+  type GuideEditView,
   type ExampleGuidesReloadView,
   GUIDE_FILE_FORMAT,
   GuideFile,
@@ -58,6 +62,7 @@ import type { GuideNote } from "../store/run-store.js";
 import type { RunRecord } from "../engine/run-record.js";
 import { CatalogBrowser } from "../guides/catalog-browse.js";
 import { buildGuideView, carryOverOf } from "../guides/guide-view.js";
+import { editGuide, patchRunResult } from "../guides/guide-edit.js";
 import {
   pobAscendancyNames,
   withCatalogBackdrop,
@@ -126,7 +131,7 @@ export interface AppOptions extends ForgeMcpDeps {
   exportPobCode?: (
     state: BuildState,
     settings?: PobExportSettings,
-  ) => Promise<{ code: string; calcId?: CalcId }>;
+  ) => Promise<{ code: string; calcId?: CalcId; result?: CalcResult }>;
   /**
    * Loads a pasted Path of Building code and calculates it for the given profiles
    * (`PobCalc.importCode`); absent without PoB, then the import route says so.
@@ -622,6 +627,75 @@ export function createApp(options: AppOptions): FastifyInstance {
     return buildVersionsView(guideId, after, options.listSnapshots?.(after.runId) ?? new Map());
   });
 
+  /**
+   * Edits a guide by hand (F-17): gems or gear slots are swapped, Path of Building calculates the
+   * changed builds again, and the guide is saved as the next revision. No Claude run is involved.
+   */
+  app.post("/api/guides/:guideId/edits", async (request) => {
+    const { guideId } = GuideParams.parse(request.params);
+    const body = GuideEditRequest.parse(request.body);
+    const run = commentRun(guideId);
+    if (run === undefined) {
+      throw new ForgeError(
+        "invalid_request",
+        "Only a guide made in this app can be edited; a guide from a file has no versions to keep.",
+      );
+    }
+    if (options.calc.engine !== "pob") {
+      throw new ForgeError(
+        "calc_unavailable",
+        "Editing a guide needs Path of Building to calculate the change, and it is not running.",
+      );
+    }
+    if (run.phase !== "done") {
+      throw new ForgeError(
+        "invalid_request",
+        "A guide can be edited when it is finished, not while Claude works on a comment.",
+      );
+    }
+    const stored = PublishedGuide.safeParse(run.results["S11.guide"]?.value);
+    if (!stored.success) {
+      throw storedDataError(
+        `The stored guide ${guideId} does not match the contract.`,
+        stored.error,
+      );
+    }
+    if (run.revisions.length !== body.expectedRevision) {
+      throw new ForgeError(
+        "invalid_request",
+        "The guide changed while you edited it. Open the newest version and edit again.",
+      );
+    }
+    const targetResult = TargetBuild.safeParse(run.results["S5.target"]?.value);
+    const outcome = await editGuide(
+      {
+        calc: options.calc,
+        catalog: options.catalog,
+        ...(options.economy === undefined ? {} : { price: options.economy }),
+        now: () => new Date(),
+      },
+      stored.data,
+      body.edits,
+      targetResult.success ? targetResult.data.state : undefined,
+    );
+    await engine.applyHandEdit(run.runId, {
+      expectedRevision: body.expectedRevision,
+      replacedBy: `Edited by hand: ${outcome.applied.join("; ").slice(0, 300)}`,
+      guide: JSON.parse(JSON.stringify(outcome.guide)) as JsonValue,
+      patch: (key, value) =>
+        patchRunResult(key, value, outcome.guide, outcome.targetSkills) as JsonValue,
+    });
+    const after = commentRun(guideId) ?? run;
+    const view: GuideEditView = {
+      guideId,
+      revision: after.revisions.length,
+      applied: outcome.applied,
+      measured: outcome.measured,
+      notes: outcome.notes,
+    };
+    return view;
+  });
+
   /** Removes a local note; comments handed to a run cannot be taken back. */
   app.delete("/api/guides/:guideId/comments/:commentId", async (request) => {
     const { guideId, commentId } = GuideCommentParams.parse(request.params);
@@ -695,7 +769,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     stage: ProgressionStage,
     profile: CalcProfileId,
     guideId: string,
-  ): Promise<{ settings: PobExportSettings; calcId: CalcId }> => {
+  ): Promise<{ settings: PobExportSettings; calcId: CalcId; result: CalcResult }> => {
     const outcome = stage.calcs[profile];
     if (outcome === undefined) {
       throw new ForgeError(
@@ -730,6 +804,7 @@ export function createApp(options: AppOptions): FastifyInstance {
         ...(result.overrides === undefined ? {} : { overrides: result.overrides }),
       },
       calcId: outcome.calcId,
+      result,
     };
   };
 
@@ -1015,7 +1090,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     const shown =
       profile === undefined ? undefined : await stageCalcSettings(stage, profile, guideId);
     const settings = shown?.settings;
-    let exported: { code: string; calcId?: CalcId };
+    let exported: { code: string; calcId?: CalcId; result?: CalcResult };
     try {
       exported = await options.exportPobCode(stage.state, settings);
     } catch (cause) {
@@ -1026,19 +1101,28 @@ export function createApp(options: AppOptions): FastifyInstance {
         { cause },
       );
     }
-    // The code must open with the guide's numbers: PoB must calculate the same result now.
-    if (shown !== undefined && exported.calcId !== shown.calcId) {
-      logger.error("PoB code would not show the guide's numbers", {
-        guideId,
-        stageKey,
-        stored: shown.calcId,
-        now: exported.calcId,
-        pobVersion: guide.metadata.pobVersion,
-      });
-      throw new ForgeError(
-        "calc_unavailable",
-        `Path of Building now calculates stage ${stage.label} differently from the guide (the calc profile, the game data or Path of Building changed). Revalidate the guide to get a matching code.`,
-      );
+    // The code must open with the guide's numbers: PoB must calculate the same result now. The
+    // results are compared, not their ids: an id also hashes PoB's saved XML, whose order differs
+    // from one PoB start to the next, so ids of the same build never match across restarts.
+    if (shown !== undefined) {
+      const difference =
+        exported.result === undefined
+          ? "no result"
+          : differenceFromStored(shown.result, exported.result);
+      if (difference !== undefined) {
+        logger.error("PoB code would not show the guide's numbers", {
+          guideId,
+          stageKey,
+          stored: shown.calcId,
+          now: exported.calcId,
+          difference,
+          pobVersion: guide.metadata.pobVersion,
+        });
+        throw new ForgeError(
+          "calc_unavailable",
+          `Path of Building now calculates stage ${stage.label} differently from the guide (the calc profile, the game data or Path of Building changed). Revalidate the guide to get a matching code.`,
+        );
+      }
     }
     const code = exported.code;
     return {
@@ -1286,4 +1370,22 @@ const TELEMETRY_REPORT_RUNS = 3;
 /** Fixed-length digest so timingSafeEqual never sees different lengths. */
 function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
+}
+
+/**
+ * What differs between the result a guide stored and the one PoB gives now for the same build
+ * and settings, or undefined when they agree (PoB version, game data, profile, main skill, overrides, stats).
+ */
+function differenceFromStored(stored: CalcResult, now: CalcResult): string | undefined {
+  for (const key of ["pobVersion", "dataReleaseId", "calcProfile", "mainSkill"] as const) {
+    if (stored[key] !== now[key]) return key;
+  }
+  if (JSON.stringify(stored.overrides ?? {}) !== JSON.stringify(now.overrides ?? {})) {
+    return "overrides";
+  }
+  const names = new Set([...Object.keys(stored.stats), ...Object.keys(now.stats)]);
+  for (const name of [...names].sort()) {
+    if (stored.stats[name] !== now.stats[name]) return `stat ${name}`;
+  }
+  return undefined;
 }

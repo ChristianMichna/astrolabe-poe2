@@ -213,20 +213,24 @@
   color: var(--ef-tree-new);
 }
 
-/* the ascendancy count flies to the ascendancy in the tree */
-.ef-tree__count-link {
-  padding: 0;
-  border: 0;
-  border-bottom: var(--ef-hairline) dashed currentcolor;
-  background: none;
-  font: inherit;
-  color: inherit;
+/* the button that flies the camera to the ascendancy, a part of the tree away from the rest */
+.ef-tree__asc-button {
+  align-self: flex-start;
+  margin-top: var(--ef-space-2);
+  padding: var(--ef-space-1) var(--ef-space-3);
+  border: var(--ef-hairline) solid var(--ef-color-verdigris-dim);
+  background: color-mix(in srgb, var(--ef-color-inset) 88%, transparent);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-tree-allocated);
   cursor: pointer;
 }
 
-.ef-tree__count-link:hover,
-.ef-tree__count-link:focus-visible {
-  color: var(--ef-color-text);
+.ef-tree__asc-button:hover,
+.ef-tree__asc-button:focus-visible {
+  box-shadow: var(--ef-glow-verdigris);
 }
 
 .ef-tree__counts [data-tone="respec"] dd {

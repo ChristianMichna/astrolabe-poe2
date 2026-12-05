@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import type { ProgressionStage } from "@astrolabe/contracts/build";
+import type { NextUpgrades, ProgressionStage } from "@astrolabe/contracts/build";
 import { GearPaperDoll, type CellMarks } from "./GearPaperDoll";
 import { CraftingPlanBody, gearTitle, planOfSlot } from "./GuideCrafting";
 import { GEAR_LAYOUT } from "../guide/gear-layout";
@@ -18,7 +18,7 @@ import {
 import { SectionComments } from "./SectionComments";
 import { GearUniquePrice } from "./GearUniquePrice";
 import { GearRareTrade } from "./GearRareTrade";
-import { GearNextUpgrades } from "./GearNextUpgrades";
+import { SlotUpgrade, UpgradeOrder, upgradeRanks } from "./GearNextUpgrades";
 import { GearEndgameNumbers, isEndgameGearTier } from "./GearEndgameNumbers";
 import { stageSpan, stagesOfTier } from "../guide/stage-budget";
 import { showsAppData } from "../guide/app-data";
@@ -181,10 +181,12 @@ function SlotDetail({
   mode,
   onMode,
   onSlot,
+  upgrades,
 }: {
   entry: GuideGearEntry;
   entries: readonly GuideGearEntry[];
   view: GuideView;
+  upgrades: NextUpgrades | undefined;
   mode: SlotView;
   onMode: (mode: SlotView) => void;
   onSlot: (slot: string) => void;
@@ -257,6 +259,7 @@ function SlotDetail({
           </div>
         )}
       </header>
+      <SlotUpgrade list={upgrades} slot={entry.slot} view={view} />
       {shown === "craft" && craft !== undefined ? (
         <CraftingPlanBody plan={craft} view={view} />
       ) : (
@@ -277,14 +280,10 @@ function marksOf(view: GuideView, tier: string, entries: readonly GuideGearEntry
   const crafted = new Set(
     entries.filter((e) => planOfSlot(view, e.slot, tier) !== undefined).map((e) => e.slot),
   );
-  const upgrades = view.guide.gear.tiers.find((t) => t.budgetTier === tier)?.nextUpgrades;
-  const order = new Map<string, number>();
-  if (upgrades?.status === "ok") {
-    // The mark is the entry's place in the list below the board, so the two read alike.
-    upgrades.entries.forEach((u, i) => {
-      if (!u.notAnUpgrade && !order.has(u.slot)) order.set(u.slot, i + 1);
-    });
-  }
+  // The mark is the slot's place in the tier's upgrade order, the same as in the row below the doll.
+  const order = upgradeRanks(
+    view.guide.gear.tiers.find((t) => t.budgetTier === tier)?.nextUpgrades,
+  );
   return { crafted, order };
 }
 
@@ -402,13 +401,18 @@ function TierBoard({
             mode={mode}
             onMode={onMode}
             onSlot={onSlot}
+            upgrades={plan?.nextUpgrades}
           />
         )}
       </div>
       {hasAfter ? (
         <div className="gear-after">
           {plan !== undefined && endgame ? <GearEndgameNumbers tier={plan} view={view} /> : null}
-          <GearNextUpgrades list={plan?.nextUpgrades} view={view} />
+          <UpgradeOrder
+            list={plan?.nextUpgrades}
+            selected={current?.slot ?? null}
+            onSelect={onSlot}
+          />
         </div>
       ) : null}
       <SectionComments sectionKey={gearTierSectionKey(tier)} label={`${tier} gear choice`} />
