@@ -119,6 +119,30 @@ describe("calc_evaluate main skill", () => {
     expect(own["default"]).toMatchObject({ status: "ok" });
     expect(named["default"]).not.toEqual(own["default"]);
   });
+
+  it("rejects a main skill the state does not hold before calculating", async () => {
+    const seen: (string | undefined)[] = [];
+    const out = (await evaluate(undefined, { mainSkill: "nope", seen })) as unknown as {
+      status: string;
+      findings: { code: string }[];
+    };
+    expect(out.status).toBe("rejected");
+    expect(out.findings.map((f) => f.code)).toEqual(["unknown_main_skill"]);
+    expect(seen).toEqual([]);
+  });
+
+  it("fails visibly in calc-fake for a main skill the state does not hold", async () => {
+    const fake = new CalcFake({ dataReleaseId: RELEASE });
+    const outcome = await fake.calculate({
+      state: STATE as never,
+      profiles: ["default"],
+      mainSkill: "nope",
+    });
+    expect(outcome["default"]).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_params" },
+    });
+  });
 });
 
 describe("calc_evaluate and not calculated lines", () => {

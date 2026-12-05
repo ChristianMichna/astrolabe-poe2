@@ -39,6 +39,20 @@ export class CalcFake implements CalcPort {
     const hash = createHash("sha256").update(stableJson(input.state)).update(stableJson(overrides));
     if (input.mainSkill !== undefined) hash.update(`main:${input.mainSkill}`);
     const inputHash = hash.digest("hex");
+    // Like the PoB worker: a main skill the state does not hold is an error, never a fallback.
+    const mainSkill = input.mainSkill;
+    if (mainSkill !== undefined && !input.state.skills.some((s) => s.key === mainSkill)) {
+      for (const profile of input.profiles) {
+        outcomes[profile] = {
+          status: "failed",
+          error: {
+            code: "invalid_params",
+            message: `mainSkill ${JSON.stringify(mainSkill)} names no skill setup of the state`,
+          },
+        };
+      }
+      return outcomes;
+    }
     for (const profile of input.profiles) {
       const failure = this.options.failWhen?.(input.state, profile);
       if (failure !== undefined) {
