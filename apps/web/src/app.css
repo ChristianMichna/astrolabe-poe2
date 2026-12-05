@@ -236,6 +236,32 @@ a.nav__link:hover {
   margin-left: auto;
 }
 
+/* Starts the guided tour again; a small engraved "?" at the end of the bar. */
+.tour-button {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: var(--ef-color-surface-1);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  color: var(--ef-color-text-muted);
+  cursor: pointer;
+  transition:
+    color var(--ef-duration-fast) var(--ef-ease),
+    border-color var(--ef-duration-fast) var(--ef-ease);
+}
+
+.tour-button:hover:not(:disabled) {
+  border-color: var(--ef-color-verdigris-dim);
+  color: var(--ef-color-verdigris-bright);
+}
+
+.tour-button:focus-visible {
+  outline: var(--ef-hairline) solid var(--ef-color-focus);
+  outline-offset: 0.125rem;
+}
+
 /* Main */
 .content {
   position: relative;

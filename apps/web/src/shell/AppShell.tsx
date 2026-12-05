@@ -7,6 +7,7 @@ import { PatchBanner } from "./PatchBanner";
 import { NavMenu } from "./NavMenu";
 import { UpdateControl, formatTime } from "./UpdateControl";
 import { useScrolledPast } from "./useScrolledPast";
+import { TourButton } from "../tour/TourButton";
 
 export function AppShell({ route, children }: { route: RouteId; children: ReactNode }) {
   const inDesktop = getDesktopBridge() !== undefined;
@@ -38,6 +39,7 @@ export function AppShell({ route, children }: { route: RouteId; children: ReactN
                   <a
                     className="nav__link"
                     href={entry.href}
+                    data-tour={`nav-${entry.id}`}
                     aria-current={entry.id === route ? "page" : undefined}
                   >
                     {entry.label}
@@ -47,9 +49,10 @@ export function AppShell({ route, children }: { route: RouteId; children: ReactN
             ))}
           </ul>
         </nav>
-        <div className="topbar__status">
+        <div className="topbar__status" data-tour="status">
           <StatusBadges route={route} />
         </div>
+        <TourButton />
       </header>
       <main className="content">
         <PatchBanner />
