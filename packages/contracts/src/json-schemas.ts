@@ -21,6 +21,7 @@ import { GuideRestoreRequest, GuideVersionsView } from "./guide/versions.js";
 import { ExampleGuidesReloadRequest, ExampleGuidesReloadView } from "./guide/example-reload.js";
 import { GuideFile } from "./guide/file.js";
 import { CatalogBrowseEntry, CatalogBrowseList } from "./guide/catalog-browse.js";
+import { AlternativesBrowseEntry } from "./guide/alternatives-browse.js";
 import { GuideListView } from "./guide/list.js";
 import {
   GuidePatchStatusView,
@@ -90,6 +91,7 @@ export const jsonSchemas: Readonly<Record<string, z.ZodType>> = {
   "guide/view": GuideView,
   "guide/catalog-browse-list": CatalogBrowseList,
   "guide/catalog-browse-entry": CatalogBrowseEntry,
+  "guide/alternatives-browse-entry": AlternativesBrowseEntry,
   "guide/tree": PassiveTreeData,
   "guide/tree-icons": TreeIconAtlas,
   "guide/tree-backdrop": TreeBackdrop,

@@ -1,0 +1,16 @@
+{
+  "$comment": "The alternatives page (F-27, product owner 5.12.2026). kinds: the entity kinds a player can look up, in tab order, with their labels. strength: per kind the score from which a match counts as close or similar (scores order matches under config/alternatives/similarity.json and are not game numbers). Set from the r19 release: about 8 in 10 uniques have a similar match at 0.15; gems and bases score higher because every gem of a kind and every base of a class share tags. Weaker matches stay behind a button. limit: matches asked for per entity (at most 30).",
+  "kinds": [
+    { "kind": "uniqueItem", "label": "Uniques" },
+    { "kind": "gem", "label": "Gems" },
+    { "kind": "baseItem", "label": "Base items" }
+  ],
+  "strength": {
+    "uniqueItem": { "close": 0.3, "similar": 0.15 },
+    "gem": { "close": 0.6, "similar": 0.45 },
+    "baseItem": { "close": 0.85, "similar": 0.7 }
+  },
+  "limit": 30,
+  "searchDelayMs": 250,
+  "searchLimit": 60
+}
