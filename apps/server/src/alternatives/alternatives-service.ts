@@ -32,6 +32,11 @@ export class AlternativesService {
 
   constructor(private readonly deps: AlternativesServiceDeps) {}
 
+  /** Variant name whose unique lines count, as the config names it. */
+  get currentVariantName(): string | undefined {
+    return this.deps.config.currentVariantName;
+  }
+
   private prepare(): PreparedAlternatives {
     if (this.prepared !== undefined) return this.prepared;
     const { catalog, config, mechanics } = this.deps;

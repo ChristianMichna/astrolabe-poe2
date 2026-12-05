@@ -1,4 +1,8 @@
-import { CatalogBrowseEntry, CatalogBrowseList } from "@astrolabe/contracts/guide";
+import {
+  AlternativesBrowseEntry,
+  CatalogBrowseEntry,
+  CatalogBrowseList,
+} from "@astrolabe/contracts/guide";
 import type { EntityKind } from "@astrolabe/contracts/common";
 import { get } from "./guides";
 
@@ -32,5 +36,17 @@ export const loadCatalogEntry = (
   get(
     `/api/catalog/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`,
     CatalogBrowseEntry,
+    signal,
+  );
+
+/** The alternatives page (F-27): what can take the place of a unique, gem or base. */
+export const loadAlternatives = (
+  ref: { kind: string; id: string },
+  limit: number,
+  signal?: AbortSignal,
+): Promise<AlternativesBrowseEntry> =>
+  get(
+    `/api/alternatives/${encodeURIComponent(ref.kind)}/${encodeURIComponent(ref.id)}?limit=${String(limit)}`,
+    AlternativesBrowseEntry,
     signal,
   );
