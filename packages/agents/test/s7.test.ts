@@ -6,6 +6,8 @@ import { createForgePipeline } from "../src/pipeline-forge.js";
 import {
   type S7Config,
   alternativeFindings,
+  alternativeMeasureFindings,
+  weightedChange,
   geared,
   gearKey,
   gearTask,
@@ -436,11 +438,241 @@ describe("S7 alternatives", () => {
     });
   });
 
+  it("waives the unique when enough open uniques are listed as clearly weaker", () => {
+    const measured = {
+      ...rules,
+      alternatives: { ...rules.alternatives, measure: { maxLoss: 0.4, waiverChecks: 2 } },
+    };
+    const slot = (weakUniques: string[]) => ({
+      slots: [{ ...choice("SlotA", u("FixUnique")), alternatives: rares, weakUniques }],
+    });
+    const run = (c: unknown) =>
+      alternativeFindings(c as never, measured, ctx(["FixUnique", "U2"])).map((f) => f.code);
+    // Only one open unique (U2), so one is enough.
+    expect(run(slot(["U2"]))).toEqual([]);
+    expect(run(slot([]))).toEqual(["alternative_unique_missing"]);
+    expect(run(slot(["U3"]))).toEqual(["weak_unique_unfit", "alternative_unique_missing"]);
+    // Without the PoB check a waiver cannot be confirmed, so it does not count.
+    expect(
+      alternativeFindings(slot(["U2"]) as never, rules, ctx(["FixUnique", "U2"])).map(
+        (f) => f.code,
+      ),
+    ).toEqual(["alternative_unique_missing"]);
+  });
+
   it("asks a dependent slot for no unique and an exempt slot for nothing", () => {
     expect(codes({ slots: [{ ...choice("SlotC", u("FixUnique")), alternatives: rares }] })).toEqual(
       [],
     );
     expect(codes({ slots: [choice("Minor", crafted)] })).toEqual([]);
+  });
+});
+
+describe("S7 alternatives measured with PoB", () => {
+  const rules: S7Config = {
+    ...s7,
+    objective: { weights: { M: 1, D: 1 }, calcProfile: "default" },
+    alternatives: {
+      min: 1,
+      max: 3,
+      minUniques: 0,
+      examples: 2,
+      exemptSlots: ["SlotB"],
+      measure: { maxLoss: 0.4, waiverChecks: 2 },
+    },
+  };
+  const u = (id: string): ItemSpec => ({ kind: "unique", uniqueId: id as never });
+  const base = { M: 100, D: 100 };
+  // Fantasy values per unique worn in SlotA; the target is FixUnique.
+  const statsOf: Record<string, Record<string, number>> = {
+    U2: { M: 90, D: 100 },
+    Weak: { M: 10, D: 40 },
+    Pricey: { M: 95, D: 100 },
+  };
+  // Fantasy catalog: every unique sits on FixBase (ClassX), Other on a ClassY base.
+  const entities: Record<string, { baseItemId?: string; itemClass?: string }> = {
+    FixBase: { itemClass: "ClassX" },
+    OtherBase: { itemClass: "ClassY" },
+    Other: { baseItemId: "OtherBase" },
+  };
+  const catalog = {
+    get: (r: { kind: string; id: string }) => ({
+      entity: entities[r.id] ?? (r.kind === "uniqueItem" ? { baseItemId: "FixBase" } : {}),
+    }),
+  };
+  const ctx = (
+    over: {
+      prices?: Record<string, number>;
+      priceFails?: boolean;
+      failing?: string;
+      ssf?: boolean;
+    } = {},
+  ) => {
+    const calls: string[] = [];
+    const context = {
+      run: { request: { mode: { ssf: over.ssf ?? false, hardcore: false } }, interventions: [] },
+      catalog,
+      calc: {
+        calculate: (input: { state: { items: { slot: string; item: ItemSpec }[] } }) => {
+          const worn = input.state.items.find((x) => x.slot === "SlotA")?.item;
+          const id = worn?.kind === "unique" ? worn.uniqueId : "crafted";
+          calls.push(id);
+          if (id === over.failing) {
+            return Promise.resolve({
+              default: { status: "failed", error: { code: "x", message: "fixture failure" } },
+            });
+          }
+          return Promise.resolve({ default: { status: "ok", calcId: `calc-${id}` } });
+        },
+        getResult: (calcId: string) =>
+          Promise.resolve({ stats: statsOf[calcId.slice("calc-".length)] ?? base }),
+      },
+      ...(over.prices === undefined && over.priceFails !== true
+        ? {}
+        : {
+            economy: {
+              price: (input: { items: { id: string }[] }) =>
+                over.priceFails === true
+                  ? Promise.reject(new Error("fixture price failure"))
+                  : Promise.resolve({
+                      prices: input.items.map((item) => ({
+                        item: { kind: "uniqueItem", id: item.id },
+                        price:
+                          over.prices?.[item.id] === undefined
+                            ? { status: "uncalibrated", reason: "r" }
+                            : {
+                                status: "ok",
+                                value: { amount: over.prices[item.id], currencyItemId: "FixCoin" },
+                              },
+                      })),
+                    }),
+            },
+          }),
+    };
+    return { calls, context: context as never as PipelineContext };
+  };
+  const choiceWith = (alternatives: ItemSpec[]) => ({
+    slots: [
+      { ...choice("SlotA", u("FixUnique")), alternatives },
+      { ...choice("SlotB", crafted), alternatives: [u("Weak")] },
+    ],
+  });
+  const state = { items: [] } as never;
+  const run = async (
+    alternatives: ItemSpec[],
+    over: Parameters<typeof ctx>[0] = { prices: {} },
+  ) => {
+    const { calls, context } = ctx(over);
+    const found = await alternativeMeasureFindings(
+      choiceWith(alternatives) as never,
+      rules,
+      state,
+      base,
+      context,
+    );
+    return { codes: found.map((f) => f.code), found, calls };
+  };
+
+  it("weighs the change of every objective output against the target", () => {
+    expect(weightedChange({ M: 1, D: 1 }, base, { M: 90, D: 100 })).toEqual({ value: -0.05 });
+    expect(weightedChange({ M: 1 }, { M: 0 }, { M: 1 })).toHaveProperty("reason");
+    expect(weightedChange({ M: 1 }, base, {})).toHaveProperty("reason");
+  });
+
+  it("passes a playable alternative and measures nothing in an exempt slot", async () => {
+    const { codes, calls } = await run([u("U2")]);
+    expect(codes).toEqual([]);
+    expect(calls).toEqual(["U2"]);
+  });
+
+  it("rejects a clearly weaker alternative with the measured loss", async () => {
+    const { codes, found } = await run([u("U2"), u("Weak")]);
+    expect(codes).toEqual(["alternative_too_weak"]);
+    expect(found[0]?.path).toBe("/slots/0/alternatives/1");
+    expect(found[0]?.message).toContain("75%");
+  });
+
+  it("rejects a unique that costs more than the target and is not stronger", async () => {
+    const prices = { FixUnique: 5, Pricey: 50, U2: 1 };
+    expect((await run([u("Pricey"), u("U2")], { prices })).codes).toEqual([
+      "alternative_too_expensive",
+    ]);
+    // Unknown prices are not a verdict either way.
+    expect((await run([u("Pricey")], { prices: { Pricey: 50 } })).codes).toEqual([]);
+  });
+
+  it("reports a failed measurement or price lookup instead of passing silently", async () => {
+    expect((await run([u("U2")], { failing: "U2", prices: {} })).codes).toEqual([
+      "alternative_calc_failed",
+    ]);
+    expect((await run([u("U2")], {})).found).toMatchObject([
+      { code: "alternative_price_unchecked", severity: "warning" },
+    ]);
+    // Solo self-found has no market, so no prices are asked for.
+    expect((await run([u("U2")], { ssf: true })).codes).toEqual([]);
+    expect((await run([u("U2")], { priceFails: true })).found).toMatchObject([
+      { code: "alternative_price_unchecked", severity: "warning" },
+    ]);
+  });
+
+  it("checks every weakUniques entry is clearly weaker", async () => {
+    const withWeak = (ids: string[]) => ({
+      slots: [{ ...choice("SlotA", u("FixUnique")), alternatives: [], weakUniques: ids }],
+    });
+    const { context } = ctx({ prices: {} });
+    const codes = async (ids: string[]) =>
+      (await alternativeMeasureFindings(withWeak(ids) as never, rules, state, base, context)).map(
+        (f) => f.code,
+      );
+    expect(await codes(["Weak"])).toEqual([]);
+    expect(await codes(["U2"])).toEqual(["weak_unique_playable"]);
+  });
+
+  it("does not measure another item class alone in a slot tied to another slot", async () => {
+    const tied: S7Config = {
+      ...rules,
+      slots: [...rules.slots, { id: "SlotC", dependsOnSlot: "SlotA" }],
+    };
+    const { calls, context } = ctx({ prices: {} });
+    const found = await alternativeMeasureFindings(
+      {
+        slots: [{ ...choice("SlotA", u("FixUnique")), alternatives: [u("Other"), u("U2")] }],
+      } as never,
+      tied,
+      state,
+      base,
+      context,
+    );
+    expect(found.map((f) => f.code)).toEqual(["alternative_not_measured"]);
+    expect(calls).toEqual(["U2"]);
+  });
+
+  it("measures nothing, with a warning, when the target's objective is zero", async () => {
+    const { calls, context } = ctx({ prices: {} });
+    const found = await alternativeMeasureFindings(
+      choiceWith([u("Weak")]) as never,
+      rules,
+      state,
+      { M: 0, D: 100 },
+      context,
+    );
+    expect(found).toMatchObject([{ code: "alternatives_not_measured", severity: "warning" }]);
+    expect(calls).toEqual([]);
+  });
+
+  it("measures nothing without the measure block", async () => {
+    const { calls, context } = ctx();
+    const withoutMeasure = { min: 1, max: 3, minUniques: 0, examples: 2, exemptSlots: [] };
+    expect(
+      await alternativeMeasureFindings(
+        choiceWith([u("Weak")]) as never,
+        { ...rules, alternatives: withoutMeasure },
+        state,
+        base,
+        context,
+      ),
+    ).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });
 
