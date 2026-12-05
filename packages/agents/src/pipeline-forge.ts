@@ -68,6 +68,15 @@ import { judgedSections, qualityKey, qualityTask } from "./stages/s10-quality.js
 import { S9_SECTIONS, sectionKey, sectionTask } from "./stages/s9-guide.js";
 import { S8_PLAN_KEY, craftPlanJob, craftSlotsOf, craftTask } from "./stages/s8-craft.js";
 import {
+  GEM_REQUIREMENT_KINDS,
+  planResearch,
+  planResearchEnabled,
+  planResearchTask,
+  requirementNodes,
+  requirementsOf,
+  S5_RESEARCH_KEY,
+} from "./stages/s5-research.js";
+import {
   isResearched,
   researchAnswer,
   researchSections,
@@ -136,6 +145,7 @@ function createPlainPipeline(config: StageConfig): Pipeline {
       1 +
       config.s2.candidateCount +
       (config.s5 === undefined ? 0 : 1) +
+      (planResearchEnabled(config) ? 1 : 0) +
       (config.s6 === undefined ? 0 : 1) +
       (config.s7 === undefined ? 0 : (tiersOf(config.s7, ctx.run.request.budget)?.length ?? 0)) +
       craftTaskCount(ctx) +
@@ -281,9 +291,36 @@ function planTarget(
       },
     };
   }
+  // Plan research first: what players of this archetype do becomes requirements for the plan.
+  const research = config.s9?.research;
+  if (planResearchEnabled(config) && research !== undefined && s5.research !== undefined) {
+    if (ctx.result(S5_RESEARCH_KEY) === undefined) {
+      return {
+        kind: "task",
+        spec: planResearchTask(
+          ctx,
+          config,
+          research,
+          s5.research,
+          chosen,
+          JSON.parse(JSON.stringify(profile)) as JsonValue,
+        ),
+      };
+    }
+    if (planResearch(ctx) === undefined) {
+      return {
+        kind: "blocked",
+        error: {
+          code: "invalid_plan_research",
+          message: "The stored S5 plan research is unreadable. Redo stage S5.research.",
+        },
+      };
+    }
+  }
+  const studied = planResearch(ctx);
   const gems = ctx.result(S5_GEMS_KEY);
   if (gems === undefined) {
-    return { kind: "task", spec: gemTask(ctx, config, s5, chosen, evaluation) };
+    return { kind: "task", spec: gemTask(ctx, config, s5, chosen, evaluation, studied) };
   }
   const setupParsed = GemSetupSubmission.safeParse(gems);
   if (!setupParsed.success) {
@@ -317,13 +354,47 @@ function planTarget(
     steer = steerParsed.data;
   }
   const tree = ctx.result(S5_TREE_KEY);
-  if (tree === undefined)
-    return treeJob(ctx, s5, profile, chosen, evaluation, setup, steer, attributeChoiceOf(config));
+  if (tree === undefined) {
+    // Met node requirements of the research steer the search like a player's comment.
+    const nodes = requirementNodes(
+      requirementsOf(studied, GEM_REQUIREMENT_KINDS),
+      setup.requirements,
+    );
+    const searchSteer =
+      nodes.required.length === 0 && nodes.forbidden.length === 0
+        ? steer
+        : mergedSteer(steer, nodes, setup.rationale);
+    return treeJob(
+      ctx,
+      s5,
+      profile,
+      chosen,
+      evaluation,
+      setup,
+      searchSteer,
+      attributeChoiceOf(config),
+    );
+  }
   const targetResult = ctx.result(S5_TARGET_KEY);
   if (targetResult === undefined) {
     return targetStep(chosen, tree as { state: unknown; calcs: unknown }, setup, steer);
   }
   return planProgression(ctx, config, profile, chosen, targetResult);
+}
+
+/** The player's tree constraints plus the research's node requirements (deduplicated). */
+function mergedSteer(
+  steer: TreeSteer | undefined,
+  nodes: { required: string[]; forbidden: string[] },
+  rationale: TreeSteer["rationale"],
+): TreeSteer {
+  const unique = (ids: readonly string[]) => [...new Set(ids)];
+  return TreeSteer.parse({
+    requiredNodeIds: unique([...(steer?.requiredNodeIds ?? []), ...nodes.required]),
+    forbiddenNodeIds: unique([...(steer?.forbiddenNodeIds ?? []), ...nodes.forbidden]),
+    priorityNodeIds: steer?.priorityNodeIds ?? [],
+    rationale: steer?.rationale ?? rationale,
+  });
 }
 
 /** What the attribute choice of S5 and S6 reads from the stage config. */

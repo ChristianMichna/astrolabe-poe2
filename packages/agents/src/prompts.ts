@@ -39,8 +39,20 @@ export const S5_GEMS = (mainSkillPreset: boolean): string =>
       : "Pick the main skill that best fits the player's idea.",
     "Put every gem at the highest level its catalog levels allow at targetCharacterLevel, at most maxGemLevel (catalog_get shows each level's requirement); the check sends other levels back. The attribute requirements of these levels are met later by the passive tree and the gear, so a calculation on the empty tree may warn about them.",
     "Use calc_evaluate (always with the runId) to compare setups before you submit; explain each choice in rationale without typing numbers.",
+    "Build the bar from roles: the main setup clears, and context.roles.required lists the roles the bar must cover with their own setup (secondary = a second damage skill, such as the one that kills bosses). A required role the bar leaves out goes into roleGaps with a reason that cites a measurement, for example the main skill measured against a boss.",
+    "A secondary setup and its supports are measured on that setup's own damage: compare them with calc_evaluate and mainSkill set to the setup's key. The check measures every support of a main or secondary setup that way and sends back one that changes nothing.",
+    "context.research holds what players of this archetype do, from community sources, and requirements derived from it. Answer every requirement in requirements by id: met (the setup does it; the check verifies useSkill, linkSupport, avoidGem and keepGemLow, and requireNode and avoidNode go to the tree search as constraints) or declined with a reason that cites a measurement (a calc segment) showing why the plan does better without it. A keepGemLow gem that is met sits below its highest usable level, at the level the sources keep it.",
     NO_MEMORY_RULES,
   ].join(" ");
+
+export const S5_RESEARCH = [
+  "Before the build is planned, research how players actually set up this archetype (the chosen class, ascendancy and main skill) with your own web search and page tools, on the allowed hosts only.",
+  "Look for: the skills on the bar and the role of each (the skill that clears, the skill that kills bosses, a skill that sets up the main skill, buffs and warcries, movement); the supports linked to each skill and why; gems players keep at a low level on purpose; main tree passives or keystones the setup depends on or must avoid; skills played in the campaign before the main skill or its partners work; and gear modifiers the build relies on, such as sustain or a defence layer.",
+  "Report findings, not prose: each a short paraphrase in your own words (never copied text) with the link of the page (https), the time you read it, the catalog entities it is about and the guide section it belongs to.",
+  "Then turn what the plan must follow into requirements (kinds in context.requirementKinds), each resting on findings of this answer by id: useSkill (a skill gem on the endgame bar, with its role), linkSupport (subject the support, on the skill), avoidGem, keepGemLow, requireNode and avoidNode (main tree passives only), levelingSkill (a skill for the campaign) and gearMod (a modifier, found with catalog_search kind mod). The planning stages must meet each requirement or decline it with a measurement, so require only what the sources agree the build needs, not every option.",
+  "If you have no web access, answer with webAccess false, no findings and no requirements; never invent a source or a page.",
+  NO_MEMORY_RULES,
+].join(" ");
 
 export const S5_STEER = [
   "The player commented on the passive tree of this build. Turn the comment into constraints for the tree search: passive nodes that must be allocated (requiredNodeIds), nodes that must not be (forbiddenNodeIds) and nodes to look at first (priorityNodeIds).",

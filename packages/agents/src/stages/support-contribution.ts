@@ -90,6 +90,16 @@ async function statsOf(
   return { calcId: outcome.calcId, stats: result.stats };
 }
 
+/** The setup key PoB measures as main skill for this setup's supports; undefined: the build's own. */
+export function measuredAsMain(
+  setup: Pick<BuildState["skills"][number], "key" | "role">,
+  cfg: Pick<SupportCheckConfig, "measureAsMain">,
+): string | undefined {
+  return setup.role !== "main" && (cfg.measureAsMain ?? []).includes(setup.role)
+    ? setup.key
+    : undefined;
+}
+
 /**
  * Measures every support of every skill setup: the build once with all of them, then once per
  * support without it. Deterministic; a failed or missing calculation is named per profile and
@@ -104,12 +114,28 @@ export async function supportContributions(
   fullOutcomes?: Readonly<Record<string, CalcOutcome>>,
 ): Promise<SupportContribution[]> {
   const full = fullOutcomes ?? (await calc.calculate({ state, profiles }));
-  const base = new Map<string, { calcId: CalcId; stats: Stats } | string>();
-  for (const p of profiles) base.set(p, await statsOf(calc, full[p]));
+  const bases = new Map<string, Map<string, { calcId: CalcId; stats: Stats } | string>>();
+  /** The build measured with `mainSkill` as PoB's main skill ("" = the build's own). */
+  const baseFor = async (mainSkill: string) => {
+    const known = bases.get(mainSkill);
+    if (known !== undefined) return known;
+    const outcomes = mainSkill === "" ? full : await calc.calculate({ state, profiles, mainSkill });
+    const base = new Map<string, { calcId: CalcId; stats: Stats } | string>();
+    for (const p of profiles) base.set(p, await statsOf(calc, outcomes[p]));
+    bases.set(mainSkill, base);
+    return base;
+  };
   const out: SupportContribution[] = [];
   for (const [i, setup] of state.skills.entries()) {
+    // A boss skill's supports change its own damage: it is measured as the main skill.
+    const mainSkill = measuredAsMain(setup, cfg);
+    const base = await baseFor(mainSkill ?? "");
     for (const [j, support] of setup.supports.entries()) {
-      const without = await calc.calculate({ state: withoutSupport(state, i, j), profiles });
+      const without = await calc.calculate({
+        state: withoutSupport(state, i, j),
+        profiles,
+        ...(mainSkill === undefined ? {} : { mainSkill }),
+      });
       const measured: SupportMeasurement[] = [];
       for (const p of profiles) {
         const a = base.get(p);
@@ -211,6 +237,30 @@ export function tierSiblings(gems: readonly Gem[], gemId: string, tiers: TierCon
   );
 }
 
+/**
+ * Whether two support gems are the same support: the same gem, or tiers of each other by the
+ * configured name pattern (without tier settings only the same gem). Unknown gems are only equal
+ * to themselves.
+ */
+export function sameSupportOf(
+  catalog: Pick<CatalogPort, "get">,
+  tiers: TierConfig | undefined,
+): (a: string, b: string) => boolean {
+  const pattern = tiers === undefined ? undefined : new RegExp(tiers.namePattern);
+  const base = (id: string): string | undefined => {
+    const entry = catalog.get({ kind: "gem", id });
+    if (entry === undefined || pattern === undefined) return undefined;
+    const gem = Gem.parse(entry.entity);
+    const name = pattern.exec(gem.name)?.[1];
+    return name === undefined ? undefined : `${gem.kind}:${name}`;
+  };
+  return (a, b) => {
+    if (a === b) return true;
+    const x = base(a);
+    return x !== undefined && x === base(b);
+  };
+}
+
 function swapSupport(state: BuildState, skill: number, support: number, gem: Gem, level: number) {
   return {
     ...state,
@@ -258,12 +308,25 @@ export async function betterTierFindings(
 ): Promise<Finding[]> {
   const tiers = cfg.tiers;
   if (tiers === undefined) return [];
-  const base = new Map<string, Stats>();
-  for (const p of profiles) {
-    const s = await statsOf(calc, fullOutcomes[p]);
-    if (typeof s === "string") return [];
-    base.set(p, s.stats);
-  }
+  const bases = new Map<string, Map<string, Stats> | undefined>();
+  /** Stats of the build with `mainSkill` as main skill ("" = its own); undefined when unmeasured. */
+  const baseFor = async (mainSkill: string): Promise<Map<string, Stats> | undefined> => {
+    if (bases.has(mainSkill)) return bases.get(mainSkill);
+    const outcomes =
+      mainSkill === "" ? fullOutcomes : await calc.calculate({ state, profiles, mainSkill });
+    let base: Map<string, Stats> | undefined = new Map<string, Stats>();
+    for (const p of profiles) {
+      const s = await statsOf(calc, outcomes[p]);
+      if (typeof s === "string") {
+        base = undefined;
+        break;
+      }
+      base.set(p, s.stats);
+    }
+    bases.set(mainSkill, base);
+    return base;
+  };
+  if ((await baseFor("")) === undefined) return [];
   const gems = catalog.list("gem").map((e) => {
     try {
       return Gem.parse(e.entity);
@@ -274,6 +337,9 @@ export async function betterTierFindings(
   const findings: Finding[] = [];
   for (const [i, setup] of state.skills.entries()) {
     if (!cfg.roles.includes(setup.role)) continue;
+    const mainSkill = measuredAsMain(setup, cfg);
+    const base = await baseFor(mainSkill ?? "");
+    if (base === undefined) continue; // the setup itself is unmeasured: the caller reports that
     const inSetup = new Set(setup.supports.map((g) => g.gemId));
     for (const [j, support] of setup.supports.entries()) {
       const better: Gem[] = [];
@@ -286,6 +352,7 @@ export async function betterTierFindings(
         const out = await calc.calculate({
           state: swapSupport(state, i, j, sibling, level),
           profiles,
+          ...(mainSkill === undefined ? {} : { mainSkill }),
         });
         let verdict: TierVerdict = "better";
         for (const p of profiles) {
