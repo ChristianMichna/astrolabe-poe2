@@ -1,15 +1,16 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Badge, Sigil } from "@astrolabe/ui";
-import type { RouteId } from "./route";
-import { NAV } from "./route";
-import { getDesktopBridge, type UpdateState } from "../desktop/bridge";
+import { isNavGroup, visibleNav, type RouteId } from "./route";
+import { getDesktopBridge } from "../desktop/bridge";
 import { useDesktopStatus } from "../desktop/useDesktopStatus";
 import { PatchBanner } from "./PatchBanner";
+import { NavMenu } from "./NavMenu";
+import { UpdateControl, formatTime } from "./UpdateControl";
 import { useScrolledPast } from "./useScrolledPast";
 
 export function AppShell({ route, children }: { route: RouteId; children: ReactNode }) {
   const inDesktop = getDesktopBridge() !== undefined;
-  const entries = NAV.filter((entry) => inDesktop || entry.desktopOnly !== true);
+  const entries = visibleNav(inDesktop);
   // The app bar stays at the top of the window and slims down once the page is scrolled.
   const condensed = useScrolledPast();
   return (
@@ -29,27 +30,21 @@ export function AppShell({ route, children }: { route: RouteId; children: ReactN
         </a>
         <nav className="nav" aria-label="Main navigation">
           <ul className="nav__list">
-            {entries.map((entry) => {
-              const current = entry.id === route;
-              return (
-                <li key={entry.id}>
-                  {entry.href ? (
-                    <a
-                      className="nav__link"
-                      href={entry.href}
-                      aria-current={current ? "page" : undefined}
-                    >
-                      {entry.label}
-                    </a>
-                  ) : (
-                    <span className="nav__link nav__link--upcoming" aria-disabled="true">
-                      {entry.label}
-                      <span className="nav__soon">soon</span>
-                    </span>
-                  )}
-                </li>
-              );
-            })}
+            {entries.map((entry) => (
+              <li key={isNavGroup(entry) ? entry.group : entry.id}>
+                {isNavGroup(entry) ? (
+                  <NavMenu group={entry} route={route} />
+                ) : (
+                  <a
+                    className="nav__link"
+                    href={entry.href}
+                    aria-current={entry.id === route ? "page" : undefined}
+                  >
+                    {entry.label}
+                  </a>
+                )}
+              </li>
+            ))}
           </ul>
         </nav>
         <div className="topbar__status">
@@ -63,7 +58,7 @@ export function AppShell({ route, children }: { route: RouteId; children: ReactN
       <footer className="footer">
         Fan project. Not affiliated with or endorsed by Grinding Gear Games. Path of Exile is a
         trademark of Grinding Gear Games. Game graphics © Grinding Gear Games.{" "}
-        <a href="#/credits">Credits</a>
+        <a href="#/about">About &amp; credits</a>
       </footer>
     </div>
   );
@@ -103,7 +98,7 @@ function StatusBadges({ route }: { route: RouteId }) {
           </Badge>
         </span>
       ) : null}
-      <UpdateControl update={update} appVersion={appVersion} />
+      <UpdateControl update={update} appVersion={appVersion} compact />
       {data.state === "downloading" ? (
         <Badge tone="info">Loading game data {data.releaseId}</Badge>
       ) : null}
@@ -134,100 +129,17 @@ function StatusBadges({ route }: { route: RouteId }) {
   );
 }
 
-/**
- * The app's own update, always visible in the desktop app: which version runs, whether it is the
- * newest, a button to look now, the download progress, and the restart that installs it.
- */
-function UpdateControl({ update, appVersion }: { update: UpdateState; appVersion: string }) {
-  const [problem, setProblem] = useState<string | undefined>(undefined);
-  const check = () => {
-    const bridge = getDesktopBridge();
-    if (bridge === undefined) return;
-    setProblem(undefined);
-    bridge
-      .checkForUpdates()
-      .then((result) => setProblem(result.ok ? undefined : result.message))
-      .catch((error: unknown) =>
-        setProblem(error instanceof Error ? error.message : "The app did not answer."),
-      );
-  };
-  const version = `v${appVersion}`;
-  switch (update.state) {
-    case "disabled":
-      return (
-        <span title={update.reason}>
-          <Badge tone="neutral">{version}</Badge>
-        </span>
-      );
-    case "checking":
-      return <Badge tone="info">{version} · Checking for updates…</Badge>;
-    case "downloading":
-      return (
-        <Badge tone="info">
-          {version} · Downloading {update.version} ({update.percent}%)
-        </Badge>
-      );
-    case "ready":
-      return (
-        <Badge tone="accent">
-          <button
-            type="button"
-            className="update-link"
-            onClick={() => void getDesktopBridge()?.installUpdate()}
-          >
-            Update to {update.version}: restart now
-          </button>
-        </Badge>
-      );
-    case "failed":
-      return (
-        <span title={problem ?? update.message}>
-          <Badge tone="warning">
-            {version} · Update check failed ·{" "}
-            <button type="button" className="update-link" onClick={check}>
-              Retry
-            </button>
-          </Badge>
-        </span>
-      );
-    case "idle":
-      return (
-        <span
-          title={
-            problem ??
-            (update.checkedAt === undefined
-              ? undefined
-              : `Last checked ${formatTime(update.checkedAt)}`)
-          }
-        >
-          <Badge tone={problem === undefined ? "neutral" : "warning"}>
-            {version}
-            {update.checkedAt === undefined ? "" : " · up to date"} ·{" "}
-            <button type="button" className="update-link" onClick={check}>
-              Check for updates
-            </button>
-          </Badge>
-        </span>
-      );
-  }
-}
-
 function DataButton({ releaseId }: { releaseId: string }) {
   return (
     <Badge tone="info">
       <button
         type="button"
         className="update-link"
+        title={`Game data ${releaseId} is ready`}
         onClick={() => void getDesktopBridge()?.restartForData()}
       >
-        New game data {releaseId}: restart
+        New game data: restart
       </button>
     </Badge>
   );
 }
-
-const TIME_FORMAT = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
-const formatTime = (iso: string): string => {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : TIME_FORMAT.format(date);
-};

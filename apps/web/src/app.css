@@ -139,16 +139,95 @@ a.nav__link:hover {
   box-shadow: var(--ef-glow-verdigris);
 }
 
-.nav__link--upcoming {
-  color: var(--ef-color-text-faint);
-  cursor: default;
+/* Drop-down of related pages (Tools) */
+.nav-menu {
+  position: relative;
 }
 
-.nav__soon {
+.nav-menu__button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  /* a button keeps the font of the page unless told otherwise */
+  font: inherit;
+  font-family: var(--ef-font-mono);
   font-size: var(--ef-text-xs);
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  text-transform: none;
+  align-items: center;
+}
+
+.nav-menu__button:hover,
+.nav-menu__button[aria-expanded="true"] {
+  color: var(--ef-color-text-strong);
+}
+
+.nav-menu__button[aria-current="true"] {
+  color: var(--ef-color-verdigris);
+}
+
+.nav-menu__button[aria-current="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--ef-color-verdigris);
+  box-shadow: var(--ef-glow-verdigris);
+}
+
+.nav-menu__caret {
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-bottom: 0.15rem;
+  border-right: 1px solid currentcolor;
+  border-bottom: 1px solid currentcolor;
+  transform: rotate(45deg);
+  transition: transform var(--ef-duration-fast) var(--ef-ease);
+}
+
+.nav-menu__button[aria-expanded="true"] .nav-menu__caret {
+  margin-bottom: -0.15rem;
+  transform: rotate(225deg);
+}
+
+.nav-menu__list {
+  position: absolute;
+  top: calc(100% + var(--ef-space-2));
+  left: calc(var(--ef-space-4) * -1);
+  z-index: 60;
+  min-width: 12rem;
+  margin: 0;
+  padding: var(--ef-space-2) 0;
+  list-style: none;
+  border: var(--ef-hairline) solid var(--ef-color-line-strong);
+  background: var(--ef-color-surface-2);
+  box-shadow: var(--ef-shadow-tooltip);
+}
+
+.nav-menu__list[hidden] {
+  display: none;
+}
+
+.nav-menu__item {
+  display: block;
+  padding: var(--ef-space-3) var(--ef-space-4);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ef-color-text-muted);
+  text-decoration: none;
+}
+
+.nav-menu__item:hover,
+.nav-menu__item:focus-visible {
+  background: var(--ef-color-surface-3);
+  color: var(--ef-color-text-strong);
+}
+
+.nav-menu__item[aria-current="page"] {
+  color: var(--ef-color-verdigris);
 }
 
 .topbar__status {
@@ -461,7 +540,7 @@ code {
     letter-spacing: 0.1em;
   }
 
-  .nav__soon {
+  .update-link__state {
     display: none;
   }
 
@@ -736,6 +815,32 @@ code {
 }
 
 .run-status__facts dd {
+  color: var(--ef-color-text-strong);
+}
+
+/* About page: the versions of this installation */
+.about-versions {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--ef-space-2) var(--ef-space-6);
+  margin: 0 0 var(--ef-space-5);
+}
+
+.about-versions > div {
+  display: contents;
+}
+
+.about-versions dt {
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+  color: var(--ef-color-text-faint);
+}
+
+.about-versions dd {
+  margin: 0;
+  font-family: var(--ef-font-mono);
   color: var(--ef-color-text-strong);
 }
 

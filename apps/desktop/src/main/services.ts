@@ -19,6 +19,8 @@ export const Health = z
     /** Catalog-only mode: why there is no engine for this data release. */
     catalogOnlyReason: z.string().min(1).max(500).optional(),
     dataReleaseId: z.string().min(1),
+    /** The Path of Building version behind the numbers; absent without the real engine. */
+    pobVersion: z.string().min(1).max(100).optional(),
   })
   .refine((h) => (h.calcEngine === "none") === (h.catalogOnlyReason !== undefined), {
     message: "catalogOnlyReason belongs to the engine kind none, and only to it",
@@ -34,6 +36,7 @@ export interface Services {
   readonly calcEngine: "fake" | "pob" | "none";
   readonly catalogOnlyReason?: string;
   readonly dataReleaseId: string;
+  readonly pobVersion?: string;
   /** Data releases the stored guides were built with (each once); unreadable guides are left out. */
   guideReleaseIds(): string[];
   /** The newest runs' telemetry as plain text (for "Copy diagnostics"); rejects when the server does not answer. */
@@ -244,6 +247,7 @@ export async function startServices(options: StartServicesOptions): Promise<Serv
       ? {}
       : { catalogOnlyReason: health.catalogOnlyReason }),
     dataReleaseId: health.dataReleaseId,
+    ...(health.pobVersion === undefined ? {} : { pobVersion: health.pobVersion }),
     guideReleaseIds: () => guideReleaseIdsOf(started.store),
     telemetryReport: async () => {
       const response = await fetch(`${started.url}/api/telemetry/report`, {

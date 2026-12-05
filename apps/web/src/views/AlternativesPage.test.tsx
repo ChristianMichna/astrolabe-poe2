@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { DesktopBridge } from "../desktop/bridge";
-import { NAV, alternativesHref, alternativesRefOf, parseRoute } from "../shell/route";
+import { NAV, alternativesHref, alternativesRefOf, isNavGroup, parseRoute } from "../shell/route";
 import config from "../config/alternatives-browser.json";
 import { AlternativesPage, propertyLabel, strengthOf } from "./AlternativesPage";
 
@@ -83,7 +83,8 @@ describe("alternatives routes and tab", () => {
   });
 
   it("shows the alternatives in the tab and keeps the game data catalog only as a route", () => {
-    const ids = NAV.map((n) => n.id);
+    // The bar groups some pages in drop-downs; the pages are the entries and the group items.
+    const ids = NAV.flatMap((n) => (isNavGroup(n) ? n.items : [n])).map((n) => n.id);
     expect(ids).toContain("alternatives");
     expect(ids).not.toContain("catalog");
     expect(parseRoute("#/catalog")).toBe("catalog");

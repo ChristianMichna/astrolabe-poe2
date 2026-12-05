@@ -13,6 +13,8 @@ export type ServerState =
       /** Set when calcEngine is "none": why planning is unavailable. */
       readonly catalogOnlyReason?: string;
       readonly dataReleaseId: string;
+      /** The Path of Building version behind the numbers; absent without the real engine. */
+      readonly pobVersion?: string;
     }
   | { readonly state: "failed"; readonly message: string };
 

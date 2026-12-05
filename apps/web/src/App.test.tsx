@@ -27,6 +27,10 @@ describe("App", () => {
     window.location.hash = "#/tree";
     render(<App />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Passive Tree");
+    // The page sits in the Tools drop-down; the button shows that the current page is inside.
+    const tools = screen.getByRole("button", { name: "Tools" });
+    expect(tools.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(tools);
     expect(screen.getByRole("link", { name: "Passive Tree" }).getAttribute("aria-current")).toBe(
       "page",
     );
@@ -48,16 +52,19 @@ describe("App", () => {
     expect(screen.getByText(/Not affiliated with or endorsed by Grinding Gear Games/)).toBeTruthy();
   });
 
-  it("credits the game graphics once, on the credits page linked from the footer", () => {
-    window.location.hash = "#/credits";
+  it("credits the game graphics once, on the About page linked from the footer", () => {
+    window.location.hash = "#/about";
     render(<App />);
-    expect(screen.getByRole("heading", { name: "Credits" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "About" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Versions" })).toBeTruthy();
     expect(
       screen.getByText(
         /Item images and the passive tree art \(node icons and frames, connections and backgrounds\)/,
       ),
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Credits" }).getAttribute("href")).toBe("#/credits");
+    expect(screen.getByRole("link", { name: "About & credits" }).getAttribute("href")).toBe(
+      "#/about",
+    );
     window.location.hash = "";
   });
 });
@@ -66,7 +73,8 @@ describe("parseRoute", () => {
   it("falls back to the guide list for unknown hashes", () => {
     expect(parseRoute("#/design")).toBe("design");
     expect(parseRoute("#/tree")).toBe("tree");
-    expect(parseRoute("#/credits")).toBe("credits");
+    expect(parseRoute("#/about")).toBe("about");
+    expect(parseRoute("#/credits")).toBe("about");
     expect(parseRoute("#/guide")).toBe("guide");
     expect(parseRoute("#/guide/abc")).toBe("guide");
     expect(parseRoute("#/unknown")).toBe("guide");
@@ -147,13 +155,19 @@ describe("app update control", () => {
     delete window.astrolabe;
   });
 
-  it("shows the running version and checks on click", async () => {
+  it("shows the running version in the bar and checks for updates on the About page", async () => {
     const checkForUpdates = vi.fn(() => Promise.resolve({ ok: true, message: "Checking." }));
     installBridge({ state: "idle", checkedAt: "2026-12-03T10:00:00Z" }, { checkForUpdates });
     window.location.hash = "#/";
     render(<App />);
-    expect(await screen.findByText(/v0\.1\.5 · up to date/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    const version = await screen.findByRole("link", { name: /v0\.1\.5 · up to date/ });
+    expect(version.getAttribute("href")).toBe("#/about");
+    expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
+    window.location.hash = "#/about";
+    cleanup();
+    render(<App />);
+    expect(await screen.findByText("poe2-9.8.8+r1")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
     expect(checkForUpdates).toHaveBeenCalledTimes(1);
   });
 
