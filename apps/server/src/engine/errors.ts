@@ -16,6 +16,8 @@ export type ForgeErrorCode =
   | "calc_unavailable"
   /** No mechanics index or no candidate generation (ADR-0008); the message says which. */
   | "synergy_unavailable"
+  /** The app runs without the alternatives config (F-27), so there is no alternatives catalog. */
+  | "alternatives_unavailable"
   /**
    * Data the server stored itself (guide, PoB result, its data release) is damaged or does not
    * fit together; not the caller's fault, so HTTP answers 500 with this code.
