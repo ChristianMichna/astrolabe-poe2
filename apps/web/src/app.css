@@ -566,10 +566,6 @@ code {
     letter-spacing: 0.1em;
   }
 
-  .update-link__state {
-    display: none;
-  }
-
   .brand__name {
     font-size: var(--ef-text-2xl);
   }
@@ -841,6 +837,22 @@ code {
 }
 
 .run-status__facts dd {
+  color: var(--ef-color-text-strong);
+}
+
+/* Small notification, e.g. after an update check found nothing newer */
+.toast {
+  position: fixed;
+  top: calc(var(--ef-topbar-height) + var(--ef-space-3));
+  right: var(--ef-space-7);
+  z-index: 80;
+  padding: var(--ef-space-3) var(--ef-space-5);
+  border: var(--ef-hairline) solid var(--ef-color-verdigris);
+  background: var(--ef-color-surface-2);
+  box-shadow: var(--ef-shadow-tooltip);
+  font-family: var(--ef-font-mono);
+  font-size: var(--ef-text-xs);
+  letter-spacing: var(--ef-tracking-caps);
   color: var(--ef-color-text-strong);
 }
 

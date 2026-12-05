@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Badge } from "@astrolabe/ui";
 import { getDesktopBridge, type UpdateState } from "../desktop/bridge";
 
@@ -13,35 +14,82 @@ export function UpdateControl({
 }: {
   update: UpdateState;
   appVersion: string;
-  /** In the top bar: the quiet states are only the version, linked to the About page. */
+  /** In the top bar: the quiet state is the version and the button, without "up to date". */
   compact?: boolean;
 }) {
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  // Set by a click on the button: the time of the last check then. The answer "up to date" is a
+  // newer `checkedAt` in the idle state; it is shown once, as a small notification.
+  const [asked, setAsked] = useState<{ before: string | undefined } | undefined>(undefined);
+  const upToDateNow =
+    asked !== undefined && update.state === "idle" && update.checkedAt !== asked.before;
+  useEffect(() => {
+    if (!upToDateNow) return;
+    const timer = setTimeout(() => setAsked(undefined), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [upToDateNow]);
   const check = () => {
     const bridge = getDesktopBridge();
     if (bridge === undefined) return;
     setProblem(undefined);
+    setAsked({ before: update.state === "idle" ? update.checkedAt : undefined });
+    const failed = (message: string) => {
+      setProblem(message);
+      setAsked(undefined);
+    };
     bridge
       .checkForUpdates()
-      .then((result) => setProblem(result.ok ? undefined : result.message))
+      .then((result) => {
+        if (!result.ok) failed(result.message);
+      })
       .catch((error: unknown) =>
-        setProblem(error instanceof Error ? error.message : "The app did not answer."),
+        failed(error instanceof Error ? error.message : "The app did not answer."),
       );
   };
-  const version = `v${appVersion}`;
+  return (
+    <>
+      <UpdateBadge
+        update={update}
+        version={`v${appVersion}`}
+        compact={compact}
+        {...{ problem, check }}
+      />
+      {upToDateNow ? <UpToDateToast version={`v${appVersion}`} /> : null}
+    </>
+  );
+}
+
+/** How long the "up to date" notification stays. */
+const TOAST_MS = 4000;
+
+/** Drawn on the page itself: the top bar blurs what is behind it, which would trap a fixed box. */
+function UpToDateToast({ version }: { version: string }) {
+  return createPortal(
+    <div className="toast" role="status">
+      Astrolabe is up to date ({version}).
+    </div>,
+    document.body,
+  );
+}
+
+function UpdateBadge({
+  update,
+  version,
+  compact,
+  problem,
+  check,
+}: {
+  update: UpdateState;
+  version: string;
+  compact: boolean;
+  problem: string | undefined;
+  check: () => void;
+}) {
   switch (update.state) {
     case "disabled":
       return (
         <span title={update.reason}>
-          <Badge tone="neutral">
-            {compact ? (
-              <a className="update-link" href="#/about">
-                {version}
-              </a>
-            ) : (
-              version
-            )}
-          </Badge>
+          <Badge tone="neutral">{version}</Badge>
         </span>
       );
     case "checking":
@@ -76,21 +124,6 @@ export function UpdateControl({
         </span>
       );
     case "idle":
-      if (compact) {
-        return (
-          <Badge tone="neutral">
-            <a className="update-link" href="#/about" title="Versions, updates and credits">
-              {version}
-              {update.checkedAt === undefined ? null : (
-                <>
-                  {" "}
-                  <span className="update-link__state">· up to date</span>
-                </>
-              )}
-            </a>
-          </Badge>
-        );
-      }
       return (
         <span
           title={
@@ -102,9 +135,9 @@ export function UpdateControl({
         >
           <Badge tone={problem === undefined ? "neutral" : "warning"}>
             {version}
-            {update.checkedAt === undefined ? "" : " · up to date"} ·{" "}
+            {compact || update.checkedAt === undefined ? "" : " · up to date"} ·{" "}
             <button type="button" className="update-link" onClick={check}>
-              Check for updates
+              Check for Updates
             </button>
           </Badge>
         </span>
