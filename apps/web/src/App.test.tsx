@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { App } from "./App";
 import type { AppStatus } from "./desktop/bridge";
 import { parseRoute } from "./shell/route";
@@ -155,20 +155,43 @@ describe("app update control", () => {
     delete window.astrolabe;
   });
 
-  it("shows the running version in the bar and checks for updates on the About page", async () => {
+  it("checks for updates from the top bar and says so once the app is up to date", async () => {
+    // Several parts of the page listen to the status; all hear a change.
+    const listeners: ((status: AppStatus) => void)[] = [];
+    const emit = (status: AppStatus) => listeners.forEach((listener) => listener(status));
+    const base: AppStatus = {
+      appVersion: "0.1.5",
+      server: { state: "ready", port: 1, calcEngine: "pob", dataReleaseId: "poe2-9.8.8+r1" },
+      update: { state: "idle", checkedAt: "2026-12-03T10:00:00Z" },
+      data: { state: "idle" },
+      patch: { state: "unknown" },
+    };
     const checkForUpdates = vi.fn(() => Promise.resolve({ ok: true, message: "Checking." }));
-    installBridge({ state: "idle", checkedAt: "2026-12-03T10:00:00Z" }, { checkForUpdates });
+    window.astrolabe = {
+      getStatus: () => Promise.resolve(base),
+      onStatus: (next: (status: AppStatus) => void) => {
+        listeners.push(next);
+        return () => undefined;
+      },
+      checkForUpdates,
+    } as never;
     window.location.hash = "#/";
     render(<App />);
-    const version = await screen.findByRole("link", { name: /v0\.1\.5 · up to date/ });
-    expect(version.getAttribute("href")).toBe("#/about");
-    expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Check for Updates" }));
+    expect(checkForUpdates).toHaveBeenCalledTimes(1);
+    // No answer yet: no notification.
+    expect(screen.queryByText(/is up to date/)).toBeNull();
+    act(() => emit({ ...base, update: { state: "checking" } }));
+    act(() => emit({ ...base, update: { state: "idle", checkedAt: "2026-12-05T17:30:00Z" } }));
+    expect(await screen.findByText("Astrolabe is up to date (v0.1.5).")).toBeTruthy();
+  });
+
+  it("shows the version and the check on the About page too", async () => {
+    installBridge({ state: "idle", checkedAt: "2026-12-03T10:00:00Z" });
     window.location.hash = "#/about";
-    cleanup();
     render(<App />);
     expect(await screen.findByText("poe2-9.8.8+r1")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
-    expect(checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("button", { name: "Check for Updates" }).length).toBe(2);
   });
 
   it("names the version that is downloading", async () => {
