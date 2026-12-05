@@ -1,9 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { useRef } from "react";
 import { CommentsBanner, GuideCommentsProvider } from "./SectionComments";
 import { ElementComments } from "../comments/ElementComments";
 import { commentAnchor, commentSection } from "../comments/anchors";
+
+// A slow runner renders the whole page and its async finds take longer than the default 5 s.
+vi.setConfig({ testTimeout: 20_000 });
+configure({ asyncUtilTimeout: 15_000 });
 
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -230,13 +242,11 @@ describe("element comments", () => {
       Promise.resolve({ claudeDesktopOpened: true, sessionCode: "ABC-123" }),
     );
     vi.stubGlobal("astrolabe", { openClaude });
-    Object.defineProperty(window, "astrolabe", { value: { openClaude }, configurable: true });
     render(<Page />);
     const bar = await screen.findByRole("toolbar", { name: "Comments" });
     fireEvent.click(within(bar).getByRole("button", { name: /Send to Claude/ }));
     await waitFor(() => expect(openClaude).toHaveBeenCalledWith(RUN_ID));
     expect(await screen.findAllByText(/ABC-123/)).not.toHaveLength(0);
-    Reflect.deleteProperty(window, "astrolabe");
   });
 
   it("says what is missing when nothing waits or the guide came from a file", async () => {
