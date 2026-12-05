@@ -265,6 +265,52 @@ describe("PassiveTree", () => {
     expect(screen.queryByText("Ascendancy · planned for later stages")).toBeNull();
   });
 
+  it("keeps the canvas, and so the camera, when the page hands in new wrapper objects", async () => {
+    const ascendancyView = buildTreeView(sampleTree(), GROUPS, {
+      include: (n) => n.ascendancyId === "Fake1",
+    });
+    const stages = buildTimeline([
+      {
+        key: "s1",
+        label: "One",
+        levelRange: [1, 10],
+        allocationOrder: ids(["a"]),
+        respecs: ids([]),
+      },
+      {
+        key: "s2",
+        label: "Two",
+        levelRange: [11, 20],
+        allocationOrder: ids(["n"]),
+        respecs: ids([]),
+      },
+    ]);
+    const art = {} as never;
+    const element = (stageIndex: number) => (
+      <PassiveTree
+        view={view}
+        // new objects on every render, as a page that builds them inline hands in
+        ascendancy={{ name: "Fake Ascendancy", view: ascendancyView }}
+        backdrop={{ main: art, ascendancy: art }}
+        timeline={stages}
+        stageIndex={stageIndex}
+        provenance={{ kind: "gamedata", dataRelease: "fake+r1" }}
+        allocationSource="Allocation: test fixture"
+      />
+    );
+    const { rerender } = render(element(0));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(calls.views).toHaveLength(1);
+    rerender(element(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // moving to the next stage must not start the canvas over: it would re-centre the camera
+    expect(calls.views).toHaveLength(1);
+  });
+
   it("names passives of the plan that the data release does not have", async () => {
     const broken = buildTimeline([
       {
