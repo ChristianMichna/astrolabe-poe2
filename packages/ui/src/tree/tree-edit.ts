@@ -4,6 +4,19 @@
 // tree the game allows is Path of Building's call (the server checks it and says why not).
 import type { PassiveTreeView } from "./tree-model";
 
+/**
+ * Whether the passive can be taken now: it has no unlock condition, or every passive that unlocks
+ * it is allocated (Path of Building refuses it otherwise, whatever path leads there).
+ */
+export function isUnlocked(
+  view: PassiveTreeView,
+  allocated: ReadonlySet<string>,
+  id: string,
+): boolean {
+  const lock = view.nodes.get(id)?.unlockedBy;
+  return lock === undefined || lock.nodeIds.every((n) => allocated.has(n));
+}
+
 /** Starts a path may begin at but never run through (another class's start, a decoration). */
 function passable(view: PassiveTreeView, id: string, roots: ReadonlySet<string>): boolean {
   const shape = view.nodes.get(id)?.shape;
@@ -27,7 +40,8 @@ export function rootsOf(view: PassiveTreeView, classId: string): Set<string> {
 
 /**
  * The unallocated passives on the shortest path from the allocated tree (or a root) to `target`,
- * nearest first and `target` last; empty when `target` is allocated; undefined when no path exists.
+ * nearest first and `target` last; empty when `target` is allocated; undefined when no path exists
+ * (also when `target` or a passive on the way is locked behind passives that are not allocated).
  * Among equally short paths the one through the lower node ids wins, so a click always gives the
  * same path.
  */
@@ -39,6 +53,7 @@ export function pathTo(
 ): string[] | undefined {
   if (allocated.has(target)) return [];
   if (!passable(view, target, roots) || roots.has(target)) return undefined;
+  if (!isUnlocked(view, allocated, target)) return undefined;
   const from = new Map<string, string | null>();
   let frontier: string[] = [];
   for (const id of [...roots, ...allocated]) {
@@ -51,7 +66,8 @@ export function pathTo(
     const next: string[] = [];
     for (const id of frontier.sort(byId)) {
       for (const n of [...(view.neighbours.get(id) ?? [])].sort(byId)) {
-        if (from.has(n) || !passable(view, n, roots)) continue;
+        // a passive behind an unlock condition is no way through: Path of Building skips it too
+        if (from.has(n) || !passable(view, n, roots) || !isUnlocked(view, allocated, n)) continue;
         from.set(n, id);
         next.push(n);
       }

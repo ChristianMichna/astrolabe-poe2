@@ -40,7 +40,8 @@ const view = buildTreeView(
     node({ id: "11", x: 200, connections: ["12"] }),
     node({ id: "13", x: 200, y: 100, kind: "notable", connections: ["12"] }),
     node({ id: "12", x: 300, connections: ["14"] }),
-    node({ id: "14", x: 400 }),
+    node({ id: "14", x: 400, connections: ["15"] }),
+    node({ id: "15", x: 500, unlockedBy: { nodeIds: ["a3"] } }),
     node({ id: "20", x: 800, connections: ["12"] }),
   ],
   GROUPS,
@@ -158,6 +159,27 @@ describe("PassiveTreeEditor", () => {
     expect(screen.getByRole("button", { name: "Show ascendancy · Fake Ascendancy" })).toBeTruthy();
     clickNode("a3");
     expect([...(onChange.mock.calls[0]?.[0] as Set<string>)].sort()).toEqual(["a2", "a3"]);
+  });
+
+  it("does not allocate a passive that an unallocated passive unlocks, and says why", async () => {
+    const onChange = vi.fn();
+    await renderEditor({ allocated: ["10", "11", "12", "14"], withAscendancy: true, onChange });
+    clickNode("15");
+    expect(onChange).not.toHaveBeenCalled();
+    const card = screen.getByRole("tooltip");
+    expect(within(card).getByText("Locked")).toBeTruthy();
+    expect(within(card).getByText(/needs a3 first/)).toBeTruthy();
+  });
+
+  it("allocates that passive once its unlocking passive is allocated", async () => {
+    const onChange = vi.fn();
+    await renderEditor({
+      allocated: ["10", "11", "12", "14", "a2", "a3"],
+      withAscendancy: true,
+      onChange,
+    });
+    clickNode("15");
+    expect([...(onChange.mock.calls[0]?.[0] as Set<string>)]).toContain("15");
   });
 
   it("refunds a clicked allocated passive with what hangs on it", async () => {
