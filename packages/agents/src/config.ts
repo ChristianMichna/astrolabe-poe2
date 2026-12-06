@@ -309,6 +309,20 @@ export const StageConfig = z
         gems: z
           .object({
             maxSupports: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.int().nonnegative()),
+            /**
+             * Gem tiers (catalog `gemTier`). A support of tier N drops as the uncut support gem of
+             * tier N, so a stage plays it only from that gem's drop level on: the bases of
+             * `supportBaseItemClass` sorted by drop level are tiers 1, 2, … (the catalog holds
+             * every level, config only names the class). With `skillGemsFromTierLevel` a skill gem
+             * of tier N is never below gem level N, so a stage plays it only once that gem level's
+             * catalog requirement fits. Absent: tiers are not checked.
+             */
+            tiers: z
+              .object({
+                supportBaseItemClass: z.string().min(1),
+                skillGemsFromTierLevel: z.boolean().default(false),
+              })
+              .optional(),
           })
           .optional(),
         calcProfiles: z.array(CalcProfileId).min(1),

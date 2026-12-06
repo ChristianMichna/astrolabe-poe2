@@ -7,11 +7,12 @@ import {
   SkillSetup,
   type TargetBuild,
 } from "@astrolabe/contracts/build";
-import { Gem } from "@astrolabe/contracts/catalog";
+import { BaseItem, Gem } from "@astrolabe/contracts/catalog";
 import { type EntityRef, GemId, type JsonValue } from "@astrolabe/contracts/common";
 import type { StageConfig } from "../config.js";
 import { gemLevelFits } from "../gem-levels.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
+import type { CatalogPort } from "../ports.js";
 import { S6_GEMS } from "../prompts.js";
 import { requestContext } from "./context.js";
 import { rejectedFindings } from "./s2-candidates.js";
@@ -101,6 +102,35 @@ export function supportCapProblem(s6: S6Config, gems: StageGemsConfig): string |
     : `s6.gems.maxSupports names ${unknown.join(", ")}, which ${unknown.length === 1 ? "is" : "are"} not a campaign stage of the progression (${keys.join(", ")}).`;
 }
 
+/**
+ * The character level each support tier needs, tier 1 first: the drop level of the uncut support
+ * gem of that tier (config `s6.gems.tiers` names its item class; the catalog holds the
+ * levels). Undefined when the config leaves tiers unchecked; a message when the catalog cannot
+ * answer, never a silently skipped check.
+ */
+export function supportTierLevels(
+  catalog: Pick<CatalogPort, "list">,
+  gems: StageGemsConfig,
+): number[] | string | undefined {
+  const tiers = gems.tiers;
+  if (tiers === undefined) return undefined;
+  const bases = catalog
+    .list("baseItem")
+    .map((e) => BaseItem.parse(e.entity))
+    .filter((b) => b.itemClass === tiers.supportBaseItemClass);
+  if (bases.length === 0) {
+    return `s6.gems.tiers names item class ${tiers.supportBaseItemClass}, which no base item of the catalog has.`;
+  }
+  const levels: number[] = [];
+  for (const b of bases) {
+    if (b.dropLevel === undefined) {
+      return `Base item ${b.id} of ${tiers.supportBaseItemClass} has no drop level, so the support tiers cannot be checked.`;
+    }
+    levels.push(b.dropLevel);
+  }
+  return levels.sort((a, b) => a - b);
+}
+
 /** The support cap of a stage: its configured value, else the most supports a target setup has. */
 function supportCap(gems: StageGemsConfig, stageKey: string, target: TargetBuild): number {
   return (
@@ -116,6 +146,7 @@ export function stageGemsCheck(
   gems: StageGemsConfig,
   target: TargetBuild,
   research: PlanResearch | undefined,
+  tierLevels?: readonly number[],
 ) {
   const requirements = requirementsOf(research, STAGE_REQUIREMENT_KINDS);
   const stages = campaignStages(s6);
@@ -228,6 +259,49 @@ export function stageGemsCheck(
                 id: g.gemId,
               }),
             );
+          }
+          const tier = k > 0 && tierLevels !== undefined ? gemOf(ctx, g.gemId)?.gemTier : undefined;
+          if (tier !== undefined && tierLevels !== undefined) {
+            const needs = tierLevels[tier - 1];
+            if (needs === undefined) {
+              out.push(
+                finding(
+                  "G3",
+                  "support_tier_unknown",
+                  `The catalog knows no uncut support gem of this support's tier, so no stage can play it. Pick another support.`,
+                  gemPath,
+                  { kind: "gem", id: g.gemId },
+                ),
+              );
+            } else if (needs > level) {
+              out.push(
+                finding(
+                  "G3",
+                  "support_tier_unavailable",
+                  `This support is tier ${String(tier)}, whose uncut support gem drops from character level ${String(needs)} on; ${row.key} ends at ${String(level)}. Play a lower tier of it or another support here, and move this one to a later stage.`,
+                  gemPath,
+                  { kind: "gem", id: g.gemId },
+                ),
+              );
+            }
+          }
+          const skillTier =
+            k === 0 && gems.tiers?.skillGemsFromTierLevel === true
+              ? gemOf(ctx, g.gemId)
+              : undefined;
+          if (skillTier?.gemTier !== undefined) {
+            const lowest = skillTier.levels.find((l) => l.level === skillTier.gemTier);
+            if (lowest !== undefined && !gemLevelFits(lowest, level)) {
+              out.push(
+                finding(
+                  "G3",
+                  "skill_tier_unavailable",
+                  `This skill gem is tier ${String(skillTier.gemTier)}, so it comes at gem level ${String(skillTier.gemTier)} at the lowest, which needs character level ${String(lowest.requirements.level ?? 0)}; ${row.key} ends at ${String(level)}. Move it to a later stage.`,
+                  gemPath,
+                  { kind: "gem", id: g.gemId },
+                ),
+              );
+            }
           }
           if (!usableAt(g.gemId, level)) {
             out.push(
@@ -361,7 +435,9 @@ export function stageGemsTask(
   target: TargetBuild,
   research: PlanResearch | undefined,
 ): AnyTaskSpec {
-  const check = stageGemsCheck(ctx, config, s6, gems, target, research);
+  const tiers = supportTierLevels(ctx.catalog, gems);
+  const tierLevels = Array.isArray(tiers) ? tiers : undefined;
+  const check = stageGemsCheck(ctx, config, s6, gems, target, research, tierLevels);
   return defineTask<StageGemsSubmission>({
     key: S6_GEMS_KEY,
     type: S6_GEMS_KEY,
@@ -377,6 +453,14 @@ export function stageGemsTask(
         characterLevelAtEnd: s.levelRange[1],
         maxSupportsPerSkill: supportCap(gems, s.key, target),
       })),
+      ...(tierLevels === undefined
+        ? {}
+        : {
+            supportTierLevels: tierLevels.map((characterLevel, i) => ({
+              gemTier: i + 1,
+              characterLevel,
+            })),
+          }),
       research: planResearchContext(research, STAGE_REQUIREMENT_KINDS),
     },
     schema: StageGemsSubmission,

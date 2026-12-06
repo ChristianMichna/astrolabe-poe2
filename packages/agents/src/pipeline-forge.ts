@@ -7,6 +7,7 @@ import {
   stageGemsTask,
   stageSkillSetups,
   supportCapProblem,
+  supportTierLevels,
 } from "./stages/s6-gems.js";
 import type { JsonValue } from "@astrolabe/contracts/common";
 import type { UserIntervention } from "@astrolabe/contracts/forge";
@@ -474,6 +475,10 @@ function planProgression(
     const capProblem = supportCapProblem(s6, s6.gems);
     if (capProblem !== undefined) {
       return { kind: "blocked", error: { code: "stage_gems_invalid", message: capProblem } };
+    }
+    const tierProblem = supportTierLevels(ctx.catalog, s6.gems);
+    if (typeof tierProblem === "string") {
+      return { kind: "blocked", error: { code: "stage_gems_invalid", message: tierProblem } };
     }
     const planned = ctx.result(S6_GEMS_KEY);
     if (planned === undefined) {

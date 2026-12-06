@@ -10,6 +10,7 @@ import {
   stageGemsCheck,
   stageSkillSetups,
   supportCapProblem,
+  supportTierLevels,
 } from "../src/stages/s6-gems.js";
 import type { S6Config } from "../src/stages/s6-progression.js";
 
@@ -202,5 +203,139 @@ describe("S6.gems stage bars", () => {
     const leveler = good.stages[0];
     if (leveler === undefined) throw new Error("fixture");
     expect(stageSkillSetups(leveler, target, 20)[1]?.gem.level).toBe(20);
+  });
+});
+
+describe("S6.gems support tiers", () => {
+  /** Invented tiered supports and uncut bases; no game data. */
+  const tiered = (id: string, gemTier?: number) => ({
+    kind: "gem" as const,
+    id,
+    name: `Fixture ${id}`,
+    entity: Gem.parse({
+      id,
+      name: `Fixture ${id}`,
+      kind: "Support",
+      tags: [],
+      levels: [{ level: 1, requirements: { attributes: {} }, stats: {}, statSetTexts: [] }],
+      ...(gemTier === undefined ? {} : { gemTier }),
+    }),
+  });
+  const base = (id: string, itemClass: string, dropLevel?: number) => ({
+    kind: "baseItem" as const,
+    id,
+    name: `Fixture ${id}`,
+    entity: {
+      id,
+      name: `Fixture ${id}`,
+      itemClass,
+      tags: [],
+      requirements: { attributes: {} },
+      implicitModIds: [],
+      properties: {},
+      ...(dropLevel === undefined ? {} : { dropLevel }),
+    },
+  });
+  const bases = [
+    base("Uncut2", "FixtureUncut", 15),
+    base("Uncut1", "FixtureUncut", 1),
+    base("Other", "FixtureOther", 5),
+  ];
+  const tieredSkill = {
+    kind: "gem" as const,
+    id: "TierSkill",
+    name: "Fixture TierSkill",
+    entity: Gem.parse({
+      id: "TierSkill",
+      name: "Fixture TierSkill",
+      kind: "Skill",
+      tags: [],
+      gemTier: 2,
+      levels: [0, 15].map((need, i) => ({
+        level: i + 1,
+        requirements: { level: need, attributes: {} },
+        stats: {},
+        statSetTexts: [],
+      })),
+    }),
+  };
+  const tierEntries = [
+    ...entries,
+    tiered("Low", 1),
+    tiered("High", 2),
+    tiered("Odd", 3),
+    tieredSkill,
+  ];
+  const catalog = {
+    get: (ref: { id: string }) => tierEntries.find((e) => e.id === ref.id),
+    list: (kind: string) => (kind === "baseItem" ? bases : []),
+  };
+  const tierCtx = { ...ctx, catalog } as unknown as PipelineContext;
+  const tierConfig = {
+    ...gemsConfig,
+    tiers: { supportBaseItemClass: "FixtureUncut", skillGemsFromTierLevel: true },
+  };
+  const tierCheck = (levels?: readonly number[]) =>
+    stageGemsCheck(
+      tierCtx,
+      { supportGemKinds: ["Support"] },
+      s6,
+      { ...tierConfig, maxSupports: { "act-1": 2 } },
+      target,
+      undefined,
+      levels,
+    );
+
+  it("reads each tier's character level from the drop level of its uncut base", () => {
+    expect(supportTierLevels(catalog, tierConfig)).toEqual([1, 15]);
+    expect(supportTierLevels(catalog, gemsConfig)).toBeUndefined();
+    expect(
+      supportTierLevels(catalog, {
+        ...gemsConfig,
+        tiers: { supportBaseItemClass: "None", skillGemsFromTierLevel: false },
+      }),
+    ).toContain("None");
+    const noDrop = { list: () => [base("Uncut9", "FixtureUncut")] };
+    expect(supportTierLevels(noDrop, tierConfig)).toContain("Uncut9");
+  });
+
+  it("sends back a support whose tier drops only after the stage", () => {
+    const answer = submission(
+      [setup("m", "main", "Main", ["SupA", "High"])],
+      [setup("m", "main", "Main", ["SupA", "High"])],
+    );
+    const found = tierCheck([1, 15])(answer).filter((f) => f.code.startsWith("support_tier"));
+    expect(found.map((f) => [f.code, f.path])).toEqual([
+      ["support_tier_unavailable", "/stages/0/skills/0/supports/1/gemId"],
+    ]);
+    expect(found[0]?.message).toContain("15");
+  });
+
+  it("accepts a lower tier early and names a tier the catalog has no base for", () => {
+    const answer = submission(
+      [setup("m", "main", "Main", ["SupA", "Low"])],
+      [setup("m", "main", "Main", ["SupA", "Odd"])],
+    );
+    const found = tierCheck([1, 15])(answer).filter((f) => f.code.startsWith("support_tier"));
+    expect(found.map((f) => [f.code, f.path])).toEqual([
+      ["support_tier_unknown", "/stages/1/skills/0/supports/1/gemId"],
+    ]);
+  });
+
+  it("leaves tiers unchecked without tier levels", () => {
+    const answer = submission(
+      [setup("m", "main", "Main", ["SupA", "High"])],
+      [setup("m", "main", "Main", ["SupA", "High"])],
+    );
+    expect(tierCheck()(answer).filter((f) => f.code.startsWith("support_tier"))).toEqual([]);
+  });
+
+  it("waits with a tiered skill gem until its tier's gem level fits", () => {
+    const answer = submission(
+      [setup("m", "main", "Main"), setup("ts", "secondary", "TierSkill")],
+      [setup("m", "main", "Main"), setup("ts", "secondary", "TierSkill")],
+    );
+    const found = tierCheck([1, 15])(answer).filter((f) => f.code === "skill_tier_unavailable");
+    expect(found.map((f) => f.path)).toEqual(["/stages/0/skills/1/gem/gemId"]);
   });
 });
