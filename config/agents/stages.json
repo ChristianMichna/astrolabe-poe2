@@ -1,7 +1,7 @@
 {
   "$comment": "Settings of the planning stages (packages/agents). Versioned config, no constants in code. Gem kinds are ids from the data release.",
   "version": "stages-1",
-  "promptVersion": "forge-prompts-16",
+  "promptVersion": "forge-prompts-17",
   "prioritiesFile": "priorities.json",
   "supportGemKinds": ["Support"],
   "maxGemLevel": 20,
@@ -91,7 +91,12 @@
     ],
     "gemsComment": "S6.gems: Claude plans the skill bar of every campaign stage (leveling skills, supports that grow act by act) before the tree is ordered into stages; the endgame stage plays the S5 target bar. maxSupports caps the supports per skill by the end of a stage. It is a product-owner planning setting, not game data: the catalog has no schedule for when a character gets more supports. act-1 follows a community leveling guide (checked 5.12.2026: https://maxroll.gg/poe2/build-guides/boneshatter-titan-leveling-guide, two supports per skill in act 1, more in later acts); act-2 to act-5 are a planning ramp chosen by us towards the target bar, not a game rule. A stage left out takes the target bar's most supports; a key that is not a campaign stage of the release stops the run with a message. Check after every patch; remove the block to let every stage play the target bar.",
     "gems": {
-      "maxSupports": { "act-1": 2, "act-2": 3, "act-3": 3, "act-4": 4, "act-5": 4 }
+      "maxSupports": { "act-1": 2, "act-2": 3, "act-3": 3, "act-4": 4, "act-5": 4 },
+      "tiers": {
+        "$comment": "A support of tier N drops as the uncut support gem of tier N (the Nth base of supportBaseItemClass by drop level), so S6.gems plays it only from that drop level on. Skill gems of tier N come at gem level N at the lowest (the uncut skill gems are named by level), so a stage plays them only once gem level N fits. Christian 6.12.2026: Brutality III stood in act 1 of the Boneshatter plan.",
+        "supportBaseItemClass": "UncutSupportGemStackable",
+        "skillGemsFromTierLevel": true
+      }
     },
     "calcProfiles": ["mapping", "pinnacle"],
     "objective": {
