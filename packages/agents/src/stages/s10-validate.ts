@@ -97,9 +97,46 @@ export const CriticVerdict = z.object({
 });
 export type CriticVerdict = z.infer<typeof CriticVerdict>;
 
-/** What the critic reads; the same in a run and in an offline review (tools/guide-critic.mjs). */
+/** Tells the critic what the cleaned draft leaves out, so it does not read a gap as a contradiction. */
+export const CRITIC_CONTEXT_NOTES = [
+  "Progression stages carry no gear plan: the gear the player wears is in draft.gear.tiers, from the start tier on. The stage calculations wear a modless placeholder weapon, which this view leaves out.",
+  "A tier's upgradeOrder lists only slots with a measured gain per cost; without prices it is empty and says nothing about the buying order.",
+];
+
+/** A crafted item without modifiers in a stage: the weapon the stage calculation wears (S3), no advice. */
+function isPlaceholder(item: { kind: string; mods?: readonly unknown[] }): boolean {
+  return item.kind === "crafted" && (item.mods?.length ?? 0) === 0;
+}
+
+/**
+ * What the critic reads; the same in a run and in an offline review (tools/guide-critic.mjs).
+ * The draft is shown as the reader sees it: the calculation's placeholder weapon of each stage and
+ * an upgrade order that was never measured are left out, so the critic does not report the gear
+ * plan as missing from the stages or the slot order as a buying order.
+ */
 export function criticContext(draft: GuideDraft, request: JsonValue): JsonValue {
-  return { request, draft: JSON.parse(JSON.stringify(draft)) as JsonValue };
+  const cleaned = {
+    ...draft,
+    progression: {
+      ...draft.progression,
+      stages: draft.progression.stages.map((stage) => ({
+        ...stage,
+        state: { ...stage.state, items: stage.state.items.filter((e) => !isPlaceholder(e.item)) },
+      })),
+    },
+    gear: {
+      ...draft.gear,
+      tiers: draft.gear.tiers.map((tier) => ({
+        ...tier,
+        upgradeOrder: tier.upgradeOrder.filter((u) => u.gainPerCost.status === "ok"),
+      })),
+    },
+  };
+  return {
+    request,
+    notes: CRITIC_CONTEXT_NOTES,
+    draft: JSON.parse(JSON.stringify(cleaned)) as JsonValue,
+  };
 }
 
 /** G8 task (Claude as critic): consistency of text and data over the whole draft. */
