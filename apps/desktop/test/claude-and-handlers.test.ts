@@ -148,6 +148,23 @@ describe("ipc handlers", () => {
     expect(d.clipboard).toHaveLength(1);
   });
 
+  describe("copyText", () => {
+    it("puts the text on the clipboard from the main process", () => {
+      const d = deps();
+      expect(createHandlers(d).copyText("hello")).toEqual({ ok: true, message: "Copied." });
+      expect(d.clipboard).toEqual(["hello"]);
+    });
+
+    it("refuses empty or oversized text and anything that is not text", () => {
+      const d = deps();
+      const handlers = createHandlers(d);
+      expect(() => handlers.copyText("")).toThrow();
+      expect(() => handlers.copyText("x".repeat(200_001))).toThrow();
+      expect(() => handlers.copyText({ text: "x" })).toThrow();
+      expect(d.clipboard).toEqual([]);
+    });
+  });
+
   describe("notify", () => {
     it("shows a fixed text while the window is in the background", () => {
       const shown: string[][] = [];

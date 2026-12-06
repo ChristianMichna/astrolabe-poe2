@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { DesktopBridge } from "../desktop/bridge";
-import { SETUP_SEEN_KEY, SetupPage } from "./SetupPage";
+import { SETUP_SEEN_KEY, SetupPage, TEST_SENTENCE } from "./SetupPage";
 import { SetupOffer } from "./SetupOffer";
 
 afterEach(() => {
@@ -30,6 +30,33 @@ describe("SetupPage", () => {
   it("says it needs the desktop app in a plain browser", () => {
     render(<SetupPage />);
     expect(screen.getByText("Setup needs the desktop app")).toBeTruthy();
+  });
+
+  it("copies the test sentence through the desktop bridge, not the Clipboard API", async () => {
+    const copyText = vi.fn(() => Promise.resolve({ ok: true, message: "Copied." }));
+    window.astrolabe = bridge({ copyText });
+    const refused = vi.fn(() => Promise.reject(new Error("NotAllowedError")));
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: refused },
+      configurable: true,
+    });
+    vi.stubGlobal("fetch", status(null));
+    render(<SetupPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy sentence" }));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(copyText).toHaveBeenCalledWith(TEST_SENTENCE);
+    expect(refused).not.toHaveBeenCalled();
+    expect(screen.queryByText(/could not be copied/)).toBeNull();
+  });
+
+  it("tells the player to copy by hand when the app cannot copy", async () => {
+    window.astrolabe = bridge({
+      copyText: vi.fn(() => Promise.resolve({ ok: false, message: "no" })),
+    });
+    vi.stubGlobal("fetch", status(null));
+    render(<SetupPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy sentence" }));
+    expect(await screen.findByText(/could not be copied/)).toBeTruthy();
   });
 
   it("installs the extension, waits for Claude and remembers that it is connected", async () => {

@@ -572,6 +572,10 @@ function registerIpc(handlers: ReturnType<typeof createHandlers>, status: Status
     guard(() => handlers.restartForData()),
   );
   ipcMain.handle(
+    IPC.copyText,
+    guard((text: unknown) => handlers.copyText(text)),
+  );
+  ipcMain.handle(
     IPC.notify,
     guard((kind: unknown) => handlers.notify(kind)),
   );

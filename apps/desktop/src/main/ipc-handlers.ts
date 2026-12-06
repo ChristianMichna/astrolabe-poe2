@@ -24,6 +24,8 @@ const NOTIFICATION_TEXT: Record<z.infer<typeof NotifyKindArg>, string> = {
   "run-question": "Claude has a question for you.",
   "run-failed": "The run stopped with an error. Open Astrolabe to see why.",
 };
+/** The longest text the page may put on the clipboard (a Path of Building code is far below this). */
+const CopyTextArg = z.string().min(1).max(200_000);
 const RunIdArg = z.string().min(1).max(100);
 const SessionCodeReply = z.object({ sessionCode: z.string().min(1), expiresAt: z.iso.datetime() });
 
@@ -127,6 +129,12 @@ export function createHandlers(deps: HandlerDeps) {
         message:
           "Command copied (it contains your access token and leaves the clipboard after 60 seconds). Paste it into a terminal where Claude Code is installed.",
       };
+    },
+
+    copyText(textArg: unknown): ActionResult {
+      const text = CopyTextArg.parse(textArg);
+      deps.clipboardWrite(text);
+      return { ok: true, message: "Copied." };
     },
 
     async installClaudeExtension(): Promise<ActionResult> {

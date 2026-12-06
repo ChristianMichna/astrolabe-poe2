@@ -16,6 +16,7 @@ const bridge: DesktopBridge = {
   },
   openClaude: (runId) => ipcRenderer.invoke(IPC.openClaude, runId),
   copyClaudeCodeCommand: () => ipcRenderer.invoke(IPC.copyClaudeCodeCommand),
+  copyText: (text) => ipcRenderer.invoke(IPC.copyText, text),
   installClaudeExtension: () => ipcRenderer.invoke(IPC.installClaudeExtension),
   checkForUpdates: () => ipcRenderer.invoke(IPC.checkForUpdates),
   installUpdate: () => ipcRenderer.invoke(IPC.installUpdate),

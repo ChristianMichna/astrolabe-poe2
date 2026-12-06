@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Callout } from "@astrolabe/ui";
 import type { ProgressionStage } from "@astrolabe/contracts/build";
 import { shownCalc } from "../guide/guide-stats";
+import { copyText } from "../desktop/copy-text";
 import { loadStagePobCode, type StagePobCode } from "../api/pob-code";
 
 /*
@@ -13,13 +14,13 @@ import { loadStagePobCode, type StagePobCode } from "../api/pob-code";
 
 type CopyState = "idle" | "copied" | "refused";
 
-/** Copies with the Clipboard API and, where that is refused, with the selected field. */
+/** Copies through the desktop app or the Clipboard API and, where that is refused, with the selected field. */
 async function copyFrom(field: HTMLTextAreaElement, text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     return true;
   } catch {
-    // The Clipboard API is refused (permission or no secure context): copy the selection instead.
+    // The copy is refused (permission or no secure context): copy the selection instead.
     field.focus();
     field.select();
     return document.execCommand("copy");

@@ -110,6 +110,8 @@ export interface DesktopBridge {
   onStatus(listener: (status: AppStatus) => void): () => void;
   openClaude(runId: string): Promise<OpenClaudeResult>;
   copyClaudeCodeCommand(): Promise<ActionResult>;
+  /** Copies text from the main process; the Clipboard API is refused in the app window. */
+  copyText(text: string): Promise<ActionResult>;
   installClaudeExtension(): Promise<ActionResult>;
   checkForUpdates(): Promise<ActionResult>;
   installUpdate(): Promise<ActionResult>;
