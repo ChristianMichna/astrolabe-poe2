@@ -220,8 +220,28 @@ export function createApp(options: AppOptions): FastifyInstance {
   // forceCloseConnections: event streams and long polls end when the app quits instead of holding it.
   const app = Fastify({ logger: false, bodyLimit: BODY_LIMIT_BYTES, forceCloseConnections: true });
   const { engine, logger } = options;
-  /** The run behind a guide; a guide without one (imported file) cannot be commented on. */
-  const commentRun = (guideId: string): RunRecord | undefined => options.findRunByGuide?.(guideId);
+  /** The run behind a guide, if it has one (a guide from a file has none until it is first changed). */
+  const existingRun = (guideId: string): RunRecord | undefined => options.findRunByGuide?.(guideId);
+  /**
+   * The run to comment on or edit a guide in. A guide from a file (an example or an import) gets a
+   * run of its own the first time, so the player's own Claude can change it like any guide; the
+   * file copy stays as the original. Undefined when the guide is unknown or not readable.
+   */
+  const commentRun = (guideId: string): RunRecord | undefined => {
+    const run = existingRun(guideId);
+    if (run !== undefined) return run;
+    const stored = options.findGuide?.(guideId);
+    if (stored === undefined) return undefined;
+    const guide = PublishedGuide.safeParse(stored);
+    if (!guide.success) {
+      logger.error("a stored guide cannot be opened for changes", {
+        guideId,
+        error: guide.error,
+      });
+      return undefined;
+    }
+    return engine.adoptGuide(guide.data);
+  };
   const expectedToken = digest(options.accessToken);
   const tokenMatches = (header: string | undefined) =>
     header?.startsWith("Bearer ") === true &&
@@ -576,10 +596,18 @@ export function createApp(options: AppOptions): FastifyInstance {
     }),
   );
 
-  /** The comment view of a guide: a run's comments, or local notes for a guide from a file. */
+  /** Notes the player saved on a guide from a file before Claude could change it stay listed as notes. */
+  const withOldNotes = (guideId: string, view: GuideCommentsView): GuideCommentsView => {
+    const notes = options.guideNotes?.list(guideId) ?? [];
+    if (notes.length === 0) return view;
+    const old = buildNotesView(guideId, undefined, notes).comments;
+    return { ...view, comments: [...view.comments, ...old] };
+  };
+
+  /** The comment view of a guide: a run's comments (a guide from a file gets a run when first opened here). */
   const commentsViewOf = (guideId: string): GuideCommentsView => {
     const run = commentRun(guideId);
-    if (run !== undefined) return buildCommentsView(guideId, run);
+    if (run !== undefined) return withOldNotes(guideId, buildCommentsView(guideId, run));
     const guide = options.findGuide?.(guideId);
     if (guide === undefined || options.guideNotes === undefined) {
       throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
@@ -630,13 +658,13 @@ export function createApp(options: AppOptions): FastifyInstance {
       ...(body.anchor === undefined ? {} : { anchor: body.anchor }),
     });
     // The run has a new open task; the app shows its session code for Claude.
-    return reply.code(201).send(buildCommentsView(guideId, commentRun(guideId) ?? run));
+    return reply.code(201).send(commentsViewOf(guideId));
   });
 
   /** The versions of a guide a run made (empty for a guide from a file), newest first. */
   app.get("/api/guides/:guideId/versions", async (request) => {
     const { guideId } = GuideParams.parse(request.params);
-    const run = commentRun(guideId);
+    const run = existingRun(guideId);
     if (run === undefined && options.findGuide?.(guideId) === undefined) {
       throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
     }
@@ -651,15 +679,15 @@ export function createApp(options: AppOptions): FastifyInstance {
   app.post("/api/guides/:guideId/versions/restore", async (request) => {
     const { guideId } = GuideParams.parse(request.params);
     const body = GuideRestoreRequest.parse(request.body);
-    const run = commentRun(guideId);
+    const run = existingRun(guideId);
     if (run === undefined) {
       throw new ForgeError(
         "invalid_request",
-        "Only a guide made in this app has versions to put back.",
+        "This guide has no earlier versions yet: it is unchanged since it was added.",
       );
     }
     await engine.restoreRevision(run.runId, body.revision);
-    const after = commentRun(guideId) ?? run;
+    const after = existingRun(guideId) ?? run;
     return buildVersionsView(guideId, after, options.listSnapshots?.(after.runId) ?? new Map());
   });
 
@@ -735,8 +763,8 @@ export function createApp(options: AppOptions): FastifyInstance {
   /** Removes a local note; comments handed to a run cannot be taken back. */
   app.delete("/api/guides/:guideId/comments/:commentId", async (request) => {
     const { guideId, commentId } = GuideCommentParams.parse(request.params);
-    if (commentRun(guideId) !== undefined || options.guideNotes === undefined) {
-      throw new ForgeError("invalid_request", "Only notes on a guide from a file can be removed.");
+    if (options.guideNotes === undefined) {
+      throw new ForgeError("invalid_request", "Notes cannot be removed here.");
     }
     if (!options.guideNotes.remove(guideId, commentId)) {
       throw new ForgeError("invalid_request", `Guide ${guideId} has no note ${commentId}.`);
@@ -774,7 +802,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     const stored =
       revision === undefined
         ? options.findGuide(guideId)
-        : commentRun(guideId)?.revisions[revision];
+        : existingRun(guideId)?.revisions[revision];
     if (stored === undefined) {
       throw new ForgeError(
         "unknown_run",

@@ -6,6 +6,8 @@ import { z } from "zod";
 import { parseOptimizerConfig } from "@astrolabe/optimizer";
 import {
   createForgePipeline,
+  createRevisePipeline,
+  REVISE_PIPELINE_ID,
   DiscoveryConfig,
   StageConfig,
   type SynergyPort,
@@ -423,7 +425,11 @@ async function startWithStores(
             },
           },
         }),
-    pipelines: [createPocPipeline(config.pipelines.poc), createForgePipeline(stages)],
+    pipelines: [
+      createPocPipeline(config.pipelines.poc),
+      createForgePipeline(stages),
+      createRevisePipeline(stages),
+    ],
     calcProfiles: knownProfiles,
   });
   const guideRevalidate =
@@ -541,6 +547,11 @@ async function startWithStores(
         now: () => new Date(),
         installedDir: options.exampleGuidesDir,
         github: options.exampleGuidesGithub,
+        resetEdited: async (guide) => {
+          const run = store.findRunByGuideId(guide.metadata.guideId);
+          if (run === undefined || run.pipelineId !== REVISE_PIPELINE_ID) return false;
+          return engine.resetToFileGuide(run.runId, guide, "Example guide put back from the file");
+        },
       }),
     guideNotes: {
       list: (id) => store.listGuideNotes(id),
@@ -788,7 +799,7 @@ function closeAll(logger: Logger, steps: readonly (() => void)[]): void {
   }
 }
 
-async function loadStageConfig(path: string): Promise<StageConfig> {
+export async function loadStageConfig(path: string): Promise<StageConfig> {
   let raw: unknown;
   try {
     raw = JSON.parse(await readFile(path, "utf8"));

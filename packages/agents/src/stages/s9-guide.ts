@@ -130,7 +130,7 @@ export function walkSection(payload: unknown): {
 }
 
 /** The measurements a section may cite: calc ids of the target build per profile. */
-export function citableCalcs(target: TargetBuild): JsonValue {
+export function citableCalcs(target: Pick<TargetBuild, "calcs">): JsonValue {
   return Object.entries(target.calcs).flatMap(([profile, outcome]) =>
     outcome.status === "ok" ? [{ profile, calcId: outcome.calcId }] : [],
   ) as JsonValue;
@@ -144,7 +144,7 @@ export interface S9Inputs {
 }
 
 /** The suitability must cover the mode the player asked for. */
-async function summaryCheck(payload: unknown, ctx: PipelineContext): Promise<Finding[]> {
+export async function summaryCheck(payload: unknown, ctx: PipelineContext): Promise<Finding[]> {
   const summary = payload as SummaryDraft;
   const { suitability } = summary;
   const mode = ctx.run.request.mode;
@@ -199,7 +199,7 @@ async function summaryCheck(payload: unknown, ctx: PipelineContext): Promise<Fin
 }
 
 /** Defence layers named by the mechanics must exist in the release, like those of the summary. */
-function layerCheck(payload: unknown, ctx: PipelineContext): Finding[] {
+export function layerCheck(payload: unknown, ctx: PipelineContext): Finding[] {
   const layers = ctx.catalog.release?.classifications?.defenceLayers;
   if (layers === undefined) return [];
   const defences = (payload as { defences?: { layer: string }[] }).defences ?? [];
@@ -219,7 +219,7 @@ function layerCheck(payload: unknown, ctx: PipelineContext): Finding[] {
 }
 
 /** A section's answer in the shape the guide draft holds it (the lists of variants and faq are bare). */
-function sectionDraftOf(section: S9Section, payload: unknown): unknown {
+export function sectionDraftOf(section: S9Section, payload: unknown): unknown {
   const p = payload as Record<string, unknown>;
   return section === "variants" ? p.variants : section === "faq" ? p.faq : payload;
 }

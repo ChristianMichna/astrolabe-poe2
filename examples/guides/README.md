@@ -47,3 +47,9 @@ node tools/make-guide-file.mjs <guide.json> <results.json> examples/guides/<name
 Das Skript prüft die Datei gegen `GuideFile` und bricht bei Fehlern ab; die Ausgabedatei muss ein neuer Pfad sein, nie eine der Eingaben.
 - `apps/server/test/example-guides.test.ts` prüft jede Datei hier gegen die gemessenen Regeln von
   `config/agents/guide-rubric.json`; ein neuer Beispiel-Guide muss sie erfüllen.
+
+## Anpassen mit der eigenen KI
+
+Alle Beispiel-Guides lassen sich mit Kommentaren und „Send to Claude“ ändern: beim ersten Kommentar legt die App einen
+eigenen Lauf (`guide-revise`) für den Guide an. Die Datei hier bleibt das Original; „Reload example guides“ setzt jeden
+geänderten Guide auf diese Fassung zurück (die geänderte bleibt als Version). Siehe `apps/server/README.md`.

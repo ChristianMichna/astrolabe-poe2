@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type {
+  PublishedGuide,
   ExampleGuidesReloadRequest,
   ExampleGuidesReloadView,
 } from "@astrolabe/contracts/guide";
@@ -30,8 +31,13 @@ export interface ExampleGuidesGithub {
 export interface ExampleReloadDeps {
   readonly store: Pick<
     RunStore,
-    "findGuide" | "importGuide" | "listGuideNotes" | "deleteGuideNote"
+    "findGuide" | "findFileGuide" | "importGuide" | "listGuideNotes" | "deleteGuideNote"
   >;
+  /**
+   * Puts the file's guide back on a guide the player had Claude change; true when it was changed.
+   * Absent: guides are only stored (the store has no revision runs).
+   */
+  readonly resetEdited?: (guide: PublishedGuide) => Promise<boolean>;
   readonly logger: Logger;
   readonly now: () => Date;
   /** Folder of the example guide files of the installation; absent when the app has none. */
@@ -214,6 +220,13 @@ export async function reloadExampleGuides(
     read = await readInstalledEntries(deps.installedDir, deps.logger);
   }
   const stored = importGuideFiles(read.entries, deps.store, deps.logger, deps.now);
+  // A guide the player changed with Claude is put back too: the changed one stays as a version.
+  const replacedIds = new Set(stored.importedIds);
+  if (deps.resetEdited !== undefined) {
+    for (const guide of stored.guides) {
+      if (await deps.resetEdited(guide)) replacedIds.add(guide.metadata.guideId);
+    }
+  }
   let notesCleared = 0;
   if (request.clearNotes) {
     for (const guideId of stored.guideIds) {
@@ -224,14 +237,14 @@ export async function reloadExampleGuides(
   }
   deps.logger.info("example guides reloaded", {
     source: request.source,
-    replaced: stored.imported,
-    unchanged: stored.alreadyStored,
+    replaced: replacedIds.size,
+    unchanged: stored.guideIds.length - replacedIds.size,
     failed: read.failed.length + stored.failed.length,
   });
   return {
     source: request.source,
-    replaced: stored.imported,
-    unchanged: stored.alreadyStored,
+    replaced: replacedIds.size,
+    unchanged: stored.guideIds.length - replacedIds.size,
     notesCleared,
     failed: [...read.failed, ...stored.failed],
     reloadedAt: deps.now().toISOString(),
