@@ -30,7 +30,13 @@ import { S10_CRITIC } from "../prompts.js";
 import { describeUnsupportedSources } from "../unsupported-sources.js";
 import { requestContext } from "./context.js";
 import { type QualityRubric, RUBRIC_SECTIONS } from "../quality/rubric.js";
-import { judgedFindings, QualityVerdict, qualityKey, rubricFindings } from "./s10-quality.js";
+import {
+  asOpenPoints,
+  judgedFindings,
+  QualityVerdict,
+  qualityKey,
+  rubricFindings,
+} from "./s10-quality.js";
 import { craftKey, S8_PLAN_KEY } from "./s8-craft.js";
 import { S6_PLAN_KEY } from "./s6-progression.js";
 import { type S6Row, stageTableOf } from "./s6-table.js";
@@ -159,6 +165,18 @@ export function criticTask(
     context: criticContext(draft, requestContext(ctx)),
     schema: CriticVerdict,
     allowedTools: ["catalog_get"],
+    // A review that skips a section is sent back at once: G8 could not return it to any stage.
+    check: (verdict) =>
+      Promise.resolve(
+        CRITIC_SECTIONS.filter((sec) => !verdict.reviewed.includes(sec)).map((sec) =>
+          finding(
+            "G8",
+            "section_not_reviewed",
+            `Read ${sec} too and name it in reviewed.`,
+            "/reviewed",
+          ),
+        ),
+      ),
   });
 }
 
@@ -193,21 +211,33 @@ function qualityFindings(
   ctx: PipelineContext,
   draft: GuideDraft,
   rubric: QualityRubric | undefined,
+  openList = false,
 ): Finding[] {
   if (rubric === undefined) return [];
   const verdictOf = (section: (typeof RUBRIC_SECTIONS)[number]): QualityVerdict | undefined => {
     const v = ctx.result(qualityKey(section));
     return v === undefined ? undefined : stored(QualityVerdict, v, `quality verdict (${section})`);
   };
+  const judged = judgedFindings(
+    rubric,
+    verdictOf,
+    (section, part) => detailCause(ctx, { section, part }),
+    causeOf,
+  );
   return [
     ...rubricFindings(draft, rubric),
-    ...judgedFindings(
-      rubric,
-      verdictOf,
-      (section, part) => detailCause(ctx, { section, part }),
-      causeOf,
-    ),
+    ...(openList ? asOpenPoints(judged, ctx.result(S10_CRITIC_KEY) === undefined) : judged),
   ].map((f) => Finding.parse(f));
+}
+
+/**
+ * Whether the critic has answered as often as `s10.maxCriticRounds` allows. Every accepted critic
+ * answer counts, also those of earlier returns and redone stages; without the limit or without a
+ * count from the engine the rounds are unbounded (the returns per stage still are).
+ */
+export function criticRoundsUsedUp(ctx: PipelineContext, maxRounds: number | undefined): boolean {
+  if (maxRounds === undefined || ctx.acceptedCount === undefined) return false;
+  return ctx.acceptedCount(S10_CRITIC_KEY) >= maxRounds;
 }
 
 /** The stage that wrote a section of the guide, for returning findings to it. */
@@ -257,17 +287,46 @@ export function reportIsCurrent(ctx: PipelineContext): boolean {
 /**
  * G8 from the critic's verdict: passes only if every part was read and no blocking issue was found.
  * Issues of a kind outside `blocking` stay in the report as warnings; an issue without a kind
- * always blocks. Without `blocking` every issue blocks. Exported for its tests.
+ * always blocks. Without `blocking` every issue blocks. With `openList` (the critic rounds are used
+ * up) no issue blocks any more: each stays in the report as an open point, so the run ends instead
+ * of looping. Exported for its tests.
  */
 export function criticGate(
   verdict: CriticVerdict | undefined,
   ctx: PipelineContext,
   blocking?: readonly CriticIssueKind[],
+  openList = false,
 ): Finding[] {
+  const usedUp = (message: string) =>
+    finding("G8", "critic_rounds_used_up", message, undefined, undefined, "warning");
   if (verdict === undefined) {
-    return [finding("G8", "check_not_built", "The critic has not reviewed the guide.")];
+    return openList
+      ? [
+          usedUp(
+            "The critic rounds are used up, so the guide as it stands now was not reviewed again. Open points of the judge stay in the report as warnings.",
+          ),
+        ]
+      : [finding("G8", "check_not_built", "The critic has not reviewed the guide.")];
   }
   const missed = CRITIC_SECTIONS.filter((s) => !verdict.reviewed.includes(s));
+  if (openList) {
+    return [
+      ...missed.map((s) => finding("G8", "section_not_reviewed", `The critic did not read ${s}.`)),
+      usedUp(
+        "The critic rounds are used up. The issues of the last critic and the unmet questions of the judge stay open as warnings.",
+      ),
+      ...verdict.issues.map((i) =>
+        finding(
+          "G8",
+          "critic_open",
+          `${i.section}${i.kind === undefined ? "" : ` (${i.kind})`}: ${i.message}`,
+          undefined,
+          undefined,
+          "warning",
+        ),
+      ),
+    ];
+  }
   return [
     ...missed.map((s) => finding("G8", "section_not_reviewed", `The critic did not read ${s}.`)),
     ...verdict.issues.map((i) => {
@@ -1389,15 +1448,21 @@ export async function runGates(
         ),
       ),
   );
+  const openList = criticRoundsUsedUp(ctx, cfg?.maxCriticRounds);
   const found: Partial<Record<Finding["gate"], Finding[]>> = {
     G3: measured?.g3 ?? [],
     G4: measured?.g4 ?? [],
     G5: measured?.g5 ?? [],
-    G8: criticGate(critic, ctx, cfg?.criticBlockingKinds),
+    G8: criticGate(critic, ctx, cfg?.criticBlockingKinds, openList),
     G1: g1,
     G2: [...g2, ...g2Gear, ...(measured?.g2 ?? [])],
     G6: g6,
-    G7: [...g7Counts, ...g7, ...researchFindings(ctx), ...qualityFindings(ctx, draft, rubric)],
+    G7: [
+      ...g7Counts,
+      ...g7,
+      ...researchFindings(ctx),
+      ...qualityFindings(ctx, draft, rubric, openList),
+    ],
   };
   return (["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"] as const).map((gate) => {
     const findings = [...(found[gate] ?? [])];

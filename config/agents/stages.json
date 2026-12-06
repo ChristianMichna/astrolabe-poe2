@@ -212,6 +212,7 @@
     "requiredCalcProfiles": ["mapping"],
     "acceptedUnsupportedModPatterns": ["^Used when "],
     "maxReturnsPerStage": 2,
+    "maxCriticRounds": 5,
     "criticBlockingKinds": [
       "contradiction",
       "catalog-mismatch",

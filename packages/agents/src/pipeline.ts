@@ -50,6 +50,11 @@ export interface PipelineContext {
   /** Accepted result of a task or server step, undefined if not done yet. */
   result(key: string): JsonValue | undefined;
   /**
+   * How often Claude's answer to a task key was accepted over the whole run, counting answers whose
+   * results a return or a redone stage dropped since. Absent where the engine does not count.
+   */
+  acceptedCount?(key: string): number;
+  /**
    * Background jobs call this while they work (the tree search after every batch of calculations).
    * The run fails a job that reports nothing for `jobIdleTimeoutMinutes`, not one that is merely slow.
    */

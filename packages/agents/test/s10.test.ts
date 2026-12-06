@@ -12,6 +12,7 @@ import {
   assembleDraft,
   criticContext,
   criticGate,
+  criticRoundsUsedUp,
   criticTask,
   draftEntities,
   runGates,
@@ -508,6 +509,33 @@ describe("S10 measured gates", () => {
     expect(gates.find((g) => g.gate === "G4")?.passed).toBe(true);
     expect(gates.find((g) => g.gate === "G5")?.passed).toBe(true);
     expect(gates.find((g) => g.gate === "G3")?.passed).toBe(false);
+  });
+
+  it("wires the round limit into the gates: a blocking issue no longer fails G8 at the limit", async () => {
+    const counted = (n: number) =>
+      ({ ...(withStats(good) as object), acceptedCount: () => n }) as never;
+    const limited = { ...cfg, maxCriticRounds: 5, criticBlockingKinds: ["contradiction"] } as never;
+    const v = {
+      reviewed: [...CRITIC_SECTIONS],
+      issues: [{ section: "faq", kind: "contradiction", message: "Contradicts the gear plan" }],
+    } as never;
+    const at = async (n: number) =>
+      (await runGates(counted(n), stageAt(90), limited, v)).find((g) => g.gate === "G8");
+    expect((await at(4))?.passed).toBe(false);
+    const limit = await at(5);
+    expect(limit?.passed).toBe(true);
+    expect(limit?.findings.map((f) => f.code)).toEqual(["critic_rounds_used_up", "critic_open"]);
+  });
+
+  it("passes G8 without a verdict once the rounds are used up, and says the guide was not reviewed again", async () => {
+    const counted = { ...(withStats(good) as object), acceptedCount: () => 5 } as never;
+    const gate = (
+      await runGates(counted, stageAt(90), { ...cfg, maxCriticRounds: 5 } as never, undefined)
+    ).find((g) => g.gate === "G8");
+    expect(gate?.passed).toBe(true);
+    expect(gate?.findings.map((f) => [f.code, f.severity])).toEqual([
+      ["critic_rounds_used_up", "warning"],
+    ]);
   });
 
   it("flags overdrawn spirit, resistances missing to the cap and values below the minimums", async () => {
@@ -1409,6 +1437,48 @@ describe("S10 critic (G8)", () => {
       ["critic_note", "warning", undefined],
       ["critic_note", "warning", undefined],
     ]);
+  });
+
+  it("lists every issue as an open point once the critic rounds are used up", () => {
+    const findings = criticGate(
+      verdict({
+        issues: [
+          { section: "faq", kind: "contradiction", message: "Contradicts the gear plan" },
+          { section: "atlas", message: "Unclassified" },
+        ],
+      }) as never,
+      ctx(),
+      ["contradiction"],
+      true,
+    );
+    expect(findings.map((f) => [f.code, f.severity])).toEqual([
+      ["critic_rounds_used_up", "warning"],
+      ["critic_open", "warning"],
+      ["critic_open", "warning"],
+    ]);
+    expect(findings[1]?.message).toBe("faq (contradiction): Contradicts the gear plan");
+  });
+
+  it("still fails G8 on unread sections after the last round", () => {
+    const findings = criticGate(
+      verdict({ reviewed: ["summary"] }) as never,
+      ctx(),
+      ["contradiction"],
+      true,
+    );
+    expect(findings.some((f) => f.code === "section_not_reviewed" && f.severity === "error")).toBe(
+      true,
+    );
+    expect(findings.some((f) => f.code === "critic_rounds_used_up")).toBe(true);
+  });
+
+  it("uses the rounds up once the engine counts maxCriticRounds critic answers", () => {
+    const counted = (n?: number) =>
+      ({ ...(ctx() as object), ...(n === undefined ? {} : { acceptedCount: () => n }) }) as never;
+    expect(criticRoundsUsedUp(counted(4), 5)).toBe(false);
+    expect(criticRoundsUsedUp(counted(5), 5)).toBe(true);
+    expect(criticRoundsUsedUp(counted(9), undefined)).toBe(false);
+    expect(criticRoundsUsedUp(counted(), 5)).toBe(false);
   });
 
   it("fails G8 on a blocking kind and on an issue without a kind", () => {

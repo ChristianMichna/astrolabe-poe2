@@ -285,3 +285,19 @@ export function judgedFindings(
       });
   });
 }
+
+/**
+ * After the last critic round the unmet answers of the judge stay in the report as open points
+ * (warnings without a return) instead of returning their part again. A section nobody judged
+ * still fails, unless `judgeDone` says the rounds are over and no judge is asked any more.
+ */
+export function asOpenPoints<
+  F extends { code: string; severity: "error" | "warning"; returnTo?: string | undefined },
+>(findings: readonly F[], judgeDone = false): F[] {
+  return findings.flatMap((f) => {
+    if (f.code === "quality_not_judged") return judgeDone ? [] : [f];
+    const open: F = { ...f, severity: "warning" };
+    delete open.returnTo;
+    return [open];
+  });
+}
