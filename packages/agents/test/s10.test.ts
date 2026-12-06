@@ -10,6 +10,7 @@ import {
   reportIsCurrent,
   type GuideDraft,
   assembleDraft,
+  criticContext,
   criticGate,
   criticTask,
   draftEntities,
@@ -54,6 +55,7 @@ const draft = (over: object = {}) =>
         {
           budgetTier: "end",
           calcs: { mapping: { status: "ok", calcId: "c1" } },
+          upgradeOrder: [],
           slots: [
             {
               slot: "Ring 1",
@@ -1286,6 +1288,63 @@ describe("S10 measured gates", () => {
     for (const g of ["G3", "G4", "G5"]) {
       expect(gates.find((x) => x.gate === g)?.passed).toBe(false);
     }
+  });
+});
+
+describe("S10 critic context", () => {
+  const uncal = { status: "uncalibrated", reason: "no price" };
+  const measured = { status: "ok", value: 2, source: { kind: "derived" } };
+  const placeholder = {
+    slot: "Weapon 1",
+    item: { kind: "crafted", baseItemId: "Club", rarity: "normal", mods: [], socketables: [] },
+  };
+  const read = (d: GuideDraft) =>
+    criticContext(d, {}) as {
+      notes: string[];
+      draft: {
+        progression: { stages: { state: { items: { slot: string }[] } }[] };
+        gear: { tiers: { upgradeOrder: { slot: string }[] }[] };
+      };
+    };
+
+  it("leaves the placeholder weapon of a stage out and keeps real items", () => {
+    const d = draft({
+      progression: {
+        stages: [stage({ state: { ...STATE, items: [...STATE.items, placeholder] } })],
+      },
+    });
+    const items = read(d).draft.progression.stages[0]?.state.items.map((e) => e.slot);
+    expect(items).toEqual(["Ring 1"]);
+    expect(read(d).notes.join(" ")).toContain("draft.gear.tiers");
+  });
+
+  it("keeps only measured entries of an upgrade order", () => {
+    const tier = draft().gear.tiers[0];
+    const d = draft({
+      gear: {
+        tiers: [
+          {
+            ...tier,
+            upgradeOrder: [
+              { slot: "Ring 1", gainPerCost: uncal },
+              { slot: "Belt", gainPerCost: measured },
+            ],
+          },
+        ],
+      },
+    });
+    expect(read(d).draft.gear.tiers[0]?.upgradeOrder.map((u) => u.slot)).toEqual(["Belt"]);
+  });
+
+  it("does not change the draft it reads", () => {
+    const d = draft({
+      progression: {
+        stages: [stage({ state: { ...STATE, items: [...STATE.items, placeholder] } })],
+      },
+      gear: draft().gear,
+    });
+    read(d);
+    expect(d.progression.stages[0]?.state.items).toHaveLength(2);
   });
 });
 
