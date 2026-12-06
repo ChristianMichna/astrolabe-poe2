@@ -837,6 +837,8 @@ function normalizeGems(raw: RawKinds, ctx: Context): Record<string, unknown>[] {
     });
     if (levels.length === 0) ctx.error("gem", id, `no level data for PoB gem ${pobId}`);
     const description = str(lv.description);
+    // PoB writes Tier = 0 for gems without a tier (e.g. skills granted by items)
+    const tier = num(g.Tier);
     out.push({
       id,
       name: ctx.requireStr("gem", id, "name", g.name),
@@ -844,6 +846,7 @@ function normalizeGems(raw: RawKinds, ctx: Context): Record<string, unknown>[] {
       tags: trueKeys(g.tags),
       ...(description !== undefined ? { description } : {}),
       levels,
+      ...(tier !== undefined && Number.isInteger(tier) && tier > 0 ? { gemTier: tier } : {}),
     });
   }
   return out;

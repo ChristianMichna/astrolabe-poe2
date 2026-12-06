@@ -650,6 +650,11 @@
                   ]
                 }
               },
+              "gemTier": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
               "qualityStats": {
                 "default": [],
                 "type": "array",
