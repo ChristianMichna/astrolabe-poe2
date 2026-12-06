@@ -47,12 +47,14 @@ describe("importExampleGuides", () => {
       imported: 1,
       alreadyStored: 0,
       failed: [],
+      replaced: [],
     });
     expect(store.listGuideIds()).toEqual([guide.metadata.guideId]);
     expect(await importExampleGuides(dir, store, logger, now)).toEqual({
       imported: 0,
       alreadyStored: 1,
       failed: [],
+      replaced: [],
     });
   });
 
@@ -88,6 +90,7 @@ describe("importExampleGuides", () => {
       imported: 1,
       alreadyStored: 0,
       failed: ["broken.json", "wrong.json"],
+      replaced: [],
     });
     expect(logger.entries.filter((e) => e.level === "error")).toHaveLength(2);
   });
