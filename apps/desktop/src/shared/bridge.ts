@@ -126,6 +126,11 @@ export interface DesktopBridge {
   openClaude(runId: string): Promise<OpenClaudeResult>;
   /** Copies the `claude mcp add ...` command (with the access token) to the clipboard. */
   copyClaudeCodeCommand(): Promise<ActionResult>;
+  /**
+   * Puts plain text on the clipboard from the main process. The page cannot rely on the Clipboard
+   * API: the session refuses every permission, so `navigator.clipboard.writeText` is rejected.
+   */
+  copyText(text: string): Promise<ActionResult>;
   /** Opens the bundled Claude Desktop extension (.mcpb) for installation. */
   installClaudeExtension(): Promise<ActionResult>;
   checkForUpdates(): Promise<ActionResult>;
@@ -149,6 +154,7 @@ export const IPC = {
   statusChanged: "astrolabe:status:changed",
   openClaude: "astrolabe:claude:open",
   copyClaudeCodeCommand: "astrolabe:claude:copy-command",
+  copyText: "astrolabe:clipboard:copy-text",
   installClaudeExtension: "astrolabe:claude:install-extension",
   checkForUpdates: "astrolabe:update:check",
   installUpdate: "astrolabe:update:install",

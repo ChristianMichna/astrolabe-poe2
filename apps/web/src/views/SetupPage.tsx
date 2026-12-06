@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Callout, Panel } from "@astrolabe/ui";
 import { useMcpReach } from "../api/claude-status";
 import { getDesktopBridge, type ActionResult } from "../desktop/bridge";
+import { copyText } from "../desktop/copy-text";
 import { PageHeader } from "../shell/PageHeader";
 import { Step } from "./ClaudeConnectionStatus";
 
@@ -78,8 +79,11 @@ export function SetupPage() {
     );
   };
   const copyTest = (): void => {
-    navigator.clipboard.writeText(TEST_SENTENCE).then(
-      () => setCopied(true),
+    copyText(TEST_SENTENCE).then(
+      () => {
+        setProblem(undefined);
+        setCopied(true);
+      },
       () => setProblem("The sentence could not be copied. Select and copy it by hand."),
     );
   };
