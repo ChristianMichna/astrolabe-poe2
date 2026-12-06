@@ -10,6 +10,7 @@ import {
   type GuideFile,
   type GuideListItem,
 } from "@astrolabe/contracts/guide";
+import { REVISE_PIPELINE_ID } from "@astrolabe/agents";
 import { ForgeError } from "../engine/errors.js";
 import { RunRecord } from "../engine/run-record.js";
 import type { Logger } from "../logger.js";
@@ -198,6 +199,24 @@ export class RunStore {
     return row === undefined ? undefined : parseRow(RunRecord, row["record"], `guide ${guideId}`);
   }
 
+  /**
+   * The guide as the file had it (an example or an import), whatever happened to it since: a guide
+   * the player had Claude change has a run of its own, the file copy stays as the original.
+   */
+  findFileGuide(guideId: string): unknown {
+    return this.findImportedGuide(guideId);
+  }
+
+  /** Whether a run made only to revise a guide from a file holds this guide (not a guide the pipeline wrote). */
+  isAdoptedGuide(guideId: string): boolean {
+    const row = this.db
+      .prepare(
+        "SELECT 1 AS found FROM runs WHERE json_extract(record, '$.guideId') = ? AND json_extract(record, '$.pipelineId') = ? LIMIT 1",
+      )
+      .get(guideId, REVISE_PIPELINE_ID);
+    return row !== undefined;
+  }
+
   private findImportedGuide(guideId: string): unknown {
     const row = this.db
       .prepare("SELECT guide FROM imported_guides WHERE guide_id = ?")
@@ -227,7 +246,8 @@ export class RunStore {
     });
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      if (this.runGuideIds().includes(guideId)) {
+      // A run that only revises a file guide does not make it the installation's own.
+      if (this.runGuideIds().includes(guideId) && !this.isAdoptedGuide(guideId)) {
         throw new ForgeError(
           "invalid_request",
           `Guide ${guideId} was made by this installation; it is not replaced by an import.`,
@@ -313,7 +333,9 @@ export class RunStore {
 
   /** `run` for a guide a run produced here, `imported` for a stored guide file (same precedence as `listGuideIds`); an unknown id is an error. */
   guideOrigin(guideId: string): GuideListItem["origin"] {
-    if (this.runGuideIds().includes(guideId)) return "run";
+    if (this.runGuideIds().includes(guideId)) {
+      return this.isAdoptedGuide(guideId) ? "imported" : "run";
+    }
     const imported = this.db
       .prepare("SELECT 1 AS found FROM imported_guides WHERE guide_id = ?")
       .get(guideId);

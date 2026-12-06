@@ -32,7 +32,12 @@ import {
   S5_STEER_KEY,
   S5_TREE_KEY,
   isGuideSectionKey,
+  REVISE_PIPELINE_ID,
+  REVISE_ROUND_KEY,
+  ReviseRound,
+  revisablePart,
 } from "@astrolabe/agents";
+import { PublishedGuide } from "@astrolabe/contracts/guide";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
 import type { RunStore, RevisionSnapshot } from "../store/run-store.js";
@@ -260,6 +265,98 @@ export class ForgeEngine {
     tx.emit({ type: "run.phase", phase: "planning" });
     this.commit(tx);
     return { runId, sessionCode: code.code, expiresAt: code.expiresAt };
+  }
+
+  /**
+   * Gives a guide that no run of this installation made (an example, an imported file) a run of its
+   * own, so comments and edits work on it like on any guide. The run starts finished and holds the
+   * guide as the file had it, which stays the first version; the stored file copy is not touched.
+   */
+  adoptGuide(guide: z.infer<typeof PublishedGuide>): RunRecord {
+    const now = this.now().toISOString();
+    const record: RunRecord = {
+      runId: RunId.parse(randomUUID()),
+      pipelineId: REVISE_PIPELINE_ID,
+      createdAt: now,
+      request: guide.request,
+      phase: "done",
+      sessionCode: null,
+      results: {
+        "S11.guide": {
+          type: "S11",
+          by: "server",
+          value: toJson(guide),
+          at: now,
+        },
+      },
+      current: null,
+      interventions: [],
+      asks: [],
+      taskCounter: 0,
+      nextSeq: 0,
+      returns: {},
+      returned: {},
+      guideId: guide.metadata.guideId,
+      revisions: [],
+      restores: [],
+    };
+    const tx = new Tx(record, this.now);
+    tx.emit({ type: "run.phase", phase: "done" });
+    this.commit(tx);
+    return record;
+  }
+
+  /**
+   * Puts the guide of the file back on a guide that was adopted and changed (an example reload):
+   * the changed guide stays as a version, comments before it show as undone. Returns false when the
+   * guide already is the file's.
+   */
+  async resetToFileGuide(
+    runId: string,
+    file: z.infer<typeof PublishedGuide>,
+    replacedBy: string,
+  ): Promise<boolean> {
+    return this.mutate(runId, (tx) => {
+      const r = tx.record;
+      if (r.pipelineId !== REVISE_PIPELINE_ID) {
+        throw new ForgeError(
+          "invalid_request",
+          "Only a guide that came from a file has a file to go back to.",
+        );
+      }
+      const current = r.results["S11.guide"]?.value ?? r.revisions.at(-1);
+      // The revision number counts the versions of this installation, not the file's content.
+      const sameAsFile = (value: JsonValue | undefined): boolean => {
+        const flat = (g: unknown): string =>
+          JSON.stringify({
+            ...(g as object),
+            metadata: { ...(g as { metadata: object }).metadata, revision: 0 },
+          });
+        return value !== undefined && flat(value) === flat(file);
+      };
+      if (r.phase === "done" && sameAsFile(current)) return Promise.resolve(false);
+      this.cancelJob(tx);
+      if (current !== undefined) {
+        r.revisions.push(current);
+        tx.snapshots.push({
+          revision: r.revisions.length - 1,
+          results: JSON.stringify(r.results),
+          replacedBy,
+        });
+      }
+      const at = this.now().toISOString();
+      r.results = { "S11.guide": { type: "S11", by: "server", value: toJson(file), at } };
+      r.current = null;
+      for (const ask of r.asks) ask.answer ??= "(withdrawn: guide put back)";
+      r.returns = {};
+      r.returned = {};
+      delete r.error;
+      r.restores.push({ at, toRevision: 0 });
+      tx.setPhase("done");
+      this.stampRevision(r);
+      tx.emit({ type: "guide.ready", guideId: file.metadata.guideId });
+      return Promise.resolve(true);
+    });
   }
 
   /** New session code for an existing run (e.g. to continue in a new chat). */
@@ -1083,7 +1180,14 @@ export class ForgeEngine {
     comment: Extract<UserIntervention, { kind: "comment" }>,
   ): Extract<UserIntervention, { kind: "comment" }> {
     const r = tx.record;
-    const effect = commentEffect(comment.section);
+    // A guide without a run of its own (an example, an imported file) is revised part by part.
+    const revise = r.pipelineId === REVISE_PIPELINE_ID;
+    const revisePart = revise ? this.revisePartOf(r, comment.section) : undefined;
+    const effect: ReturnType<typeof commentEffect> = revise
+      ? revisePart === undefined
+        ? undefined
+        : { effect: "rewrite", drop: [comment.section] }
+      : commentEffect(comment.section);
     if (effect === undefined) {
       throw new ForgeError("invalid_intervention", `${comment.section} is not a guide section.`);
     }
@@ -1105,13 +1209,15 @@ export class ForgeEngine {
     const treeSteerable =
       comment.section === S5_STEER_KEY &&
       (r.results[S5_TREE_KEY] !== undefined || r.revisions.length > 0);
-    if (stored === undefined && earlier === undefined && !treeSteerable) {
+    if (!revise && stored === undefined && earlier === undefined && !treeSteerable) {
       throw new ForgeError("invalid_intervention", `The guide has no section ${comment.section}.`);
     }
     // The player read the part as the guide shows it: after the cut and voice rounds, if any.
-    const shown = comment.section.startsWith("S9.")
-      ? writtenResult({ result: (key) => r.results[key]?.value }, comment.section)
-      : stored?.value;
+    const shown = revise
+      ? revisePart?.current
+      : comment.section.startsWith("S9.")
+        ? writtenResult({ result: (key) => r.results[key]?.value }, comment.section)
+        : stored?.value;
     const previous = shown ?? (earlier?.kind === "comment" ? earlier.previous : undefined);
     if (r.phase === "done") {
       const guide = r.results["S11.guide"]?.value;
@@ -1123,9 +1229,19 @@ export class ForgeEngine {
           results: JSON.stringify(r.results),
           replacedBy: `Comment on ${comment.section}: ${comment.text.slice(0, REPLACED_BY_TEXT_CHARS)}`,
         });
+        // The round of changes starts from the guide as it is now.
+        if (revise) {
+          r.results[REVISE_ROUND_KEY] = {
+            type: REVISE_ROUND_KEY,
+            by: "server",
+            value: { base: guide, sections: [] },
+            at: this.now().toISOString(),
+          };
+        }
       }
       tx.setPhase("planning");
     }
+    if (revise) this.addToRound(r, comment.section);
     // A rebuild replaces the open task (the plan may ask another one first). Comments handed to it
     // and not applied yet go to Claude again with the redone task; read before results are dropped.
     if (effect.effect === "rebuild") {
@@ -1179,6 +1295,31 @@ export class ForgeEngine {
     const withPrevious = { ...comment };
     delete withPrevious.previous;
     return previous === undefined ? withPrevious : { ...withPrevious, previous };
+  }
+
+  /** The part of the guide a comment names, read from the guide of the round (or the published one). */
+  private revisePartOf(r: RunRecord, section: string): ReturnType<typeof revisablePart> {
+    const round = ReviseRound.safeParse(r.results[REVISE_ROUND_KEY]?.value);
+    const guide = round.success
+      ? round.data.base
+      : PublishedGuide.safeParse(r.results["S11.guide"]?.value ?? r.revisions.at(-1)).data;
+    return guide === undefined ? undefined : revisablePart(guide, section);
+  }
+
+  /** Notes that the round of changes has to write this part again. */
+  private addToRound(r: RunRecord, section: string): void {
+    const stored = r.results[REVISE_ROUND_KEY];
+    if (stored === undefined) throw new Error(`Run ${r.runId} has no round of changes to add to`);
+    const round = ReviseRound.safeParse(stored.value);
+    if (!round.success) {
+      throw new ForgeError("invalid_request", "The state of the revision is unreadable.", {
+        cause: round.error,
+      });
+    }
+    if (round.data.sections.includes(section)) return;
+    stored.value = JSON.parse(
+      JSON.stringify({ ...round.data, sections: [...round.data.sections, section] }),
+    ) as JsonValue;
   }
 
   /**

@@ -37,7 +37,7 @@ import {
  * The plans stay as S6 to S8 made them; these tasks only add prose to them.
  */
 
-const TierDescription = z.object({ description: RichText });
+export const TierDescription = z.object({ description: RichText });
 export type TierDescription = z.infer<typeof TierDescription>;
 
 export type DetailItem =
@@ -173,7 +173,7 @@ export function detailTask(
   ctx: PipelineContext,
   config: StageConfig,
   item: DetailItem,
-  inputs: { plans: DetailPlans; target: TargetBuild },
+  inputs: { plans: DetailPlans; target: Pick<TargetBuild, "calcs"> },
 ): AnyTaskSpec {
   const depth = config.s9?.depth;
   const rubric = config.s9?.rubric;

@@ -7,7 +7,8 @@ import {
   sectionSlug,
   stageSectionKey,
 } from "@astrolabe/contracts/guide";
-import { commentEffect } from "@astrolabe/agents";
+import { commentEffect, REVISE_PIPELINE_ID, ReviseRound, revisableParts } from "@astrolabe/agents";
+import { PublishedGuide } from "@astrolabe/contracts/guide";
 import type { RunRecord } from "../engine/run-record.js";
 import type { GuideNote } from "../store/run-store.js";
 
@@ -139,6 +140,15 @@ export function buildCommentsView(guideId: string, run: RunRecord | undefined): 
         ]
       : [],
   );
+  if (run.pipelineId === REVISE_PIPELINE_ID) {
+    return GuideCommentsView.parse({
+      guideId,
+      runId: run.runId,
+      sections: reviseSections(run, comments),
+      comments,
+      revisions: run.revisions.length,
+    });
+  }
   // A section being redone has no stored result for a while; its comments keep it listed.
   const keys = new Set([
     // The tree is chosen by the optimiser, so its section exists before the first comment.
@@ -158,6 +168,25 @@ export function buildCommentsView(guideId: string, run: RunRecord | undefined): 
     comments,
     revisions: run.revisions.length,
   });
+}
+
+/**
+ * The parts of a guide from a file Claude can write again: all prose parts of the guide as it is now
+ * (or as the open round started from), plus any part a comment already names.
+ */
+function reviseSections(run: RunRecord, comments: readonly GuideComment[]): GuideSectionInfo[] {
+  const round = ReviseRound.safeParse(run.results["S5.revise-round"]?.value);
+  const guide = round.success
+    ? round.data.base
+    : PublishedGuide.safeParse(run.results["S11.guide"]?.value ?? run.revisions.at(-1)).data;
+  const parts = guide === undefined ? [] : revisableParts(guide);
+  const known = new Set(parts.map((p) => p.key));
+  return [
+    ...parts.map((p): GuideSectionInfo => ({ key: p.key, label: p.label, effect: "rewrite" })),
+    ...[...new Set(comments.map((c) => c.section))]
+      .filter((key) => !known.has(key))
+      .map((key): GuideSectionInfo => ({ key, label: sectionLabel(key), effect: "rewrite" })),
+  ];
 }
 
 /** Cut of a version's date: the guide's own `generatedAt`, when it is a date. */
