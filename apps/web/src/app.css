@@ -3943,3 +3943,109 @@ html[data-comment-mode] .ef-hovercard__card:not(.ef-hovercard__card--pinned) {
   margin: 0;
   color: var(--ef-color-text);
 }
+
+/* Gem overview: every skill of the build with its supports on every stage, one row per skill. */
+.gem-overview {
+  overflow-x: auto;
+}
+
+.guide-prose .gem-overview__table {
+  width: 100%;
+  min-width: 48rem;
+  border-collapse: collapse;
+  font-size: var(--ef-text-sm);
+  line-height: var(--ef-leading-body);
+}
+
+.gem-overview__caption {
+  padding-bottom: var(--ef-space-2);
+  color: var(--ef-color-text-muted);
+  text-align: left;
+}
+
+.gem-overview__table th,
+.gem-overview__table td {
+  padding: var(--ef-space-2) var(--ef-space-3);
+  border-bottom: var(--ef-hairline) solid var(--ef-color-engraving);
+  text-align: left;
+  vertical-align: top;
+}
+
+.gem-overview__table thead th {
+  border-bottom-color: var(--ef-color-line-strong);
+  font-weight: normal;
+}
+
+.gem-overview__stage {
+  display: block;
+  color: var(--ef-color-text);
+  font-family: var(--ef-font-display);
+  letter-spacing: var(--ef-tracking-display);
+}
+
+.gem-overview__levels,
+.gem-overview__role {
+  display: block;
+  color: var(--ef-color-text-faint);
+  font-size: var(--ef-text-2xs);
+  letter-spacing: var(--ef-tracking-caps);
+  text-transform: uppercase;
+}
+
+.gem-overview__skill {
+  width: 16rem;
+  font-weight: normal;
+}
+
+.gem-overview__row--main .gem-overview__skill {
+  border-left: 2px solid var(--ef-color-verdigris);
+}
+
+.gem-overview__name {
+  display: block;
+  color: var(--ef-color-gem);
+  font-family: var(--ef-font-display);
+  font-size: var(--ef-text-md);
+  letter-spacing: var(--ef-tracking-display);
+}
+
+.gem-overview__why {
+  display: block;
+  margin-top: var(--ef-space-1);
+  color: var(--ef-color-text-muted);
+  font-size: var(--ef-text-xs);
+}
+
+.gem-overview__gem {
+  display: block;
+  margin-bottom: var(--ef-space-1);
+  color: var(--ef-color-gem);
+}
+
+.guide-prose .gem-overview__supports {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-prose .gem-overview__supports > li + li {
+  margin-top: 0;
+}
+
+.gem-overview__support--new,
+.gem-overview__gem--new {
+  padding-left: var(--ef-space-2);
+  border-left: 2px solid var(--ef-color-verdigris);
+}
+
+.gem-overview__new {
+  color: var(--ef-color-verdigris-bright);
+  font-size: var(--ef-text-2xs);
+}
+
+.gem-overview__none,
+.gem-overview__empty {
+  color: var(--ef-color-text-faint);
+}

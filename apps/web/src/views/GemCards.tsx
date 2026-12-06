@@ -2,18 +2,10 @@ import { Badge } from "@astrolabe/ui";
 import type { ProgressionStage } from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
 import { gemChanges, type GemChange } from "../guide/gem-changes";
+import { ROLE_LABEL } from "../guide/gem-overview";
 import { EntityName } from "./GuideText";
 
 type Skill = ProgressionStage["state"]["skills"][number];
-
-const ROLE_LABEL: Record<Skill["role"], string> = {
-  main: "Main skill",
-  secondary: "Secondary skill",
-  buff: "Buff",
-  movement: "Movement",
-  utility: "Utility",
-  minion: "Minion",
-};
 
 /** Main skill first, then the order the build lists them in. */
 const ROLE_ORDER: Record<Skill["role"], number> = {
