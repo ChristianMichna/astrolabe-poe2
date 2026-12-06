@@ -511,6 +511,33 @@ describe("S10 measured gates", () => {
     expect(gates.find((g) => g.gate === "G3")?.passed).toBe(false);
   });
 
+  it("wires the round limit into the gates: a blocking issue no longer fails G8 at the limit", async () => {
+    const counted = (n: number) =>
+      ({ ...(withStats(good) as object), acceptedCount: () => n }) as never;
+    const limited = { ...cfg, maxCriticRounds: 5, criticBlockingKinds: ["contradiction"] } as never;
+    const v = {
+      reviewed: [...CRITIC_SECTIONS],
+      issues: [{ section: "faq", kind: "contradiction", message: "Contradicts the gear plan" }],
+    } as never;
+    const at = async (n: number) =>
+      (await runGates(counted(n), stageAt(90), limited, v)).find((g) => g.gate === "G8");
+    expect((await at(4))?.passed).toBe(false);
+    const limit = await at(5);
+    expect(limit?.passed).toBe(true);
+    expect(limit?.findings.map((f) => f.code)).toEqual(["critic_rounds_used_up", "critic_open"]);
+  });
+
+  it("passes G8 without a verdict once the rounds are used up, and says the guide was not reviewed again", async () => {
+    const counted = { ...(withStats(good) as object), acceptedCount: () => 5 } as never;
+    const gate = (
+      await runGates(counted, stageAt(90), { ...cfg, maxCriticRounds: 5 } as never, undefined)
+    ).find((g) => g.gate === "G8");
+    expect(gate?.passed).toBe(true);
+    expect(gate?.findings.map((f) => [f.code, f.severity])).toEqual([
+      ["critic_rounds_used_up", "warning"],
+    ]);
+  });
+
   it("flags overdrawn spirit, resistances missing to the cap and values below the minimums", async () => {
     const codes = await run({ Sp: -1, MissFire: 5, MissCold: 0, Ehp: 5, Dps: 5 });
     expect(codes).toEqual(
@@ -1442,7 +1469,7 @@ describe("S10 critic (G8)", () => {
     expect(findings.some((f) => f.code === "section_not_reviewed" && f.severity === "error")).toBe(
       true,
     );
-    expect(findings.some((f) => f.code === "critic_rounds_used_up")).toBe(false);
+    expect(findings.some((f) => f.code === "critic_rounds_used_up")).toBe(true);
   });
 
   it("uses the rounds up once the engine counts maxCriticRounds critic answers", () => {

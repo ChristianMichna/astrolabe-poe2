@@ -63,6 +63,7 @@ import {
   type GuideDraft,
   reportIsCurrent,
   S10_CRITIC_KEY,
+  criticRoundsUsedUp,
   validateStep,
 } from "./stages/s10-validate.js";
 import { detailItems, detailTask } from "./stages/s9-detail.js";
@@ -764,7 +765,13 @@ function planGuide(
       return { kind: "task", spec: detailTask(ctx, config, next, { plans: detailPlans, target }) };
     }
   }
-  if (ctx.result(S10_CRITIC_KEY) === undefined) {
+  // Once the critic rounds are used up, neither the critic nor the judge is asked again: what the
+  // last round left open stays in the report, and the run ends instead of looping.
+  // The judges of the last round still answer after its critic.
+  const noMoreReview =
+    ctx.result(S10_CRITIC_KEY) === undefined &&
+    criticRoundsUsedUp(ctx, config.s10?.maxCriticRounds);
+  if (ctx.result(S10_CRITIC_KEY) === undefined && !noMoreReview) {
     const critic = criticTask(ctx, config, {
       chosen,
       target,
@@ -779,7 +786,7 @@ function planGuide(
   // The quality judge: one task per section the rubric asks questions about (G7).
   const rubric = config.s9?.rubric;
   const unjudged = judgedSections(rubric).find((sec) => ctx.result(qualityKey(sec)) === undefined);
-  if (rubric !== undefined && unjudged !== undefined) {
+  if (rubric !== undefined && unjudged !== undefined && !noMoreReview) {
     let draft: GuideDraft;
     try {
       draft = assembleDraft(ctx, {

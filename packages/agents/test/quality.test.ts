@@ -246,8 +246,10 @@ describe("judged questions", () => {
   it("keeps unmet answers as open points after the last critic round, but not a missing verdict", () => {
     const open = asOpenPoints(run(verdictFor(false, "act-1"), "S9.stage-act-1"));
     expect(open.length).toBe(progressionIds.length);
-    expect(open.every((f) => f.severity === "warning")).toBe(true);
+    expect(open.every((f) => f.severity === "warning" && f.returnTo === undefined)).toBe(true);
     expect(asOpenPoints(run(undefined)).map((f) => f.severity)).toEqual(["error"]);
+    // When no judge is asked any more, the missing verdict is no error either.
+    expect(asOpenPoints(run(undefined), true)).toEqual([]);
   });
 
   it("makes the judge name the part of a section made of parts, and every question once", async () => {

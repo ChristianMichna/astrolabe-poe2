@@ -165,6 +165,18 @@ export function criticTask(
     context: criticContext(draft, requestContext(ctx)),
     schema: CriticVerdict,
     allowedTools: ["catalog_get"],
+    // A review that skips a section is sent back at once: G8 could not return it to any stage.
+    check: (verdict) =>
+      Promise.resolve(
+        CRITIC_SECTIONS.filter((sec) => !verdict.reviewed.includes(sec)).map((sec) =>
+          finding(
+            "G8",
+            "section_not_reviewed",
+            `Read ${sec} too and name it in reviewed.`,
+            "/reviewed",
+          ),
+        ),
+      ),
   });
 }
 
@@ -206,14 +218,15 @@ function qualityFindings(
     const v = ctx.result(qualityKey(section));
     return v === undefined ? undefined : stored(QualityVerdict, v, `quality verdict (${section})`);
   };
+  const judged = judgedFindings(
+    rubric,
+    verdictOf,
+    (section, part) => detailCause(ctx, { section, part }),
+    causeOf,
+  );
   return [
     ...rubricFindings(draft, rubric),
-    ...judgedFindings(
-      rubric,
-      verdictOf,
-      (section, part) => detailCause(ctx, { section, part }),
-      causeOf,
-    ).flatMap((f) => (openList ? asOpenPoints([f]) : [f])),
+    ...(openList ? asOpenPoints(judged, ctx.result(S10_CRITIC_KEY) === undefined) : judged),
   ].map((f) => Finding.parse(f));
 }
 
@@ -284,25 +297,24 @@ export function criticGate(
   blocking?: readonly CriticIssueKind[],
   openList = false,
 ): Finding[] {
+  const usedUp = (message: string) =>
+    finding("G8", "critic_rounds_used_up", message, undefined, undefined, "warning");
   if (verdict === undefined) {
-    return [finding("G8", "check_not_built", "The critic has not reviewed the guide.")];
+    return openList
+      ? [
+          usedUp(
+            "The critic rounds are used up, so the guide as it stands now was not reviewed again. Open points of the judge stay in the report as warnings.",
+          ),
+        ]
+      : [finding("G8", "check_not_built", "The critic has not reviewed the guide.")];
   }
   const missed = CRITIC_SECTIONS.filter((s) => !verdict.reviewed.includes(s));
   if (openList) {
     return [
       ...missed.map((s) => finding("G8", "section_not_reviewed", `The critic did not read ${s}.`)),
-      ...(verdict.issues.length === 0
-        ? []
-        : [
-            finding(
-              "G8",
-              "critic_rounds_used_up",
-              "The critic rounds are used up. The issues of the last round stay open and are listed here.",
-              undefined,
-              undefined,
-              "warning",
-            ),
-          ]),
+      usedUp(
+        "The critic rounds are used up. The issues of the last critic and the unmet questions of the judge stay open as warnings.",
+      ),
       ...verdict.issues.map((i) =>
         finding(
           "G8",
