@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { createRevisePipeline, REVISE_PIPELINE_ID, type StageConfig } from "@astrolabe/agents";
-import { GUIDE_FILE_FORMAT, GuideFile, collectCalcIds } from "@astrolabe/contracts/guide";
+import {
+  GUIDE_FILE_FORMAT,
+  GuideFile,
+  PublishedGuide,
+  collectCalcIds,
+} from "@astrolabe/contracts/guide";
 import type { ForgeStep } from "@astrolabe/contracts/forge";
 import { CalcFake } from "../src/calc/calc-fake.js";
 import { PersistedCalc } from "../src/calc/persisted-calc.js";
 import { ForgeEngine } from "../src/engine/forge-engine.js";
-import { followNewFileCopies, importGuideFiles } from "../src/guides/example-guides.js";
+import {
+  adoptedRunOf,
+  followNewFileCopies,
+  importGuideFiles,
+} from "../src/guides/example-guides.js";
 import { reloadExampleGuides } from "../src/guides/example-reload.js";
 import { createApp } from "../src/http/app.js";
 import { createMemoryLogger } from "../src/logger.js";
@@ -325,21 +334,26 @@ describe("a guide from a file that Claude can change", () => {
 
 describe("a new app version with a newer copy of an example guide", () => {
   const newer = fileOf({ ...stored, summary: newSummary } as typeof stored);
-  const adopted = (store: RunStore) => (guideId: string) => {
-    const run = store.findRunByGuideId(guideId);
-    return run === undefined || run.pipelineId !== REVISE_PIPELINE_ID
-      ? undefined
-      : {
-          runId: run.runId,
-          phase: run.phase,
-          guide: run.results["S11.guide"]?.value ?? run.revisions.at(-1),
-        };
-  };
+  const parsed = PublishedGuide.parse(stored);
+  const follow = (
+    store: RunStore,
+    engine: ForgeEngine,
+    startup: ReturnType<typeof importGuideFiles>,
+  ) =>
+    followNewFileCopies(
+      startup.guides,
+      startup.replaced,
+      adoptedRunOf(store),
+      (runId, g) => engine.resetToFileGuide(runId, g, "Example guide updated with the app"),
+      logger,
+    );
+  const axes = (store: RunStore) =>
+    (store.findGuide(GUIDE_ID) as typeof stored).summary.scalingAxes;
 
-  it("moves a guide the player only commented on to the new copy", async () => {
+  it("moves a guide the player only commented on to the new copy, and keeps the old as a version", async () => {
     const { store, engine } = setup();
-    // A comment gives the example a run of its own; Claude has not changed it.
-    engine.adoptGuide(stored as never);
+    // Opening the comments gives the example a run of its own; Claude has not changed it.
+    engine.adoptGuide(parsed);
     const startup = importGuideFiles(
       [{ name: "a.json", raw: newer }],
       store,
@@ -348,29 +362,44 @@ describe("a new app version with a newer copy of an example guide", () => {
     );
     expect(startup.replaced.map((r) => r.guide.metadata.guideId)).toEqual([GUIDE_ID]);
     // Without following, the run still shows the old example.
-    expect((store.findGuide(GUIDE_ID) as typeof stored).summary.scalingAxes).toEqual(
-      stored.summary.scalingAxes,
-    );
-    const moved = await followNewFileCopies(
-      startup.replaced,
-      adopted(store),
-      (runId, g) => engine.resetToFileGuide(runId, g, "Example guide updated with the app"),
+    expect(axes(store)).toEqual(stored.summary.scalingAxes);
+    expect(await follow(store, engine, startup)).toEqual([GUIDE_ID]);
+    expect(axes(store)).toEqual(newSummary.scalingAxes);
+    expect(store.findRunByGuideId(GUIDE_ID)?.revisions).toHaveLength(1);
+    // The next start finds nothing more to do.
+    const again = importGuideFiles(
+      [{ name: "a.json", raw: newer }],
+      store,
       logger,
+      () => new Date(),
     );
-    expect(moved).toEqual([GUIDE_ID]);
-    expect((store.findGuide(GUIDE_ID) as typeof stored).summary.scalingAxes).toEqual(
-      newSummary.scalingAxes,
-    );
+    expect(await follow(store, engine, again)).toEqual([]);
   });
 
-  it("leaves a guide Claude changed for the player as it is", async () => {
+  it("also moves a run an earlier start left behind, when the file copy is already the new one", async () => {
     const { store, engine } = setup();
-    const run = engine.adoptGuide(stored as never);
+    engine.adoptGuide(parsed);
+    importGuideFiles([{ name: "a.json", raw: newer }], store, logger, () => new Date());
+    // This start finds the file copy already new: nothing was replaced.
+    const startup = importGuideFiles(
+      [{ name: "a.json", raw: newer }],
+      store,
+      logger,
+      () => new Date(),
+    );
+    expect(startup.replaced).toEqual([]);
+    expect(await follow(store, engine, startup)).toEqual([GUIDE_ID]);
+    expect(axes(store)).toEqual(newSummary.scalingAxes);
+  });
+
+  it("leaves a guide that was changed for the player as it is", async () => {
+    const { store, engine } = setup();
+    const run = engine.adoptGuide(parsed);
     const changed = {
-      ...stored,
-      summary: { ...stored.summary, playstyle: newSummary.scalingAxes },
+      ...parsed,
+      summary: { ...parsed.summary, playstyle: newSummary.scalingAxes },
     };
-    // The player's own change, as a revise run stores it.
+    // A change publishes a version of the run, like a comment Claude worked off.
     await engine.resetToFileGuide(run.runId, changed as never, "player change");
     const startup = importGuideFiles(
       [{ name: "a.json", raw: newer }],
@@ -378,15 +407,31 @@ describe("a new app version with a newer copy of an example guide", () => {
       logger,
       () => new Date(),
     );
-    const moved = await followNewFileCopies(
-      startup.replaced,
-      adopted(store),
-      (runId, g) => engine.resetToFileGuide(runId, g, "Example guide updated with the app"),
-      logger,
-    );
-    expect(moved).toEqual([]);
+    expect(await follow(store, engine, startup)).toEqual([]);
     expect((store.findGuide(GUIDE_ID) as typeof stored).summary.playstyle).toEqual(
       newSummary.scalingAxes,
     );
+  });
+
+  it("waits for an open comment, and a run it cannot read does not stop the others", async () => {
+    const logs = createMemoryLogger();
+    const moves: string[] = [];
+    const other = { ...parsed, metadata: { ...parsed.metadata, guideId: "other" } };
+    const moved = await followNewFileCopies(
+      [parsed, other],
+      [],
+      (id) => {
+        if (id === "other") throw new Error("unreadable run");
+        return { runId: "r1", phase: "planning", guide: { old: true }, versions: 0 };
+      },
+      (runId) => {
+        moves.push(runId);
+        return Promise.resolve(true);
+      },
+      logs,
+    );
+    expect(moved).toEqual([]);
+    expect(moves).toEqual([]);
+    expect(logs.entries.some((e) => e.level === "error")).toBe(true);
   });
 });

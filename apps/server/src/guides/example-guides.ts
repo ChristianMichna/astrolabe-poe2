@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { GuideFile, PublishedGuide } from "@astrolabe/contracts/guide";
 import type { Logger } from "../logger.js";
+import { REVISE_PIPELINE_ID } from "@astrolabe/agents";
 import type { RunStore } from "../store/run-store.js";
 
 export interface ExampleGuidesOutcome {
@@ -15,6 +16,8 @@ export interface ExampleGuidesOutcome {
   readonly failed: readonly string[];
   /** Guides whose stored file copy was replaced by a newer one, with the copy they replaced. */
   readonly replaced: readonly ReplacedFileGuide[];
+  /** Every guide that is stored as its file has it now (imported or already equal). */
+  readonly guides: readonly PublishedGuide[];
 }
 
 /** A guide file stored over an older copy of the same guide. */
@@ -47,6 +50,7 @@ export async function importExampleGuides(
       failed: [],
       folderError: error instanceof Error ? error.message : String(error),
       replaced: [],
+      guides: [],
     };
   }
   const entries: GuideFileEntry[] = [];
@@ -61,9 +65,9 @@ export async function importExampleGuides(
   }
   const stored = importGuideFiles(entries, store, logger, now);
   failed.push(...stored.failed.map((f) => f.file));
-  const { imported, alreadyStored, replaced } = stored;
+  const { imported, alreadyStored, replaced, guides } = stored;
   logger.info("example guides", { dir, imported, alreadyStored, failed: failed.length });
-  return { imported, alreadyStored, failed, replaced };
+  return { imported, alreadyStored, failed, replaced, guides };
 }
 
 /** One guide file as read (a name for messages and the parsed JSON). */
@@ -151,31 +155,68 @@ export interface AdoptedRun {
   readonly phase: string;
   /** The guide the run holds now (its S11 result). */
   readonly guide: unknown;
+  /** Versions the run published since it took the guide over (changes, restores); 0 = none. */
+  readonly versions: number;
+}
+
+/** The `guide-revise` run that holds a guide from a file, or undefined (none, or a forge run). */
+export function adoptedRunOf(
+  store: Pick<RunStore, "findRunByGuideId">,
+): (guideId: string) => AdoptedRun | undefined {
+  return (guideId) => {
+    const run = store.findRunByGuideId(guideId);
+    if (run === undefined || run.pipelineId !== REVISE_PIPELINE_ID) return undefined;
+    return {
+      runId: run.runId,
+      phase: run.phase,
+      guide: run.results["S11.guide"]?.value ?? run.revisions.at(-1),
+      versions: run.revisions.length,
+    };
+  };
 }
 
 /**
- * A guide from a file gets a run as soon as the player comments on it. When a newer file copy of
- * that guide arrives (an app update), a run whose guide is still the old file copy, untouched by
- * Claude, moves to the new copy; otherwise the player would keep seeing the old example. A guide
- * Claude changed for the player stays theirs (the reload button puts the file back on it).
- * Returns the ids of the guides that moved.
+ * A guide from a file gets a run as soon as the player opens its comments, and the guide view shows
+ * that run. When the app ships a newer file copy, a run that still holds an older file copy,
+ * untouched by Claude or by hand, moves to the new copy (the old one stays as a version);
+ * otherwise the player would keep seeing the old example. Untouched means: the run published no
+ * version since it took the guide over, or its guide is exactly the file copy this start replaced.
+ * A guide that was changed stays the player's (the reload button puts the file back on it), and a
+ * comment Claude has not worked off yet holds the guide until it is done. Nothing here stops the
+ * start: a run that cannot be read or moved is logged. Returns the ids of the guides that moved.
  */
 export async function followNewFileCopies(
+  files: readonly PublishedGuide[],
   replaced: readonly ReplacedFileGuide[],
   adoptedRun: (guideId: string) => AdoptedRun | undefined,
   moveTo: (runId: string, guide: PublishedGuide) => Promise<boolean>,
   logger: Logger,
 ): Promise<string[]> {
   const moved: string[] = [];
-  for (const { guide, previous } of replaced) {
+  for (const guide of files) {
     const guideId = guide.metadata.guideId;
-    const run = adoptedRun(guideId);
-    if (run === undefined) continue;
-    if (run.phase !== "done" || content(run.guide) !== content(previous)) {
-      logger.info("an example guide the player changed keeps its changes", { guideId });
-      continue;
-    }
     try {
+      const run = adoptedRun(guideId);
+      if (run === undefined || content(run.guide) === content(guide)) continue;
+      const previous = replaced.find((r) => r.guide.metadata.guideId === guideId)?.previous;
+      const untouched =
+        run.versions === 0 || (previous !== undefined && content(run.guide) === content(previous));
+      if (!untouched) {
+        logger.info("an example guide that was changed for the player keeps its changes", {
+          guideId,
+        });
+        continue;
+      }
+      if (run.phase !== "done") {
+        logger.info(
+          "an example guide waits for its open comment before it moves to the new version",
+          {
+            guideId,
+            phase: run.phase,
+          },
+        );
+        continue;
+      }
       if (await moveTo(run.runId, guide)) moved.push(guideId);
     } catch (error) {
       logger.error("an example guide could not move to its new version", { guideId, error });

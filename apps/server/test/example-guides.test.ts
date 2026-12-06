@@ -48,6 +48,7 @@ describe("importExampleGuides", () => {
       alreadyStored: 0,
       failed: [],
       replaced: [],
+      guides: expect.any(Array),
     });
     expect(store.listGuideIds()).toEqual([guide.metadata.guideId]);
     expect(await importExampleGuides(dir, store, logger, now)).toEqual({
@@ -55,6 +56,7 @@ describe("importExampleGuides", () => {
       alreadyStored: 1,
       failed: [],
       replaced: [],
+      guides: expect.any(Array),
     });
   });
 
@@ -91,6 +93,7 @@ describe("importExampleGuides", () => {
       alreadyStored: 0,
       failed: ["broken.json", "wrong.json"],
       replaced: [],
+      guides: expect.any(Array),
     });
     expect(logger.entries.filter((e) => e.level === "error")).toHaveLength(2);
   });

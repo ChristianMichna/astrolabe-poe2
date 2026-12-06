@@ -23,7 +23,7 @@ import type { ItemTextRenderer } from "@astrolabe/calc-client";
 import { createItemRenderer } from "./calc/item-text.js";
 import { fakeItemPower, ItemPowerService } from "./calc/item-power.js";
 import { PobSkeleton } from "./calc/skeleton.js";
-import { followNewFileCopies, importExampleGuides } from "./guides/example-guides.js";
+import { adoptedRunOf, followNewFileCopies, importExampleGuides } from "./guides/example-guides.js";
 import { reloadExampleGuides, type ExampleGuidesGithub } from "./guides/example-reload.js";
 import {
   createCraft,
@@ -441,17 +441,9 @@ async function startWithStores(
   if (examples !== undefined) {
     // Examples the player only commented on move to the version this app ships.
     await followNewFileCopies(
+      examples.guides,
       examples.replaced,
-      (guideId) => {
-        const run = store.findRunByGuideId(guideId);
-        return run === undefined || run.pipelineId !== REVISE_PIPELINE_ID
-          ? undefined
-          : {
-              runId: run.runId,
-              phase: run.phase,
-              guide: run.results["S11.guide"]?.value ?? run.revisions.at(-1),
-            };
-      },
+      adoptedRunOf(store),
       (runId, guide) => engine.resetToFileGuide(runId, guide, "Example guide updated with the app"),
       options.logger,
     );
