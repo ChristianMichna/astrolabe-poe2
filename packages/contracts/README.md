@@ -241,6 +241,10 @@ Katalog-`id`; `GuideView.entities` und `names` enthalten dann auch die Karten di
 (`passiveNode:<id>`), damit die App sie aus der Aszendenz-Karte heraus öffnen kann (Unterkarte,
 z. B. was „Endless Munitions" tut). Nur eine Ebene: Karten von Knoten verweisen nicht weiter.
 
+Seit 0.70.0 trägt eine Gem optional `gemTier`, die Stufe, die das Spiel ihr gibt. Bei Supports ist das
+das Level des Uncut Support Gem, aus dem sie geschnitten wird; es entscheidet, ab welchem
+Gebietslevel die Gem zu haben ist. Ältere Releases und Gems ohne Stufe lassen das Feld weg.
+
 Seit 0.42.0 trägt eine Gem im Katalog optional `description` (Beschreibung im Wortlaut des
 Spiels) und jede Gem-Stufe `statSetTexts` (`GemStatSetText`: Label des Stat-Sets und die
 Zeilen, die Path of Building mit den Stat-Beschreibungen des Spiels für diese Stufe rendert;

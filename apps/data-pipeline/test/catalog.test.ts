@@ -186,6 +186,15 @@ describe("normalizeCatalog", () => {
     });
   });
 
+  it("takes the gem tier from PoB and leaves it out where PoB writes none", () => {
+    const tiered = rawSnapshot();
+    (tiered.gems["Metadata/Fake/GemA"] as Record<string, unknown>).Tier = 4;
+    expect(run(tiered).entities.gem?.[0]).toMatchObject({ gemTier: 4 });
+    const untiered = rawSnapshot();
+    (untiered.gems["Metadata/Fake/GemA"] as Record<string, unknown>).Tier = 0;
+    expect(run(untiered).entities.gem?.[0]).not.toHaveProperty("gemTier");
+  });
+
   it("maps the tree, drops dangling references and reports them", () => {
     expect(byId(entities.passiveNode, "1")).toMatchObject({
       kind: cfg.passiveNodeKinds.default,

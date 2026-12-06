@@ -218,6 +218,12 @@ export const Gem = z.object({
   /** What the gem does, in the game's words; absent when the release has no text for it. */
   description: z.string().min(1).optional(),
   levels: z.array(GemLevel).min(1),
+  /**
+   * The gem's tier as the game gives it (contracts 0.70.0). For support gems it names the level of
+   * the uncut support gem that can become this gem, so it decides from which area level the gem
+   * can be had. Absent in older releases and for gems without a tier.
+   */
+  gemTier: z.int().positive().optional(),
   qualityStats: z.array(StatRange).default([]),
   /*
    * Support compatibility is not modelled yet: the source has boolean

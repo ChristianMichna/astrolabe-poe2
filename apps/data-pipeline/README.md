@@ -207,6 +207,9 @@ werden, eine Warnung mit Grund, und er bleibt ohne `point` (nie `0,0`).
 Gem-Stufen enthalten unter `stats` nur Stat-IDs mit wörtlichen Werten aus dem
 ersten Stat-Set von PoB plus dessen konstante Stats.
 
+Seit contracts 0.70.0 trägt eine Gem `gemTier` aus PoBs `Tier` (Werte ≤ 0 lässt die
+Pipeline weg). Bei Supports nennt es das Level des Uncut Support Gem.
+
 Seit contracts 0.42.0 trägt eine Gem `description` (Text des Haupteffekts in PoB)
 und jede Stufe `statSetTexts`: für jedes Stat-Set des Haupteffekts das Label und
 die Zeilen, die PoB wie in seinem eigenen Gem-Tooltip rendert
