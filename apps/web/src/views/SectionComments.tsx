@@ -30,7 +30,7 @@ export interface CommentsApi {
   readonly state: State;
   /** Sends a comment on a section, pinned to one element of it when `anchor` is given. */
   send(section: GuideSectionKey, text: string, anchor?: GuideCommentAnchor): Promise<void>;
-  /** Removes a local note (guides from a file only). */
+  /** Removes a comment or note, whatever its state. */
   remove(commentId: string): Promise<void>;
 }
 

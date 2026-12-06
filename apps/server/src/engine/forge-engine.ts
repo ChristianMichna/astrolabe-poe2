@@ -505,6 +505,24 @@ export class ForgeEngine {
     });
   }
 
+  /**
+   * Takes a comment off a run, whatever state it is in. A comment Claude has already applied stays
+   * in the guide text (only the comment is dismissed; put an earlier version back to undo the
+   * change); one that is still waiting is never handed over, and one already handed to the open
+   * task is taken from it. Returns false when the run has no such comment.
+   */
+  async removeComment(runId: string, commentId: string): Promise<boolean> {
+    return this.mutate(runId, (tx) => {
+      const r = tx.record;
+      const isIt = (i: UserIntervention) => i.kind === "comment" && i.commentId === commentId;
+      const before = r.interventions.length;
+      r.interventions = r.interventions.filter((e) => !isIt(e.intervention));
+      if (r.interventions.length === before) return Promise.resolve(false);
+      if (r.current !== null) r.current.feedback = r.current.feedback.filter((i) => !isIt(i));
+      return Promise.resolve(true);
+    });
+  }
+
   /** Full run state for the frontend. */
   async view(runId: string): Promise<RunRecord> {
     return this.load(runId);

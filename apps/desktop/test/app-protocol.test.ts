@@ -96,8 +96,14 @@ describe("api proxy", () => {
     expect(upstream).not.toHaveBeenCalled();
   });
 
-  it("refuses methods other than GET and POST", async () => {
-    const res = await handler().handle(req("/api/runs/x", { method: "DELETE" }));
+  it("forwards DELETE (removing a comment) and refuses other methods", async () => {
+    const { handle, upstream } = handler();
+    await handle(req("/api/guides/g/comments/c", { method: "DELETE" }));
+    expect(upstream).toHaveBeenCalledWith(
+      expect.stringContaining("/api/guides/g/comments/c"),
+      expect.objectContaining({ method: "DELETE" }),
+    );
+    const res = await handler().handle(req("/api/runs/x", { method: "PUT" }));
     expect(res.status).toBe(405);
   });
 
