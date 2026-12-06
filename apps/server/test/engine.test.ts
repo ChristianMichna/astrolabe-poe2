@@ -449,6 +449,38 @@ describe("returning a stage", () => {
     expect(task(await e.next(runId)).type).toBe("S2.a");
   });
 
+  it("counts accepted answers over returns and redone stages", async () => {
+    const store = new RunStore(":memory:");
+    const seen: number[] = [];
+    const counting: Pipeline = {
+      ...pipeline,
+      id: "return-count",
+      plan: (ctx) => {
+        seen.push(ctx.acceptedCount?.("S2.a") ?? -1);
+        return pipeline.plan(ctx);
+      },
+    };
+    const e = new ForgeEngine({
+      store,
+      catalog: fixtureCatalog(),
+      calc: new PersistedCalc(new CalcFake({ dataReleaseId: RELEASE }), store),
+      config: CONFIG,
+      pipelines: [counting],
+      calcProfiles: CONFIG.pipelines.poc.calcProfiles,
+    });
+    const { runId, sessionCode } = await e.createRun(REQUEST, "return-count");
+    const first = task((await e.attach(sessionCode)).next);
+    const out = await e.submit({ runId, taskId: first.taskId, attempt: 1, payload: { x: "a" } });
+    const again = task(out.next);
+    await e.submit({ runId, taskId: again.taskId, attempt: 1, payload: { x: "b" } });
+    await e.intervene(runId, { kind: "redoStage", stage: "S2" });
+    const third = task(await e.next(runId));
+    await e.submit({ runId, taskId: third.taskId, attempt: 1, payload: { x: "c" } });
+    // Neither the return nor the redone stage resets the count.
+    expect(seen.at(-1)).toBe(3);
+    expect(seen[0]).toBe(0);
+  });
+
   it("fails at once when the returned stage has nothing to drop", async () => {
     const store = new RunStore(":memory:");
     const nothing: Pipeline = {

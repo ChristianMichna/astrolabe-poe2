@@ -514,6 +514,12 @@ export const StageConfig = z
         /** How often gate findings may send the same stage back before the run fails. */
         maxReturnsPerStage: z.int().min(1).max(10),
         /**
+         * How many critic answers (S10.critic) a run gets. Once that many were accepted, the issues
+         * of the last critic and the unmet questions of the quality judge no longer fail G8/G7 but
+         * stay in the report as open points, so the run ends. Absent = no limit.
+         */
+        maxCriticRounds: z.int().min(1).max(50).optional(),
+        /**
          * Critic issue kinds that fail G8; issues of the other kinds stay in the report as
          * warnings. Absent = every kind fails G8; at least one kind must block.
          */

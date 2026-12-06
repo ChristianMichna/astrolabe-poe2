@@ -10,6 +10,7 @@ import {
 } from "../src/quality/rubric.js";
 import {
   DETAIL_KEYS,
+  asOpenPoints,
   judgedFindings,
   judgedSections,
   qualityTask,
@@ -240,6 +241,13 @@ describe("judged questions", () => {
     expect(found.map((f) => [f.code, f.returnTo])).toEqual(
       progressionIds.map((id) => [`quality-${id}`, "S9.stage-act-1"]),
     );
+  });
+
+  it("keeps unmet answers as open points after the last critic round, but not a missing verdict", () => {
+    const open = asOpenPoints(run(verdictFor(false, "act-1"), "S9.stage-act-1"));
+    expect(open.length).toBe(progressionIds.length);
+    expect(open.every((f) => f.severity === "warning")).toBe(true);
+    expect(asOpenPoints(run(undefined)).map((f) => f.severity)).toEqual(["error"]);
   });
 
   it("makes the judge name the part of a section made of parts, and every question once", async () => {

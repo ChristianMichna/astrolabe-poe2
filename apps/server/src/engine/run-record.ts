@@ -71,6 +71,11 @@ export const RunRecord = z.object({
   returns: z.record(z.string(), z.int().nonnegative()).default({}),
   /** Findings returned to a stage, shown to the task that redoes it. */
   returned: z.record(z.string(), z.array(Finding)).default({}),
+  /**
+   * How often Claude's answer to a task key was accepted over the whole run; returns and redone
+   * stages do not reset it (the pipeline bounds critic rounds with it).
+   */
+  accepted: z.record(z.string(), z.int().nonnegative()).default({}),
   guideId: z.uuid().optional(),
   /** Set while a background job runs; present after a restart = the job was interrupted. */
   job: RunJob.optional(),

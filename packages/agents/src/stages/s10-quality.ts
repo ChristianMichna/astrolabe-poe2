@@ -285,3 +285,15 @@ export function judgedFindings(
       });
   });
 }
+
+/**
+ * After the last critic round the unmet answers of the judge stay in the report as open points
+ * (warnings) instead of returning their part again; a section nobody judged still fails.
+ */
+export function asOpenPoints<F extends { code: string; severity: "error" | "warning" }>(
+  findings: readonly F[],
+): F[] {
+  return findings.map((f) =>
+    f.code === "quality_not_judged" ? f : { ...f, severity: "warning" as const },
+  );
+}

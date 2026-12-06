@@ -258,6 +258,7 @@ export class ForgeEngine {
       nextSeq: 0,
       returns: {},
       returned: {},
+      accepted: {},
       revisions: [],
       restores: [],
     };
@@ -296,6 +297,7 @@ export class ForgeEngine {
       nextSeq: 0,
       returns: {},
       returned: {},
+      accepted: {},
       guideId: guide.metadata.guideId,
       revisions: [],
       restores: [],
@@ -639,6 +641,7 @@ export class ForgeEngine {
         value,
         at: this.now().toISOString(),
       };
+      r.accepted[spec.key] = (r.accepted[spec.key] ?? 0) + 1;
       r.current = null;
       tx.emit({ type: "task.accepted", taskId: current.taskId });
       return { result: "accepted", next: await this.advance(tx) };
@@ -1123,6 +1126,7 @@ export class ForgeEngine {
             : [],
         ),
       result: (key) => r.results[key]?.value,
+      acceptedCount: (key) => r.accepted[key] ?? 0,
     };
   }
 
