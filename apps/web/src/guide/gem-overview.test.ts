@@ -46,6 +46,9 @@ describe("gem overview", () => {
     expect(boss?.gemId).toBe("Boss2");
     expect(boss?.cells.map((c) => c?.newGem)).toEqual([undefined, true, true]);
     expect(gemOverview(stages)[0]?.cells[0]?.newGem).toBe(false);
+    // A skill that joins later is marked as a whole, its supports are not marked one by one.
+    const leap = gemOverview(stages).find((r) => r.key === "mv");
+    expect(leap?.cells[1]?.supports).toEqual([{ gemId: "S3", isNew: false }]);
   });
 
   it("keeps skills of the last stage before campaign-only ones of the same role", () => {

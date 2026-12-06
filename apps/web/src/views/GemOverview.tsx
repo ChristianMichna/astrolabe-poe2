@@ -22,7 +22,14 @@ export function GemOverview({
   const reasonOf = (gemId: string) =>
     setups.find((s) => s.subject?.kind === "gem" && s.subject.id === gemId)?.reason;
   return (
-    <div className="gem-overview" data-testid="gem-overview">
+    // The wide table scrolls on its own; keyboard users reach the scroll area by Tab.
+    <div
+      className="gem-overview"
+      data-testid="gem-overview"
+      role="region"
+      aria-label="Skills and supports per stage"
+      tabIndex={0}
+    >
       <table className="gem-overview__table">
         <caption className="gem-overview__caption">
           Skills and supports on every stage. New gems are marked.
@@ -59,8 +66,9 @@ export function GemOverview({
                 {row.cells.map((cell, i) => (
                   <td key={stages[i]?.key ?? i} className="gem-overview__cell">
                     {cell === undefined ? (
-                      <span className="gem-overview__empty" aria-label="Not on the bar">
-                        –
+                      <span className="gem-overview__empty">
+                        <span aria-hidden="true">–</span>
+                        <span className="ef-visually-hidden">Not on the bar</span>
                       </span>
                     ) : (
                       <Cell cell={cell} rowGemId={row.gemId} view={view} />

@@ -6,9 +6,12 @@ type Skill = ProgressionStage["state"]["skills"][number];
 export interface GemOverviewCell {
   readonly stageKey: string;
   readonly gemId: string;
-  readonly level: number;
   /** The skill joins the bar or its gem is swapped on this stage (never on the first stage). */
   readonly newGem: boolean;
+  /**
+   * Supports in socket order. A support is new only on a skill that was on the bar the stage before:
+   * a skill that joins or comes back is marked as a whole (`newGem`), not support by support.
+   */
   readonly supports: readonly { readonly gemId: string; readonly isNew: boolean }[];
 }
 
@@ -31,8 +34,8 @@ export const ROLE_LABEL: Record<Skill["role"], string> = {
   minion: "Minion",
 };
 
-/** Main skill first, then damage, buffs, utility and movement, as the stage cards order them. */
-const ROLE_ORDER: Record<Skill["role"], number> = {
+/** Main skill first, then damage, buffs, utility and movement; stage cards use the same order. */
+export const ROLE_ORDER: Record<Skill["role"], number> = {
   main: 0,
   minion: 1,
   secondary: 2,
@@ -67,7 +70,6 @@ export function gemOverview(stages: readonly ProgressionStage[]): GemOverviewRow
       return {
         stageKey: stage.key,
         gemId: skill.gem.gemId,
-        level: skill.gem.level,
         // Everything is new on the first stage, so nothing is marked there.
         newGem: i > 0 && (prev === undefined || prev.gem.gemId !== skill.gem.gemId),
         supports: skill.supports.map((g) => ({

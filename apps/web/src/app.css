@@ -3949,6 +3949,11 @@ html[data-comment-mode] .ef-hovercard__card:not(.ef-hovercard__card--pinned) {
   overflow-x: auto;
 }
 
+.gem-overview:focus-visible {
+  outline: var(--ef-hairline) solid var(--ef-color-verdigris);
+  outline-offset: var(--ef-space-1);
+}
+
 .guide-prose .gem-overview__table {
   width: 100%;
   min-width: 48rem;
