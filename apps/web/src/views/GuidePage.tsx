@@ -29,6 +29,7 @@ import { TreeSection } from "./GuideTree";
 import { StageNumbers } from "./StageNumbers";
 import { StageUnsupported } from "./StageUnsupported";
 import { GemCards } from "./GemCards";
+import { GemOverview } from "./GemOverview";
 import { GuideStatus } from "./GuideStatus";
 import {
   AtlasSection,
@@ -392,6 +393,7 @@ function GuideBody({
   const nav: NavSection[] = [
     { id: "guide-summary", label: "Overview" },
     { id: "guide-mechanics", label: "How it works" },
+    { id: "guide-gems", label: "Gems" },
     { id: "guide-stages", label: "Leveling to endgame" },
     { id: "guide-gear", label: gearTitle() },
     // Plans of a gear slot are in the gear view; only the others keep a section of their own.
@@ -593,6 +595,16 @@ function GuideBody({
                 )}
               </div>
             </div>
+          </Panel>
+        </section>
+        <section
+          id="guide-gems"
+          className="guide-section guide-prose"
+          tabIndex={-1}
+          {...commentSection("S5.gems", "Skill setup")}
+        >
+          <Panel title="Gems" kicker="Every skill from act one to endgame">
+            <GemOverview stages={sortedStages} view={view} />
           </Panel>
         </section>
         <section
