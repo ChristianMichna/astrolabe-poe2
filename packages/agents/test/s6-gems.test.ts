@@ -3,6 +3,7 @@ import { Gem } from "@astrolabe/contracts/catalog";
 import type { RichText } from "@astrolabe/contracts/build";
 import { TargetBuild } from "@astrolabe/contracts/build";
 import type { PipelineContext } from "../src/pipeline.js";
+import type { CatalogPort } from "../src/ports.js";
 import type { PlanResearch } from "../src/stages/s5-research.js";
 import {
   campaignStages,
@@ -286,17 +287,28 @@ describe("S6.gems support tiers", () => {
       levels,
     );
 
-  it("reads each tier's character level from the drop level of its uncut base", () => {
-    expect(supportTierLevels(catalog, tierConfig)).toEqual([1, 15]);
-    expect(supportTierLevels(catalog, gemsConfig)).toBeUndefined();
-    expect(
-      supportTierLevels(catalog, {
-        ...gemsConfig,
-        tiers: { supportBaseItemClass: "None", skillGemsFromTierLevel: false },
-      }),
-    ).toContain("None");
-    const noDrop = { list: () => [base("Uncut9", "FixtureUncut")] };
-    expect(supportTierLevels(noDrop, tierConfig)).toContain("Uncut9");
+  it("reads each tier's level from the drop level of its uncut base", () => {
+    const kinds = ["Support"];
+    const gemsOf = (tiers: number[]) => tiers.map((t, i) => tiered(`T${String(i)}`, t));
+    const catalogWith = (gemList: object[], baseList: object[]) =>
+      ({
+        list: (kind: string) => (kind === "baseItem" ? baseList : kind === "gem" ? gemList : []),
+      }) as unknown as Pick<CatalogPort, "list">;
+    const two = catalogWith(gemsOf([1, 2]), bases);
+    expect(supportTierLevels(two, tierConfig, kinds)).toEqual([1, 15]);
+    expect(supportTierLevels(two, gemsConfig, kinds)).toBeUndefined();
+    // No support of the catalog has a tier (an older release): nothing to check, nothing blocks.
+    expect(supportTierLevels(catalogWith([], []), tierConfig, kinds)).toBeUndefined();
+    const none = { ...tierConfig, tiers: { ...tierConfig.tiers, supportBaseItemClass: "None" } };
+    expect(supportTierLevels(two, none, kinds)).toContain("None");
+    const noDrop = catalogWith(gemsOf([1]), [base("Uncut9", "FixtureUncut")]);
+    expect(supportTierLevels(noDrop, tierConfig, kinds)).toContain("Uncut9");
+    const same = catalogWith(gemsOf([1]), [...bases, base("Uncut3", "FixtureUncut", 15)]);
+    expect(supportTierLevels(same, tierConfig, kinds)).toContain("share a drop level");
+    // A tier above the number of bases would shift silently; it blocks instead.
+    expect(supportTierLevels(catalogWith(gemsOf([3]), bases), tierConfig, kinds)).toContain(
+      "tier 3",
+    );
   });
 
   it("sends back a support whose tier drops only after the stage", () => {
@@ -337,5 +349,37 @@ describe("S6.gems support tiers", () => {
     );
     const found = tierCheck([1, 15])(answer).filter((f) => f.code === "skill_tier_unavailable");
     expect(found.map((f) => f.path)).toEqual(["/stages/0/skills/1/gem/gemId"]);
+  });
+
+  it("does not want a tiered target main skill before its tier level fits", () => {
+    const tieredTarget = TargetBuild.parse({
+      ...target,
+      state: {
+        ...target.state,
+        skills: [{ key: "m", role: "main", gem: ref("TierSkill"), supports: [] }],
+      },
+    });
+    const answer = submission([setup("lv", "main", "Leveler")], [setup("m", "main", "TierSkill")]);
+    const found = stageGemsCheck(
+      tierCtx,
+      { supportGemKinds: ["Support"] },
+      s6,
+      tierConfig,
+      tieredTarget,
+      undefined,
+      [1, 15],
+    )(answer).map((f) => f.code);
+    expect(found).not.toContain("main_skill_not_target");
+    expect(found).not.toContain("skill_tier_unavailable");
+  });
+
+  it("checks support tiers only on supports", () => {
+    const answer = submission(
+      [setup("m", "main", "Main", ["TierSkill"])],
+      [setup("m", "main", "Main", ["SupA"])],
+    );
+    const found = tierCheck([1])(answer).map((f) => f.code);
+    expect(found).toContain("skill_as_support");
+    expect(found).not.toContain("support_tier_unknown");
   });
 });

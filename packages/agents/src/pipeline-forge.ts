@@ -476,7 +476,7 @@ function planProgression(
     if (capProblem !== undefined) {
       return { kind: "blocked", error: { code: "stage_gems_invalid", message: capProblem } };
     }
-    const tierProblem = supportTierLevels(ctx.catalog, s6.gems);
+    const tierProblem = supportTierLevels(ctx.catalog, s6.gems, config.supportGemKinds);
     if (typeof tierProblem === "string") {
       return { kind: "blocked", error: { code: "stage_gems_invalid", message: tierProblem } };
     }
