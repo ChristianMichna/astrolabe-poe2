@@ -407,10 +407,8 @@ export function ElementComments({ rootRef }: { rootRef: RefObject<HTMLElement | 
           x={thread.x}
           y={thread.y}
           onClose={() => setThread(undefined)}
-          onRemove={
-            shownThread.comment.status === "note"
-              ? () => api.remove(shownThread.comment.commentId).then(() => setThread(undefined))
-              : undefined
+          onRemove={() =>
+            api.remove(shownThread.comment.commentId).then(() => setThread(undefined))
           }
         />
       ) : null}
@@ -594,7 +592,7 @@ function ThreadCard({
   x: number;
   y: number;
   onClose: () => void;
-  onRemove: (() => Promise<void>) | undefined;
+  onRemove: () => Promise<void>;
 }) {
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const { comment } = item;
@@ -626,21 +624,19 @@ function ThreadCard({
       ) : null}
       {failure === undefined ? null : <p role="alert">{failure}</p>}
       <div className="cmt__actions">
-        {onRemove === undefined ? null : (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              void onRemove().catch((error: unknown) =>
-                setFailure(
-                  error instanceof Error ? error.message : "The note could not be removed.",
-                ),
-              )
-            }
-          >
-            Remove
-          </Button>
-        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() =>
+            void onRemove().catch((error: unknown) =>
+              setFailure(
+                error instanceof Error ? error.message : "The comment could not be removed.",
+              ),
+            )
+          }
+        >
+          Remove
+        </Button>
         <Button size="sm" variant="ghost" onClick={onClose}>
           Close
         </Button>

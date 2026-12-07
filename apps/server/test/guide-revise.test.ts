@@ -241,6 +241,41 @@ describe("a guide from a file that Claude can change", () => {
     );
   });
 
+  it("removes a comment of the run while it waits, and again after Claude was handed it", async () => {
+    const { app, engine } = setup();
+    const post = await app.inject({
+      method: "POST",
+      url,
+      headers,
+      payload: { section: "S9.summary", text: "Say more about scaling." },
+    });
+    const view = post.json<{ runId: string; comments: { commentId: string }[] }>();
+    expect(view.comments).toHaveLength(1);
+    const first = view.comments[0]?.commentId ?? "";
+    const gone = await app.inject({ method: "DELETE", url: `${url}/${first}`, headers });
+    expect(gone.statusCode).toBe(200);
+    expect(gone.json<{ comments: unknown[] }>().comments).toEqual([]);
+
+    // A comment already handed to Claude's open task is taken from the task too.
+    const again = await app.inject({
+      method: "POST",
+      url,
+      headers,
+      payload: { section: "S9.summary", text: "Shorter, please." },
+    });
+    const second = again.json<{ comments: { commentId: string }[] }>().comments[0]?.commentId ?? "";
+    const opened = task(await engine.next(view.runId));
+    expect(JSON.stringify(opened)).toMatch(/Shorter, please/);
+    const removed = await app.inject({ method: "DELETE", url: `${url}/${second}`, headers });
+    expect(removed.statusCode).toBe(200);
+    expect(removed.json<{ comments: unknown[] }>().comments).toEqual([]);
+    const reopened = task(await engine.next(view.runId));
+    expect(JSON.stringify(reopened)).not.toMatch(/Shorter, please/);
+
+    const missing = await app.inject({ method: "DELETE", url: `${url}/${second}`, headers });
+    expect(missing.statusCode).toBe(400);
+  });
+
   it("refuses a comment on a part the guide has no prose for", async () => {
     const { app } = setup();
     const bad = await app.inject({

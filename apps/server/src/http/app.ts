@@ -760,14 +760,15 @@ export function createApp(options: AppOptions): FastifyInstance {
     return view;
   });
 
-  /** Removes a local note; comments handed to a run cannot be taken back. */
+  /** Removes a comment: a local note, or a comment of the guide's run in any state. */
   app.delete("/api/guides/:guideId/comments/:commentId", async (request) => {
     const { guideId, commentId } = GuideCommentParams.parse(request.params);
-    if (options.guideNotes === undefined) {
-      throw new ForgeError("invalid_request", "Notes cannot be removed here.");
-    }
-    if (!options.guideNotes.remove(guideId, commentId)) {
-      throw new ForgeError("invalid_request", `Guide ${guideId} has no note ${commentId}.`);
+    const run = existingRun(guideId);
+    const removedFromRun =
+      run === undefined ? false : await engine.removeComment(run.runId, commentId);
+    const removedNote = options.guideNotes?.remove(guideId, commentId) ?? false;
+    if (!removedFromRun && !removedNote) {
+      throw new ForgeError("invalid_request", `Guide ${guideId} has no comment ${commentId}.`);
     }
     return commentsViewOf(guideId);
   });

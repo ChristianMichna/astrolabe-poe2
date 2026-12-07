@@ -5,7 +5,7 @@ import { CONTENT_SECURITY_POLICY } from "./security.js";
 /** Largest request body the proxy forwards; matches the server's own limit. */
 const MAX_BODY_BYTES = 1_000_000;
 const API_PREFIX = "/api/";
-const ALLOWED_METHODS = new Set(["GET", "POST"]);
+const ALLOWED_METHODS = new Set(["GET", "POST", "DELETE"]);
 /** Request headers forwarded to the server; everything else is dropped. */
 const FORWARDED_REQUEST_HEADERS = ["content-type", "accept", "last-event-id"] as const;
 /** Response headers passed back to the renderer unchanged. */
