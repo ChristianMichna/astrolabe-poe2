@@ -63,7 +63,7 @@ export function GuideVersions({
           new version too, so nothing is lost.
         </p>
         {value.restoreBlocked === undefined ? null : (
-          <Callout tone="info" title="Wait for Claude">
+          <Callout tone="warning" title="A comment is still open">
             {value.restoreBlocked}
           </Callout>
         )}
@@ -77,7 +77,9 @@ export function GuideVersions({
               {v.current ? null : v.restorable ? (
                 confirm === v.revision ? (
                   <span>
-                    The guide shown now stays in the list as its own version.{" "}
+                    {value.restoreBlocked === undefined
+                      ? "The guide shown now stays in the list as its own version."
+                      : "The open comment is dropped and the guide goes back to this version; nothing else is lost."}{" "}
                     <Button
                       size="sm"
                       variant="primary"
@@ -96,11 +98,7 @@ export function GuideVersions({
                     </Button>
                   </span>
                 ) : (
-                  <Button
-                    size="sm"
-                    disabled={value.restoreBlocked !== undefined}
-                    onClick={() => setConfirm(v.revision)}
-                  >
+                  <Button size="sm" onClick={() => setConfirm(v.revision)}>
                     Restore this version
                   </Button>
                 )

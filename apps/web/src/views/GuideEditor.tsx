@@ -102,7 +102,7 @@ export function GuideEditor({
           rewritten.
         </p>
         {blocked === undefined ? null : (
-          <Callout tone="info" title="Wait for Claude">
+          <Callout tone="info" title="A comment is still open">
             {blocked}
           </Callout>
         )}

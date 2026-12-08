@@ -234,7 +234,7 @@ export function buildVersionsView(
       ? {}
       : {
           restoreBlocked:
-            "Claude is still working on a comment. A version can be put back when it is done.",
+            "A comment is still open: Claude has not finished it. A version can be put back anyway; the open comment is then dropped.",
         }),
   });
 }

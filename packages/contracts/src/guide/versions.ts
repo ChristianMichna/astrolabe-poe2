@@ -26,7 +26,10 @@ export type GuideVersion = z.infer<typeof GuideVersion>;
 export const GuideVersionsView = z.object({
   guideId: z.string().min(1),
   versions: z.array(GuideVersion),
-  /** Why restoring is not possible right now (a comment is still being worked off); absent when it is. */
+  /**
+   * Set while a comment is still open (Claude has not finished it): a version can be put back
+   * anyway, which drops the comment; changes by hand wait until it is done. Absent otherwise.
+   */
   restoreBlocked: z.string().min(1).optional(),
 });
 export type GuideVersionsView = z.infer<typeof GuideVersionsView>;
