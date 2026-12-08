@@ -18,14 +18,20 @@ export const loadGuideVersions = (
 ): Promise<GuideVersionsView> => get(base(guideId), GuideVersionsView, signal);
 
 /** Puts an earlier version back; resolves with the version list after it. */
-export async function restoreGuideVersion(
+export const restoreGuideVersion = (
   guideId: string,
   revision: number,
-): Promise<GuideVersionsView> {
-  const response = await fetch(`${base(guideId)}/restore`, {
+): Promise<GuideVersionsView> => post(`${base(guideId)}/restore`, { revision });
+
+/** Puts the guide of the file or example back; resolves with the version list after it. */
+export const restoreOriginalGuide = (guideId: string): Promise<GuideVersionsView> =>
+  post(`${base(guideId)}/original`, {});
+
+async function post(url: string, payload: object): Promise<GuideVersionsView> {
+  const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ revision }),
+    body: JSON.stringify(payload),
   });
   const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {

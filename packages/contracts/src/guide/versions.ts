@@ -31,6 +31,19 @@ export const GuideVersionsView = z.object({
    * anyway, which drops the comment; changes by hand wait until it is done. Absent otherwise.
    */
   restoreBlocked: z.string().min(1).optional(),
+  /**
+   * The guide as the file or example of this app has it, for a guide that came from a file and has
+   * a run of its own: it can be put back at any time (POST .../versions/original), whatever the
+   * versions are. Absent for a guide Claude made here or one nobody changed yet.
+   */
+  original: z
+    .object({
+      /** When that copy was built (`metadata.generatedAt`). */
+      generatedAt: IsoDateTime.optional(),
+      /** False when the guide shown now already is that copy (nothing to put back). */
+      differs: z.boolean(),
+    })
+    .optional(),
 });
 export type GuideVersionsView = z.infer<typeof GuideVersionsView>;
 

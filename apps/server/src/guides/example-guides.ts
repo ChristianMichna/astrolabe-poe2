@@ -139,7 +139,7 @@ export function importGuideFiles(
 }
 
 /** The guide without its revision number, which counts this installation's versions, not content. */
-function content(guide: unknown): string {
+export function content(guide: unknown): string {
   // Both copies are compared as the guide schema reads them (defaults filled in).
   const parsed = PublishedGuide.safeParse(guide);
   const g = JSON.parse(JSON.stringify(parsed.success ? parsed.data : (guide ?? null))) as {
