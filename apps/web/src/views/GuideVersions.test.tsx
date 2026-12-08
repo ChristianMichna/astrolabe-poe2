@@ -99,6 +99,33 @@ describe("GuideVersions", () => {
     expect(screen.getByText(/The open comment is dropped/)).toBeTruthy();
   });
 
+  it("puts the original guide back after a confirmation", async () => {
+    const calls: { url: string; method: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? "GET" });
+        return Promise.resolve(
+          new Response(
+            JSON.stringify(
+              view({ original: { differs: true, generatedAt: "2026-12-06T15:39:01Z" } }),
+            ),
+            { status: 200 },
+          ),
+        );
+      }),
+    );
+    const onRestored = vi.fn();
+    render(<GuideVersions guideId="g1" onRestored={onRestored} />);
+    fireEvent.click(await screen.findByText(/Versions \(2\)/));
+    expect(screen.getByText(/Original guide/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restore the original guide" }));
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Put the original back" }));
+    await waitFor(() => expect(onRestored).toHaveBeenCalled());
+    expect(calls.find((c) => c.method === "POST")?.url).toBe("/api/guides/g1/versions/original");
+  });
+
   it("renders nothing for a guide without earlier versions", async () => {
     vi.stubGlobal(
       "fetch",

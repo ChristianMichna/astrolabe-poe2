@@ -204,6 +204,7 @@ export function buildVersionsView(
   guideId: string,
   run: RunRecord | undefined,
   kept: ReadonlyMap<number, string>,
+  original?: { readonly generatedAt?: string; readonly differs: boolean },
 ): GuideVersionsView {
   if (run === undefined) return GuideVersionsView.parse({ guideId, versions: [] });
   const earlier = run.revisions.map((guide, revision) => {
@@ -230,6 +231,7 @@ export function buildVersionsView(
   return GuideVersionsView.parse({
     guideId,
     versions,
+    ...(original === undefined ? {} : { original }),
     ...(run.phase === "done"
       ? {}
       : {

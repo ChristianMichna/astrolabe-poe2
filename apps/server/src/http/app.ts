@@ -61,6 +61,8 @@ import {
   PublishedGuide,
 } from "@astrolabe/contracts/guide";
 import { guideToBuildFile, guideToMarkdown } from "@astrolabe/exporters";
+import { content as guideContent } from "../guides/example-guides.js";
+import { REVISE_PIPELINE_ID } from "@astrolabe/agents";
 import { buildCommentsView, buildNotesView, buildVersionsView } from "../guides/comments.js";
 import type { GuideNote } from "../store/run-store.js";
 import type { RunRecord } from "../engine/run-record.js";
@@ -169,6 +171,8 @@ export interface AppOptions extends ForgeMcpDeps {
   findRunByGuide?: (guideId: string) => RunRecord | undefined;
   /** What replaced each kept revision of a run (see `RunStore.listSnapshots`); enables the version list. */
   listSnapshots?: (runId: string) => Map<number, string>;
+  /** The guide as its file or example has it (see `RunStore.findFileGuide`); enables "put the original back". */
+  findFileGuide?: (guideId: string) => unknown;
   /** Local notes on guides from a file (see `RunStore.listGuideNotes`); enables notes on examples and imports. */
   guideNotes?: {
     list(guideId: string): GuideNote[];
@@ -661,6 +665,28 @@ export function createApp(options: AppOptions): FastifyInstance {
     return reply.code(201).send(commentsViewOf(guideId));
   });
 
+  /** The version list of a guide, with the file copy a guide from a file can go back to. */
+  const versionsViewOf = (guideId: string, run: RunRecord | undefined) => {
+    let original: { generatedAt?: string; differs: boolean } | undefined;
+    if (run !== undefined && run.pipelineId === REVISE_PIPELINE_ID) {
+      const file = PublishedGuide.safeParse(options.findFileGuide?.(guideId));
+      if (file.success) {
+        const shown = run.results["S11.guide"]?.value ?? run.revisions.at(-1);
+        original = {
+          generatedAt: file.data.metadata.generatedAt,
+          // Open work (a comment) counts as different: the guide is not the file's yet.
+          differs: run.phase !== "done" || guideContent(shown) !== guideContent(file.data),
+        };
+      }
+    }
+    return buildVersionsView(
+      guideId,
+      run,
+      run === undefined ? new Map() : (options.listSnapshots?.(run.runId) ?? new Map()),
+      original,
+    );
+  };
+
   /** The versions of a guide a run made (empty for a guide from a file), newest first. */
   app.get("/api/guides/:guideId/versions", async (request) => {
     const { guideId } = GuideParams.parse(request.params);
@@ -668,11 +694,7 @@ export function createApp(options: AppOptions): FastifyInstance {
     if (run === undefined && options.findGuide?.(guideId) === undefined) {
       throw new ForgeError("unknown_run", `No stored guide ${guideId}.`);
     }
-    return buildVersionsView(
-      guideId,
-      run,
-      run === undefined ? new Map() : (options.listSnapshots?.(run.runId) ?? new Map()),
-    );
+    return versionsViewOf(guideId, run);
   });
 
   /** Puts an earlier version back; the guide shown now is kept as a version of its own. */
@@ -687,8 +709,26 @@ export function createApp(options: AppOptions): FastifyInstance {
       );
     }
     await engine.restoreRevision(run.runId, body.revision);
-    const after = existingRun(guideId) ?? run;
-    return buildVersionsView(guideId, after, options.listSnapshots?.(after.runId) ?? new Map());
+    return versionsViewOf(guideId, existingRun(guideId) ?? run);
+  });
+
+  /**
+   * Puts the guide of the file or example back (in every phase, an open comment is dropped): what
+   * shipped with the app, whatever the versions of this installation are. The guide shown now stays
+   * as a version of its own.
+   */
+  app.post("/api/guides/:guideId/versions/original", async (request) => {
+    const { guideId } = GuideParams.parse(request.params);
+    const run = existingRun(guideId);
+    const file = PublishedGuide.safeParse(options.findFileGuide?.(guideId));
+    if (run === undefined || run.pipelineId !== REVISE_PIPELINE_ID || !file.success) {
+      throw new ForgeError(
+        "invalid_request",
+        "This guide has no example or file copy to go back to: it is unchanged, or Claude made it here.",
+      );
+    }
+    await engine.resetToFileGuide(run.runId, file.data, "Example guide put back from the file");
+    return versionsViewOf(guideId, existingRun(guideId) ?? run);
   });
 
   /**

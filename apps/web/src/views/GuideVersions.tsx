@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { Badge, Button, Callout, Panel } from "@astrolabe/ui";
-import { loadGuideVersions, restoreGuideVersion } from "../api/guide-versions";
+import {
+  loadGuideVersions,
+  restoreGuideVersion,
+  restoreOriginalGuide,
+} from "../api/guide-versions";
 import { useLoaded } from "../api/use-loaded";
 
 const DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -23,7 +27,8 @@ export function GuideVersions({
     (signal) => loadGuideVersions(guideId, signal),
     `${guideId}-${String(reads)}`,
   );
-  const [confirm, setConfirm] = useState<number | undefined>(undefined);
+  // A revision number, or "original" for the file copy of the guide.
+  const [confirm, setConfirm] = useState<number | "original" | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(undefined);
   if (versions.status === "loading") return null;
@@ -35,12 +40,15 @@ export function GuideVersions({
     );
   }
   const { value } = versions;
-  if (value.versions.length < 2) return null;
+  if (value.versions.length < 2 && value.original === undefined) return null;
 
-  const restore = (revision: number): void => {
+  const restore = (revision: number | "original"): void => {
     setBusy(true);
     setProblem(undefined);
-    restoreGuideVersion(guideId, revision).then(
+    (revision === "original"
+      ? restoreOriginalGuide(guideId)
+      : restoreGuideVersion(guideId, revision)
+    ).then(
       () => {
         setBusy(false);
         setConfirm(undefined);
@@ -66,6 +74,39 @@ export function GuideVersions({
           <Callout tone="warning" title="A comment is still open">
             {value.restoreBlocked}
           </Callout>
+        )}
+        {value.original === undefined ? null : (
+          <div className="guide-versions__original">
+            <strong>Original guide</strong>
+            {value.original.generatedAt === undefined
+              ? null
+              : ` · built ${DATE.format(new Date(value.original.generatedAt))}`}
+            <p>The guide as it shipped with this app, whatever the versions below are.</p>
+            {!value.original.differs ? (
+              <span>The guide shown now is the original.</span>
+            ) : confirm === "original" ? (
+              <span>
+                {value.restoreBlocked === undefined
+                  ? "The guide shown now stays in the list as its own version."
+                  : "The open comment is dropped; the guide shown now stays in the list as its own version."}{" "}
+                <Button size="sm" variant="primary" busy={busy} onClick={() => restore("original")}>
+                  Put the original back
+                </Button>{" "}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => setConfirm(undefined)}
+                >
+                  Cancel
+                </Button>
+              </span>
+            ) : (
+              <Button size="sm" onClick={() => setConfirm("original")}>
+                Restore the original guide
+              </Button>
+            )}
+          </div>
         )}
         <ul className="guide-versions__list">
           {value.versions.map((v) => (

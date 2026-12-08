@@ -93,6 +93,7 @@ function setup() {
     findGuide: (id) => store.findGuide(id),
     findRunByGuide: (id) => store.findRunByGuideId(id),
     listSnapshots: (runId) => store.listSnapshots(runId),
+    findFileGuide: (id) => store.findFileGuide(id),
     listGuideIds: () => store.listGuideIds(),
     guideOrigin: (id) => store.guideOrigin(id),
     guideNotes: {
@@ -215,6 +216,41 @@ describe("a guide from a file that Claude can change", () => {
     );
     // The file copy never changed.
     expect(store.findFileGuide(GUIDE_ID)).toEqual(file.guide);
+  });
+
+  it("puts the original guide back whatever the versions are, even with a comment open", async () => {
+    const { app, store } = setup();
+    const view = (
+      await app.inject({
+        method: "POST",
+        url,
+        headers,
+        payload: { section: "S9.summary", text: "Rewrite." },
+      })
+    ).json<{ runId: string }>();
+    const versionsUrl = `/api/guides/${GUIDE_ID}/versions`;
+    type Versions = { original?: { differs: boolean; generatedAt?: string } };
+    // A comment is open: the guide is not the file's yet.
+    const open = (await app.inject({ method: "GET", url: versionsUrl, headers })).json<Versions>();
+    expect(open.original?.differs).toBe(true);
+    expect(open.original?.generatedAt).toBe(stored.metadata.generatedAt);
+
+    const back = await app.inject({
+      method: "POST",
+      url: `${versionsUrl}/original`,
+      headers,
+    });
+    expect(back.statusCode).toBe(200);
+    expect(back.json<Versions>().original?.differs).toBe(false);
+    expect(store.findRunByGuideId(GUIDE_ID)?.phase).toBe("done");
+    expect((store.findGuide(GUIDE_ID) as typeof stored).summary.scalingAxes).toEqual(
+      stored.summary.scalingAxes,
+    );
+    expect(view.runId).toBe(store.findRunByGuideId(GUIDE_ID)?.runId);
+
+    // Nothing to put back, but no failure either: the guide is the original.
+    const again = await app.inject({ method: "POST", url: `${versionsUrl}/original`, headers });
+    expect(again.statusCode).toBe(200);
   });
 
   it("sends a bad answer back with the findings instead of changing the guide", async () => {
