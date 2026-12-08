@@ -1345,19 +1345,17 @@ export class ForgeEngine {
   }
 
   /**
-   * Puts an earlier revision of the guide back. The guide that shows now is kept as a revision of
-   * its own first, then the run's results of that earlier moment replace the current ones, so the
-   * guide and everything a later comment starts from agree. The result is a new revision.
+   * Puts an earlier revision of the guide back, in every phase. The guide that shows now is kept as
+   * a revision of its own first, then the run's results of that earlier moment replace the current
+   * ones, so the guide and everything a later comment starts from agree. The result is a new
+   * revision. While a comment is still open (Claude has not finished it, or the session was
+   * interrupted), that work is dropped: the running job stops, the open task and its questions are
+   * withdrawn, and the comment shows as undone. The guide from before that comment is already kept
+   * as a revision, so nothing is lost.
    */
   async restoreRevision(runId: string, revision: number): Promise<void> {
     await this.mutate(runId, (tx) => {
       const r = tx.record;
-      if (r.phase !== "done") {
-        throw new ForgeError(
-          "invalid_request",
-          "A version can be put back when the guide is finished, not while Claude works on a comment.",
-        );
-      }
       if (revision < 0 || revision >= r.revisions.length) {
         throw new ForgeError(
           "invalid_request",
@@ -1371,16 +1369,28 @@ export class ForgeEngine {
           `Version ${String(revision)} cannot be put back: its results were not kept (you can still read it).`,
         );
       }
+      const finished = r.phase === "done";
       const current = r.results["S11.guide"]?.value;
-      if (current === undefined) {
-        throw new ForgeError("invalid_request", "The run has no finished guide to replace.");
+      if (finished) {
+        if (current === undefined) {
+          throw new ForgeError("invalid_request", "The run has no finished guide to replace.");
+        }
+        r.revisions.push(current);
+        tx.snapshots.push({
+          revision: r.revisions.length - 1,
+          results: JSON.stringify(r.results),
+          replacedBy: `Restored version ${String(revision)}`,
+        });
+      } else {
+        // An open comment: the guide shown before it is the newest revision and is kept already.
+        this.cancelJob(tx);
+        for (const ask of r.asks) ask.answer ??= "(withdrawn: version put back)";
+        r.current = null;
+        r.returns = {};
+        r.returned = {};
+        delete r.error;
+        tx.setPhase("done");
       }
-      r.revisions.push(current);
-      tx.snapshots.push({
-        revision: r.revisions.length - 1,
-        results: JSON.stringify(r.results),
-        replacedBy: `Restored version ${String(revision)}`,
-      });
       r.results = results;
       this.stampRevision(r);
       r.restores.push({ at: this.now().toISOString(), toRevision: revision });

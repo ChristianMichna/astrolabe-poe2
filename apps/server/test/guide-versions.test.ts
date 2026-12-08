@@ -127,7 +127,7 @@ describe("guide versions", () => {
     );
   });
 
-  it("refuses a revision that does not exist, one whose results were dropped, and an open comment", async () => {
+  it("refuses a revision that does not exist and one whose results were dropped", async () => {
     const { engine, store, runId } = await twoVersions();
     await expect(engine.restoreRevision(runId, 5)).rejects.toMatchObject({
       code: "invalid_request",
@@ -139,18 +139,32 @@ describe("guide versions", () => {
     await expect(engine.restoreRevision(runId, 0)).rejects.toMatchObject({
       message: expect.stringMatching(/results were not kept/),
     });
+  });
+
+  it("puts a version back while a comment is still open, and the comment shows as undone", async () => {
+    const { engine, store, runId } = await twoVersions();
     await engine.intervene(runId, {
       kind: "comment",
       commentId: "c2",
       section: "S9.summary",
       text: "Again.",
     });
-    await expect(engine.restoreRevision(runId, 1)).rejects.toMatchObject({
-      message: expect.stringMatching(/finished/),
-    });
-    expect(
-      buildVersionsView(runId, store.findRunByGuideId(runId), new Map()).restoreBlocked,
-    ).toMatch(/still working/);
+    const open = store.findRunByGuideId(runId);
+    expect(open?.phase).not.toBe("done");
+    expect(buildVersionsView(runId, open, store.listSnapshots(runId)).restoreBlocked).toMatch(
+      /still open/,
+    );
+
+    await engine.restoreRevision(runId, 1);
+    const run = store.findRunByGuideId(runId);
+    expect(run?.phase).toBe("done");
+    expect(run?.current).toBeNull();
+    expect(summaryOf(store, runId)).toMatchObject({ summary: { text: "version one" } });
+    const view = buildVersionsView(runId, run, store.listSnapshots(runId));
+    expect(view.restoreBlocked).toBeUndefined();
+    expect(buildCommentsView(runId, run).comments.find((c) => c.commentId === "c2")?.status).toBe(
+      "reverted",
+    );
   });
 
   it("does not hand a reverted comment to Claude again when a later comment comes", async () => {

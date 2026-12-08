@@ -78,6 +78,27 @@ describe("GuideVersions", () => {
     expect(await screen.findByText("Not now.")).toBeTruthy();
   });
 
+  it("lets a version be put back while a comment is open, after a warning", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(view({ restoreBlocked: "A comment is still open: not finished." })),
+            { status: 200 },
+          ),
+        ),
+      ),
+    );
+    render(<GuideVersions guideId="g1" onRestored={vi.fn()} />);
+    fireEvent.click(await screen.findByText(/Versions \(2\)/));
+    expect(screen.getByText("A comment is still open")).toBeTruthy();
+    const restore = screen.getByRole("button", { name: "Restore this version" });
+    expect((restore as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(restore);
+    expect(screen.getByText(/The open comment is dropped/)).toBeTruthy();
+  });
+
   it("renders nothing for a guide without earlier versions", async () => {
     vi.stubGlobal(
       "fetch",
