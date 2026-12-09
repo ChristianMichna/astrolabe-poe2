@@ -1,8 +1,9 @@
 {
   "id": "guide-lightning-arrow-act-1-mapping",
-  "recordedAt": "2026-11-28T23:12:39Z",
-  "pobVersion": "0.23.1",
-  "pobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
+  "recordedAt": "2026-12-09T00:49:05Z",
+  "pobVersion": "0.24.0",
+  "pobRef": "473b801a0c64ab8d735f92077334e49134c4c8c5",
+  "replacedPobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
   "build": {
     "ascendancy": "Deadeye",
     "className": "Ranger",
