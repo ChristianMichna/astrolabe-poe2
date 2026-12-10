@@ -18,6 +18,13 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
   Vier Gear-Stufen (Leveling, Early mapping, Endgame, Aspirational mit Ryslatha's Coil), Argumente mit Gift-Werten statt CombinedDPS (PoB
   meldet für Wolke und Burst einen Treffer, den es nicht gibt), Mana-Pool je Stufe über den Skill-Kosten, alle Rares legal. Fünf unabhängige
   Critic-Runden (21, 17, 13, 18, 13 Befunde); die Befunde der letzten Runde stehen als offene Punkte im PR. Keine Crafting-Ratschläge.
+- `permafrost-bolts-witchhunter.json`: Armbrust-Build (Mercenary, Witchhunter) mit Permafrost Bolts (einfrieren) und Fragmentation Rounds
+  (gefrorene Ziele sprengen), erzeugt am 10.12.2026 auf Daten-Release poe2-0.5.5.10+r19 mit PoB 0.23.1. PoB und Daten kennen 1.0 noch nicht, deshalb ist
+  nichts dafür gerechnet; der Mercenary gehört zu den von GGG als überarbeitet genannten Klassen, nach dem Daten-Update zuerst Witchhunter-Auswahl,
+  Supports und Tree-Knoten prüfen. PoB bewertet weder Freeze-Aufbau noch die Explosion von Fragmentation Rounds auf gefrorene Ziele (der Tree ist
+  deshalb reiner Angriff, Freeze- und Ice-Bite-Support bleiben von der Leiste). Gear-Stufen Start und Mid (Stand vor #465, keine Aspirational-Stufe),
+  keine Crafting-Ratschläge, keine Waystone-Mods (Katalog hat keine). Sieben unabhängige Critic-Runden (20, 9, 21, 13, 6, 4, 12 Befunde); die zwölf
+  Befunde der letzten Runde stehen als offene Punkte im PR.
 - `boneshatter.json`: Boneshatter-Build (Warrior, Titan) auf derselben Daten-Release r19, neu mit der aktuellen Pipeline erzeugt (Stand 5.12.2026, prägnanter Stil
   wie Spark): Support-Stufen je Support gemessen (Brutality III, Rapid Attacks II, Close Combat II), Ascendancy-Punkte je Stufe, Gear-Stufen Start, Mid und Endgame,
   keine Crafting-Ratschläge (Vorgabe bis nach dem Release); der unabhängige Critic hat in der letzten Runde nichts Blockierendes mehr gefunden, alle Qualitätsurteile erfüllt.
