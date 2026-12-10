@@ -13,6 +13,11 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
   Endgame, Aspirational; #465), Sunder als Haupt-Slam und Earthquake für Rares und Bosse, Mana-Pool in jeder Stufe gemessen über den
   Sunder-Kosten, alle Rares legal (Präfix-/Suffix-Zahl geprüft). Fünf unabhängige Critic-Runden (35, 21, 13, 14, 5 Befunde); die fünf Befunde der
   letzten Runde stehen als offene Punkte im PR. Keine Crafting-Ratschläge. PoB 0.23.1 rechnet keine Aftershocks, deshalb nennt der Guide dafür keine Zahlen.
+- `pathfinder-poison.json`: Gift-Build (Ranger, Pathfinder) für PoE2 1.0 mit Poisonburst Arrow (Stat-Set Burst) und Gas Arrow (Stat-Set
+  Giftwolke, #467), erzeugt am 10.12.2026 auf Daten-Release poe2-0.5.5.10+r19 mit PoB 0.23.1; die Zahlen werden mit PoB 1.0 neu gerechnet.
+  Vier Gear-Stufen (Leveling, Early mapping, Endgame, Aspirational mit Ryslatha's Coil), Argumente mit Gift-Werten statt CombinedDPS (PoB
+  meldet für Wolke und Burst einen Treffer, den es nicht gibt), Mana-Pool je Stufe über den Skill-Kosten, alle Rares legal. Fünf unabhängige
+  Critic-Runden (21, 17, 13, 18, 13 Befunde); die Befunde der letzten Runde stehen als offene Punkte im PR. Keine Crafting-Ratschläge.
 - `boneshatter.json`: Boneshatter-Build (Warrior, Titan) auf derselben Daten-Release r19, neu mit der aktuellen Pipeline erzeugt (Stand 5.12.2026, prägnanter Stil
   wie Spark): Support-Stufen je Support gemessen (Brutality III, Rapid Attacks II, Close Combat II), Ascendancy-Punkte je Stufe, Gear-Stufen Start, Mid und Endgame,
   keine Crafting-Ratschläge (Vorgabe bis nach dem Release); der unabhängige Critic hat in der letzten Runde nichts Blockierendes mehr gefunden, alle Qualitätsurteile erfüllt.
