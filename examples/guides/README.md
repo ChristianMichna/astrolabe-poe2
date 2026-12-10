@@ -8,6 +8,11 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
   vollen Katalog und dem aktuellen Pipeline-Stand erzeugt: Gear-Stufen Start, Mid und Endgame unterscheiden sich
   (eigene Plan-Stücke je Stufe, Endgame zusätzlich gegen das Calc-Profil `uber`), Crafting-Pläne je Stufe,
   Stufentexte mit Begründung und Rechenverweis, Qualitätsurteile des unabhängigen Critics (alle Zahlen aus PoB).
+- `titan-sunder.json`: Sunder-Build (Warrior, Titan) für PoE2 1.0, erzeugt am 10.12.2026 auf Daten-Release poe2-0.5.5.10+r19 mit PoB 0.23.1,
+  weil PoB 1.0 noch nicht unterstützt; die Zahlen werden mit PoB 1.0 neu gerechnet. Erster Guide mit vier Gear-Stufen (Leveling, Early mapping,
+  Endgame, Aspirational; #465), Sunder als Haupt-Slam und Earthquake für Rares und Bosse, Mana-Pool in jeder Stufe gemessen über den
+  Sunder-Kosten, alle Rares legal (Präfix-/Suffix-Zahl geprüft). Fünf unabhängige Critic-Runden (35, 21, 13, 14, 5 Befunde); die fünf Befunde der
+  letzten Runde stehen als offene Punkte im PR. Keine Crafting-Ratschläge. PoB 0.23.1 rechnet keine Aftershocks, deshalb nennt der Guide dafür keine Zahlen.
 - `boneshatter.json`: Boneshatter-Build (Warrior, Titan) auf derselben Daten-Release r19, neu mit der aktuellen Pipeline erzeugt (Stand 5.12.2026, prägnanter Stil
   wie Spark): Support-Stufen je Support gemessen (Brutality III, Rapid Attacks II, Close Combat II), Ascendancy-Punkte je Stufe, Gear-Stufen Start, Mid und Endgame,
   keine Crafting-Ratschläge (Vorgabe bis nach dem Release); der unabhängige Critic hat in der letzten Runde nichts Blockierendes mehr gefunden, alle Qualitätsurteile erfüllt.
