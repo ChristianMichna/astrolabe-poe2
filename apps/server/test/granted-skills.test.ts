@@ -30,6 +30,7 @@ const nodes = [
 ];
 const names: Record<string, string> = { GemMain: "Fixture Main", GemHound: "Fixture Hound" };
 const gemName = (id: string): string | undefined => names[id];
+const unique = (): number => 1;
 const state = (gems: string[]): BuildState =>
   BuildState.parse({
     classId: "FixClass",
@@ -46,18 +47,33 @@ const state = (gems: string[]): BuildState =>
 
 describe("skillGrantingNodes", () => {
   it("finds the node whose 'Grants Skill' line names a skill of the setups", () => {
-    expect(skillGrantingNodes(nodes, state(["GemMain", "GemHound"]), gemName)).toEqual(["H2"]);
+    expect(skillGrantingNodes(nodes, state(["GemMain", "GemHound"]), gemName, unique)).toEqual({
+      nodes: ["H2"],
+      ambiguous: [],
+    });
   });
 
   it("finds nothing when no setup uses the granted skill", () => {
-    expect(skillGrantingNodes(nodes, state(["GemMain"]), gemName)).toEqual([]);
+    expect(skillGrantingNodes(nodes, state(["GemMain"]), gemName, unique).nodes).toEqual([]);
   });
 
   it("reads the level form of the line", () => {
     const other = { ...names, GemOther: "Fixture Other" };
     expect(
-      skillGrantingNodes(nodes, state(["GemOther"]), (id) => other[id as keyof typeof other]),
+      skillGrantingNodes(
+        nodes,
+        state(["GemOther"]),
+        (id) => other[id as keyof typeof other],
+        unique,
+      ).nodes,
     ).toEqual(["L"]);
+  });
+
+  it("never guesses a granted name that several gems share", () => {
+    expect(skillGrantingNodes(nodes, state(["GemMain", "GemHound"]), gemName, () => 2)).toEqual({
+      nodes: [],
+      ambiguous: [{ nodeId: "H2", name: "Fixture Hound" }],
+    });
   });
 });
 

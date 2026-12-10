@@ -1593,6 +1593,23 @@ describe("PobSkeleton", () => {
       plain.optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAsc1"] } as never);
       await plain.skeleton.optimizeTree({ ...input, ascendancyPoints: 2 });
       expect(plain.optimize.mock.calls[1]?.[0].requiredNodeIds).toBeUndefined();
+      // a granting node the player excluded is not required, and the log says so
+      const excluded = setup(done, undefined, catalog);
+      excluded.optimize.mockResolvedValueOnce(done as never);
+      excluded.optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAsc1"] } as never);
+      await excluded.skeleton.optimizeTree({
+        ...input,
+        request: { ...REQUEST, exclusions: [{ kind: "passiveNode", id: "FixAsc2" }] },
+        state: withSkill,
+        ascendancyPoints: 2,
+      });
+      expect(excluded.optimize.mock.calls[1]?.[0].requiredNodeIds).toBeUndefined();
+      expect(excluded.optimize.mock.calls[1]?.[0].forbiddenNodeIds).toContain("FixAsc2");
+      expect(
+        excluded.logger.records.some(
+          (r) => r.level === "warn" && /excluded ascendancy nodes that grant/.test(r.message),
+        ),
+      ).toBe(true);
     });
 
     it("searches the ascendancy on top of the main tree with the release's points", async () => {

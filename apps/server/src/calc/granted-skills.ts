@@ -3,8 +3,19 @@ import type { PassiveNode } from "@astrolabe/contracts/catalog";
 import type { PassiveNodeId } from "@astrolabe/contracts/common";
 import type { TreeGraph } from "@astrolabe/optimizer";
 
-/** "Grants Skill: <name>" or "Grants Skill: Level <n> <name>" on a passive node. */
+/**
+ * The catalog's line format for a granted skill, "Grants Skill: [Level <n> ]<name>" (the same text
+ * the data pipeline resolves on unique lines, `uniqueLines.grantsPattern`). Passive node lines carry
+ * no resolved gem id yet, so the name is matched here; a name several gems share is never guessed.
+ */
 const GRANTS_SKILL = /^Grants Skill:\s*(?:Level\s+\S+\s+)?(.+?)\s*$/i;
+
+/** A node that grants a skill of the build, or one whose granted name is not unique. */
+export interface GrantingNodes {
+  nodes: PassiveNodeId[];
+  /** Nodes whose granted skill name several catalog gems share: not required, the caller warns. */
+  ambiguous: { nodeId: PassiveNodeId; name: string }[];
+}
 
 /**
  * Passive nodes that grant a skill the build uses: a node whose line "Grants Skill: <name>" names
@@ -16,20 +27,26 @@ export function skillGrantingNodes(
   nodes: readonly PassiveNode[],
   state: BuildState,
   gemName: (gemId: string) => string | undefined,
-): PassiveNodeId[] {
+  gemsNamed: (name: string) => number,
+): GrantingNodes {
   const used = new Set<string>();
   for (const skill of state.skills) {
     const name = gemName(skill.gem.gemId);
     if (name !== undefined) used.add(name.toLowerCase());
   }
-  if (used.size === 0) return [];
-  const out: PassiveNodeId[] = [];
+  const out: GrantingNodes = { nodes: [], ambiguous: [] };
+  if (used.size === 0) return out;
   for (const node of nodes) {
-    const grants = node.stats.some((line) => {
-      const match = GRANTS_SKILL.exec(line.text);
-      return match?.[1] !== undefined && used.has(match[1].toLowerCase());
-    });
-    if (grants) out.push(node.id as PassiveNodeId);
+    for (const line of node.stats) {
+      const name = GRANTS_SKILL.exec(line.text)?.[1];
+      if (name === undefined || !used.has(name.toLowerCase())) continue;
+      if (gemsNamed(name) > 1) {
+        out.ambiguous.push({ nodeId: node.id as PassiveNodeId, name });
+      } else {
+        out.nodes.push(node.id as PassiveNodeId);
+      }
+      break;
+    }
   }
   return out;
 }

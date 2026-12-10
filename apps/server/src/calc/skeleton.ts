@@ -47,7 +47,6 @@ import type {
 } from "@astrolabe/contracts/catalog";
 import type { AscendancyId, PassiveNodeId } from "@astrolabe/contracts/common";
 import type { CalcProfileId } from "@astrolabe/contracts/common";
-import { skillGrantingNodes, withPathsFirst } from "./granted-skills.js";
 import type { CalcResult, ConfigOverrides } from "@astrolabe/contracts/calc";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
@@ -60,6 +59,7 @@ import {
   scaleGemLevels,
 } from "./gem-levels.js";
 import type { PobCalc } from "./pob-calc.js";
+import { skillGrantingNodes, withPathsFirst } from "./granted-skills.js";
 
 /** An attribute of the release with PoB's output names for its total and its highest requirement. */
 export interface AttributeStat {
@@ -1187,11 +1187,14 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     const graph = TreeGraph.buildAscendancy(nodes, ascendancyId as AscendancyId, startNodeId);
     // A node that grants a skill of the build (the minion of an ascendancy notable) comes with the
     // first trial points: without it the stage would play a skill it does not have.
-    const granting = skillGrantingNodes(
-      nodes.filter((n) => graph.has(n.id)),
-      state,
-      (gemId) => this.gemName(gemId),
-    );
+    const granting = this.grantingNodes(nodes, graph, state, ascendancyId);
+    const missing = granting.filter((id) => !nodeIds.includes(id));
+    if (missing.length > 0) {
+      this.options.logger.warn(
+        "the target's ascendancy lacks nodes that grant skills of its setups; the stages play those skills without them",
+        { ascendancy: ascendancyId, nodes: missing },
+      );
+    }
     const ordered = graph.allocationOrder(
       withPathsFirst(
         graph,
@@ -1247,11 +1250,15 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     const banned = new Set<PassiveNodeId>(excluded);
     // The search measures the main skill only, so a node that grants another skill of the build
     // (an ascendancy minion) would never be taken; it is required unless the player excluded it.
-    const required = skillGrantingNodes(
-      nodes.filter((n) => graph.has(n.id)),
-      withMainTree,
-      (gemId) => this.gemName(gemId),
-    ).filter((id) => !banned.has(id));
+    const granting = this.grantingNodes(nodes, graph, withMainTree, ascendancyId);
+    const required = granting.filter((id) => !banned.has(id));
+    const excludedGranting = granting.filter((id) => banned.has(id));
+    if (excludedGranting.length > 0) {
+      this.options.logger.warn(
+        "the player excluded ascendancy nodes that grant skills of the setups; the build keeps those skills without them",
+        { ascendancy: ascendancyId, nodes: excludedGranting },
+      );
+    }
     if (required.length > 0) {
       this.options.logger.info("ascendancy search requires nodes that grant skills of the build", {
         ascendancy: ascendancyId,
@@ -1336,11 +1343,46 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     }
   }
 
-  /** The catalog name of a gem, or undefined for an id the catalog does not know. */
-  private gemName(gemId: string): string | undefined {
-    const entity = this.options.catalog.get({ kind: "gem", id: gemId })?.entity as
-      { name?: string } | undefined;
-    return entity?.name;
+  /**
+   * The ascendancy nodes (start excluded) that grant a skill of the state's setups. A granted name
+   * several catalog gems share is not guessed: the node is left out and the log says so.
+   */
+  private grantingNodes(
+    nodes: readonly PassiveNode[],
+    graph: TreeGraph,
+    state: BuildState,
+    ascendancyId: string,
+  ): PassiveNodeId[] {
+    const { catalog, logger } = this.options;
+    const found = skillGrantingNodes(
+      nodes.filter((n) => graph.has(n.id) && n.id !== graph.start),
+      state,
+      (gemId) => catalog.get({ kind: "gem", id: gemId })?.name,
+      (name) => this.gemNameCount(name),
+    );
+    if (found.ambiguous.length > 0) {
+      logger.warn(
+        "ascendancy nodes grant a skill whose name several gems share; they are not required",
+        { ascendancy: ascendancyId, nodes: found.ambiguous },
+      );
+    }
+    return found.nodes;
+  }
+
+  private gemNameCounts: Map<string, number> | undefined;
+
+  /** How many catalog gems carry this name (case ignored). */
+  private gemNameCount(name: string): number {
+    if (this.gemNameCounts === undefined) {
+      const counts = new Map<string, number>();
+      for (const entry of this.options.catalog.list("gem")) {
+        if (entry.name === undefined) continue;
+        const key = entry.name.toLowerCase();
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      this.gemNameCounts = counts;
+    }
+    return this.gemNameCounts.get(name.toLowerCase()) ?? 0;
   }
 
   /** One line per search: how many engine evaluations it took, why it stopped and how long it ran. */
