@@ -754,3 +754,68 @@ describe.skipIf(!havePob)("build.applyPatch with headless Path of Building", () 
     expect((await stats(base)).stats).toEqual(baseResult.stats);
   });
 });
+
+describe.skipIf(!havePob)("the stat set PoB calculates for a skill", () => {
+  let pool: CalcPool;
+
+  beforeAll(async () => {
+    pool = await startPobPool(1);
+  });
+
+  afterAll(async () => {
+    await pool.close();
+  });
+
+  /** The main group of a golden build as a setSkill op: gems, levels and qualities from the XML. */
+  function mainGroupOp(xml: string): PatchOp & { op: "setSkill" } {
+    const group = /<Skill [^>]*label="([^"]+)"[^>]*>([\s\S]*?)<\/Skill>/.exec(xml);
+    const gems = [...(group?.[2] ?? "").matchAll(/<Gem ([^>]*)\/>/g)].map((m) => {
+      const attr = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(m[1] ?? "")?.[1];
+      return {
+        gemId: attr("gemId") as never,
+        level: Number(attr("level")),
+        quality: Number(attr("quality")),
+      };
+    });
+    const [main, ...supports] = gems;
+    if (!group?.[1] || !main) throw new Error("golden build has no skill group");
+    return { op: "setSkill", groupKey: group[1], ...main, supports };
+  }
+
+  it("calculates the chosen stat set, keeps it through export and refuses one the skill lacks", async () => {
+    // A golden build whose main skill PoB lists with two stat sets (read from the build, not memory).
+    const xml = await golden("guide-lightning-arrow-endgame-mapping");
+    const op = mainGroupOp(xml);
+    const { handle: base } = await pool.request("build.load", { format: "xml", payload: xml });
+    const stats = (handle: BuildHandle) =>
+      pool.request("calc.stats", { handle, profile: "as-saved" });
+    const baseResult = await stats(base);
+    const apply = (statSet?: number) =>
+      pool.request("build.applyPatch", {
+        handle: base,
+        ops: [{ ...op, ...(statSet === undefined ? {} : { statSet }) }],
+      });
+
+    // the same group again: without a stat set and with the first one, PoB's default
+    expect((await stats((await apply()).handle)).stats).toEqual(baseResult.stats);
+    const first = await stats((await apply(1)).handle);
+    expect(first.stats).toEqual(baseResult.stats);
+    expect(first.inputHash).toBe((await stats((await apply()).handle)).inputHash);
+
+    const second = (await apply(2)).handle;
+    const secondResult = await stats(second);
+    expect(secondResult.stats.CombinedDPS).toBeGreaterThan(0);
+    expect(secondResult.stats.CombinedDPS).not.toBe(baseResult.stats.CombinedDPS);
+
+    const exported = await pool.request("build.export", { handle: second, format: "xml" });
+    const reloaded = await pool.request("build.load", { format: "xml", payload: exported.payload });
+    const again = await stats(reloaded.handle);
+    expect(again.stats).toEqual(secondResult.stats);
+    expect(again.calcId).toBe(secondResult.calcId);
+
+    await expect(apply(99)).rejects.toMatchObject({
+      kind: "invalid_params",
+      detail: expect.stringMatching(/op 1 \(setSkill\)[\s\S]*99/),
+    });
+  }, 120_000);
+});

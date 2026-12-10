@@ -756,6 +756,23 @@ local function gemInstance(spec, wantSupport)
 	}
 end
 
+-- PoB calculates one stat set of a skill (e.g. the arrow hit or the burst of an arrow
+-- skill), stored per granted effect; without an entry it takes the first. The index is
+-- 1-based like PoB's statSets list and must name one of the gem's sets.
+local function withStatSet(gem, gameId, index)
+	local effect = build.data.gems[gem.gemId].grantedEffect
+	local count = effect.statSets and #effect.statSets or 0
+	if type(index) ~= "number" or index ~= math.floor(index) or index < 1 or index > count then
+		fail("invalid_params", "Stat set not found for this skill", tostring(gameId) .. ": " .. tostring(index) .. " (the skill has " .. count .. ")")
+	end
+	-- The first set is PoB's default: no entry, so the state (and its hash) equals one without.
+	if index > 1 then
+		gem.statSet[effect.id] = index
+		gem.statSetCalcs[effect.id] = index
+	end
+	return gem
+end
+
 local function itemSlot(slotName)
 	local slot = build.itemsTab.slots[slotName]
 	if not slot then
@@ -1008,6 +1025,9 @@ patchOps.setSkill = function(op)
 		fail("invalid_params", "weaponSet for skill groups is not supported by Path of Building", op.groupKey)
 	end
 	local gems = { gemInstance(op, false) }
+	if op.statSet ~= nil then
+		gems[1] = withStatSet(gems[1], op.gemId, op.statSet)
+	end
 	for _, support in ipairs(op.supports) do
 		gems[#gems + 1] = gemInstance(support, true)
 	end

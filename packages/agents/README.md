@@ -46,6 +46,20 @@ die das Ziel-Level erlaubt (höchstens `maxGemLevel`), sonst `G3`
 (`gemLevelFindings`). Attribut-Anforderungen prüft S5 nicht (gemessen wird auf
 leerem Baum ohne Gear); Tree und Gear erfüllen sie später, G3 prüft jede Stufe.
 
+Stat-Sets (F-10, `stat-sets.ts`, contracts 0.72.0): PoB rechnet je Skill genau einen
+Stat-Set der Haupt-Gem (etwa Pfeiltreffer oder Burst, Welle oder Schockwelle); vorher war es
+immer der erste, ein Poison-Plan maß so nur den Pfeiltreffer. `S5.gems` zeigt im Kontext
+`statSets` die Stat-Sets der Kandidaten-Skills (Hauptskill der Anfrage, Gems aus
+`chosen.keyEntities`, Skills des S3-Skeletts, `useSkill`-Anforderungen) mit Index und Label
+aus dem Katalog (`GemLevel.statSetTexts`), nur Gems mit mehr als einem Set. Claude setzt
+`statSet` (1-basiert) auf das Setup für den Teil, der den Schaden des Builds macht; ohne Feld
+bleibt es der erste Set, gespeicherte Läufe und Golden Builds behalten ihre Zahlen. Ein Index
+über der Zahl der Sets im Katalog geht als `G3` `stat_set_unknown` mit den vorhandenen Sets
+zurück; kennt das Release keine Texte, prüft nur PoB (`invalid_params`). `S6.gems` übernimmt
+für ein Setup der Ziel-Leiste mit gleichem Key und Gem den `statSet` des Ziels, sofern die
+Stufe keinen eigenen nennt; Kampagnen-Skills wählen ihn selbst (gleiche Prüfung, `returnTo`
+`S6.gems`).
+
 Attribut-Wahl (F-08, `attribute-choice.ts`): Die Baumsuche zählt jedes „+N to any
 Attribute“-Passive als Stärke (PoBs Standard), ein Intelligenz-Build bliebe in den
 Kampagnenstufen dauerhaft unter `ReqInt` (G3 `attribute_requirement_unmet`). Deshalb

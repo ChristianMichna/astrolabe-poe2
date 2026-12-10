@@ -103,6 +103,21 @@ describe("params validation", () => {
     ).toBe(false);
   });
 
+  it("setSkill takes an optional 1-based stat set (0.72.0)", () => {
+    const op = {
+      op: "setSkill",
+      groupKey: "main",
+      gemId: "Fixture/Gems/Main",
+      level: 20,
+      quality: 0,
+      supports: [],
+    };
+    expect(PatchOp.safeParse(op).success).toBe(true);
+    expect(PatchOp.safeParse({ ...op, statSet: 2 }).success).toBe(true);
+    expect(PatchOp.safeParse({ ...op, statSet: 0 }).success).toBe(false);
+    expect(PatchOp.safeParse({ ...op, statSet: 1.5 }).success).toBe(false);
+  });
+
   it("rejects oversized build payloads", () => {
     const r = CalcMethods["build.load"].params.safeParse({
       format: "code",

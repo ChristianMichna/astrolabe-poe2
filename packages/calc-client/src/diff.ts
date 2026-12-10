@@ -156,6 +156,8 @@ function setSkillOp(skill: SkillSetup): PatchOp {
     level: skill.gem.level,
     quality: skill.gem.quality,
     supports: skill.supports.map((s) => ({ gemId: s.gemId, level: s.level, quality: s.quality })),
+    // The first stat set is PoB's default: leaving it out keeps `1` and absent the same group.
+    ...(skill.statSet === undefined || skill.statSet === 1 ? {} : { statSet: skill.statSet }),
   };
 }
 

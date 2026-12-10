@@ -202,6 +202,24 @@ describe("diffBuildState", () => {
     ]);
   });
 
+  it("sets the stat set PoB calculates and treats the first set as the default", () => {
+    const withSet = (statSet?: number): BuildState =>
+      edit({
+        skills: [{ ...base.skills[0], ...(statSet === undefined ? {} : { statSet }) }],
+      });
+    expect(diffBuildState(base, withSet(2))).toEqual([
+      expect.objectContaining({ op: "setSkill", groupKey: "main", gemId: "gem-a", statSet: 2 }),
+    ]);
+    // back to the default: the group is set again without a stat set
+    const back = diffBuildState(withSet(2), base);
+    expect(back).toHaveLength(1);
+    expect(back[0]).not.toHaveProperty("statSet");
+    // `statSet: 1` is PoB's default, the same group as no stat set
+    expect(diffBuildState(base, withSet(1))).toEqual([]);
+    expect(diffBuildState(withSet(1), base)).toEqual([]);
+    for (const op of diffBuildState(base, withSet(3))) expect(PatchOp.parse(op)).toEqual(op);
+  });
+
   it("ignores a changed skill role, which no op carries", () => {
     const to = edit({ skills: [{ ...base.skills[0], role: "secondary" }] });
     expect(diffBuildState(base, to)).toEqual([]);

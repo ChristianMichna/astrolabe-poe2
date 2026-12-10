@@ -186,7 +186,7 @@ describe("gemTask support check", () => {
     ctx,
     config,
     s5,
-    {} as never,
+    { keyEntities: [] } as never,
     { skeleton: { skills: [], items: [], tree: { allocated: [], ascendancy: [] } } } as never,
   );
 
@@ -204,7 +204,7 @@ describe("gemTask support check", () => {
         ...(s5 as object),
         supportCheck: { ...(s5 as { supportCheck: object }).supportCheck, tiers: undefined },
       } as never,
-      {} as never,
+      { keyEntities: [] } as never,
       { skeleton: { skills: [], items: [], tree: { allocated: [], ascendancy: [] } } } as never,
     );
     expect(await plain.check?.(submit("S1") as never, ctx)).toEqual([]);
@@ -327,7 +327,7 @@ describe("gemTask with roles, research and a secondary setup", () => {
     ],
     roleGaps: [],
   });
-  const spec = gemTask(ctx, config, s5, {} as never, skeleton, research);
+  const spec = gemTask(ctx, config, s5, { keyEntities: [] } as never, skeleton, research);
 
   it("puts the roles and the research requirements into the context", () => {
     const context = spec.context as {

@@ -48,6 +48,9 @@ export const GemRef = z.object({
 });
 export type GemRef = z.infer<typeof GemRef>;
 
+/** 1-based index of a skill gem's stat set as Path of Building counts them. */
+export const StatSetIndex = z.int().positive();
+
 export const SkillSetup = z.object({
   /** Stable key across stages, so gem swaps can be tracked (G6). */
   key: z.string().min(1).max(64),
@@ -55,6 +58,12 @@ export const SkillSetup = z.object({
   gem: GemRef,
   supports: z.array(GemRef),
   weaponSet: WeaponSet.optional(),
+  /**
+   * Which stat set of the main gem Path of Building calculates (1-based, in the order of the
+   * catalog's `GemLevel.statSetTexts`), e.g. the burst of an arrow skill instead of the arrow hit.
+   * Absent = 1, the first set. Whether the gem has that many sets is checked by PoB.
+   */
+  statSet: StatSetIndex.optional(),
 });
 export type SkillSetup = z.infer<typeof SkillSetup>;
 
