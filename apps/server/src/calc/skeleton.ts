@@ -59,6 +59,7 @@ import {
   scaleGemLevels,
 } from "./gem-levels.js";
 import type { PobCalc } from "./pob-calc.js";
+import { skillGrantingNodes, withPathsFirst } from "./granted-skills.js";
 
 /** An attribute of the release with PoB's output names for its total and its highest requirement. */
 export interface AttributeStat {
@@ -697,7 +698,11 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     // target's own list (the search's order) goes to the stages at the target level as before.
     const scheduled = input.stages.some((s) => (s.ascendancyPoints ?? 0) > 0);
     const orderedAscendancy = scheduled
-      ? this.orderedAscendancy(input.candidate.ascendancyId, input.target.state.tree.ascendancy)
+      ? this.orderedAscendancy(
+          input.candidate.ascendancyId,
+          input.target.state.tree.ascendancy,
+          input.target.state,
+        )
       : input.target.state.tree.ascendancy;
     const out: ProgressionStageTree[] = [];
     let declinedMeasurements = 0;
@@ -1169,6 +1174,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
   private orderedAscendancy(
     ascendancyId: string,
     nodeIds: readonly PassiveNodeId[],
+    state: BuildState,
   ): readonly PassiveNodeId[] {
     if (nodeIds.length === 0) return nodeIds;
     const entry = this.options.catalog.get({ kind: "ascendancy", id: ascendancyId });
@@ -1179,8 +1185,22 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     }
     const nodes = this.options.catalog.list("passiveNode").map((e) => e.entity as PassiveNode);
     const graph = TreeGraph.buildAscendancy(nodes, ascendancyId as AscendancyId, startNodeId);
+    // A node that grants a skill of the build (the minion of an ascendancy notable) comes with the
+    // first trial points: without it the stage would play a skill it does not have.
+    const granting = this.grantingNodes(nodes, graph, state, ascendancyId);
+    const missing = granting.filter((id) => !nodeIds.includes(id));
+    if (missing.length > 0) {
+      this.options.logger.warn(
+        "the target's ascendancy lacks nodes that grant skills of its setups; the stages play those skills without them",
+        { ascendancy: ascendancyId, nodes: missing },
+      );
+    }
     const ordered = graph.allocationOrder(
-      nodeIds.filter((id) => id !== startNodeId),
+      withPathsFirst(
+        graph,
+        nodeIds.filter((id) => id !== startNodeId),
+        granting,
+      ),
     ) as PassiveNodeId[];
     if (!graph.isConnected(new Set(ordered))) {
       throw new Error(
@@ -1228,6 +1248,23 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     const optimize = this.options.optimize ?? optimizeTree;
     const avoid = (this.options.target?.unsupportedMods ?? "avoid") === "avoid";
     const banned = new Set<PassiveNodeId>(excluded);
+    // The search measures the main skill only, so a node that grants another skill of the build
+    // (an ascendancy minion) would never be taken; it is required unless the player excluded it.
+    const granting = this.grantingNodes(nodes, graph, withMainTree, ascendancyId);
+    const required = granting.filter((id) => !banned.has(id));
+    const excludedGranting = granting.filter((id) => banned.has(id));
+    if (excludedGranting.length > 0) {
+      this.options.logger.warn(
+        "the player excluded ascendancy nodes that grant skills of the setups; the build keeps those skills without them",
+        { ascendancy: ascendancyId, nodes: excludedGranting },
+      );
+    }
+    if (required.length > 0) {
+      this.options.logger.info("ascendancy search requires nodes that grant skills of the build", {
+        ascendancy: ascendancyId,
+        nodes: required,
+      });
+    }
     const maxRounds = this.options.target?.unsupportedMaxRounds ?? DEFAULT_UNSUPPORTED_ROUNDS;
     if (!avoid) {
       this.options.logger.info("ascendancy search accepts mods PoB does not calculate", {
@@ -1256,7 +1293,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           priorityNodeIds: [
             ...new Set([...(job.priority ?? []), ...job.profile.relevantNodes]),
           ].filter((id) => graph.has(id)),
-          forbiddenNodeIds: [...banned].filter((id) => graph.has(id)),
+          ...(required.length === 0 ? {} : { requiredNodeIds: required }),
+          forbiddenNodeIds: [...banned].filter((id) => graph.has(id) && !required.includes(id)),
           ...(job.onProgress === undefined ? {} : { onProgress: () => job.onProgress?.() }),
         }),
       );
@@ -1288,7 +1326,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           },
         );
       }
-      const bad = [...triggers.keys()];
+      // A required node stays even when PoB names it: the skill it grants is the reason it is there.
+      const bad = [...triggers.keys()].filter((id) => !required.includes(id));
       if (bad.length === 0) return result.allocated;
       if (round + 1 >= maxRounds) {
         throw new Error(
@@ -1302,6 +1341,48 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       });
       for (const id of bad) banned.add(id);
     }
+  }
+
+  /**
+   * The ascendancy nodes (start excluded) that grant a skill of the state's setups. A granted name
+   * several catalog gems share is not guessed: the node is left out and the log says so.
+   */
+  private grantingNodes(
+    nodes: readonly PassiveNode[],
+    graph: TreeGraph,
+    state: BuildState,
+    ascendancyId: string,
+  ): PassiveNodeId[] {
+    const { catalog, logger } = this.options;
+    const found = skillGrantingNodes(
+      nodes.filter((n) => graph.has(n.id) && n.id !== graph.start),
+      state,
+      (gemId) => catalog.get({ kind: "gem", id: gemId })?.name,
+      (name) => this.gemNameCount(name),
+    );
+    if (found.ambiguous.length > 0) {
+      logger.warn(
+        "ascendancy nodes grant a skill whose name several gems share; they are not required",
+        { ascendancy: ascendancyId, nodes: found.ambiguous },
+      );
+    }
+    return found.nodes;
+  }
+
+  private gemNameCounts: Map<string, number> | undefined;
+
+  /** How many catalog gems carry this name (case ignored). */
+  private gemNameCount(name: string): number {
+    if (this.gemNameCounts === undefined) {
+      const counts = new Map<string, number>();
+      for (const entry of this.options.catalog.list("gem")) {
+        if (entry.name === undefined) continue;
+        const key = entry.name.toLowerCase();
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      this.gemNameCounts = counts;
+    }
+    return this.gemNameCounts.get(name.toLowerCase()) ?? 0;
   }
 
   /** One line per search: how many engine evaluations it took, why it stopped and how long it ran. */
