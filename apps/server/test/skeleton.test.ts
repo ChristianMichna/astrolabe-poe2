@@ -1535,6 +1535,66 @@ describe("PobSkeleton", () => {
       expect(out.calcs["as-saved"]?.status).toBe("ok");
     });
 
+    it("requires the ascendancy node that grants a skill of the setups, even when PoB names its line", async () => {
+      const ascShard = (shard: (typeof SHARDS)[number]): unknown =>
+        shard.kind === "ascendancy"
+          ? {
+              ...shard,
+              entities: shard.entities.map((e) =>
+                e.id === "FixAscA1"
+                  ? {
+                      ...e,
+                      startNodeId: "FixAscStart",
+                      nodeIds: ["FixAscStart", "FixAsc1", "FixAsc2"],
+                    }
+                  : e,
+              ),
+            }
+          : shard;
+      const grants = "Grants Skill: Fixture FixGemMain";
+      const catalog = new MemoryCatalog(RELEASE, [
+        ...(SHARDS.map(ascShard) as never as typeof SHARDS),
+        CatalogShard.parse({
+          schemaVersion: 1,
+          dataReleaseId: RELEASE,
+          kind: "passiveNode",
+          entities: [
+            node("FixStartA", ["FixN1"], { classStartFor: ["FixClassA"] }),
+            node("FixN1", ["FixStartA", "FixN2"]),
+            node("FixN2", ["FixN1"]),
+            node("FixAscStart", ["FixAsc1", "FixAsc2"], { ascendancyId: "FixAscA1" }),
+            node("FixAsc1", ["FixAscStart"], { ascendancyId: "FixAscA1" }),
+            node("FixAsc2", ["FixAscStart"], {
+              ascendancyId: "FixAscA1",
+              stats: [{ text: grants }],
+            }),
+          ],
+        }),
+      ]);
+      const withSkill = BuildState.parse({
+        ...state,
+        skills: [
+          { key: "main", role: "main", gem: { gemId: "FixGemMain", level: 1 }, supports: [] },
+        ],
+      });
+      const { skeleton, optimize, getResult } = setup(done, undefined, catalog);
+      optimize.mockResolvedValueOnce(done as never);
+      optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAsc2", "FixAsc1"] } as never);
+      getResult.mockResolvedValueOnce({ unsupportedMods: [] } as never); // main tree
+      getResult.mockResolvedValueOnce(sourced(grants, "FixAsc2"));
+      const out = await skeleton.optimizeTree({ ...input, state: withSkill, ascendancyPoints: 2 });
+      expect(optimize.mock.calls[1]?.[0].requiredNodeIds).toEqual(["FixAsc2"]);
+      // PoB naming the granting line is no reason to search again without the node
+      expect(optimize).toHaveBeenCalledTimes(2);
+      expect(out.state.tree.ascendancy).toEqual(["FixAsc2", "FixAsc1"]);
+      // without a setup that uses the granted skill nothing is required
+      const plain = setup(done, undefined, catalog);
+      plain.optimize.mockResolvedValueOnce(done as never);
+      plain.optimize.mockResolvedValueOnce({ ...done, allocated: ["FixAsc1"] } as never);
+      await plain.skeleton.optimizeTree({ ...input, ascendancyPoints: 2 });
+      expect(plain.optimize.mock.calls[1]?.[0].requiredNodeIds).toBeUndefined();
+    });
+
     it("searches the ascendancy on top of the main tree with the release's points", async () => {
       const ascShard = (shard: (typeof SHARDS)[number]): unknown =>
         shard.kind === "ascendancy"

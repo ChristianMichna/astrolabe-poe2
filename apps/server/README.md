@@ -318,6 +318,12 @@ erreicht (in der Regel die Endgame-Stufe), und werden dort mitgerechnet. Früher
 keine: Der Daten-Release kennt die Ascendancy-Punkte nur als Summe, nicht, wann sie vergeben werden
 (`releaseFacts` in `config/data-pipeline/normalize.json`, `ascendancyByAct`).
 
+Ein Ascendancy-Knoten, dessen Zeile „Grants Skill: <Name>“ einen Skill der Setups gewährt (etwa der
+Minion eines Notables), ist in der Ascendancy-Suche Pflicht (`requiredNodeIds`), auch wenn PoB die
+Zeile als nicht gerechnet meldet: Die Suche misst nur den Hauptskill und würde ihn sonst nie nehmen,
+während PoB das Gem auch ohne den Knoten rechnet. Mit Trial-Plan kommt der Pfad zu diesem Knoten
+an den Anfang der Reihenfolge, damit die ersten Punkte ihn nehmen (`calc/granted-skills.ts`).
+
 Das S3-Skelett (`PobSkeleton.evaluate`) startet jedes Gem auf der höchsten Katalogstufe, die
 `s3.level` erlaubt (höchstens `maxGemLevel` aus `config/agents/stages.json`). Danach misst PoB
 die Attribute: `fitGemLevelsToAttributes` senkt jedes Gem auf die höchste Stufe, deren

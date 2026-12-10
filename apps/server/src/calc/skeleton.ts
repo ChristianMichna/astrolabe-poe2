@@ -47,6 +47,7 @@ import type {
 } from "@astrolabe/contracts/catalog";
 import type { AscendancyId, PassiveNodeId } from "@astrolabe/contracts/common";
 import type { CalcProfileId } from "@astrolabe/contracts/common";
+import { skillGrantingNodes, withPathsFirst } from "./granted-skills.js";
 import type { CalcResult, ConfigOverrides } from "@astrolabe/contracts/calc";
 import type { CalcPort } from "../ports/calc.js";
 import type { CatalogPort } from "../ports/catalog.js";
@@ -697,7 +698,11 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     // target's own list (the search's order) goes to the stages at the target level as before.
     const scheduled = input.stages.some((s) => (s.ascendancyPoints ?? 0) > 0);
     const orderedAscendancy = scheduled
-      ? this.orderedAscendancy(input.candidate.ascendancyId, input.target.state.tree.ascendancy)
+      ? this.orderedAscendancy(
+          input.candidate.ascendancyId,
+          input.target.state.tree.ascendancy,
+          input.target.state,
+        )
       : input.target.state.tree.ascendancy;
     const out: ProgressionStageTree[] = [];
     let declinedMeasurements = 0;
@@ -1169,6 +1174,7 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
   private orderedAscendancy(
     ascendancyId: string,
     nodeIds: readonly PassiveNodeId[],
+    state: BuildState,
   ): readonly PassiveNodeId[] {
     if (nodeIds.length === 0) return nodeIds;
     const entry = this.options.catalog.get({ kind: "ascendancy", id: ascendancyId });
@@ -1179,8 +1185,19 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     }
     const nodes = this.options.catalog.list("passiveNode").map((e) => e.entity as PassiveNode);
     const graph = TreeGraph.buildAscendancy(nodes, ascendancyId as AscendancyId, startNodeId);
+    // A node that grants a skill of the build (the minion of an ascendancy notable) comes with the
+    // first trial points: without it the stage would play a skill it does not have.
+    const granting = skillGrantingNodes(
+      nodes.filter((n) => graph.has(n.id)),
+      state,
+      (gemId) => this.gemName(gemId),
+    );
     const ordered = graph.allocationOrder(
-      nodeIds.filter((id) => id !== startNodeId),
+      withPathsFirst(
+        graph,
+        nodeIds.filter((id) => id !== startNodeId),
+        granting,
+      ),
     ) as PassiveNodeId[];
     if (!graph.isConnected(new Set(ordered))) {
       throw new Error(
@@ -1228,6 +1245,19 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
     const optimize = this.options.optimize ?? optimizeTree;
     const avoid = (this.options.target?.unsupportedMods ?? "avoid") === "avoid";
     const banned = new Set<PassiveNodeId>(excluded);
+    // The search measures the main skill only, so a node that grants another skill of the build
+    // (an ascendancy minion) would never be taken; it is required unless the player excluded it.
+    const required = skillGrantingNodes(
+      nodes.filter((n) => graph.has(n.id)),
+      withMainTree,
+      (gemId) => this.gemName(gemId),
+    ).filter((id) => !banned.has(id));
+    if (required.length > 0) {
+      this.options.logger.info("ascendancy search requires nodes that grant skills of the build", {
+        ascendancy: ascendancyId,
+        nodes: required,
+      });
+    }
     const maxRounds = this.options.target?.unsupportedMaxRounds ?? DEFAULT_UNSUPPORTED_ROUNDS;
     if (!avoid) {
       this.options.logger.info("ascendancy search accepts mods PoB does not calculate", {
@@ -1256,7 +1286,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           priorityNodeIds: [
             ...new Set([...(job.priority ?? []), ...job.profile.relevantNodes]),
           ].filter((id) => graph.has(id)),
-          forbiddenNodeIds: [...banned].filter((id) => graph.has(id)),
+          ...(required.length === 0 ? {} : { requiredNodeIds: required }),
+          forbiddenNodeIds: [...banned].filter((id) => graph.has(id) && !required.includes(id)),
           ...(job.onProgress === undefined ? {} : { onProgress: () => job.onProgress?.() }),
         }),
       );
@@ -1288,7 +1319,8 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
           },
         );
       }
-      const bad = [...triggers.keys()];
+      // A required node stays even when PoB names it: the skill it grants is the reason it is there.
+      const bad = [...triggers.keys()].filter((id) => !required.includes(id));
       if (bad.length === 0) return result.allocated;
       if (round + 1 >= maxRounds) {
         throw new Error(
@@ -1302,6 +1334,13 @@ export class PobSkeleton implements SkeletonPort, TargetPort, ProgressionPort {
       });
       for (const id of bad) banned.add(id);
     }
+  }
+
+  /** The catalog name of a gem, or undefined for an id the catalog does not know. */
+  private gemName(gemId: string): string | undefined {
+    const entity = this.options.catalog.get({ kind: "gem", id: gemId })?.entity as
+      { name?: string } | undefined;
+    return entity?.name;
   }
 
   /** One line per search: how many engine evaluations it took, why it stopped and how long it ran. */
