@@ -15,6 +15,7 @@ import type { StageConfig } from "../config.js";
 import { highestUsableGemLevel } from "../gem-levels.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext, type PlanStep } from "../pipeline.js";
 import { S5_GEMS, S5_STEER } from "../prompts.js";
+import { statSetFindings, statSetsContext } from "../stat-sets.js";
 import { requestContext } from "./context.js";
 import { rejectedFindings } from "./s2-candidates.js";
 import { chooseAttributes, type AttributeChoiceConfig } from "../attribute-choice.js";
@@ -168,6 +169,28 @@ export function gemLevelFindings(
   return findings;
 }
 
+/**
+ * The skill gems S5.gems is likely to put on the bar: the player's main skill, the candidate's key
+ * gems, the S3 skeleton's skills and the skills the plan research requires. Their stat sets go into
+ * the task context so Claude can choose the one Path of Building calculates.
+ */
+export function candidateSkillIds(
+  ctx: Pick<PipelineContext, "run">,
+  chosen: ArchetypeCandidate,
+  evaluation: ArchetypeEvaluation,
+  research?: PlanResearch,
+): string[] {
+  const main = ctx.run.request.mainSkillId;
+  return [
+    ...(main === undefined ? [] : [main]),
+    ...chosen.keyEntities.filter((e) => e.kind === "gem").map((e) => e.id),
+    ...evaluation.skeleton.skills.map((s) => s.gem.gemId),
+    ...requirementsOf(research, ["useSkill"])
+      .filter((r) => r.subject.kind === "gem")
+      .map((r) => r.subject.id),
+  ];
+}
+
 /** S5 part 1: the skill gem setup, checked against the exclusions and measured with PoB. */
 export function gemTask(
   ctx: PipelineContext,
@@ -193,6 +216,7 @@ export function gemTask(
       maxGemLevel: config.maxGemLevel,
       roles: { required: [...requiredRoles] },
       research: planResearchContext(research, GEM_REQUIREMENT_KINDS),
+      statSets: statSetsContext(ctx.catalog, candidateSkillIds(ctx, chosen, evaluation, research)),
     },
     schema: GemSetupSubmission,
     allowedTools: ["catalog_search", "catalog_get", "calc_evaluate"],
@@ -252,6 +276,7 @@ export function gemTask(
       const keptLow = keptLowGems(requirements, s.requirements);
       findings.push(
         ...gemLevelFindings(checkCtx, s.skills, s5.level, config.maxGemLevel, keptLow),
+        ...statSetFindings(checkCtx.catalog, s.skills, (i) => `/skills/${String(i)}/statSet`),
         ...answerFindings(requirements, s.requirements),
         ...gemRequirementFindings(requirements, s.requirements, s.skills, sameSupport, (gemId) => {
           const entry = checkCtx.catalog.get({ kind: "gem", id: gemId });

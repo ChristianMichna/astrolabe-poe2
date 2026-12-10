@@ -8,7 +8,7 @@ import {
   PobVersion,
   Sha256,
 } from "../common/version.js";
-import { NodeAttribute, TreeState } from "../build/state.js";
+import { NodeAttribute, StatSetIndex, TreeState } from "../build/state.js";
 import { CalcResult, StatMap, UnsupportedMod } from "./result.js";
 
 /*
@@ -79,6 +79,11 @@ export const PatchOp = z.discriminatedUnion("op", [
       z.object({ gemId: GemId, level: z.int().positive(), quality: z.int().nonnegative() }),
     ),
     weaponSet: WeaponSet.optional(),
+    /**
+     * 1-based stat set of the main gem PoB calculates; absent = the first. The worker refuses an
+     * index above the number of stat sets the gem has.
+     */
+    statSet: StatSetIndex.optional(),
   }),
   z.object({ op: z.literal("removeSkill"), groupKey: z.string().min(1) }),
   z.object({

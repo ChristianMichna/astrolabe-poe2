@@ -196,6 +196,17 @@ describe("BuildState", () => {
     expect(s.config).toEqual({});
   });
 
+  it("a skill setup may name the stat set PoB calculates (0.72.0); absent stays absent", () => {
+    const [skill] = BuildState.parse(state).skills;
+    expect(skill?.statSet).toBeUndefined();
+    const withSet = { ...state, skills: [{ ...state.skills[0], statSet: 2 }] };
+    expect(BuildState.parse(withSet).skills[0]?.statSet).toBe(2);
+    for (const statSet of [0, -1, 1.5, "2"]) {
+      const bad = { ...state, skills: [{ ...state.skills[0], statSet }] };
+      expect(BuildState.safeParse(bad).success).toBe(false);
+    }
+  });
+
   it("items are either a unique or a crafted base with mod ids", () => {
     expect(ItemSpec.safeParse({ kind: "unique" }).success).toBe(false);
     expect(

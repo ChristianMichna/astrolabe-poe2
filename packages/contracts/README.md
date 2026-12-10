@@ -190,6 +190,12 @@ dort einen Fehler. Seit 0.69.0 nimmt `calc.evaluate` optional `mainSkill` (Schl�
 Skill-Setups): PoB misst dann dieses Setup als Hauptskill, etwa den Boss-Skill neben dem
 Clear-Skill; ohne das Feld misst es den Hauptskill des Builds.
 
+Seit 0.72.0 trägt ein Skill-Setup (`SkillSetup`) optional `statSet`: den Stat-Set der Haupt-Gem,
+den Path of Building rechnet (1-basiert, Reihenfolge wie `GemLevel.statSetTexts` im Katalog), etwa
+den Burst eines Pfeil-Skills statt des Pfeiltreffers. `setSkill` (`PatchOp`) trägt dasselbe Feld;
+der Worker lehnt einen Index über der Zahl der Stat-Sets der Gem mit `invalid_params` ab. Ohne das
+Feld rechnet PoB wie bisher den ersten Stat-Set, gespeicherte Zustände behalten ihre Zahlen.
+
 `build.export` nimmt seit 0.32.0 optional `profile`, `overrides` und `mainSkill`:
 Der Worker schreibt sie wie bei `calc.stats` in den Config-Tab und den Hauptskill
 des exportierten Builds, damit PoB beim Öffnen dieselben Zahlen zeigt wie das

@@ -14,6 +14,7 @@ import { gemLevelFits } from "../gem-levels.js";
 import { defineTask, type AnyTaskSpec, type PipelineContext } from "../pipeline.js";
 import type { CatalogPort } from "../ports.js";
 import { S6_GEMS } from "../prompts.js";
+import { statSetFindings, statSetsContext } from "../stat-sets.js";
 import { requestContext } from "./context.js";
 import { rejectedFindings } from "./s2-candidates.js";
 import {
@@ -41,6 +42,8 @@ export const StageSkill = z.object({
   gem: StageGem,
   supports: z.array(StageGem),
   weaponSet: SkillSetup.shape.weaponSet,
+  /** Stat set PoB calculates; absent: the target setup's of the same key and gem, else the first. */
+  statSet: SkillSetup.shape.statSet,
 });
 export type StageSkill = z.infer<typeof StageSkill>;
 
@@ -352,6 +355,16 @@ export function stageGemsCheck(
         });
       });
     });
+    answer.stages.forEach((stage, i) => {
+      out.push(
+        ...statSetFindings(
+          ctx.catalog,
+          stage.skills,
+          (j) => `/stages/${String(i)}/skills/${String(j)}/statSet`,
+          { returnTo: "S6.gems" },
+        ),
+      );
+    });
     out.push(...continuityFindings(answer, target));
     out.push(
       ...rejectedFindings(
@@ -449,15 +462,22 @@ export function stageSkillSetups(
     }
   }
   const capOf = (gemId: string) => targetLevels.get(gemId) ?? maxGemLevel;
-  return stage.skills.map((s) =>
-    SkillSetup.parse({
+  // A target setup on a campaign bar is measured on the same part of the skill as in the endgame.
+  const targetStatSet = (s: StageSkill) => {
+    const t = target.state.skills.find((x) => x.key === s.key && x.gem.gemId === s.gem.gemId);
+    return t?.statSet;
+  };
+  return stage.skills.map((s) => {
+    const statSet = s.statSet ?? targetStatSet(s);
+    return SkillSetup.parse({
       key: s.key,
       role: s.role,
       gem: { gemId: s.gem.gemId, level: capOf(s.gem.gemId) },
       supports: s.supports.map((g) => ({ gemId: g.gemId, level: capOf(g.gemId) })),
       ...(s.weaponSet === undefined ? {} : { weaponSet: s.weaponSet }),
-    }),
-  );
+      ...(statSet === undefined ? {} : { statSet }),
+    });
+  });
 }
 
 /** S6.gems (Claude): the bar of every campaign stage, before the tree is ordered into stages. */
@@ -494,6 +514,13 @@ export function stageGemsTask(
             supportTierLevels: tierLevels.map((level, i) => ({ gemTier: i + 1, level })),
           }),
       research: planResearchContext(research, STAGE_REQUIREMENT_KINDS),
+      statSets: statSetsContext(ctx.catalog, [
+        ...target.state.skills.map((s) => s.gem.gemId),
+        ...chosen.keyEntities.filter((e) => e.kind === "gem").map((e) => e.id),
+        ...requirementsOf(research, STAGE_REQUIREMENT_KINDS)
+          .filter((r) => r.subject.kind === "gem")
+          .map((r) => r.subject.id),
+      ]),
     },
     schema: StageGemsSubmission,
     allowedTools: ["catalog_search", "catalog_get", "calc_evaluate"],
