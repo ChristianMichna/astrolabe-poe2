@@ -116,19 +116,23 @@
     }
   },
   "s7": {
-    "$comment": "DEFAULT budget tiers (ascending) and calc profiles, editable by the product owner. Tier ids must match the intake form (apps/web/src/config/intake-defaults.json). The item slots come from the data release; requiredSlots leaves out Arm and Leg (PoB lists them without a build condition, but they hold league-mechanic limbs, PoB data file incursionlimb), so every tier fills the rest. extraCalcProfiles.endgame: profiles the run's last tier (the endgame build with its gear) is measured with on top of objective.calcProfile (product owner, 29.11.2026: also against uber). Informational only: a failure is stored as failed and does not stop S7, no gate reads these profiles (G2 reports a failure as a warning), so they never go into s10.requiredCalcProfiles.",
+    "$comment": "DEFAULT budget tiers (ascending) and calc profiles, editable by the product owner. Product owner 9.12.2026: one gear tier for leveling, then early mapping, endgame and aspirational gear (the PoE2 1.0 guides use start to aspirational; ids kept so stored runs still parse). Tier ids must match the intake form (apps/web/src/config/intake-defaults.json). The item slots come from the data release; requiredSlots leaves out Arm and Leg (PoB lists them without a build condition, but they hold league-mechanic limbs, PoB data file incursionlimb), so every tier fills the rest. extraCalcProfiles.endgame: profiles the run's last tier (the endgame build with its gear) is measured with on top of objective.calcProfile (product owner, 29.11.2026: also against uber). Informational only: a failure is stored as failed and does not stop S7, no gate reads these profiles (G2 reports a failure as a warning), so they never go into s10.requiredCalcProfiles.",
     "tiers": [
       {
         "id": "start",
-        "label": "League start"
+        "label": "Leveling"
       },
       {
         "id": "mid",
-        "label": "Mid"
+        "label": "Early mapping"
       },
       {
         "id": "endgame",
         "label": "Endgame"
+      },
+      {
+        "id": "aspirational",
+        "label": "Aspirational"
       }
     ],
     "requiredSlots": [
