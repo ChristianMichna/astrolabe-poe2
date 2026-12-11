@@ -36,6 +36,10 @@ on:
         description: "Mark the GitHub release as a pre-release"
         type: boolean
         default: true
+      item-art:
+        description: "Read the item images from the update server (about a minute at 0.5; false: release without images, add them with the next revision)"
+        type: boolean
+        default: true
       dry-run:
         description: "Rehearsal: build and diff everything, publish nothing"
         type: boolean
@@ -58,6 +62,7 @@ jobs:
       GAME_VERSION: ${{ inputs.game-version }}
       REVISION: ${{ inputs.revision || '1' }}
       PREVIOUS_TAG: ${{ inputs.previous-tag }}
+      ITEM_ART: ${{ inputs.item-art == false && 'false' || 'true' }}
       DRY_RUN: ${{ (github.event_name == 'schedule' || inputs.dry-run) && 'true' || 'false' }}
       # the integration test must not be skipped here
       REQUIRE_POB: "1"
@@ -147,6 +152,10 @@ jobs:
           fi
 
       - name: Item art (inventory images of the catalog's base items)
+        if: env.ITEM_ART == 'true'
+        # at 1.0.0.2 this step ran past the 25 minute job limit without a line of output; a hung
+        # tool must fail here, not take the whole job with it
+        timeout-minutes: 15
         run: |
           set -o pipefail
           # the dat tool calls `magick`; the runner image has ImageMagick 6 (`convert`) only
@@ -161,10 +170,12 @@ jobs:
       - name: Build catalog
         run: |
           set -o pipefail
+          art=()
+          if [ "$ITEM_ART" = "true" ]; then art=(--item-art data-snapshots/current/item-art); fi
           node apps/data-pipeline/dist/cli.js catalog data-snapshots/current \
             --out data-snapshots/current/catalog \
             --game-data data-snapshots/current/game-data \
-            --item-art data-snapshots/current/item-art 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+            "${art[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Download the previous data release
         if: env.PREVIOUS_TAG != ''
