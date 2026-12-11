@@ -177,6 +177,36 @@ function CatalogCheck({ outcome }: { outcome: PatchCheckOutcome }) {
   );
 }
 
+/** How a failed stage reads to a person: the engine's message, without op numbers and node ids. */
+const MISSING_NODE = /Passive node not in this tree version: op \d+ \(\w+\): (\d+)/;
+
+interface FailureGroup {
+  readonly text: string;
+  readonly stages: string[];
+}
+
+/**
+ * Failed stage runs grouped by cause, so one removed passive that breaks all twelve runs of a
+ * guide is one line ("passive 41875 no longer exists") and not twelve engine messages.
+ */
+function groupFailures(
+  failed: readonly { stageKey: string; calcProfile: string; message: string; code: string }[],
+): FailureGroup[] {
+  const groups = new Map<string, FailureGroup>();
+  for (const f of failed) {
+    const node = MISSING_NODE.exec(f.message)?.[1];
+    const key = node === undefined ? `${f.code}:${f.message}` : `node:${node}`;
+    const text =
+      node === undefined
+        ? `${f.message} (${f.code})`
+        : `The passive tree uses node ${node}, which this Path of Building version no longer has.`;
+    const group = groups.get(key) ?? { text, stages: [] };
+    group.stages.push(`${f.stageKey} (${f.calcProfile})`);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 /** The stored numbers measured again with the new Path of Building; which stats moved, per stage. */
 function Remeasure({ outcome }: { outcome: RemeasureOutcome }) {
   if (outcome.kind === "error") {
@@ -190,24 +220,50 @@ function Remeasure({ outcome }: { outcome: RemeasureOutcome }) {
   const { status } = outcome;
   const verdict = REMEASURE_VERDICT[status.verdict];
   const moved = status.stages.filter((s) => s.status === "moved");
-  const failed = status.stages.filter((s) => s.status === "failed");
+  const failures = groupFailures(
+    status.stages.flatMap((s) =>
+      s.status === "failed"
+        ? [
+            {
+              stageKey: s.stageKey,
+              calcProfile: s.calcProfile,
+              message: s.error.message,
+              code: s.error.code,
+            },
+          ]
+        : [],
+    ),
+  );
   return (
     <>
       <Badge tone={verdict.tone}>{verdict.label}</Badge> Path of Building {status.fromPobVersion} to{" "}
       {status.toPobVersion}.
-      {moved.map((s) => (
-        <span key={`${s.stageKey}:${s.calcProfile}`}>
+      {moved.length === 0
+        ? null
+        : ` Numbers moved in ${number.format(moved.length)} of ${number.format(status.stages.length)} stage runs.`}
+      {failures.map((g) => (
+        <span key={g.text}>
           {" "}
-          {s.stageKey} ({s.calcProfile}): {s.drifts.map((d) => d.stat).join(", ")}.
+          {g.text} Affects {number.format(g.stages.length)} of {number.format(status.stages.length)}{" "}
+          stage runs.
         </span>
       ))}
-      {failed.map((s) =>
-        s.status === "failed" ? (
-          <span key={`${s.stageKey}:${s.calcProfile}`}>
-            {" "}
-            {s.stageKey} ({s.calcProfile}) failed: {s.error.message} ({s.error.code}).
-          </span>
-        ) : null,
+      {moved.length === 0 && failures.length === 0 ? null : (
+        <details>
+          <summary>Details per stage</summary>
+          <ul>
+            {moved.map((s) => (
+              <li key={`${s.stageKey}:${s.calcProfile}`}>
+                {s.stageKey} ({s.calcProfile}): {s.drifts.map((d) => d.stat).join(", ")} changed
+              </li>
+            ))}
+            {failures.map((g) => (
+              <li key={g.text}>
+                {g.text} {g.stages.join(", ")}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </>
   );

@@ -441,6 +441,15 @@ describe("saved guide check", () => {
                   calcProfile: "mapping",
                   error: { code: "calc_failed", message: "PoB crashed." },
                 },
+                ...["act-3", "endgame"].map((stageKey) => ({
+                  status: "failed",
+                  stageKey,
+                  calcProfile: "mapping",
+                  error: {
+                    code: "invalid_params",
+                    message: "Passive node not in this tree version: op 3 (allocateNodes): 41875",
+                  },
+                })),
               ]),
             },
           ],
@@ -448,11 +457,20 @@ describe("saved guide check", () => {
       ),
     );
     expect(await screen.findByText("Numbers outdated")).toBeTruthy();
-    expect(screen.getByText(/act-1 \(mapping\): CombinedDPS/)).toBeTruthy();
+    expect(screen.getByText(/Numbers moved in 1 of 1 stage runs\./)).toBeTruthy();
+    expect(screen.getByText(/act-1 \(mapping\): CombinedDPS changed/)).toBeTruthy();
     expect(screen.getByText("Numbers could not be confirmed")).toBeTruthy();
     expect(
-      screen.getByText(/act-2 \(mapping\) failed: PoB crashed\. \(calc_failed\)/),
+      screen.getByText(/PoB crashed\. \(calc_failed\) Affects 1 of 3 stage runs\./),
     ).toBeTruthy();
+    // two runs fail on the same removed passive: one line, no engine message with op numbers
+    expect(
+      screen.getByText(
+        /uses node 41875, which this Path of Building version no longer has\. Affects 2 of 3/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/op 3/)).toBeNull();
+    expect(screen.getByText(/act-2 \(mapping\)/)).toBeTruthy();
   });
 
   it("says when the check is switched off instead of showing an empty list", async () => {
