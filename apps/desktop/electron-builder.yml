@@ -39,6 +39,8 @@ extraResources:
       - "src/TreeData/*/ascendancy-background_*.dds.zst"
       - "src/TreeData/*/background_*.dds.zst"
       - "src/TreeData/*/mastery-active-effect_*.dds.zst"
+      # PoB 0.25 (the 1.0 tree) ships WebP sheets instead
+      - "src/TreeData/*/*.webp"
       - "!**/*.png"
       - "src/TreeData/*/*_orbit_*0.png"
       - "!**/*.jpg"

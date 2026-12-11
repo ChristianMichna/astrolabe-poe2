@@ -533,6 +533,15 @@ automatisch nach einem Patch.
   Ohne PoB-Ordner 404 (`no_backdrop`), bei einem Fehler 503 (`backdrop_unavailable`) mit Log;
   fehlende Verbindungsbilder stehen in `missing` und als Warnung im Log, fehlt das Standard- oder
   Ascendancy-Aussehen, scheitert der Aufbau.
+- Baumgrafik ab PoB 0.25 (der 1.0-Baum, `TreeData/1_0`): `tree.lua` statt `tree.json` und WebP-
+  Sheets (`skills.webp`, `frame.webp`, `group-background.webp`, `background-<Klasse>.webp`,
+  `mastery-effect-active.webp`) mit Rechtecken (`spriteCoords`) statt DDS-Scheiben. `tree-data.ts`
+  liest beide Formate in dieselbe Form (`lua-table.ts` liest die Lua-Tabelle, ohne Lua
+  auszuführen), `openSheet` liefert Bilder aus DDS- oder WebP-Sheets. Den WebP-Dekoder (libwebp als
+  WebAssembly, `@jsquash/webp`, Apache-2.0) bringt `src/tree-icons/webp-wasm.ts` als Base64 mit,
+  damit er auch im gebündelten Desktop-Main ohne Dateisuche läuft; neu erzeugen mit
+  `node apps/server/scripts/gen-webp-wasm.mjs` (ein Test prüft, dass er zur installierten Version passt).
+  `findTreeDataDir` nimmt die neueste Version mit `tree.json` oder mit `tree.lua` samt WebP-Sheets.
 - `GET /api/guides/:guideId/build-file` liefert den Guide als `.build`-Datei des Build Planners
   (F-12): `{ file, omitted }`. Die Spiel-IDs und Namen kommen aus dem geladenen Release
   (`src/export/build-file-resolvers.ts`: Knoten-`gameId`, Slot-`gameId`, Unique-, Ascendancy-

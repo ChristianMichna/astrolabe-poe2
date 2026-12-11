@@ -301,26 +301,54 @@ async function main(): Promise<void> {
     guides: { guideId?: string; dataReleaseId?: string }[];
     archived?: { guideId?: string; dataReleaseId?: string }[];
   };
-  const older = [...guideList.guides, ...(guideList.archived ?? [])].find(
-    (g) => g.guideId !== undefined && g.dataReleaseId !== expectedRelease,
+  const olderGuides = [...guideList.guides, ...(guideList.archived ?? [])].filter(
+    (g): g is { guideId: string; dataReleaseId?: string } =>
+      g.guideId !== undefined && g.dataReleaseId !== expectedRelease,
   );
   const carryStep = "Example guides of an older release show item pictures and tree icons";
-  if (older?.guideId === undefined) {
+  if (olderGuides.length === 0) {
     // reported as skipped, never as a pass that checked nothing
     console.log(`::warning::${carryStep}: no example guide of an older release, skipped`);
     results.push({ step: carryStep, ok: true, seconds: 0, error: "skipped" });
   } else {
-    const id = older.guideId;
+    let id = olderGuides[0]?.guideId ?? "";
     await step(carryStep, async () => {
+      // A guide whose entities are gone in the new release stays archived (verdict "broken");
+      // any other one is carried over and shown with today's data. One of those is enough.
       const view = await until(
-        "the patch check to carry the example guide over",
+        "the patch check to carry an example guide over",
         600_000,
         async () => {
-          const v = (await api(token, `/api/guides/${id}/view`)) as {
-            current: boolean;
-            carriedOver?: { verdict: string };
+          for (const guide of olderGuides) {
+            const v = (await api(token, `/api/guides/${guide.guideId}/view`)) as {
+              current: boolean;
+              carriedOver?: { verdict: string };
+            };
+            if (v.current || v.carriedOver !== undefined) {
+              id = guide.guideId;
+              return v;
+            }
+          }
+          // not carried over yet: say where it stands, so a timeout names the reason
+          const state = (await needPage().evaluate("window.astrolabe.getStatus()")) as Status;
+          const patch = (await api(token, "/api/guides/patch-status")) as {
+            running?: boolean;
+            guides?: {
+              guideId: string;
+              outcome: { kind: string; status?: { verdict?: string } };
+            }[];
           };
-          return v.current || v.carriedOver !== undefined ? v : undefined;
+          const verdicts = (patch.guides ?? []).map(
+            (g) => `${g.guideId.slice(0, 8)}:${g.outcome.status?.verdict ?? g.outcome.kind}`,
+          );
+          const appLog = readFileSync(join(outDir, "app.log"), "utf8")
+            .split("\n")
+            .filter((line) => /data release|game data|stored guide|patch check/i.test(line))
+            .slice(-6)
+            .join(" | ");
+          throw new Error(
+            `data sync ${state.data.state}; patch check running=${String(patch.running)}, verdicts ${verdicts.join(", ")}; app log: ${appLog.slice(0, 1500)}`,
+          );
         },
       );
       console.log(`example guide ${id}: ${view.carriedOver?.verdict ?? "current"}`);
