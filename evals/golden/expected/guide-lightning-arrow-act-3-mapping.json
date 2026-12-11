@@ -1,9 +1,8 @@
 {
   "id": "guide-lightning-arrow-act-3-mapping",
-  "recordedAt": "2026-12-09T00:49:10Z",
-  "pobVersion": "0.24.0",
-  "pobRef": "473b801a0c64ab8d735f92077334e49134c4c8c5",
-  "replacedPobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
+  "recordedAt": "2026-11-28T23:12:43Z",
+  "pobVersion": "0.23.1",
+  "pobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
   "build": {
     "ascendancy": "Deadeye",
     "className": "Ranger",
@@ -19,7 +18,7 @@
     "ColdResist": -50,
     "ColdResistOverCap": 0,
     "ColdResistTotal": -50,
-    "CombinedDPS": 60.4422,
+    "CombinedDPS": 62.6535,
     "CritChance": 5,
     "CritMultiplier": 2,
     "Dex": 35,
@@ -50,7 +49,7 @@
     "Spirit": 100,
     "SpiritUnreserved": 100,
     "Str": 52,
-    "TotalDPS": 60.4422,
+    "TotalDPS": 62.6535,
     "TotalDot": 0,
     "TotalEHP": 519.99862270178
   },
@@ -71,6 +70,6 @@
       "LightningResist": -50.0,
       "ChaosResist": 0.0
     },
-    "differs": ["CombinedDPS", "TotalDPS"]
+    "differs": []
   }
 }

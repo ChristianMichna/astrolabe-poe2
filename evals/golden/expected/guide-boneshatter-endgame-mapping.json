@@ -1,9 +1,8 @@
 {
   "id": "guide-boneshatter-endgame-mapping",
-  "recordedAt": "2026-12-09T00:49:34Z",
-  "pobVersion": "0.24.0",
-  "pobRef": "473b801a0c64ab8d735f92077334e49134c4c8c5",
-  "replacedPobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
+  "recordedAt": "2026-11-28T23:13:09Z",
+  "pobVersion": "0.23.1",
+  "pobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
   "build": {
     "ascendancy": "Titan",
     "className": "Warrior",
