@@ -1,17 +1,18 @@
-import { access, readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { z } from "zod";
-import { decodeLevel, readSheet, type DdsSheet, type SheetLimits } from "./dds.js";
+import type { SheetLimits } from "./dds.js";
 import { encodePng } from "./png.js";
-import { cropToRef, SliceRef, sliceOf } from "./slice-ref.js";
+import { PictureRef } from "./slice-ref.js";
+import { hasTreeData, openSheet, readTreeData } from "./tree-data.js";
 
 /** Edge of one atlas cell; the sources are 64 to 224 pixels, so notables stay sharp when zoomed in. */
 const CELL = 96;
 /** Texture sheets with the allocatable node icons; the `-disabled` variants are greyed copies. */
-const ICON_SHEET = /^skills_\d+_\d+_BC1\.dds\.zst$/;
+const ICON_SHEET = /^skills(?:_\d+_\d+_BC1\.dds\.zst|\.webp)$/;
 /** Sheets that may hold node frames (Path of Building keeps them with the group backgrounds). */
-const FRAME_SHEET = /^group-background_\d+_\d+_BC[17]\.dds\.zst$/;
+const FRAME_SHEET = /^(?:group-background_\d+_\d+_BC[17]\.dds\.zst|frame\.webp)$/;
 /**
  * The frame Path of Building draws on an ascendancy's start node in every state; it is named in
  * its drawing code, not in the tree data (PassiveTreeView.lua, v0.23.1: "AscendancyMiddle").
@@ -43,7 +44,7 @@ type TreeNode = z.infer<typeof TreeNode>;
 
 const TreeFile = z.object({
   nodes: z.record(z.string(), TreeNode),
-  ddsCoords: z.record(z.string(), z.record(z.string(), SliceRef)),
+  ddsCoords: z.record(z.string(), z.record(z.string(), PictureRef)),
   /** Frames per node type (Normal, Notable, Keystone, Socket); absent in old tree data. */
   nodeOverlay: z.record(z.string(), FrameNames).default({}),
 });
@@ -76,9 +77,8 @@ export interface BuiltIconAtlas {
 
 /**
  * The newest `<major>_<minor>` folder under `<pobRoot>/src/TreeData` whose pictures this code can
- * read: it has a `tree.json` next to DDS texture sheets. PoB 0.25 ships the 1.0 tree (`1_0`) as
- * `tree.lua` with WebP sprite sheets only, so until those are read the tree view draws with the
- * newest folder that still has the older format.
+ * read: a `tree.json` next to DDS texture sheets (PoB up to 0.24), or a `tree.lua` next to WebP
+ * sprite sheets (PoB 0.25, the 1.0 tree).
  */
 export async function findTreeDataDir(pobRoot: string): Promise<string> {
   const base = join(pobRoot, "src", "TreeData");
@@ -88,24 +88,10 @@ export async function findTreeDataDir(pobRoot: string): Promise<string> {
     .map(({ name, match }) => ({ name, major: Number(match[1]), minor: Number(match[2]) }))
     .sort((a, b) => b.major - a.major || b.minor - a.minor);
   for (const { name } of versions) {
-    if (await exists(join(base, name, "tree.json"))) return join(base, name);
+    if (await hasTreeData(join(base, name))) return join(base, name);
   }
-  throw new Error(`No passive tree data folder with a tree.json in ${base}`);
+  throw new Error(`No passive tree data folder with a tree.json or tree.lua in ${base}`);
 }
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw new Error(`Cannot check ${path}`, { cause });
-  }
-}
-
-/** RGBA pixels of the top mip level of one picture (its slice, cut to its rectangle where it has one). */
-const decodeSlice = (sheet: DdsSheet, ref: SliceRef, sheetName: string, name: string) =>
-  cropToRef(decodeLevel(sheet, sliceOf(ref), 0, `${sheetName} (${name})`), ref, 0);
 
 /**
  * Scales RGBA pixels to a CELL x CELL cell. Each cell pixel averages a grid of bilinear samples
@@ -203,7 +189,7 @@ export function frameNamesOf(
  * without an icon are absent from `icons`; frames no sheet holds are listed in `missingFrames`.
  */
 export async function buildIconAtlas(treeDir: string): Promise<BuiltIconAtlas> {
-  const tree = TreeFile.parse(JSON.parse(await readFile(join(treeDir, "tree.json"), "utf8")));
+  const tree = TreeFile.parse(await readTreeData(treeDir));
   const iconSheets = Object.keys(tree.ddsCoords).filter((name) => ICON_SHEET.test(name));
   if (iconSheets.length === 0) throw new Error(`No icon sheet in ${treeDir}`);
 
@@ -220,10 +206,10 @@ export async function buildIconAtlas(treeDir: string): Promise<BuiltIconAtlas> {
   );
   const cellOfIcon = new Map<string, number>();
   for (const sheetName of iconSheets) {
-    const sheet = await readSheet(treeDir, sheetName, LIMITS);
-    for (const [icon, slice] of Object.entries(tree.ddsCoords[sheetName] ?? {})) {
+    const sheet = await openSheet(treeDir, sheetName, LIMITS);
+    for (const [icon, ref] of Object.entries(tree.ddsCoords[sheetName] ?? {})) {
       if (cellOfIcon.has(icon) || !wantedIcons.has(icon)) continue;
-      const { rgba, width, height } = decodeSlice(sheet, slice, sheetName, icon);
+      const { rgba, width, height } = sheet.picture(ref, icon);
       cellOfIcon.set(icon, await addCell(toCell(rgba, width, height, true)));
     }
   }
@@ -242,9 +228,9 @@ export async function buildIconAtlas(treeDir: string): Promise<BuiltIconAtlas> {
       ([name]) => wantedFrames.has(name) && !cellOfFrame.has(name),
     );
     if (coords.length === 0) continue;
-    const sheet = await readSheet(treeDir, sheetName, LIMITS);
-    for (const [name, slice] of coords) {
-      const { rgba, width, height } = decodeSlice(sheet, slice, sheetName, name);
+    const sheet = await openSheet(treeDir, sheetName, LIMITS);
+    for (const [name, ref] of coords) {
+      const { rgba, width, height } = sheet.picture(ref, name);
       cellOfFrame.set(name, await addCell(toCell(rgba, width, height, false)));
     }
   }

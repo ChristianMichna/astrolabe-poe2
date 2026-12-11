@@ -203,22 +203,33 @@ jobs:
         # fail the build.
         run: |
           base=release/win-unpacked/resources/pob/PathOfBuilding-PoE2/src/TreeData
-          # the folder the server draws from: the newest one with a tree.json (PoB 0.25's 1_0 has
-          # WebP art and tree.lua only)
-          dir=$(for d in $(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V); do if test -f "$d/tree.json"; then echo "$d"; fi; done | tail -n 1)
+          # the folder the server draws from: the newest one with a tree.json (PoB up to 0.24) or
+          # WebP sheets (PoB 0.25, the 1.0 tree)
+          dir=$(for d in $(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V); do if test -f "$d/tree.json" || ls "$d"*.webp > /dev/null 2>&1; then echo "$d"; fi; done | tail -n 1)
           echo "tree data folder: $dir"
-          # no background_*: PoB 0.24 dropped the background tile and draws a plain fill
-          for art in skills_*_BC1.dds.zst group-background_*.dds.zst ascendancy-background_*.dds.zst \
-                     mastery-active-effect_*.dds.zst '*_orbit_*0.png'; do
-            ls "$dir"$art
-            test "$(ls "$dir"$art | wc -l)" -ge 1
-          done
-          if ls "$dir"*.dds.zst | grep -v -E '/(skills_.*_BC1|group-background_.*|ascendancy-background_.*|background_.*|mastery-active-effect_.*)\.dds\.zst$' | grep -q .; then
-            echo "other textures were packaged too"; exit 1
+          if ls "$dir"*.webp > /dev/null 2>&1; then
+            for art in skills.webp frame.webp group-background.webp mastery-effect-active.webp \
+                       'background-*.webp' '*_orbit_*0.png'; do
+              ls "$dir"$art
+              test "$(ls "$dir"$art | wc -l)" -ge 1
+            done
+            if ls "$dir"*.dds.zst > /dev/null 2>&1; then
+              echo "DDS textures were packaged next to the WebP art"; exit 1
+            fi
+          else
+            # no background_*: PoB 0.24 dropped the background tile and draws a plain fill
+            for art in skills_*_BC1.dds.zst group-background_*.dds.zst ascendancy-background_*.dds.zst \
+                       mastery-active-effect_*.dds.zst '*_orbit_*0.png'; do
+              ls "$dir"$art
+              test "$(ls "$dir"$art | wc -l)" -ge 1
+            done
+            if ls "$dir"*.dds.zst | grep -v -E '/(skills_.*_BC1|group-background_.*|ascendancy-background_.*|background_.*|mastery-active-effect_.*)\.dds\.zst$' | grep -q .; then
+              echo "other textures were packaged too"; exit 1
+            fi
           fi
           others=$(ls -d "$base"/[0-9]*_[0-9]*/ | grep -v -x -F "$dir")
           for old in $others; do
-            if ls "$old" | grep -E '\.(dds\.zst|png)$' | grep -q .; then
+            if ls "$old" | grep -E '\.(dds\.zst|png|webp)$' | grep -q .; then
               echo "tree art of an older tree version was packaged: $old"; exit 1
             fi
           done

@@ -50,3 +50,19 @@ export function cropToRef(picture: DecodedPicture, ref: SliceRef, level: number)
   }
   return { rgba, width, height };
 }
+
+/**
+ * Where a picture lies in a WebP sheet (`spriteCoords` of the tree data, Path of Building 0.25 and
+ * later): a rectangle in pixels of the sheet.
+ */
+export const SpriteRect = z.object({
+  x: z.number().int().nonnegative(),
+  y: z.number().int().nonnegative(),
+  w: z.number().int().positive(),
+  h: z.number().int().positive(),
+});
+export type SpriteRect = z.infer<typeof SpriteRect>;
+
+/** A picture's place in any sheet of the tree data: a DDS slice reference or a WebP rectangle. */
+export const PictureRef = z.union([SliceRef, SpriteRect]);
+export type PictureRef = z.infer<typeof PictureRef>;

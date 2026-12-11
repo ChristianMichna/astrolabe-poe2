@@ -2,15 +2,10 @@ import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { z } from "zod";
-import {
-  decodeLevel,
-  readSheet,
-  readSheetSlice,
-  type DecodedPicture,
-  type SheetLimits,
-} from "./dds.js";
+import type { DecodedPicture, SheetLimits } from "./dds.js";
 import { encodePng } from "./png.js";
-import { cropToRef, levelForRef, SliceRef, sliceOf } from "./slice-ref.js";
+import { PictureRef } from "./slice-ref.js";
+import { openSheet, readTreeData } from "./tree-data.js";
 
 /*
  * What Path of Building draws behind and between the nodes of the passive tree
@@ -72,7 +67,7 @@ const BackdropTreeFile = z.object({
         .default([]),
     }),
   ),
-  ddsCoords: z.record(z.string(), z.record(z.string(), SliceRef)),
+  ddsCoords: z.record(z.string(), z.record(z.string(), PictureRef)),
   nodes: z.record(
     z.string(),
     z.object({
@@ -148,7 +143,7 @@ export function pngSize(bytes: Uint8Array, label: string): { width: number; heig
 function locate(
   tree: BackdropTreeFile,
   name: string,
-): { sheet: string; ref: SliceRef } | undefined {
+): { sheet: string; ref: PictureRef } | undefined {
   for (const [sheet, coords] of Object.entries(tree.ddsCoords)) {
     if (!isTreeFile(sheet)) continue;
     const ref = Object.hasOwn(coords, name) ? coords[name] : undefined;
@@ -188,7 +183,7 @@ function pack(pictures: readonly DecodedPicture[]): { rects: Rect[]; height: num
 }
 
 async function readTree(treeDir: string): Promise<BackdropTreeFile> {
-  return BackdropTreeFile.parse(JSON.parse(await readFile(join(treeDir, "tree.json"), "utf8")));
+  return BackdropTreeFile.parse(await readTreeData(treeDir));
 }
 
 /** The fill PoB 0.24 draws behind the tree (Modules/Main.lua, DrawBackground). */
@@ -223,7 +218,7 @@ export async function buildBackdrop(treeDir: string): Promise<BuiltBackdrop> {
     ...new Set(Object.values(tree.nodes).flatMap((node) => node.activeEffectImage ?? [])),
   ].sort();
   for (const name of effectNames) wanted.set(name, MAX_EDGE.effect);
-  const bySheet = new Map<string, { name: string; ref: SliceRef; maxEdge: number }[]>();
+  const bySheet = new Map<string, { name: string; ref: PictureRef; maxEdge: number }[]>();
   for (const [name, maxEdge] of wanted) {
     const place = locate(tree, name);
     if (place === undefined) {
@@ -234,17 +229,9 @@ export async function buildBackdrop(treeDir: string): Promise<BuiltBackdrop> {
   }
   const decoded = new Map<string, DecodedPicture>();
   for (const [sheetName, entries] of bySheet) {
-    const sheet = await readSheet(treeDir, sheetName, LIMITS);
+    const sheet = await openSheet(treeDir, sheetName, LIMITS);
     for (const entry of entries) {
-      const level = levelForRef(sheet, entry.ref, entry.maxEdge);
-      decoded.set(
-        entry.name,
-        cropToRef(
-          decodeLevel(sheet, sliceOf(entry.ref), level, `${sheetName} (${entry.name})`),
-          entry.ref,
-          level,
-        ),
-      );
+      decoded.set(entry.name, sheet.picture(entry.ref, entry.name, entry.maxEdge));
       // keep the server responsive (live status, MCP) while the pictures are decoded
       await yieldToEventLoop();
     }
@@ -423,12 +410,7 @@ export async function buildPortrait(treeDir: string, image: string): Promise<Buf
   const tree = await readTree(treeDir);
   const place = locate(tree, image);
   if (place === undefined) throw new Error(`The tree data has no picture ${image}`);
-  const sheet = await readSheetSlice(treeDir, place.sheet, sliceOf(place.ref), LIMITS);
-  const level = levelForRef(sheet, place.ref, MAX_EDGE.portrait);
-  const picture = cropToRef(
-    decodeLevel(sheet, sliceOf(place.ref), level, `${place.sheet} (${image})`),
-    place.ref,
-    level,
-  );
+  const sheet = await openSheet(treeDir, place.sheet, LIMITS, place.ref);
+  const picture = sheet.picture(place.ref, image, MAX_EDGE.portrait);
   return encodePng(picture.rgba, picture.width, picture.height);
 }

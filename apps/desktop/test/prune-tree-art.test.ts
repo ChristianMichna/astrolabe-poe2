@@ -35,18 +35,27 @@ describe("pruneTreeArt (installer afterPack)", () => {
     expect(await readdir(join(base, "shared"))).toEqual(["picture.png"]);
   });
 
-  it("keeps the art of the newest folder with a tree.json when a newer one has WebP art only", async () => {
+  it("keeps the WebP art of a newer folder and prunes the DDS art of the older one", async () => {
     const base = await treeData({
-      "0_5": ["sheet_a.dds.zst", "tree.json", "tree.lua"],
-      "1_0": ["sheet_w.webp", "tree.lua"],
+      "0_5": ["sheet_a.dds.zst", "look_orbit_normal0.png", "tree.json", "tree.lua"],
+      "1_0": ["sheet_w.webp", "look_orbit_normal0.png", "tree.lua"],
     });
     const removed = await pruneTreeArt(base);
-    expect(removed).toEqual([]);
-    expect((await readdir(join(base, "0_5"))).sort()).toEqual([
-      "sheet_a.dds.zst",
-      "tree.json",
+    expect(removed).toHaveLength(2);
+    expect((await readdir(join(base, "1_0"))).sort()).toEqual([
+      "look_orbit_normal0.png",
+      "sheet_w.webp",
       "tree.lua",
     ]);
+    expect((await readdir(join(base, "0_5"))).sort()).toEqual(["tree.json", "tree.lua"]);
+  });
+
+  it("falls back to an older folder when the newest has no art", async () => {
+    const base = await treeData({
+      "0_5": ["sheet_a.dds.zst", "tree.json"],
+      "1_0": ["tree.lua"],
+    });
+    expect(await pruneTreeArt(base)).toEqual([]);
   });
 
   it("fails when there is no tree folder at all", async () => {
