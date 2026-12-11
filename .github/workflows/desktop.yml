@@ -205,8 +205,9 @@ jobs:
           base=release/win-unpacked/resources/pob/PathOfBuilding-PoE2/src/TreeData
           dir=$(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V | tail -n 1)
           echo "tree data folder: $dir"
+          # no background_*: PoB 0.24 dropped the background tile and draws a plain fill
           for art in skills_*_BC1.dds.zst group-background_*.dds.zst ascendancy-background_*.dds.zst \
-                     background_*.dds.zst mastery-active-effect_*.dds.zst '*_orbit_*0.png'; do
+                     mastery-active-effect_*.dds.zst '*_orbit_*0.png'; do
             ls "$dir"$art
             test "$(ls "$dir"$art | wc -l)" -ge 1
           done

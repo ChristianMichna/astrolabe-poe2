@@ -4,13 +4,13 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { z } from "zod";
 import {
   decodeLevel,
-  levelFor,
   readSheet,
   readSheetSlice,
   type DecodedPicture,
   type SheetLimits,
 } from "./dds.js";
 import { encodePng } from "./png.js";
+import { cropToRef, levelForRef, SliceRef, sliceOf } from "./slice-ref.js";
 
 /*
  * What Path of Building draws behind and between the nodes of the passive tree
@@ -72,7 +72,7 @@ const BackdropTreeFile = z.object({
         .default([]),
     }),
   ),
-  ddsCoords: z.record(z.string(), z.record(z.string(), z.number().int().positive())),
+  ddsCoords: z.record(z.string(), z.record(z.string(), SliceRef)),
   nodes: z.record(
     z.string(),
     z.object({
@@ -148,11 +148,11 @@ export function pngSize(bytes: Uint8Array, label: string): { width: number; heig
 function locate(
   tree: BackdropTreeFile,
   name: string,
-): { sheet: string; slice: number } | undefined {
+): { sheet: string; ref: SliceRef } | undefined {
   for (const [sheet, coords] of Object.entries(tree.ddsCoords)) {
     if (!isTreeFile(sheet)) continue;
-    const slice = Object.hasOwn(coords, name) ? coords[name] : undefined;
-    if (slice !== undefined) return { sheet, slice };
+    const ref = Object.hasOwn(coords, name) ? coords[name] : undefined;
+    if (ref !== undefined) return { sheet, ref };
   }
   return undefined;
 }
@@ -191,6 +191,18 @@ async function readTree(treeDir: string): Promise<BackdropTreeFile> {
   return BackdropTreeFile.parse(JSON.parse(await readFile(join(treeDir, "tree.json"), "utf8")));
 }
 
+/** The fill PoB 0.24 draws behind the tree (Modules/Main.lua, DrawBackground). */
+const POB_FILL = [8, 12, 17] as const;
+
+function solidTile(colour: readonly [number, number, number]): DecodedPicture {
+  const size = 16;
+  const rgba = new Uint8Array(size * size * 4);
+  for (let at = 0; at < size * size; at++) {
+    rgba.set([colour[0], colour[1], colour[2], 255], at * 4);
+  }
+  return { width: size, height: size, rgba };
+}
+
 /**
  * Builds the backdrop of Path of Building's tree data in one `TreeData/<version>` folder: one
  * picture with the tile, the rings and the node effects, and the index of what lies where.
@@ -211,7 +223,7 @@ export async function buildBackdrop(treeDir: string): Promise<BuiltBackdrop> {
     ...new Set(Object.values(tree.nodes).flatMap((node) => node.activeEffectImage ?? [])),
   ].sort();
   for (const name of effectNames) wanted.set(name, MAX_EDGE.effect);
-  const bySheet = new Map<string, { name: string; slice: number; maxEdge: number }[]>();
+  const bySheet = new Map<string, { name: string; ref: SliceRef; maxEdge: number }[]>();
   for (const [name, maxEdge] of wanted) {
     const place = locate(tree, name);
     if (place === undefined) {
@@ -224,16 +236,27 @@ export async function buildBackdrop(treeDir: string): Promise<BuiltBackdrop> {
   for (const [sheetName, entries] of bySheet) {
     const sheet = await readSheet(treeDir, sheetName, LIMITS);
     for (const entry of entries) {
-      const level = levelFor(sheet, entry.maxEdge);
+      const level = levelForRef(sheet, entry.ref, entry.maxEdge);
       decoded.set(
         entry.name,
-        decodeLevel(sheet, entry.slice, level, `${sheetName} (${entry.name})`),
+        cropToRef(
+          decodeLevel(sheet, sliceOf(entry.ref), level, `${sheetName} (${entry.name})`),
+          entry.ref,
+          level,
+        ),
       );
       // keep the server responsive (live status, MCP) while the pictures are decoded
       await yieldToEventLoop();
     }
   }
-  for (const name of [ART.tile, ART.ring, ART.litRing]) {
+  // PoB 0.24 dropped the background tile from the tree data and draws a plain fill instead
+  // (Main.lua: DrawBackground, colour 8/12/17). Where the tile is missing, the same fill is
+  // built as a small tile, so the tree looks like PoB's either way.
+  if (!decoded.has(ART.tile) && missing.has(ART.tile)) {
+    decoded.set(ART.tile, solidTile(POB_FILL));
+    missing.delete(ART.tile);
+  }
+  for (const name of [ART.ring, ART.litRing, ART.tile]) {
     if (!decoded.has(name)) throw new Error(`The tree data has no ${name} picture`);
   }
 
@@ -400,12 +423,12 @@ export async function buildPortrait(treeDir: string, image: string): Promise<Buf
   const tree = await readTree(treeDir);
   const place = locate(tree, image);
   if (place === undefined) throw new Error(`The tree data has no picture ${image}`);
-  const sheet = await readSheetSlice(treeDir, place.sheet, place.slice, LIMITS);
-  const picture = decodeLevel(
-    sheet,
-    place.slice,
-    levelFor(sheet, MAX_EDGE.portrait),
-    `${place.sheet} (${image})`,
+  const sheet = await readSheetSlice(treeDir, place.sheet, sliceOf(place.ref), LIMITS);
+  const level = levelForRef(sheet, place.ref, MAX_EDGE.portrait);
+  const picture = cropToRef(
+    decodeLevel(sheet, sliceOf(place.ref), level, `${place.sheet} (${image})`),
+    place.ref,
+    level,
   );
   return encodePng(picture.rgba, picture.width, picture.height);
 }
