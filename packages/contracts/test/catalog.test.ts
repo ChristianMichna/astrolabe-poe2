@@ -176,8 +176,13 @@ describe("DataRelease item slots", () => {
     expect(DataRelease.safeParse({ ...validRelease, itemSlots: dup }).success).toBe(false);
     const none = { ...slots, slots: [{ ...head, itemClasses: [] }] };
     expect(DataRelease.safeParse({ ...validRelease, itemSlots: none }).success).toBe(false);
+    const set4 = { ...slots, slots: [{ ...hand, weaponSet: 4 }] };
+    expect(DataRelease.safeParse({ ...validRelease, itemSlots: set4 }).success).toBe(false);
+  });
+
+  it("accepts a third weapon set", () => {
     const set3 = { ...slots, slots: [{ ...hand, weaponSet: 3 }] };
-    expect(DataRelease.safeParse({ ...validRelease, itemSlots: set3 }).success).toBe(false);
+    expect(DataRelease.safeParse({ ...validRelease, itemSlots: set3 }).success).toBe(true);
   });
 
   it("accepts a game id per slot, rejects a duplicate one", () => {
