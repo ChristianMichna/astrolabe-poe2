@@ -79,6 +79,7 @@
   ],
   "itemArt": {
     "pathPrefix": "Art/2DItems/",
-    "maxFailedShare": 0.2
+    "maxFailedShare": 0.2,
+    "maxMinutes": 10
   }
 }
