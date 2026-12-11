@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { z } from "zod";
 import type { GameDataConfig } from "./config.ts";
 import { TOOL_NAME, resolveDatCli, type GameDataRow } from "./export.ts";
@@ -14,8 +13,6 @@ import type { PatchInfo } from "./patch.ts";
  * (name -> file). The art belongs to Grinding Gear Games and is shown with that credit
  * (docs/adr/0007). A file that cannot be converted is listed under `failed`, never replaced.
  */
-
-const execFileAsync = promisify(execFile);
 
 export const ITEM_ART_FORMAT = "astrolabe-item-art/1";
 /** Where the images sit inside a data release; `BaseItem.icon` is relative to the release root. */
@@ -226,25 +223,91 @@ export type FileRunner = (job: {
   timeoutMs: number;
 }) => Promise<void>;
 
+/**
+ * Converts one DDS image to PNG with ImageMagick, like the dat tool does. The tool's own
+ * `files` command is not used: it reads three sprite lists of the first game before it exports
+ * a single file, and the second game's bundles do not hold them, so it stops on every file.
+ */
+function convertDds(dds: Uint8Array, outFile: string, timeoutMs: number): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const magick = spawn("magick", ["dds:-", "-crop", "100%", outFile], {
+      stdio: ["pipe", "ignore", "pipe"],
+      timeout: timeoutMs,
+    });
+    let stderr = "";
+    magick.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    magick.on("error", reject);
+    magick.on("exit", (code) => {
+      if (code === 0) resolvePromise();
+      else reject(new Error(`imagemagick exited with code ${String(code)}: ${stderr.trim()}`));
+    });
+    magick.stdin.on("error", () => undefined); // the exit code reports the failure
+    magick.stdin.end(dds);
+  });
+}
+
+type FileLoaderOf = Awaited<ReturnType<typeof createLoader>>;
+
+/** Bundles of the patch, kept on disk under `<cacheDir>` so each is fetched once per export. */
+async function createLoader(patch: string, cacheDir: string) {
+  const { FileLoader, toCdnUrl } = await import("pathofexile-dat/bundles.js");
+  await mkdir(cacheDir, { recursive: true });
+  return FileLoader.create({
+    fetchFile: async (relPath: string) => {
+      const cached = join(cacheDir, relPath.replace(/\//g, "@"));
+      try {
+        return new Uint8Array(await readFile(cached));
+      } catch {
+        // not cached yet
+      }
+      const url = toCdnUrl(patch, relPath);
+      let lastError: unknown;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+          const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+          if (!response.ok) throw new Error(`HTTP ${String(response.status)} for ${url}`);
+          const bin = new Uint8Array(await response.arrayBuffer());
+          await writeFile(cached, bin);
+          return bin;
+        } catch (cause) {
+          lastError = cause;
+        }
+      }
+      throw new Error(`bundle ${relPath} could not be loaded`, { cause: lastError });
+    },
+  });
+}
+
 export async function resolveFileRunner(): Promise<{ run: FileRunner; version: string }> {
-  const { cli, version } = await resolveDatCli();
+  const { version } = await resolveDatCli();
+  let loader: { patch: string; loader: FileLoaderOf } | undefined;
   const run: FileRunner = async (job) => {
-    await writeFile(
-      join(job.workDir, "config.json"),
-      JSON.stringify({ patch: job.patch, files: job.sources, translations: [], tables: [] }),
-    );
-    try {
-      await execFileAsync(process.execPath, [cli], {
-        cwd: job.workDir,
-        timeout: job.timeoutMs,
-        maxBuffer: 64 * 1024 * 1024,
-      });
-    } catch (cause) {
-      const e = cause as { stdout?: string; stderr?: string; killed?: boolean };
-      const tail = `${e.stderr ?? ""}\n${e.stdout ?? ""}`.trim().split("\n").slice(-4).join("\n");
-      throw new Error(`${TOOL_NAME} failed on ${String(job.sources.length)} files: ${tail}`, {
-        cause,
-      });
+    if (loader?.patch !== job.patch) {
+      loader = {
+        patch: job.patch,
+        loader: await createLoader(job.patch, join(job.workDir, ".cache", job.patch)),
+      };
+    }
+    const outDir = join(job.workDir, "files");
+    await rm(outDir, { recursive: true, force: true });
+    await mkdir(outDir, { recursive: true });
+    const deadline = Date.now() + job.timeoutMs;
+    for (const source of job.sources) {
+      if (Date.now() > deadline) throw new Error(`${TOOL_NAME}: run timed out before ${source}`);
+      try {
+        const bytes = await loader.loader.getFileContents(source);
+        const outFile = join(outDir, toolOutputName(source));
+        if (source.endsWith(".dds")) {
+          await convertDds(bytes, outFile, Math.max(1000, deadline - Date.now()));
+        } else {
+          await writeFile(outFile, bytes);
+        }
+      } catch (cause) {
+        const text = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+        throw new Error(`${TOOL_NAME} failed on ${source}: ${text}`, { cause });
+      }
     }
   };
   return { run, version };
@@ -262,7 +325,23 @@ export interface ItemArtOptions {
   gems?: ReadonlySet<string>;
   outDir: string;
   timeoutMs: number;
+  /**
+   * Time allowed for reading all images. A run that starts later is not made: its files are listed
+   * as failed ("time budget used up"), so the step ends with what it has instead of running on.
+   */
+  budgetMs?: number;
+  /** One line per batch of files, for the log of a long step. */
+  onProgress?: (line: string) => void;
   now?: Date;
+}
+
+/** Counts of the images read so far; shared by the runs of one export. */
+interface ReadState {
+  done: Set<string>;
+  failed: Map<string, string>;
+  /** `Date.now()` after which no further run starts; undefined: no limit */
+  deadline: number | undefined;
+  runs: number;
 }
 
 /**
@@ -276,9 +355,14 @@ async function readImages(
   workDir: string,
   out: string,
   fileOf: ReadonlyMap<string, string>,
-  result: { done: Set<string>; failed: Map<string, string> },
+  result: ReadState,
 ): Promise<void> {
   if (sources.length === 0) return;
+  if (result.deadline !== undefined && Date.now() > result.deadline) {
+    for (const source of sources) result.failed.set(source, "time budget used up before this run");
+    return;
+  }
+  result.runs += 1;
   try {
     await opts.tool.run({
       patch: opts.patch.version,
@@ -328,12 +412,29 @@ export async function exportItemArt(opts: ItemArtOptions): Promise<ItemArtIndex>
   const out = resolve(opts.outDir);
   const sources = [...new Set(plan.jobs.map((j) => j.source))];
   const workDir = await mkdtemp(join(tmpdir(), "astrolabe-itemart-"));
-  const result = { done: new Set<string>(), failed: new Map<string, string>() };
+  const started = Date.now();
+  const result: ReadState = {
+    done: new Set<string>(),
+    failed: new Map<string, string>(),
+    deadline: opts.budgetMs === undefined ? undefined : started + opts.budgetMs,
+    runs: 0,
+  };
   const fileOf = new Map(plan.jobs.map((j) => [j.source, j.file]));
   try {
     await mkdir(out, { recursive: true });
-    for (let i = 0; i < sources.length; i += FILES_PER_RUN)
+    for (let i = 0; i < sources.length; i += FILES_PER_RUN) {
       await readImages(sources.slice(i, i + FILES_PER_RUN), opts, workDir, out, fileOf, result);
+      // a tool that converts nothing in its first few runs is broken, not slow: stop and say why
+      if (i + FILES_PER_RUN >= FILES_PER_RUN * 3 && result.done.size === 0) {
+        const reason = [...result.failed.values()][0] ?? "no reason recorded";
+        throw new Error(
+          `item art: none of the first ${String(i + FILES_PER_RUN)} files could be read (${String(result.runs)} tool runs). First failure: ${reason}`,
+        );
+      }
+      opts.onProgress?.(
+        `item art: ${String(Math.min(i + FILES_PER_RUN, sources.length))} of ${String(sources.length)} files tried, ${String(result.done.size)} read, ${String(result.failed.size)} failed, ${String(result.runs)} tool runs, ${String(Math.round((Date.now() - started) / 1000))} s`,
+      );
+    }
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }

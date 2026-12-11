@@ -285,6 +285,10 @@ async function main(argv: string[]): Promise<void> {
       gems: gemIds,
       outDir: out,
       timeoutMs: config.toolTimeoutMs,
+      ...(config.itemArt.maxMinutes === undefined
+        ? {}
+        : { budgetMs: config.itemArt.maxMinutes * 60_000 }),
+      onProgress: (line) => console.warn(line),
     });
     const have = Object.keys(index.items).length;
     const haveUnique = Object.keys(index.uniques).length;
