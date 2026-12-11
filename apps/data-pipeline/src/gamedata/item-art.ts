@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { z } from "zod";
 import type { GameDataConfig } from "./config.ts";
 import { TOOL_NAME, resolveDatCli, type GameDataRow } from "./export.ts";
@@ -14,8 +13,6 @@ import type { PatchInfo } from "./patch.ts";
  * (name -> file). The art belongs to Grinding Gear Games and is shown with that credit
  * (docs/adr/0007). A file that cannot be converted is listed under `failed`, never replaced.
  */
-
-const execFileAsync = promisify(execFile);
 
 export const ITEM_ART_FORMAT = "astrolabe-item-art/1";
 /** Where the images sit inside a data release; `BaseItem.icon` is relative to the release root. */
@@ -226,29 +223,91 @@ export type FileRunner = (job: {
   timeoutMs: number;
 }) => Promise<void>;
 
+/**
+ * Converts one DDS image to PNG with ImageMagick, like the dat tool does. The tool's own
+ * `files` command is not used: it reads three sprite lists of the first game before it exports
+ * a single file, and the second game's bundles do not hold them, so it stops on every file.
+ */
+function convertDds(dds: Uint8Array, outFile: string, timeoutMs: number): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const magick = spawn("magick", ["dds:-", "-crop", "100%", outFile], {
+      stdio: ["pipe", "ignore", "pipe"],
+      timeout: timeoutMs,
+    });
+    let stderr = "";
+    magick.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    magick.on("error", reject);
+    magick.on("exit", (code) => {
+      if (code === 0) resolvePromise();
+      else reject(new Error(`imagemagick exited with code ${String(code)}: ${stderr.trim()}`));
+    });
+    magick.stdin.on("error", () => undefined); // the exit code reports the failure
+    magick.stdin.end(dds);
+  });
+}
+
+type FileLoaderOf = Awaited<ReturnType<typeof createLoader>>;
+
+/** Bundles of the patch, kept on disk under `<cacheDir>` so each is fetched once per export. */
+async function createLoader(patch: string, cacheDir: string) {
+  const { FileLoader, toCdnUrl } = await import("pathofexile-dat/bundles.js");
+  await mkdir(cacheDir, { recursive: true });
+  return FileLoader.create({
+    fetchFile: async (relPath: string) => {
+      const cached = join(cacheDir, relPath.replace(/\//g, "@"));
+      try {
+        return new Uint8Array(await readFile(cached));
+      } catch {
+        // not cached yet
+      }
+      const url = toCdnUrl(patch, relPath);
+      let lastError: unknown;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+          const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+          if (!response.ok) throw new Error(`HTTP ${String(response.status)} for ${url}`);
+          const bin = new Uint8Array(await response.arrayBuffer());
+          await writeFile(cached, bin);
+          return bin;
+        } catch (cause) {
+          lastError = cause;
+        }
+      }
+      throw new Error(`bundle ${relPath} could not be loaded`, { cause: lastError });
+    },
+  });
+}
+
 export async function resolveFileRunner(): Promise<{ run: FileRunner; version: string }> {
-  const { cli, version } = await resolveDatCli();
+  const { version } = await resolveDatCli();
+  let loader: { patch: string; loader: FileLoaderOf } | undefined;
   const run: FileRunner = async (job) => {
-    await writeFile(
-      join(job.workDir, "config.json"),
-      JSON.stringify({ patch: job.patch, files: job.sources, translations: [], tables: [] }),
-    );
-    try {
-      await execFileAsync(process.execPath, [cli], {
-        cwd: job.workDir,
-        timeout: job.timeoutMs,
-        maxBuffer: 64 * 1024 * 1024,
-      });
-    } catch (cause) {
-      const e = cause as { stdout?: string; stderr?: string; killed?: boolean };
-      // A crashing Node tool prints the error first and the stack and runtime version last,
-      // so keep the head of stderr (where the message is) and the end of stdout (its progress).
-      const errLines = (e.stderr ?? "").split("\n").filter((l) => l.trim() !== "");
-      const outLines = (e.stdout ?? "").split("\n").filter((l) => l.trim() !== "");
-      const tail = [...errLines.slice(0, 8), ...outLines.slice(-2)].join("\n");
-      throw new Error(`${TOOL_NAME} failed on ${String(job.sources.length)} files: ${tail}`, {
-        cause,
-      });
+    if (loader?.patch !== job.patch) {
+      loader = {
+        patch: job.patch,
+        loader: await createLoader(job.patch, join(job.workDir, ".cache", job.patch)),
+      };
+    }
+    const outDir = join(job.workDir, "files");
+    await rm(outDir, { recursive: true, force: true });
+    await mkdir(outDir, { recursive: true });
+    const deadline = Date.now() + job.timeoutMs;
+    for (const source of job.sources) {
+      if (Date.now() > deadline) throw new Error(`${TOOL_NAME}: run timed out before ${source}`);
+      try {
+        const bytes = await loader.loader.getFileContents(source);
+        const outFile = join(outDir, toolOutputName(source));
+        if (source.endsWith(".dds")) {
+          await convertDds(bytes, outFile, Math.max(1000, deadline - Date.now()));
+        } else {
+          await writeFile(outFile, bytes);
+        }
+      } catch (cause) {
+        const text = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+        throw new Error(`${TOOL_NAME} failed on ${source}: ${text}`, { cause });
+      }
     }
   };
   return { run, version };
