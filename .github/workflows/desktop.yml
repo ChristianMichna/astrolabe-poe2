@@ -205,7 +205,7 @@ jobs:
           base=release/win-unpacked/resources/pob/PathOfBuilding-PoE2/src/TreeData
           # the folder the server draws from: the newest one with a tree.json (PoB 0.25's 1_0 has
           # WebP art and tree.lua only)
-          dir=$(for d in $(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V); do test -f "$d/tree.json" && echo "$d"; done | tail -n 1)
+          dir=$(for d in $(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V); do if test -f "$d/tree.json"; then echo "$d"; fi; done | tail -n 1)
           echo "tree data folder: $dir"
           # no background_*: PoB 0.24 dropped the background tile and draws a plain fill
           for art in skills_*_BC1.dds.zst group-background_*.dds.zst ascendancy-background_*.dds.zst \
