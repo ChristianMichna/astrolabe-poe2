@@ -1,9 +1,9 @@
 // electron-builder afterPack hook: the tree view reads its pictures (node icons, frames,
-// connections and backgrounds) only from the newest passive tree folder of PoB (ADR-0009), so the
+// connections and backgrounds) only from the newest passive tree folder of PoB that has a tree.json (ADR-0009), so the
 // pictures the packaging filter took in for the older folders are removed again. That keeps the
 // installer from carrying every earlier tree version's art (about 190 MB at PoB v0.23.1) without
 // naming a tree version in the filter.
-import { readdir, rm } from "node:fs/promises";
+import { access, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 /** Tree data folders are named <major>_<minor>, as the server finds them (findTreeDataDir). */
@@ -24,8 +24,22 @@ export async function pruneTreeArt(treeDataDir) {
     .map(({ name, match }) => ({ name, major: Number(match[1]), minor: Number(match[2]) }))
     .sort((a, b) => b.major - a.major || b.minor - a.minor);
   if (versions.length === 0) throw new Error(`No passive tree data folder in ${treeDataDir}`);
+  // the folder the server draws from: the newest one with a tree.json (PoB 0.25's 1_0 has WebP art
+  // and tree.lua only, see findTreeDataDir)
+  let keep;
+  for (const { name } of versions) {
+    try {
+      await access(join(treeDataDir, name, "tree.json"));
+      keep = name;
+      break;
+    } catch (cause) {
+      if (cause?.code !== "ENOENT") throw cause;
+    }
+  }
+  if (keep === undefined)
+    throw new Error(`No passive tree data folder with a tree.json in ${treeDataDir}`);
   const removed = [];
-  for (const { name } of versions.slice(1)) {
+  for (const { name } of versions.filter((v) => v.name !== keep)) {
     const dir = join(treeDataDir, name);
     for (const file of await readdir(dir)) {
       if (!TREE_ART.test(file)) continue;

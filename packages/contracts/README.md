@@ -190,6 +190,8 @@ dort einen Fehler. Seit 0.69.0 nimmt `calc.evaluate` optional `mainSkill` (Schl�
 Skill-Setups): PoB misst dann dieses Setup als Hauptskill, etwa den Boss-Skill neben dem
 Clear-Skill; ohne das Feld misst es den Hauptskill des Builds.
 
+Seit 0.73.0 darf `ItemSlot.weaponSet` auch 3 sein (dritter Waffensatz, PoB 0.25 / PoE2 1.0); bestehende Werte 1 und 2 bleiben.
+
 Seit 0.72.0 trägt ein Skill-Setup (`SkillSetup`) optional `statSet`: den Stat-Set der Haupt-Gem,
 den Path of Building rechnet (1-basiert, Reihenfolge wie `GemLevel.statSetTexts` im Katalog), etwa
 den Burst eines Pfeil-Skills statt des Pfeiltreffers. `setSkill` (`PatchOp`) trägt dasselbe Feld;

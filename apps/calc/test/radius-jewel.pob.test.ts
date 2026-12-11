@@ -79,9 +79,12 @@ describe.skipIf(!havePob)("radius jewels with headless Path of Building", () => 
     pool = await startPobPool(2);
     xml = await golden(FIXTURE);
     const bases = await readFile(join(install.srcDir, "Data", "Bases", "jewel.lua"), "utf8");
-    const base = /itemBases\["([^"]+)"\] = \{\s*type = "Jewel",\s*subType = "Radius",/.exec(
-      bases,
-    )?.[1];
+    const base =
+      /itemBases\["([^"]+)"\] = \{\s*(?:name = "([^"]+)",\s*)?type = "Jewel",\s*subType = "Radius",/
+        .exec(bases)
+        ?.slice(1)
+        .filter(Boolean)
+        .pop();
     const itemsTab = await readFile(join(install.srcDir, "Classes", "ItemsTab.lua"), "utf8");
     const radius = /subType == "Radius" then\s*item\.jewelRadiusLabel = "([^"]+)"/.exec(
       itemsTab,

@@ -307,7 +307,9 @@ loaders["itemSlots"] = function()
 	end
 	table.sort(names)
 	for _, name in ipairs(names) do
-		local item = newItem("Rarity: NORMAL\n" .. name)
+		-- PoB 1.0 keys bases by metadata path and keeps the item name in `name`
+		local baseName = data.itemBases[name].name or name
+		local item = newItem("Rarity: NORMAL\n" .. baseName)
 		assert(item and item.base, "cannot build an item from base " .. name)
 		items[name] = item
 	end

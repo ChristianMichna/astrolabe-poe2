@@ -119,8 +119,11 @@ export const ItemSlot = z
     gameId: z.string().min(1).optional(),
     /** Display name from PoB; several slots may share one (e.g. a weapon slot and its swap slot). */
     label: z.string().min(1),
-    /** Weapon set the slot belongs to (1 = main set, 2 = swap set); absent for non-weapon slots. */
-    weaponSet: z.union([z.literal(1), z.literal(2)]).optional(),
+    /**
+     * Weapon set the slot belongs to (1 = main set, 2 = swap set, 3 = third set since PoB 0.25);
+     * absent for non-weapon slots.
+     */
+    weaponSet: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     /** Base item classes (`BaseItem.itemClass`) of which PoB accepts every base. */
     itemClasses: z.array(ClassificationId),
     /**

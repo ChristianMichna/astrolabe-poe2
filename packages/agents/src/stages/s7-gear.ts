@@ -101,7 +101,7 @@ export async function alternativeMeasureFindings(
   choice.slots.forEach((s, i) => {
     if (exempt.has(s.slot)) return;
     const rule = s7.slots.find((r) => r.id === s.slot);
-    if (rule?.weaponSet === 2) return;
+    if ((rule?.weaponSet ?? 0) >= 2) return;
     const targetClass = baseOf(s.target, ctx)?.itemClass;
     const items: Job[] = [
       ...(s.alternatives ?? []).map((item, k) => ({
@@ -269,8 +269,8 @@ export interface SlotRule {
   partialBases?: readonly string[];
   /** The slot's rule depends on another slot; classes are then a necessary condition only. */
   dependsOnSlot?: string;
-  /** 2 = swap weapon set; such slots are not required by default. */
-  weaponSet?: 1 | 2;
+  /** 2 and 3 = swap weapon sets; such slots are not required by default. */
+  weaponSet?: 1 | 2 | 3;
 }
 
 /** S7 settings with the slots resolved against the release. */
@@ -317,7 +317,7 @@ export function resolveS7(
   const requiredSlots =
     base.requiredSlots ??
     slots
-      .filter((s) => s.dependsOnSlot === undefined && s.weaponSet !== 2 && !optional.has(s.id))
+      .filter((s) => s.dependsOnSlot === undefined && (s.weaponSet ?? 0) < 2 && !optional.has(s.id))
       .map((s) => s.id);
   return {
     tiers: base.tiers,

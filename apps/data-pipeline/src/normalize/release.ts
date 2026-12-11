@@ -11,6 +11,7 @@ import { ITEM_ART_RELEASE_DIR, readItemArtIndex } from "../gamedata/item-art.ts"
 import { prepareOutDir } from "../out-dir.ts";
 import { readManifest, readShard, sha256 } from "../snapshot/snapshot.ts";
 import {
+  baseIdsByKey,
   normalizeCatalog,
   type CatalogEntities,
   type Finding,
@@ -114,6 +115,7 @@ export async function buildCatalog(
     known: {
       itemClasses: new Set(norm.entities.baseItem.map((b) => String(b.itemClass))),
       baseClassOf: new Map(norm.entities.baseItem.map((b) => [String(b.id), String(b.itemClass)])),
+      baseIdOfKey: baseIdsByKey(raw.itemBases ?? {}),
     },
     vocabulary: new Set(
       norm.entities.mod.flatMap((m) =>

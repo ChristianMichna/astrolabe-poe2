@@ -159,6 +159,14 @@ describe("buildIconAtlas", () => {
     expect(await findTreeDataDir(root)).toMatch(/0_10$/);
   });
 
+  it("skips a newer tree folder that has no tree.json (PoB 0.25's WebP-only 1_0)", async () => {
+    const root = await treeFolder();
+    const newer = join(root, "src", "TreeData", "1_0");
+    await mkdir(newer, { recursive: true });
+    await writeFile(join(newer, "tree.lua"), "return {}");
+    expect(await findTreeDataDir(root)).toMatch(/0_10$/);
+  });
+
   it("gives nodes with the same icon one cell and leaves out nodes without a picture", async () => {
     const root = await treeFolder();
     const { index, png } = await buildIconAtlas(await findTreeDataDir(root));

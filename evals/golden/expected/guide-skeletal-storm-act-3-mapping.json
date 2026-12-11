@@ -1,8 +1,9 @@
 {
   "id": "guide-skeletal-storm-act-3-mapping",
-  "recordedAt": "2026-11-28T23:13:20Z",
-  "pobVersion": "0.23.1",
-  "pobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
+  "recordedAt": "2026-12-11T13:17:08Z",
+  "pobVersion": "0.25.0",
+  "pobRef": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
+  "replacedPobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
   "build": {
     "ascendancy": "Infernalist",
     "className": "Witch",

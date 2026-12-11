@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  baseIdsByKey,
   disambiguate,
   normalizeCatalog,
   normalizeConfigSchema,
@@ -78,6 +79,34 @@ describe("normalizeCatalog", () => {
       kind: "baseItem",
       id: "Odd Charm",
       message: 'implicit "Grants Nothing Known" matches 0 mods',
+    });
+  });
+
+  it("keys bases by metadata path (PoB 1.0): the default base per name keeps the name as id", () => {
+    const raw = rawSnapshot();
+    const ring = (name: string, level: number, extra: Record<string, unknown> = {}) => ({
+      name,
+      type: "Ring",
+      tags: { default: true, ring: true },
+      req: { level },
+      ...extra,
+    });
+    raw.itemBases = {
+      "Metadata/Items/Rings/Plain": ring("Twin Ring", 10),
+      "Metadata/Items/Rings/PlainB": ring("Twin Ring", 5),
+      "Metadata/Items/Rings/Hidden": ring("Twin Ring", 1, { hidden: true }),
+      "Metadata/Items/Rings/Solo": ring("Solo Ring", 3),
+    };
+    const ids = baseIdsByKey(raw.itemBases as never);
+    expect(ids.get("Metadata/Items/Rings/Solo")).toBe("Solo Ring");
+    // shown before hidden, then the lower level
+    expect(ids.get("Metadata/Items/Rings/PlainB")).toBe("Twin Ring");
+    expect(ids.get("Metadata/Items/Rings/Plain")).toBe("Metadata/Items/Rings/Plain");
+    expect(ids.get("Metadata/Items/Rings/Hidden")).toBe("Metadata/Items/Rings/Hidden");
+    const res = run(raw);
+    expect(byId(res.entities.baseItem, "Twin Ring")).toMatchObject({ name: "Twin Ring" });
+    expect(byId(res.entities.baseItem, "Metadata/Items/Rings/Plain")).toMatchObject({
+      name: "Twin Ring",
     });
   });
 
@@ -379,6 +408,22 @@ describe("normalizeCatalog", () => {
       connections: [],
     });
     expect(res.warnings.filter((w) => w.id === "4")).toEqual([]);
+  });
+
+  it("leaves out an image-only node without a name and says so", () => {
+    const raw = rawSnapshot();
+    raw.passiveTree["5"] = {
+      kind: "node",
+      data: { skill: 5, name: "", isOnlyImage: true, group: 2, orbit: 0, orbitIndex: 0 },
+    };
+    const res = run(raw);
+    expect(byId(res.entities.passiveNode, "5")).toBeUndefined();
+    expect(res.errors.filter((e) => e.id === "5")).toEqual([]);
+    expect(res.warnings).toContainEqual({
+      kind: "passiveNode",
+      id: "5",
+      message: "image-only node without a name left out of the catalog",
+    });
   });
 
   it("reports missing tree constants once as an error, not per node", () => {
