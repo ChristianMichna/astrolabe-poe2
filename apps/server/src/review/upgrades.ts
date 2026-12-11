@@ -513,7 +513,7 @@ export async function reviewUpgrades(
     run.onProgress?.(phase, done, total);
   };
   const slots = [...(catalog.release?.itemSlots?.slots ?? [])]
-    .filter((s) => s.weaponSet !== 2 && s.optional !== true)
+    .filter((s) => (s.weaponSet ?? 0) < 2 && s.optional !== true)
     .sort((a, b) => a.order - b.order);
   if (slots.length === 0) {
     throw new ForgeError(

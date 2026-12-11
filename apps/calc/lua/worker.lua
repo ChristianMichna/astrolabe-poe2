@@ -505,14 +505,17 @@ local function collectUnsupported()
 	if not env or not env.player or not env.player.itemList then
 		fail("calc_failed", "Path of Building has no calculation environment to read the applied items from")
 	end
-	local activeSet = (build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.useSecondWeaponSet) and 2 or 1
+	-- PoB 0.25 keeps the number of the active weapon set (1 to 3) in `weaponSet`; before that it was
+	-- the flag `useSecondWeaponSet`
+	local itemSet = build.itemsTab.activeItemSet
+	local activeSet = itemSet and (itemSet.weaponSet or (itemSet.useSecondWeaponSet and 2)) or 1
 	for slotName, slot in pairs(build.itemsTab.slots or {}) do
 		-- PoB's own calculation takes the item of the slot, jewel sockets included.
 		local item = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId]
-		-- With the second weapon set active, PoB lists its swap slots under the main slot names.
+		-- With another weapon set active, PoB lists its slots (" Swap", " Set 3") under the main slot names.
 		local listedAs = tostring(slotName)
-		if slot.weaponSet == 2 and activeSet == 2 then
-			listedAs = listedAs:gsub(" Swap", "")
+		if slot.weaponSet and slot.weaponSet >= 2 and activeSet == slot.weaponSet then
+			listedAs = listedAs:gsub(" Swap", ""):gsub(" Set 3", "")
 		end
 		local applied = false
 		if item and (not slot.weaponSet or slot.weaponSet == activeSet) then
@@ -939,9 +942,10 @@ end
 
 patchOps.allocateNodes = function(op, warnings)
 	local spec = build.spec
-	-- PoB knows the weapon sets 1 and 2 (PassiveSpec allocMode); 0 is the shared tree.
-	if op.weaponSet ~= nil and op.weaponSet ~= 0 and op.weaponSet ~= 1 and op.weaponSet ~= 2 then
-		fail("invalid_params", "Path of Building only knows weapon sets 1 and 2", tostring(op.weaponSet))
+	-- PoB knows the weapon sets 1 and 2 (PassiveSpec allocMode), since 0.25 also 3; 0 is the shared tree.
+	local lastSet = baseWeaponSlotName and 3 or 2
+	if op.weaponSet ~= nil and (op.weaponSet < 0 or op.weaponSet > lastSet or op.weaponSet % 1 ~= 0) then
+		fail("invalid_params", "Path of Building only knows weapon sets 1 to " .. lastSet, tostring(op.weaponSet))
 	end
 	spec.allocMode = op.weaponSet or 0
 	if allocatePathAtOnce(spec, op.nodeIds) then

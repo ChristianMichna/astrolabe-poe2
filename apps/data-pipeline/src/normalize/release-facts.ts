@@ -125,7 +125,7 @@ const questRow = z.object({
 const slotRow = z.object({
   order: z.int().positive(),
   label: z.string().min(1),
-  weaponSet: z.union([z.literal(1), z.literal(2)]).optional(),
+  weaponSet: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
   // Lua cannot tell an empty list from an empty table; the extractor writes `{}` for none
   itemClasses: z.union([
     z.array(z.string().min(1)),
@@ -147,7 +147,12 @@ const slotRow = z.object({
  */
 export function itemSlotsFrom(
   rawSlots: Record<string, Json>,
-  known: { itemClasses: ReadonlySet<string>; baseClassOf: ReadonlyMap<string, string> },
+  known: {
+    itemClasses: ReadonlySet<string>;
+    baseClassOf: ReadonlyMap<string, string>;
+    /** Catalog id of a base by the key PoB stores it under (differs since PoB 0.25). */
+    baseIdOfKey?: ReadonlyMap<string, string>;
+  },
 ): {
   slots: NonNullable<DataRelease["itemSlots"]>["slots"];
   errors: Finding[];
@@ -157,7 +162,14 @@ export function itemSlotsFrom(
   const parsed = Object.entries(rawSlots).map(([id, raw]) => {
     const row = slotRow.safeParse(raw);
     if (!row.success) throw new Error(`item slot ${id} is malformed`, { cause: row.error });
-    return { id, ...row.data };
+    const idOf = (key: string) => known.baseIdOfKey?.get(key) ?? key;
+    return {
+      id,
+      ...row.data,
+      ...(row.data.partialBases === undefined
+        ? {}
+        : { partialBases: [...new Set(row.data.partialBases.map(idOf))].sort() }),
+    };
   });
   parsed.sort((a, b) => a.order - b.order);
   const ids = new Set(parsed.map((s) => s.id));
@@ -247,7 +259,11 @@ export async function buildReleaseFacts(opts: {
   config: NormalizeConfig["releaseFacts"];
   questRewards: Record<string, Json>;
   itemSlots: Record<string, Json>;
-  known: { itemClasses: ReadonlySet<string>; baseClassOf: ReadonlyMap<string, string> };
+  known: {
+    itemClasses: ReadonlySet<string>;
+    baseClassOf: ReadonlyMap<string, string>;
+    baseIdOfKey?: ReadonlyMap<string, string>;
+  };
   /** Classification ids of the release (mod tags). */
   vocabulary: ReadonlySet<string>;
   /** Generation types of the release's mods. */

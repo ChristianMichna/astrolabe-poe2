@@ -154,7 +154,11 @@ describe.skipIf(!havePob)("calc pool with headless Path of Building", () => {
     const line = "Astrolabe test line that Path of Building cannot parse";
     // The jewel base is read from PoB's own data, not written from memory.
     const bases = await readFile(join(install.srcDir, "Data", "Bases", "jewel.lua"), "utf8");
-    const base = /itemBases\["([^"]+)"\]/.exec(bases)?.[1];
+    const base = /itemBases\["([^"]+)"\] = \{\s*(?:name = "([^"]+)",)?/
+      .exec(bases)
+      ?.slice(1)
+      .filter(Boolean)
+      .pop();
     expect(base).toBeDefined();
     const jewel = `Rarity: Magic\nTest Jewel\n${base ?? ""}\nLevelReq: 1\nImplicits: 0\n${line}`;
     const { handle } = await pool.request("build.load", { format: "xml", payload: xml });
@@ -274,7 +278,12 @@ describe.skipIf(!havePob)("calc pool with headless Path of Building", () => {
     // A jewel over its limit is not applied: only one of two jewels with "Limited to: 1" is named.
     const limited = "Astrolabe test line on a limited jewel";
     const bases = await readFile(join(install.srcDir, "Data", "Bases", "jewel.lua"), "utf8");
-    const base = /itemBases\["([^"]+)"\]/.exec(bases)?.[1] ?? "";
+    const base =
+      /itemBases\["([^"]+)"\] = \{\s*(?:name = "([^"]+)",)?/
+        .exec(bases)
+        ?.slice(1)
+        .filter(Boolean)
+        .pop() ?? "";
     const jewel = `Rarity: Rare\nTest Limited Jewel\n${base}\nLevelReq: 1\nLimited to: 1\nImplicits: 0\n${limited}`;
     const sockets = [...xml.matchAll(/<SocketIdURL name="(Jewel \d+)"/g)].map((m) => m[1] ?? "");
     const { handle } = await pool.request("build.load", { format: "xml", payload: xml });

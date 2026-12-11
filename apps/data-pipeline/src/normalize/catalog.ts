@@ -505,6 +505,38 @@ function normalizeMods(
 
 // ---------------------------------------------------------------- base items
 
+/**
+ * Catalog id of every base in PoB's data, by the key PoB stores it under. Up to PoB 0.23 the key is
+ * the display name. Since PoB 0.25 (PoE2 1.0) it is the game's metadata path and the display name
+ * is `name`, which several bases share (runeforged and runemastered variants with other stats).
+ * Items name their base by display name, and PoB resolves such a name to one default base
+ * (Data.lua: itemBasesByName, shown bases first, then lower level, then key), so that base keeps
+ * the display name as its id and the others keep their metadata path. Ids of earlier releases
+ * stay valid that way.
+ */
+export function baseIdsByKey(bases: Record<string, Json>): Map<string, string> {
+  const byName = new Map<string, string[]>();
+  for (const key of Object.keys(bases).sort()) {
+    const b = obj(bases[key]);
+    const name = str(b.name) || key;
+    byName.set(name, [...(byName.get(name) ?? []), key]);
+  }
+  const ids = new Map<string, string>();
+  for (const [name, keys] of byName) {
+    const rank = (key: string): [number, number] => {
+      const b = obj(bases[key]);
+      return [b.hidden === true ? 1 : 0, num(obj(b.req).level) ?? 1];
+    };
+    const [first] = [...keys].sort((a, b) => {
+      const [ha, la] = rank(a);
+      const [hb, lb] = rank(b);
+      return ha - hb || la - lb || (a < b ? -1 : a > b ? 1 : 0);
+    });
+    for (const key of keys) ids.set(key, key === first ? name : key);
+  }
+  return ids;
+}
+
 function normalizeBaseItems(
   raw: RawKinds,
   cfg: NormalizeConfig,
@@ -519,10 +551,12 @@ function normalizeBaseItems(
     if (!text) continue;
     byText.set(text, [...(byText.get(text) ?? []), id]);
   }
+  const idOfKey = baseIdsByKey(bases);
   return Object.keys(bases)
     .sort()
-    .map((id) => {
-      const b = obj(bases[id]);
+    .map((key) => {
+      const id = idOfKey.get(key) as string;
+      const b = obj(bases[key]);
       const req = obj(b.req);
       const attributes: Record<string, number> = {};
       for (const [k, v] of Object.entries(req)) {
@@ -550,7 +584,7 @@ function normalizeBaseItems(
       const socketCapacity = num(b.socketLimit);
       return {
         id,
-        name: id,
+        name: str(b.name) || key,
         itemClass: ctx.requireStr("baseItem", id, "type", b.type),
         tags: trueKeys(b.tags),
         requirements: { ...(level !== undefined ? { level } : {}), attributes },
@@ -905,119 +939,137 @@ function normalizeTree(
     }
   }
 
-  const passiveNode = nodes.map(({ skill, data }) => {
-    const id = String(skill);
-    const flags = cfg.passiveNodeKinds.flags.find(([flag]) => data[flag] === true);
-    const statLines = list(data.stats).filter((s): s is string => typeof s === "string");
-    const stats: { statId?: string; text: string }[] = [];
-    const unresolvedLines: NonNullable<ReturnType<typeof unresolvedOf>>[] = [];
-    for (const group of matcher.matchLineGroups(statLines, cfg.statScopes.passiveNode)) {
-      const text = group.lines.join("\n");
-      const res = group.result;
-      if (res.status === "matched" && res.stats.length > 0) {
-        for (const st of res.stats) stats.push({ statId: st.statId, text });
-      } else {
-        stats.push({ text });
-        const u = unresolvedOf(res, group.lines);
-        if (u) {
-          unresolvedLines.push(u);
-          ctx.unresolved.push({ kind: "passiveNode", id, ...u });
-          ctx.countUnresolved("passiveNode", u.reason);
+  // a decoration without a name (PoB 1.0 has one, a mastery pattern) is no passive: reported, left out
+  const unnamedImages = new Set(
+    nodes
+      .filter((n) => n.data.isOnlyImage === true && str(n.data.name) === undefined)
+      .map((n) => n.skill),
+  );
+  for (const skill of unnamedImages)
+    ctx.warn(
+      "passiveNode",
+      String(skill),
+      "image-only node without a name left out of the catalog",
+    );
+  const passiveNode = nodes
+    .filter(({ skill }) => !unnamedImages.has(skill))
+    .map(({ skill, data }) => {
+      const id = String(skill);
+      const flags = cfg.passiveNodeKinds.flags.find(([flag]) => data[flag] === true);
+      const statLines = list(data.stats).filter((s): s is string => typeof s === "string");
+      const stats: { statId?: string; text: string }[] = [];
+      const unresolvedLines: NonNullable<ReturnType<typeof unresolvedOf>>[] = [];
+      for (const group of matcher.matchLineGroups(statLines, cfg.statScopes.passiveNode)) {
+        const text = group.lines.join("\n");
+        const res = group.result;
+        if (res.status === "matched" && res.stats.length > 0) {
+          for (const st of res.stats) stats.push({ statId: st.statId, text });
+        } else {
+          stats.push({ text });
+          const u = unresolvedOf(res, group.lines);
+          if (u) {
+            unresolvedLines.push(u);
+            ctx.unresolved.push({ kind: "passiveNode", id, ...u });
+            ctx.countUnresolved("passiveNode", u.reason);
+          }
         }
       }
-    }
-    // PoB itself skips connections to nodes missing from the tree data
-    // ("missing node" on load); they are dropped here too, each one reported.
-    // Image-only nodes (PoB type "OnlyImage") are never linked in PoB, so
-    // their connections are dropped silently, as PoB does.
-    const connections: string[] = [];
-    for (const c of list(data.connections)) {
-      const target = num(obj(c).id);
-      if (target === undefined) continue;
-      if (imageOnly.has(skill) || imageOnly.has(target)) continue;
-      if (nodeIds.has(target)) connections.push(String(target));
-      else ctx.warn("passiveNode", id, `connection to missing node ${String(target)} dropped`);
-    }
-    const placed = geometry.place(data);
-    if ("reason" in placed && geometry.ready)
-      ctx.warn("passiveNode", id, `no tree position: ${placed.reason}`);
-    const point = "x" in placed ? placed : undefined;
-    const arcs: { to: string; center: { x: number; y: number }; radius: number }[] = [];
-    for (const c of list(data.connections)) {
-      const target = num(obj(c).id);
-      const orbit = num(obj(c).orbit);
-      if (target === undefined || orbit === undefined || !point) continue;
-      if (!connections.includes(String(target))) continue;
-      const other = nodeBySkill.get(target);
-      const otherPlaced = other ? geometry.place(other) : undefined;
-      if (!other || !otherPlaced || !("x" in otherPlaced)) continue;
-      const arc = geometry.arc(data, point, other, otherPlaced, orbit);
-      if (arc) arcs.push({ to: String(target), ...arc });
-    }
-    const classStartFor: string[] = [];
-    for (const c of list(data.classesStart)) {
-      if (typeof c !== "string") continue;
-      if (classNames.has(c)) classStartFor.push(c);
-      else ctx.warn("passiveNode", id, `start node for unknown class "${c}" dropped`);
-    }
-    const asc = str(data.ascendancyName);
-    const ascendancy = asc ? ascByName.get(asc) : undefined;
-    if (asc && !ascendancy) ctx.warn("passiveNode", id, `unknown ascendancy "${asc}"`);
-    // PoB's `unlockConstraint`: the node can only be allocated while these nodes are allocated
-    let unlockedBy: { ascendancyId?: string; nodeIds: string[] } | undefined;
-    if (data.unlockConstraint !== undefined) {
-      const lock = obj(data.unlockConstraint);
-      // PoB names the ascendancy only for some constraints; if it does, it must be known
-      const lockAscName = lock.ascendancy === undefined ? undefined : str(lock.ascendancy);
-      const lockAsc = lockAscName ? ascByName.get(lockAscName) : undefined;
-      const rawLockNodes = list(lock.nodes);
-      const lockNodes = rawLockNodes.flatMap((n) => {
-        const nodeId = num(n);
-        return nodeId === undefined ? [] : [nodeId];
-      });
-      const missing = lockNodes.filter((n) => !nodeIds.has(n));
-      const problem =
-        lock.ascendancy !== undefined && !lockAsc
-          ? `unlockConstraint names an unknown ascendancy ${JSON.stringify(lock.ascendancy)}`
-          : lockNodes.length === 0 || lockNodes.length !== rawLockNodes.length
-            ? "unlockConstraint has no readable node list"
-            : missing.length > 0
-              ? `unlockConstraint names nodes missing from the tree: ${missing.join(", ")}`
-              : lockNodes.includes(skill)
-                ? "unlockConstraint names the node itself"
-                : undefined;
-      if (problem)
-        ctx.error("passiveNode", id, `${problem}; the node would be offered without its condition`);
-      else
-        unlockedBy = {
-          ...(lockAsc ? { ascendancyId: lockAsc.id } : {}),
-          nodeIds: lockNodes.map(String),
-        };
-    }
-    const group = num(data.group);
-    return {
-      id,
-      pobNodeId: skill,
-      name: ctx.requireStr("passiveNode", id, "name", data.name),
-      kind: flags ? flags[1] : cfg.passiveNodeKinds.default,
-      stats,
-      unresolved: unresolvedLines,
-      position: {
-        groupId:
-          group !== undefined
-            ? String(group)
-            : ctx.requireStr("passiveNode", id, "group", undefined),
-        orbit: ctx.requireNum("passiveNode", id, "orbit", data.orbit),
-        orbitIndex: ctx.requireNum("passiveNode", id, "orbitIndex", data.orbitIndex),
-        ...(point ? { point: roundPoint(point) } : {}),
-      },
-      connections,
-      arcs,
-      classStartFor,
-      ...(ascendancy ? { ascendancyId: ascendancy.id } : {}),
-      ...(unlockedBy ? { unlockedBy } : {}),
-    };
-  });
+      // PoB itself skips connections to nodes missing from the tree data
+      // ("missing node" on load); they are dropped here too, each one reported.
+      // Image-only nodes (PoB type "OnlyImage") are never linked in PoB, so
+      // their connections are dropped silently, as PoB does.
+      const connections: string[] = [];
+      for (const c of list(data.connections)) {
+        const target = num(obj(c).id);
+        if (target === undefined) continue;
+        if (imageOnly.has(skill) || imageOnly.has(target)) continue;
+        if (nodeIds.has(target)) connections.push(String(target));
+        else ctx.warn("passiveNode", id, `connection to missing node ${String(target)} dropped`);
+      }
+      const placed = geometry.place(data);
+      if ("reason" in placed && geometry.ready)
+        ctx.warn("passiveNode", id, `no tree position: ${placed.reason}`);
+      const point = "x" in placed ? placed : undefined;
+      const arcs: { to: string; center: { x: number; y: number }; radius: number }[] = [];
+      for (const c of list(data.connections)) {
+        const target = num(obj(c).id);
+        const orbit = num(obj(c).orbit);
+        if (target === undefined || orbit === undefined || !point) continue;
+        if (!connections.includes(String(target))) continue;
+        const other = nodeBySkill.get(target);
+        const otherPlaced = other ? geometry.place(other) : undefined;
+        if (!other || !otherPlaced || !("x" in otherPlaced)) continue;
+        const arc = geometry.arc(data, point, other, otherPlaced, orbit);
+        if (arc) arcs.push({ to: String(target), ...arc });
+      }
+      const classStartFor: string[] = [];
+      for (const c of list(data.classesStart)) {
+        if (typeof c !== "string") continue;
+        if (classNames.has(c)) classStartFor.push(c);
+        else ctx.warn("passiveNode", id, `start node for unknown class "${c}" dropped`);
+      }
+      const asc = str(data.ascendancyName);
+      const ascendancy = asc ? ascByName.get(asc) : undefined;
+      if (asc && !ascendancy) ctx.warn("passiveNode", id, `unknown ascendancy "${asc}"`);
+      // PoB's `unlockConstraint`: the node can only be allocated while these nodes are allocated
+      let unlockedBy: { ascendancyId?: string; nodeIds: string[] } | undefined;
+      if (data.unlockConstraint !== undefined) {
+        const lock = obj(data.unlockConstraint);
+        // PoB names the ascendancy only for some constraints; if it does, it must be known
+        const lockAscName = lock.ascendancy === undefined ? undefined : str(lock.ascendancy);
+        const lockAsc = lockAscName ? ascByName.get(lockAscName) : undefined;
+        const rawLockNodes = list(lock.nodes);
+        const lockNodes = rawLockNodes.flatMap((n) => {
+          const nodeId = num(n);
+          return nodeId === undefined ? [] : [nodeId];
+        });
+        const missing = lockNodes.filter((n) => !nodeIds.has(n));
+        const problem =
+          lock.ascendancy !== undefined && !lockAsc
+            ? `unlockConstraint names an unknown ascendancy ${JSON.stringify(lock.ascendancy)}`
+            : lockNodes.length === 0 || lockNodes.length !== rawLockNodes.length
+              ? "unlockConstraint has no readable node list"
+              : missing.length > 0
+                ? `unlockConstraint names nodes missing from the tree: ${missing.join(", ")}`
+                : lockNodes.includes(skill)
+                  ? "unlockConstraint names the node itself"
+                  : undefined;
+        if (problem)
+          ctx.error(
+            "passiveNode",
+            id,
+            `${problem}; the node would be offered without its condition`,
+          );
+        else
+          unlockedBy = {
+            ...(lockAsc ? { ascendancyId: lockAsc.id } : {}),
+            nodeIds: lockNodes.map(String),
+          };
+      }
+      const group = num(data.group);
+      return {
+        id,
+        pobNodeId: skill,
+        name: ctx.requireStr("passiveNode", id, "name", data.name),
+        kind: flags ? flags[1] : cfg.passiveNodeKinds.default,
+        stats,
+        unresolved: unresolvedLines,
+        position: {
+          groupId:
+            group !== undefined
+              ? String(group)
+              : ctx.requireStr("passiveNode", id, "group", undefined),
+          orbit: ctx.requireNum("passiveNode", id, "orbit", data.orbit),
+          orbitIndex: ctx.requireNum("passiveNode", id, "orbitIndex", data.orbitIndex),
+          ...(point ? { point: roundPoint(point) } : {}),
+        },
+        connections,
+        arcs,
+        classStartFor,
+        ...(ascendancy ? { ascendancyId: ascendancy.id } : {}),
+        ...(unlockedBy ? { unlockedBy } : {}),
+      };
+    });
 
   const characterClass = classes
     .sort((a, b) => a.name.localeCompare(b.name))

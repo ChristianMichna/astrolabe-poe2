@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { z } from "zod";
@@ -74,7 +74,12 @@ export interface BuiltIconAtlas {
   missingFrames: string[];
 }
 
-/** The newest `<major>_<minor>` folder under `<pobRoot>/src/TreeData`. */
+/**
+ * The newest `<major>_<minor>` folder under `<pobRoot>/src/TreeData` whose pictures this code can
+ * read: it has a `tree.json` next to DDS texture sheets. PoB 0.25 ships the 1.0 tree (`1_0`) as
+ * `tree.lua` with WebP sprite sheets only, so until those are read the tree view draws with the
+ * newest folder that still has the older format.
+ */
 export async function findTreeDataDir(pobRoot: string): Promise<string> {
   const base = join(pobRoot, "src", "TreeData");
   const versions = (await readdir(base))
@@ -82,9 +87,20 @@ export async function findTreeDataDir(pobRoot: string): Promise<string> {
     .filter((entry): entry is { name: string; match: RegExpExecArray } => entry.match !== null)
     .map(({ name, match }) => ({ name, major: Number(match[1]), minor: Number(match[2]) }))
     .sort((a, b) => b.major - a.major || b.minor - a.minor);
-  const newest = versions[0];
-  if (newest === undefined) throw new Error(`No passive tree data folder in ${base}`);
-  return join(base, newest.name);
+  for (const { name } of versions) {
+    if (await exists(join(base, name, "tree.json"))) return join(base, name);
+  }
+  throw new Error(`No passive tree data folder with a tree.json in ${base}`);
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw new Error(`Cannot check ${path}`, { cause });
+  }
 }
 
 /** RGBA pixels of the top mip level of one picture (its slice, cut to its rectangle where it has one). */

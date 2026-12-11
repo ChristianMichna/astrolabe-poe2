@@ -103,7 +103,12 @@ describe.skipIf(!havePob)("unsupported lines come only from items PoB applies", 
 
   async function jewelText(line: string): Promise<string> {
     const bases = await readFile(join(install.srcDir, "Data", "Bases", "jewel.lua"), "utf8");
-    const base = /itemBases\["([^"]+)"\]/.exec(bases)?.[1] ?? "";
+    const base =
+      /itemBases\["([^"]+)"\] = \{\s*(?:name = "([^"]+)",)?/
+        .exec(bases)
+        ?.slice(1)
+        .filter(Boolean)
+        .pop() ?? "";
     return `Rarity: Magic\nTest Jewel\n${base}\nLevelReq: 1\nImplicits: 0\n${line}`;
   }
 

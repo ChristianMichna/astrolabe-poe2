@@ -203,7 +203,9 @@ jobs:
         # fail the build.
         run: |
           base=release/win-unpacked/resources/pob/PathOfBuilding-PoE2/src/TreeData
-          dir=$(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V | tail -n 1)
+          # the folder the server draws from: the newest one with a tree.json (PoB 0.25's 1_0 has
+          # WebP art and tree.lua only)
+          dir=$(for d in $(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V); do test -f "$d/tree.json" && echo "$d"; done | tail -n 1)
           echo "tree data folder: $dir"
           # no background_*: PoB 0.24 dropped the background tile and draws a plain fill
           for art in skills_*_BC1.dds.zst group-background_*.dds.zst ascendancy-background_*.dds.zst \
@@ -214,7 +216,7 @@ jobs:
           if ls "$dir"*.dds.zst | grep -v -E '/(skills_.*_BC1|group-background_.*|ascendancy-background_.*|background_.*|mastery-active-effect_.*)\.dds\.zst$' | grep -q .; then
             echo "other textures were packaged too"; exit 1
           fi
-          others=$(ls -d "$base"/[0-9]*_[0-9]*/ | sort -V | head -n -1)
+          others=$(ls -d "$base"/[0-9]*_[0-9]*/ | grep -v -x -F "$dir")
           for old in $others; do
             if ls "$old" | grep -E '\.(dds\.zst|png)$' | grep -q .; then
               echo "tree art of an older tree version was packaged: $old"; exit 1
