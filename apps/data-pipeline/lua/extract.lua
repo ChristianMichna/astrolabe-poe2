@@ -10,6 +10,16 @@
 -- modules to load per kind, so new data files are a config change, not code.
 -- Output is deterministic: object keys are sorted, numbers use a fixed format.
 
+-- PoB 0.24 builds objects with new("Item"):Item(raw) and refuses constructor arguments;
+-- PoB up to 0.23 takes them in new("Item", raw). Both are supported while the pin moves.
+local function newItem(raw)
+	local object = new("Item")
+	if object.Item then
+		return object:Item(raw)
+	end
+	return new("Item", raw)
+end
+
 local jobPath = ... or arg[1]
 assert(jobPath, "usage: luajit extract.lua <job.json>")
 
@@ -297,7 +307,7 @@ loaders["itemSlots"] = function()
 	end
 	table.sort(names)
 	for _, name in ipairs(names) do
-		local item = new("Item"):Item("Rarity: NORMAL\n" .. name)
+		local item = newItem("Rarity: NORMAL\n" .. name)
 		assert(item and item.base, "cannot build an item from base " .. name)
 		items[name] = item
 	end

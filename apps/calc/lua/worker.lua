@@ -20,6 +20,16 @@
 -- Every number in a result is taken from PoB's own output; nothing here
 -- calculates game values.
 
+-- PoB 0.24 builds objects with new("Item"):Item(raw) and refuses constructor arguments;
+-- PoB up to 0.23 takes them in new("Item", raw). Both are supported while the pin moves.
+local function newItem(raw)
+	local object = new("Item")
+	if object.Item then
+		return object:Item(raw)
+	end
+	return new("Item", raw)
+end
+
 local workerDir, initPath = ...
 workerDir = workerDir or arg[1]
 initPath = initPath or arg[2]
@@ -1075,7 +1085,7 @@ end
 
 patchOps.setItem = function(op)
 	local slot = itemSlot(op.slot)
-	local item = new("Item"):Item(op.itemText)
+	local item = newItem(op.itemText)
 	if not item.base then
 		fail("invalid_params", "Path of Building could not read the item text", op.slot)
 	end
@@ -1453,7 +1463,7 @@ itemCandidate.item = function(candidate, slotName)
 	if type(candidate.itemText) ~= "string" or candidate.itemText == "" then
 		fail("invalid_params", "itemText is required")
 	end
-	local item = new("Item"):Item(candidate.itemText)
+	local item = newItem(candidate.itemText)
 	if not item.base then
 		fail("invalid_params", "Path of Building could not read the item text")
 	end
@@ -1476,10 +1486,10 @@ itemCandidate.mod = function(candidate, slotName)
 	if not held then
 		fail("invalid_params", "The slot holds no item to add the mod line to", slotName)
 	end
-	local copy = new("Item"):Item(held:BuildRaw())
+	local copy = newItem(held:BuildRaw())
 	local before = #copy.explicitModLines
 	table.insert(copy.explicitModLines, { line = line })
-	local item = new("Item"):Item(copy:BuildRaw())
+	local item = newItem(copy:BuildRaw())
 	if not item.base then
 		fail("calc_failed", "Path of Building could not read the item with the mod line", slotName)
 	end

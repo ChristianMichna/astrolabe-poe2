@@ -1,9 +1,8 @@
 {
   "id": "guide-boneshatter-act-3-mapping",
-  "recordedAt": "2026-12-09T00:49:27Z",
-  "pobVersion": "0.24.0",
-  "pobRef": "473b801a0c64ab8d735f92077334e49134c4c8c5",
-  "replacedPobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
+  "recordedAt": "2026-11-28T23:13:03Z",
+  "pobVersion": "0.23.1",
+  "pobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
   "build": {
     "ascendancy": "Titan",
     "className": "Warrior",
