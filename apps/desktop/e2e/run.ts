@@ -320,7 +320,18 @@ async function main(): Promise<void> {
             current: boolean;
             carriedOver?: { verdict: string };
           };
-          return v.current || v.carriedOver !== undefined ? v : undefined;
+          if (v.current || v.carriedOver !== undefined) return v;
+          // not carried over yet: say where it stands, so a timeout names the reason
+          const state = (await needPage().evaluate("window.astrolabe.getStatus()")) as Status;
+          const patch = await api(token, "/api/guides/patch-status");
+          const appLog = readFileSync(join(outDir, "app.log"), "utf8")
+            .split("\n")
+            .filter((line) => /data release|game data|stored guide|patch check/i.test(line))
+            .slice(-6)
+            .join(" | ");
+          throw new Error(
+            `data sync ${state.data.state}; patch status ${JSON.stringify(patch).slice(0, 500)}; app log: ${appLog.slice(0, 1500)}`,
+          );
         },
       );
       console.log(`example guide ${id}: ${view.carriedOver?.verdict ?? "current"}`);
