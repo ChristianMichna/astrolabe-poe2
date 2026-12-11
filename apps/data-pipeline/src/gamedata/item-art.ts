@@ -361,6 +361,13 @@ export async function exportItemArt(opts: ItemArtOptions): Promise<ItemArtIndex>
     await mkdir(out, { recursive: true });
     for (let i = 0; i < sources.length; i += FILES_PER_RUN) {
       await readImages(sources.slice(i, i + FILES_PER_RUN), opts, workDir, out, fileOf, result);
+      // a tool that converts nothing in its first few runs is broken, not slow: stop and say why
+      if (i + FILES_PER_RUN >= FILES_PER_RUN * 3 && result.done.size === 0) {
+        const reason = [...result.failed.values()][0] ?? "no reason recorded";
+        throw new Error(
+          `item art: none of the first ${String(i + FILES_PER_RUN)} files could be read (${String(result.runs)} tool runs). First failure: ${reason}`,
+        );
+      }
       opts.onProgress?.(
         `item art: ${String(Math.min(i + FILES_PER_RUN, sources.length))} of ${String(sources.length)} files tried, ${String(result.done.size)} read, ${String(result.failed.size)} failed, ${String(result.runs)} tool runs, ${String(Math.round((Date.now() - started) / 1000))} s`,
       );
