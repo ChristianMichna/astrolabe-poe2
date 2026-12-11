@@ -343,8 +343,8 @@ function releaseVersions(id: string): { label: string; value: string }[] {
   const parts = splitReleaseId(id);
   return [
     parts === undefined
-      ? { label: "Game data", value: id }
-      : { label: "Game patch", value: parts.gamePatch },
+      ? { label: "Calculated on data", value: id }
+      : { label: "Calculated on patch", value: parts.gamePatch },
   ];
 }
 
@@ -413,12 +413,12 @@ function GuideBody({
     <div className="page page--guide guide-page">
       <GuideNav
         sections={nav}
-        versionsTitle={`Game data release ${guide.metadata.dataReleaseId}`}
+        versionsTitle={`The PoB version and game patch are the ones this guide was calculated with, not the installed app's. Game data release ${guide.metadata.dataReleaseId}`}
         versions={[
           ...(desktop.kind === "desktop"
             ? [{ label: "Astrolabe", value: desktop.status.appVersion }]
             : []),
-          { label: "PoB", value: guide.metadata.pobVersion },
+          { label: "Calculated with PoB", value: guide.metadata.pobVersion },
           ...releaseVersions(guide.metadata.dataReleaseId),
         ]}
       />
