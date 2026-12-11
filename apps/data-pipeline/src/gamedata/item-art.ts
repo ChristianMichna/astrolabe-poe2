@@ -262,7 +262,23 @@ export interface ItemArtOptions {
   gems?: ReadonlySet<string>;
   outDir: string;
   timeoutMs: number;
+  /**
+   * Time allowed for reading all images. A run that starts later is not made: its files are listed
+   * as failed ("time budget used up"), so the step ends with what it has instead of running on.
+   */
+  budgetMs?: number;
+  /** One line per batch of files, for the log of a long step. */
+  onProgress?: (line: string) => void;
   now?: Date;
+}
+
+/** Counts of the images read so far; shared by the runs of one export. */
+interface ReadState {
+  done: Set<string>;
+  failed: Map<string, string>;
+  /** `Date.now()` after which no further run starts; undefined: no limit */
+  deadline: number | undefined;
+  runs: number;
 }
 
 /**
@@ -276,9 +292,14 @@ async function readImages(
   workDir: string,
   out: string,
   fileOf: ReadonlyMap<string, string>,
-  result: { done: Set<string>; failed: Map<string, string> },
+  result: ReadState,
 ): Promise<void> {
   if (sources.length === 0) return;
+  if (result.deadline !== undefined && Date.now() > result.deadline) {
+    for (const source of sources) result.failed.set(source, "time budget used up before this run");
+    return;
+  }
+  result.runs += 1;
   try {
     await opts.tool.run({
       patch: opts.patch.version,
@@ -328,12 +349,22 @@ export async function exportItemArt(opts: ItemArtOptions): Promise<ItemArtIndex>
   const out = resolve(opts.outDir);
   const sources = [...new Set(plan.jobs.map((j) => j.source))];
   const workDir = await mkdtemp(join(tmpdir(), "astrolabe-itemart-"));
-  const result = { done: new Set<string>(), failed: new Map<string, string>() };
+  const started = Date.now();
+  const result: ReadState = {
+    done: new Set<string>(),
+    failed: new Map<string, string>(),
+    deadline: opts.budgetMs === undefined ? undefined : started + opts.budgetMs,
+    runs: 0,
+  };
   const fileOf = new Map(plan.jobs.map((j) => [j.source, j.file]));
   try {
     await mkdir(out, { recursive: true });
-    for (let i = 0; i < sources.length; i += FILES_PER_RUN)
+    for (let i = 0; i < sources.length; i += FILES_PER_RUN) {
       await readImages(sources.slice(i, i + FILES_PER_RUN), opts, workDir, out, fileOf, result);
+      opts.onProgress?.(
+        `item art: ${String(Math.min(i + FILES_PER_RUN, sources.length))} of ${String(sources.length)} files tried, ${String(result.done.size)} read, ${String(result.failed.size)} failed, ${String(result.runs)} tool runs, ${String(Math.round((Date.now() - started) / 1000))} s`,
+      );
+    }
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }

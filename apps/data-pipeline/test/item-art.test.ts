@@ -191,6 +191,31 @@ describe("exportItemArt", () => {
     expect(await readItemArtIndex(outDir)).toEqual(index);
   });
 
+  it("stops starting runs when the time budget is used up and lists the rest as failed", async () => {
+    const run: FileRunner = async ({ sources, workDir }) => {
+      await rm(join(workDir, "files"), { recursive: true, force: true });
+      await mkdir(join(workDir, "files"), { recursive: true });
+      for (const s of sources) await writeFile(join(workDir, "files", toolOutputName(s)), "png");
+    };
+    const lines: string[] = [];
+    const outDir = join(await mkdtemp(join(tmpdir(), "art-test-")), "art");
+    const index = await exportItemArt({
+      config,
+      patch,
+      tool: { version: "1.0.0", run },
+      baseItems,
+      visuals,
+      wanted: new Set(["Fixture Helm"]),
+      outDir,
+      timeoutMs: 1000,
+      budgetMs: -1,
+      onProgress: (line) => lines.push(line),
+    });
+    expect(index.items).toEqual({});
+    expect(index.failed[0]?.reason).toMatch(/time budget/);
+    expect(lines.at(-1)).toMatch(/1 of 1 files tried, 0 read, 1 failed, 0 tool runs/);
+  });
+
   it("does not list a file as converted when the tool wrote nothing", async () => {
     const run: FileRunner = async () => undefined;
     const outDir = join(await mkdtemp(join(tmpdir(), "art-test-")), "art");

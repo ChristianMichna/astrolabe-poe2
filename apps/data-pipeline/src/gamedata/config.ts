@@ -29,6 +29,8 @@ export const gameDataConfigSchema = z
         pathPrefix: z.string().min(1),
         /** the step fails when more than this share of the items has no image */
         maxFailedShare: z.number().min(0).max(1),
+        /** minutes for reading all images; the rest is listed as failed (absent: no limit) */
+        maxMinutes: z.number().positive().optional(),
       })
       .strict()
       .optional(),
