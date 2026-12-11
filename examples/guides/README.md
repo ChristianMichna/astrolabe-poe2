@@ -13,6 +13,11 @@ diesen Ordner als `example-guides/` mit, damit die Guide-Seite ohne eigenen Lauf
   Endgame, Aspirational; #465), Sunder als Haupt-Slam und Earthquake für Rares und Bosse, Mana-Pool in jeder Stufe gemessen über den
   Sunder-Kosten, alle Rares legal (Präfix-/Suffix-Zahl geprüft). Fünf unabhängige Critic-Runden (35, 21, 13, 14, 5 Befunde); die fünf Befunde der
   letzten Runde stehen als offene Punkte im PR. Keine Crafting-Ratschläge. PoB 0.23.1 rechnet keine Aftershocks, deshalb nennt der Guide dafür keine Zahlen.
+- `infernalist-minions.json`: Minion-Build (Witch, Infernalist) für PoE2 1.0 mit Skeletal Storm Mages, Skeletal Warriors und dem Infernal Hound
+  aus Loyal Hellhound (#469), erzeugt am 11.12.2026 auf Daten-Release poe2-0.5.5.10+r19 mit PoB 0.23.1; die Zahlen werden mit PoB 1.0 neu
+  gerechnet. Vier Gear-Stufen (Leveling, Early mapping, Endgame, Aspirational mit Evergrasping Ring), Spirit je Stufe geprüft, alle Rares
+  legal. PoB misst einen Minion je Gem und die Brennaura des Hounds nicht; der Guide nennt dafür keine Zahlen. Fünf unabhängige
+  Critic-Runden (23, 13, 11, 14, 8 Befunde); offene Punkte im PR. Keine Crafting-Ratschläge.
 - `pathfinder-poison.json`: Gift-Build (Ranger, Pathfinder) für PoE2 1.0 mit Poisonburst Arrow (Stat-Set Burst) und Gas Arrow (Stat-Set
   Giftwolke, #467), erzeugt am 10.12.2026 auf Daten-Release poe2-0.5.5.10+r19 mit PoB 0.23.1; die Zahlen werden mit PoB 1.0 neu gerechnet.
   Vier Gear-Stufen (Leveling, Early mapping, Endgame, Aspirational mit Ryslatha's Coil), Argumente mit Gift-Werten statt CombinedDPS (PoB
