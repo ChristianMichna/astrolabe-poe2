@@ -4,6 +4,7 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { z } from "zod";
 import { decodeLevel, readSheet, type DdsSheet, type SheetLimits } from "./dds.js";
 import { encodePng } from "./png.js";
+import { cropToRef, SliceRef, sliceOf } from "./slice-ref.js";
 
 /** Edge of one atlas cell; the sources are 64 to 224 pixels, so notables stay sharp when zoomed in. */
 const CELL = 96;
@@ -42,7 +43,7 @@ type TreeNode = z.infer<typeof TreeNode>;
 
 const TreeFile = z.object({
   nodes: z.record(z.string(), TreeNode),
-  ddsCoords: z.record(z.string(), z.record(z.string(), z.number().int().positive())),
+  ddsCoords: z.record(z.string(), z.record(z.string(), SliceRef)),
   /** Frames per node type (Normal, Notable, Keystone, Socket); absent in old tree data. */
   nodeOverlay: z.record(z.string(), FrameNames).default({}),
 });
@@ -86,9 +87,9 @@ export async function findTreeDataDir(pobRoot: string): Promise<string> {
   return join(base, newest.name);
 }
 
-/** RGBA pixels of the top mip level of one slice (1-based, as `ddsCoords` counts). */
-const decodeSlice = (sheet: DdsSheet, slice: number, sheetName: string, name: string) =>
-  decodeLevel(sheet, slice, 0, `${sheetName} (${name})`);
+/** RGBA pixels of the top mip level of one picture (its slice, cut to its rectangle where it has one). */
+const decodeSlice = (sheet: DdsSheet, ref: SliceRef, sheetName: string, name: string) =>
+  cropToRef(decodeLevel(sheet, sliceOf(ref), 0, `${sheetName} (${name})`), ref, 0);
 
 /**
  * Scales RGBA pixels to a CELL x CELL cell. Each cell pixel averages a grid of bilinear samples
@@ -206,8 +207,8 @@ export async function buildIconAtlas(treeDir: string): Promise<BuiltIconAtlas> {
     const sheet = await readSheet(treeDir, sheetName, LIMITS);
     for (const [icon, slice] of Object.entries(tree.ddsCoords[sheetName] ?? {})) {
       if (cellOfIcon.has(icon) || !wantedIcons.has(icon)) continue;
-      const { rgba } = decodeSlice(sheet, slice, sheetName, icon);
-      cellOfIcon.set(icon, await addCell(toCell(rgba, sheet.width, sheet.height, true)));
+      const { rgba, width, height } = decodeSlice(sheet, slice, sheetName, icon);
+      cellOfIcon.set(icon, await addCell(toCell(rgba, width, height, true)));
     }
   }
 
@@ -227,8 +228,8 @@ export async function buildIconAtlas(treeDir: string): Promise<BuiltIconAtlas> {
     if (coords.length === 0) continue;
     const sheet = await readSheet(treeDir, sheetName, LIMITS);
     for (const [name, slice] of coords) {
-      const { rgba } = decodeSlice(sheet, slice, sheetName, name);
-      cellOfFrame.set(name, await addCell(toCell(rgba, sheet.width, sheet.height, false)));
+      const { rgba, width, height } = decodeSlice(sheet, slice, sheetName, name);
+      cellOfFrame.set(name, await addCell(toCell(rgba, width, height, false)));
     }
   }
 

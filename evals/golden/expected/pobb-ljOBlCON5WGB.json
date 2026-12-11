@@ -72,11 +72,6 @@
       "LightningResist": 75.0,
       "ChaosResist": 75.0
     },
-    "differs": [
-      "CombinedDPS",
-      "Mana",
-      "TotalDPS",
-      "TotalEHP"
-    ]
+    "differs": ["CombinedDPS", "Mana", "TotalDPS", "TotalEHP"]
   }
 }
