@@ -241,7 +241,11 @@ export async function resolveFileRunner(): Promise<{ run: FileRunner; version: s
       });
     } catch (cause) {
       const e = cause as { stdout?: string; stderr?: string; killed?: boolean };
-      const tail = `${e.stderr ?? ""}\n${e.stdout ?? ""}`.trim().split("\n").slice(-4).join("\n");
+      // A crashing Node tool prints the error first and the stack and runtime version last,
+      // so keep the head of stderr (where the message is) and the end of stdout (its progress).
+      const errLines = (e.stderr ?? "").split("\n").filter((l) => l.trim() !== "");
+      const outLines = (e.stdout ?? "").split("\n").filter((l) => l.trim() !== "");
+      const tail = [...errLines.slice(0, 8), ...outLines.slice(-2)].join("\n");
       throw new Error(`${TOOL_NAME} failed on ${String(job.sources.length)} files: ${tail}`, {
         cause,
       });
