@@ -297,7 +297,7 @@ loaders["itemSlots"] = function()
 	end
 	table.sort(names)
 	for _, name in ipairs(names) do
-		local item = new("Item", "Rarity: NORMAL\n" .. name)
+		local item = new("Item"):Item("Rarity: NORMAL\n" .. name)
 		assert(item and item.base, "cannot build an item from base " .. name)
 		items[name] = item
 	end
@@ -420,7 +420,11 @@ end
 -- module fills a table passed as first argument
 loaders["fill"] = function(src)
 	local t = {}
-	LoadModule(src.file, t)
+	-- since PoB 0.24 generated files return a function taking the table instead of using `...`
+	local fn = LoadModule(src.file, t)
+	if type(fn) == "function" then
+		fn(t)
+	end
 	return t
 end
 
@@ -428,7 +432,12 @@ end
 loaders["skills"] = function(src)
 	local t = {}
 	withSkillTypeNames(function()
-		LoadModule(src.file, t, stubMod, stubFlag, stubSkillData)
+		-- PoB 0.23 skill files fill `t` through `...`; since 0.24 they return a function that
+		-- takes the same arguments (to keep the file chunk small), so run it when one comes back
+		local fn = LoadModule(src.file, t, stubMod, stubFlag, stubSkillData)
+		if type(fn) == "function" then
+			fn(t, stubMod, stubFlag, stubSkillData)
+		end
 	end)
 	return t
 end

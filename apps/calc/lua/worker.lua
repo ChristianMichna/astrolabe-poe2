@@ -1075,7 +1075,7 @@ end
 
 patchOps.setItem = function(op)
 	local slot = itemSlot(op.slot)
-	local item = new("Item", op.itemText)
+	local item = new("Item"):Item(op.itemText)
 	if not item.base then
 		fail("invalid_params", "Path of Building could not read the item text", op.slot)
 	end
@@ -1453,7 +1453,7 @@ itemCandidate.item = function(candidate, slotName)
 	if type(candidate.itemText) ~= "string" or candidate.itemText == "" then
 		fail("invalid_params", "itemText is required")
 	end
-	local item = new("Item", candidate.itemText)
+	local item = new("Item"):Item(candidate.itemText)
 	if not item.base then
 		fail("invalid_params", "Path of Building could not read the item text")
 	end
@@ -1476,10 +1476,10 @@ itemCandidate.mod = function(candidate, slotName)
 	if not held then
 		fail("invalid_params", "The slot holds no item to add the mod line to", slotName)
 	end
-	local copy = new("Item", held:BuildRaw())
+	local copy = new("Item"):Item(held:BuildRaw())
 	local before = #copy.explicitModLines
 	table.insert(copy.explicitModLines, { line = line })
-	local item = new("Item", copy:BuildRaw())
+	local item = new("Item"):Item(copy:BuildRaw())
 	if not item.base then
 		fail("calc_failed", "Path of Building could not read the item with the mod line", slotName)
 	end
