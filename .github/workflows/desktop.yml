@@ -378,6 +378,7 @@ jobs:
         shell: bash
         run: |
           cd apps/desktop
+          export EXPECTED_POB_VERSION="$(bash ../../tools/pob-pin-version.sh)"
           node --experimental-strip-types e2e/update.ts "$(ls ../../old/*.exe | head -n1)" ../../e2e-update-out "$VERSION" --local ../../installer
       - uses: actions/upload-artifact@v5
         if: always()
@@ -431,6 +432,7 @@ jobs:
         shell: bash
         run: |
           cd apps/desktop
+          export EXPECTED_POB_VERSION="$(bash ../../tools/pob-pin-version.sh)"
           node --experimental-strip-types e2e/update.ts "$(ls ../../old/*.exe | head -n1)" ../../e2e-update-out "$VERSION"
       - uses: actions/upload-artifact@v5
         if: always()

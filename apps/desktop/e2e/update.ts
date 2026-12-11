@@ -90,6 +90,7 @@ async function step<T>(name: string, fn: () => Promise<T>): Promise<T> {
 
 interface Status {
   appVersion: string;
+  server?: { state: string; pobVersion?: string; dataReleaseId?: string; calcEngine?: string };
   update: { state: string; version?: string; message?: string; reason?: string; percent?: number };
 }
 
@@ -201,6 +202,42 @@ function needPage(): Page {
 }
 
 const status = (p: Page) => p.evaluate("window.astrolabe.getStatus()") as Promise<Status>;
+
+/**
+ * The update replaces the app files. The version label alone does not show that the packaged
+ * Path of Building came along, so the engine the new app runs is compared with the files on disk
+ * and, when the workflow names it, with the version the build pinned.
+ */
+async function checkPob(p: Page, installDir: string): Promise<void> {
+  const s = await until("the new app's server", 180_000, async () => {
+    const current = await status(p);
+    return current.server?.state === "ready" || current.server?.state === "failed"
+      ? current
+      : undefined;
+  });
+  const manifest = readFileSync(
+    join(installDir, "resources", "pob", "PathOfBuilding-PoE2", "manifest.xml"),
+    "utf8",
+  );
+  const onDisk = /<Version number="([^"]+)"/.exec(manifest)?.[1];
+  const pinned = process.env["EXPECTED_POB_VERSION"];
+  console.log(
+    `server ${s.server?.state}, running PoB ${s.server?.pobVersion ?? "-"}, ` +
+      `on disk ${onDisk ?? "-"}, data ${s.server?.dataReleaseId ?? "-"}, ` +
+      `pinned ${pinned === undefined || pinned === "" ? "(not given)" : pinned}`,
+  );
+  if (s.server?.state !== "ready" || s.server.pobVersion === undefined) {
+    throw new Error(`the new app's server is ${s.server?.state ?? "unknown"}, no PoB running`);
+  }
+  if (onDisk === undefined || s.server.pobVersion !== onDisk) {
+    throw new Error(
+      `the app runs PoB ${s.server.pobVersion} but the installed files are PoB ${onDisk ?? "unknown"}`,
+    );
+  }
+  if (pinned !== undefined && pinned !== "" && s.server.pobVersion !== pinned) {
+    throw new Error(`the app runs PoB ${s.server.pobVersion}, the build pins PoB ${pinned}`);
+  }
+}
 
 async function main(): Promise<void> {
   if (localDir !== undefined) {
@@ -332,6 +369,7 @@ async function main(): Promise<void> {
     if (s.appVersion !== expectedVersion)
       throw new Error(`app says ${s.appVersion}, expectedVersion ${expectedVersion}`);
     await p.screenshot({ path: join(outDir, "03-new.png") });
+    await checkPob(p, installDir);
   });
 }
 
