@@ -390,18 +390,20 @@ function GuideBody({
     [view],
   );
   const stageTier = budgetTierOf(currentStage, view);
+  // The order of a build site's guide (Maxroll): what the build is, what to wear, which skills
+  // and how to play them, why it works, the tree, the way there, then the endgame and questions.
   const nav: NavSection[] = [
     { id: "guide-summary", label: "Overview" },
-    { id: "guide-mechanics", label: "How it works" },
-    { id: "guide-gems", label: "Gems" },
-    { id: "guide-stages", label: "Leveling to endgame" },
     { id: "guide-gear", label: gearTitle() },
     // Plans of a gear slot are in the gear view; only the others keep a section of their own.
     ...(craftingPlansOf(view).some((p) => !shownWithGear(p, view))
       ? [{ id: "guide-crafting", label: "More crafting" }]
       : []),
-    { id: "guide-tree", label: "Passive tree" },
+    { id: "guide-gems", label: "Gems" },
     { id: "guide-playstyle", label: "Playstyle" },
+    { id: "guide-mechanics", label: "How it works" },
+    { id: "guide-tree", label: "Passive tree" },
+    { id: "guide-stages", label: "Leveling to endgame" },
     { id: "guide-atlas", label: "Endgame" },
     ...(guide.variants.length > 0 ? [{ id: "guide-variants", label: "Variants" }] : []),
     ...(guide.faq.length > 0 ? [{ id: "guide-faq", label: "Troubleshooting" }] : []),
@@ -421,27 +423,39 @@ function GuideBody({
           { label: "Calculated with PoB", value: guide.metadata.pobVersion },
           ...releaseVersions(guide.metadata.dataReleaseId),
         ]}
-      />
+      >
+        {/* Under the index, like the build variants of a build site: one choice for the page. */}
+        <StageBar stages={sortedStages} value={stageKey} onChange={pickStage} />
+      </GuideNav>
       <GuideSearch
         rootRef={mainRef}
         stages={searchable}
         stageKey={stageKey}
         onPickStage={setStageKey}
       />
-      <div className="guide-main" ref={mainRef}>
-        <StageBar stages={sortedStages} value={stageKey} onChange={pickStage} />
+      <div className="guide-head">
         <PageHeader
           kicker="Build guide"
           title={`${ascendancy ?? summary.ascendancyId}: ${skill ?? summary.mainSkillId}`}
-          actions={
-            <>
-              <BuildFileExportButton guideId={guideId} />
-              <MarkdownExportButton guideId={guideId} />
-              <GuideFileExportButton guideId={guideId} />
-            </>
-          }
         />
         <GuideStatus view={view} />
+      </div>
+      {/* The right rail of a build site: export, and the numbers of the chosen stage in view. */}
+      <aside className="guide-rail" aria-label="Build file and numbers">
+        <div className="guide-rail__exports">
+          <BuildFileExportButton guideId={guideId} />
+          <MarkdownExportButton guideId={guideId} />
+          <GuideFileExportButton guideId={guideId} />
+        </div>
+        {currentStage === undefined ? null : (
+          <div className="stage__numbers">
+            <StageNumbers stage={currentStage} view={view} />
+            <StageUnsupported stage={currentStage} view={view} />
+          </div>
+        )}
+        <PowerCurve view={view} selected={stageKey} />
+      </aside>
+      <div className="guide-main" ref={mainRef}>
         <CommentsBanner />
         <ElementComments rootRef={mainRef} />
         <RevisionDiffPanel guideId={guideId} view={view} />
@@ -501,9 +515,8 @@ function GuideBody({
                 </p>
               )}
             </Panel>
-            {/* Wide windows: the curve and the strengths beside the text, not under it. */}
+            {/* Wide windows: the strengths beside the text, not under it. */}
             <div className="guide-summary__side">
-              <PowerCurve view={view} selected={stageKey} />
               <Panel
                 title="Strengths and weaknesses"
                 kicker="Before you commit"
@@ -535,6 +548,37 @@ function GuideBody({
               </Panel>
             </div>
           </div>
+        </section>
+        <section id="guide-gear" className="guide-section" tabIndex={-1}>
+          <GearSection
+            view={view}
+            stages={sortedStages}
+            stageKey={stageKey}
+            stageTier={stageTier}
+          />
+        </section>
+        {craftingPlansOf(view).some((p) => !shownWithGear(p, view)) ? (
+          <section id="guide-crafting" className="guide-section" tabIndex={-1}>
+            <CraftingSection view={view} />
+          </section>
+        ) : null}
+        <section
+          id="guide-gems"
+          className="guide-section guide-prose"
+          tabIndex={-1}
+          {...commentSection("S5.gems", "Skill setup")}
+        >
+          <Panel title="Gems" kicker="Every skill from act one to endgame">
+            <GemOverview stages={sortedStages} view={view} />
+          </Panel>
+        </section>
+        <section
+          id="guide-playstyle"
+          className="guide-section guide-section--text guide-prose"
+          tabIndex={-1}
+          {...commentSection("S9.playstyle", "Playstyle")}
+        >
+          <PlaystyleSection view={view} />
         </section>
         <section
           id="guide-mechanics"
@@ -597,15 +641,18 @@ function GuideBody({
             </div>
           </Panel>
         </section>
-        <section
-          id="guide-gems"
-          className="guide-section guide-prose"
-          tabIndex={-1}
-          {...commentSection("S5.gems", "Skill setup")}
-        >
-          <Panel title="Gems" kicker="Every skill from act one to endgame">
-            <GemOverview stages={sortedStages} view={view} />
-          </Panel>
+        <section id="guide-tree" className="guide-section" tabIndex={-1}>
+          <TreeSection
+            view={view}
+            stageIndex={Math.max(
+              0,
+              sortedStages.findIndex((s) => s.key === stageKey),
+            )}
+            onStageChange={(i) => {
+              const key = sortedStages[i]?.key;
+              if (key !== undefined) pickStage(key);
+            }}
+          />
         </section>
         <section
           id="guide-stages"
@@ -615,18 +662,8 @@ function GuideBody({
         >
           <Tabs
             label="Guide stages"
-            variant="dial"
             value={stageKey}
             onChange={pickStage}
-            // The numbers of the chosen stage sit under the dial, so its column is not empty.
-            dialAside={
-              currentStage === undefined ? undefined : (
-                <div className="stage__numbers">
-                  <StageNumbers stage={currentStage} view={view} />
-                  <StageUnsupported stage={currentStage} view={view} />
-                </div>
-              )
-            }
             items={sortedStages.map((stage, i) => ({
               id: stage.key,
               label: stage.label,
@@ -642,80 +679,43 @@ function GuideBody({
             }))}
           />
         </section>
-        <section id="guide-gear" className="guide-section" tabIndex={-1}>
-          <GearSection
-            view={view}
-            stages={sortedStages}
-            stageKey={stageKey}
-            stageTier={stageTier}
-          />
+        <section
+          id="guide-atlas"
+          className="guide-section guide-section--text guide-prose"
+          tabIndex={-1}
+          {...commentSection("S9.atlas", "Endgame")}
+        >
+          <AtlasSection view={view} />
         </section>
-        {craftingPlansOf(view).some((p) => !shownWithGear(p, view)) ? (
-          <section id="guide-crafting" className="guide-section" tabIndex={-1}>
-            <CraftingSection view={view} />
+        {guide.variants.length > 0 ? (
+          <section
+            id="guide-variants"
+            className="guide-section guide-section--text guide-prose"
+            tabIndex={-1}
+            {...commentSection("S9.variants", "Variants")}
+          >
+            <VariantsSection view={view} />
           </section>
         ) : null}
-        <section id="guide-tree" className="guide-section" tabIndex={-1}>
-          <TreeSection
-            view={view}
-            stageIndex={Math.max(
-              0,
-              sortedStages.findIndex((s) => s.key === stageKey),
-            )}
-            onStageChange={(i) => {
-              const key = sortedStages[i]?.key;
-              if (key !== undefined) pickStage(key);
-            }}
-          />
-        </section>
-        {/* Reading sections after the tree flow in columns on wide screens, without row gaps. */}
-        <div className="guide-flow">
+        {guide.faq.length > 0 ? (
           <section
-            id="guide-playstyle"
-            className="guide-section guide-section--flow guide-prose"
+            id="guide-faq"
+            className="guide-section guide-section--text guide-prose"
             tabIndex={-1}
-            {...commentSection("S9.playstyle", "Playstyle")}
+            {...commentSection("S9.faq", "Troubleshooting")}
           >
-            <PlaystyleSection view={view} />
+            <FaqSection view={view} />
           </section>
+        ) : null}
+        {guide.research.length > 0 ? (
           <section
-            id="guide-atlas"
-            className="guide-section guide-section--flow guide-prose"
+            id="guide-further-reading"
+            className="guide-section guide-section--text guide-prose"
             tabIndex={-1}
-            {...commentSection("S9.atlas", "Endgame")}
           >
-            <AtlasSection view={view} />
+            <FurtherReadingSection view={view} />
           </section>
-          {guide.variants.length > 0 ? (
-            <section
-              id="guide-variants"
-              className="guide-section guide-section--flow guide-prose"
-              tabIndex={-1}
-              {...commentSection("S9.variants", "Variants")}
-            >
-              <VariantsSection view={view} />
-            </section>
-          ) : null}
-          {guide.faq.length > 0 ? (
-            <section
-              id="guide-faq"
-              className="guide-section guide-section--flow guide-prose"
-              tabIndex={-1}
-              {...commentSection("S9.faq", "Troubleshooting")}
-            >
-              <FaqSection view={view} />
-            </section>
-          ) : null}
-          {guide.research.length > 0 ? (
-            <section
-              id="guide-further-reading"
-              className="guide-section guide-section--flow guide-prose"
-              tabIndex={-1}
-            >
-              <FurtherReadingSection view={view} />
-            </section>
-          ) : null}
-        </div>
+        ) : null}
       </div>
     </div>
   );

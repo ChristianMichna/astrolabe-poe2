@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 /*
  * The index of the guide page: a rail that stays in view, lists the sections and marks the one the
@@ -14,12 +14,15 @@ export function GuideNav({
   sections: given,
   versions = [],
   versionsTitle,
+  children,
 }: {
   sections: readonly NavSection[];
   /** Small print at the bottom of the rail: what the page was made with (app, PoB, game data). */
   versions?: readonly { label: string; value: string }[];
   /** Shown on hover: what the short entries stand for (e.g. the full data release id). */
   versionsTitle?: string;
+  /** Shown under the index, before the versions: the stage picker, as the variants of a build site. */
+  children?: ReactNode;
 }) {
   // Callers build the list on every render; the observer only needs to change when the ids do.
   const key = given.map((s) => `${s.id}:${s.label}`).join("|");
@@ -74,6 +77,7 @@ export function GuideNav({
           </li>
         ))}
       </ol>
+      {children}
       {versions.length === 0 ? null : (
         <dl className="guide-nav__versions" aria-label="Versions" title={versionsTitle}>
           {versions.map((v) => (
