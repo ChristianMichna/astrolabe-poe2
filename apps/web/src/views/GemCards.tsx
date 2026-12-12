@@ -28,6 +28,9 @@ export function GemCards({
   for (const c of changes) bySkill.set(c.skillKey, [...(bySkill.get(c.skillKey) ?? []), c]);
   const skills = [...stage.state.skills].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
   const removed = changes.filter((c) => c.kind === "removed");
+  // The legend names only the marks the cards show.
+  const anyNew = changes.some((c) => c.kind === "new" || c.kind === "swap" || c.added.length > 0);
+  const anyDropped = changes.some((c) => c.dropped.length > 0);
   return (
     <div className="gem-cards">
       <ul className="gem-cards__list">
@@ -52,10 +55,20 @@ export function GemCards({
           </ul>
         </div>
       ) : null}
-      {previous !== undefined && changes.length > 0 ? (
+      {previous !== undefined && (anyNew || anyDropped) ? (
         <p className="gem-cards__since">
-          <span className="gem-overview__legend-mark" aria-hidden="true" /> New since{" "}
-          {previous.label}
+          {anyNew ? (
+            <>
+              <span className="gem-overview__legend-mark" aria-hidden="true" /> New since{" "}
+              {previous.label}
+            </>
+          ) : null}
+          {anyDropped ? (
+            <>
+              <span className="gem-cards__legend-removed" aria-hidden="true" /> Struck through:
+              removed
+            </>
+          ) : null}
         </p>
       ) : null}
     </div>

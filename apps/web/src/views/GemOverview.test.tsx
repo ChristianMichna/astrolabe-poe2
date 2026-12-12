@@ -75,8 +75,9 @@ describe("gem overview", () => {
           .map((i) => i.getAttribute("alt")),
       ),
     ).toEqual([["Support One"], ["Support One", "Support Two (new)"]]);
-    // The row names the skill once; its picture leads the row.
-    expect(within(rowOf("Main Skill")).getByRole("img", { name: "Main Skill" })).toBeTruthy();
+    // The row names the skill once; its picture leads the row as decoration.
+    const lead = rowOf("Main Skill").querySelector(".gem-icon--skill img");
+    expect(lead?.getAttribute("alt")).toBe("");
   });
 
   it("marks a skill that joins the bar and an empty setup, without repeating reasons", () => {
@@ -91,5 +92,6 @@ describe("gem overview", () => {
         .getByText("Buff Skill")
         .closest(".gem-icon")?.className,
     ).toContain("gem-icon--new");
+    expect(within(cells[1] as HTMLElement).getByText("(new)")).toBeTruthy();
   });
 });

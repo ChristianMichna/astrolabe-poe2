@@ -130,8 +130,11 @@ describe("gem cards: pictures", () => {
 
   it("shows each gem as its release picture, named by the image text, with new ones marked", () => {
     render(<GemCards stage={second} previous={first} view={withArt} />);
-    const skill = screen.getByRole("img", { name: "Main Skill" });
-    expect(skill.getAttribute("src")).toBe("/api/release-assets/assets/items/Fixture_Main.png");
+    // The skill's picture stands beside its name, which names it and opens its card.
+    const card = screen.getByText("Main Skill").closest("li") as HTMLElement;
+    const skill = card.querySelector(".gem-icon--skill img");
+    expect(skill?.getAttribute("src")).toBe("/api/release-assets/assets/items/Fixture_Main.png");
+    expect(skill?.getAttribute("alt")).toBe("");
     const supports = screen.getByRole("list", { name: "Supports" });
     expect(
       within(supports)
@@ -142,12 +145,18 @@ describe("gem cards: pictures", () => {
       within(supports).getByRole("img", { name: "Support Two (new)" }).closest(".gem-icon")
         ?.className,
     ).toContain("gem-icon--new");
-    // Each picture opens the gem's hover card.
-    expect(skill.closest("[aria-haspopup='dialog']")).not.toBeNull();
+    // Each support's picture opens the gem's hover card.
+    expect(
+      within(supports)
+        .getByRole("img", { name: "Support One" })
+        .closest("[aria-haspopup='dialog']"),
+    ).not.toBeNull();
   });
 
   it("names a gem its release has no picture for once, beside an empty socket", () => {
     render(<GemCards stage={second} previous={first} view={withArt} />);
+    expect(screen.getByText(/New since Fixture stage/)).toBeTruthy();
+    expect(screen.queryByText(/Struck through/)).toBeNull();
     const buffCard = screen.getByText("Buff Skill").closest("li") as HTMLElement;
     expect(buffCard.querySelector(".gem-icon--blank")).not.toBeNull();
     expect(within(buffCard).queryByRole("img")).toBeNull();
