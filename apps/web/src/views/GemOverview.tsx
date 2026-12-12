@@ -1,13 +1,14 @@
 import type { ProgressionStage } from "@astrolabe/contracts/build";
 import type { GuideView } from "@astrolabe/contracts/guide";
 import { gemOverview, ROLE_LABEL, type GemOverviewCell } from "../guide/gem-overview";
-import { RichTextView } from "../guide/RichTextView";
+import { GemIcon } from "../guide/GemIcon";
 import { EntityName } from "./GuideText";
 
 /**
- * Every skill of the build with its supports on every stage in one table, from the first act to
- * the endgame: a row per skill, a column per stage. What a stage adds is marked. The reason for a
- * skill's setup comes from the mechanics section's skill setups, where the guide gives one.
+ * Every skill of the build with its supports on every stage in one grid, from the first act to
+ * the endgame: a row per skill, a column per stage, gems as their in-game pictures. Names, levels
+ * and effects are on each gem's hover card; a click pins it. What a stage adds is marked. Why a
+ * skill is set up that way stays in the mechanics section ("Skill setups"), not repeated here.
  */
 export function GemOverview({
   stages,
@@ -18,9 +19,6 @@ export function GemOverview({
 }) {
   const rows = gemOverview(stages);
   if (rows.length === 0) return null;
-  const setups = view.guide.mechanics.gemSetups;
-  const reasonOf = (gemId: string) =>
-    setups.find((s) => s.subject?.kind === "gem" && s.subject.id === gemId)?.reason;
   return (
     // The wide table scrolls on its own; keyboard users reach the scroll area by Tab.
     <div
@@ -32,11 +30,22 @@ export function GemOverview({
     >
       <table className="gem-overview__table">
         <caption className="gem-overview__caption">
-          Skills and supports on every stage. New gems are marked.
+          Point at a gem for its card, click to pin it.{" "}
+          <span className="gem-overview__legend">
+            <span className="gem-overview__legend-mark" aria-hidden="true" /> New on that stage
+          </span>
         </caption>
+        <colgroup>
+          <col className="gem-overview__col-skill" />
+          {stages.map((s) => (
+            <col key={s.key} />
+          ))}
+        </colgroup>
         <thead>
           <tr>
-            <th scope="col">Skill</th>
+            <th scope="col">
+              <span className="ef-visually-hidden">Skill</span>
+            </th>
             {stages.map((s) => (
               <th key={s.key} scope="col">
                 <span className="gem-overview__stage">{s.label}</span>
@@ -48,36 +57,33 @@ export function GemOverview({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
-            const reason = reasonOf(row.gemId);
-            return (
-              <tr key={row.key} className={`gem-overview__row gem-overview__row--${row.role}`}>
-                <th scope="row" className="gem-overview__skill">
-                  <span className="gem-overview__role">{ROLE_LABEL[row.role]}</span>
-                  <span className="gem-overview__name">
-                    <EntityName view={view} entity={{ kind: "gem", id: row.gemId }} />
-                  </span>
-                  {reason === undefined ? null : (
-                    <span className="gem-overview__why">
-                      <RichTextView text={reason} view={view} />
+          {rows.map((row) => (
+            <tr key={row.key} className={`gem-overview__row gem-overview__row--${row.role}`}>
+              <th scope="row" className="gem-overview__skill">
+                <div className="gem-overview__head">
+                  <GemIcon view={view} gemId={row.gemId} size="skill" besideName />
+                  <span className="gem-overview__title">
+                    <span className="gem-overview__role">{ROLE_LABEL[row.role]}</span>
+                    <span className="gem-overview__name">
+                      <EntityName view={view} entity={{ kind: "gem", id: row.gemId }} />
                     </span>
+                  </span>
+                </div>
+              </th>
+              {row.cells.map((cell, i) => (
+                <td key={stages[i]?.key ?? i} className="gem-overview__cell">
+                  {cell === undefined ? (
+                    <span className="gem-overview__empty">
+                      <span aria-hidden="true">–</span>
+                      <span className="ef-visually-hidden">Not on the bar</span>
+                    </span>
+                  ) : (
+                    <Cell cell={cell} rowGemId={row.gemId} view={view} />
                   )}
-                </th>
-                {row.cells.map((cell, i) => (
-                  <td key={stages[i]?.key ?? i} className="gem-overview__cell">
-                    {cell === undefined ? (
-                      <span className="gem-overview__empty">
-                        <span aria-hidden="true">–</span>
-                        <span className="ef-visually-hidden">Not on the bar</span>
-                      </span>
-                    ) : (
-                      <Cell cell={cell} rowGemId={row.gemId} view={view} />
-                    )}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
+                </td>
+              ))}
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -93,36 +99,33 @@ function Cell({
   rowGemId: string;
   view: GuideView;
 }) {
+  // The row shows the skill; a cell shows its gem only where the stage plays another one or the
+  // skill joins the bar there.
+  const showGem = cell.gemId !== rowGemId || cell.newGem;
   return (
-    <>
-      {/* The row names the skill; a cell names its gem only where the stage plays another one. */}
-      {cell.gemId === rowGemId && !cell.newGem ? null : (
-        <span
-          className={cell.newGem ? "gem-overview__gem gem-overview__gem--new" : "gem-overview__gem"}
-        >
-          <EntityName view={view} entity={{ kind: "gem", id: cell.gemId }} />
-          {cell.newGem ? <span className="gem-overview__new"> new</span> : null}
-        </span>
-      )}
+    <div className="gem-overview__setup">
+      {showGem ? (
+        <GemIcon
+          view={view}
+          gemId={cell.gemId}
+          size="skill"
+          mark={cell.newGem ? "new" : undefined}
+        />
+      ) : null}
       {cell.supports.length === 0 ? (
-        <span className="gem-overview__none">No supports</span>
+        <span className="gem-overview__none" title="No supports">
+          <span aria-hidden="true" className="gem-overview__socket" />
+          <span className="ef-visually-hidden">No supports</span>
+        </span>
       ) : (
         <ol className="gem-overview__supports" aria-label="Supports">
           {cell.supports.map((s, i) => (
-            <li
-              key={`${s.gemId}-${i}`}
-              className={
-                s.isNew
-                  ? "gem-overview__support gem-overview__support--new"
-                  : "gem-overview__support"
-              }
-            >
-              <EntityName view={view} entity={{ kind: "gem", id: s.gemId }} />
-              {s.isNew ? <span className="gem-overview__new"> new</span> : null}
+            <li key={`${s.gemId}-${i}`}>
+              <GemIcon view={view} gemId={s.gemId} mark={s.isNew ? "new" : undefined} />
             </li>
           ))}
         </ol>
       )}
-    </>
+    </div>
   );
 }

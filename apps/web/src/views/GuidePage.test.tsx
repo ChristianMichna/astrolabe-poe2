@@ -1110,7 +1110,7 @@ describe("guide page", () => {
         name: /Second stage/,
       }),
     );
-    expect(await screen.findByText(/Changes since Fixture stage are marked/)).toBeTruthy();
+    expect(await screen.findByText(/New since Fixture stage/)).toBeTruthy();
     expect(screen.getByText(/Level 5 → 8/)).toBeTruthy();
   });
 
