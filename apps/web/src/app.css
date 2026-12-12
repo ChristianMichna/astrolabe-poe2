@@ -1082,7 +1082,28 @@ code {
 
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "nav" "head" "rail" "main";
   column-gap: var(--ef-space-6);
+}
+
+.guide-page > .guide-nav {
+  grid-area: nav;
+}
+
+.guide-head {
+  grid-area: head;
+  display: grid;
+  gap: var(--ef-space-4);
+  min-width: 0;
+  margin-bottom: var(--ef-space-4);
+}
+
+.guide-page > .guide-rail {
+  grid-area: rail;
+}
+
+.guide-page > .guide-main {
+  grid-area: main;
 }
 
 .guide-main {
@@ -1093,54 +1114,81 @@ code {
 }
 
 .guide-page > * {
-  grid-column: 1;
   min-width: 0;
-}
-
-@media (width >= 1900px) {
-  .guide-main {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--ef-space-6);
-    align-items: start;
-  }
-
-  .guide-main > * {
-    grid-column: 1 / -1;
-  }
-
-  .guide-flow {
-    columns: 2;
-    column-gap: var(--ef-space-6);
-  }
 }
 
 @media (width >= 3000px) {
   .page--guide {
     max-width: none;
   }
+}
 
-  /* Three columns only when there are enough sections to fill them (a section never splits). */
-  .guide-flow:has(> .guide-section:nth-child(5)) {
-    columns: 3;
+/*
+ * Reading sections (playstyle, endgame, variants, questions, further reading) follow one another
+ * as on a build site. On a wide guide column a section's text runs on into a second column, so
+ * the lines keep their reading measure and no half of the screen stays empty.
+ */
+.guide-main {
+  container: guide-main / inline-size;
+}
+
+@container guide-main (width >= 62rem) {
+  .guide-section--text .ef-panel__body {
+    display: block;
+    columns: 2;
+    column-gap: var(--ef-space-6);
+  }
+
+  .guide-section--text .ef-panel__body :is(h3, h4) {
+    break-after: avoid;
+  }
+
+  .guide-section--text .ef-panel__body :is(p, li, details) {
+    break-inside: avoid;
+  }
+
+  .guide-section--text .ef-panel__body > :first-child {
+    margin-top: 0;
   }
 }
 
-/* Reading sections fill the columns from the top; a section never breaks across two. */
-.guide-flow {
-  min-width: 0;
-}
-
-.guide-flow > .guide-section {
-  break-inside: avoid;
+/*
+ * The rail of a build site: export, the chosen stage's numbers and the power curve. On a 27" screen
+ * and up it stands right of the guide and stays in view; on smaller ones it is a band under the
+ * title, so the guide column keeps the width its gear and tree need.
+ */
+.guide-rail {
+  display: grid;
+  gap: var(--ef-space-5);
+  align-content: start;
+  align-items: start;
   margin-bottom: var(--ef-space-6);
 }
 
-.guide-section {
-  display: grid;
-  gap: var(--ef-space-4);
-  /* Clear of the app bar and the stage picker that stick above it. */
-  scroll-margin-top: calc(var(--app-bar-condensed) + var(--guide-stage-bar) + var(--ef-space-4));
+.guide-rail__exports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-2);
+}
+
+@media (width >= 1100px) and (width < 2200px) {
+  .guide-rail {
+    grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+
+  /* Both curves side by side, so the band stays about as tall as the numbers beside it. */
+  .guide-rail .power-curve {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ef-space-4);
+  }
+
+  .guide-rail .stage__numbers .ef-stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .guide-rail__exports {
+    flex-direction: column;
+  }
 }
 
 /* Narrow windows: the section index is a strip that sticks under the app bar. */
@@ -1175,8 +1223,11 @@ code {
     border-bottom-color: var(--ef-color-verdigris);
   }
 
-  .guide-page .stage-bar {
-    top: calc(var(--app-bar) + var(--guide-nav-strip));
+  /* The stage picker is the second row of the strip, which sticks as a whole. */
+  .guide-nav .stage-bar {
+    position: static;
+    border: 0;
+    border-top: var(--ef-hairline) solid var(--ef-color-line);
   }
 
   .guide-section {
@@ -1188,17 +1239,58 @@ code {
 
 @media (width >= 1100px) {
   .guide-page {
+    /* The stage picker sits in the index rail, not above the sections. */
+    --guide-stage-bar: 0rem;
+
     grid-template-columns: 11rem minmax(0, 1fr);
+    grid-template-areas:
+      "nav head"
+      "nav rail"
+      "nav main";
   }
 
-  .guide-page > * {
-    grid-column: 2;
+  /* The stage picker under the index: a list like the build variants of a build site. */
+  .guide-nav .stage-bar {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--ef-space-2);
+    margin-top: var(--ef-space-5);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .guide-nav .stage-bar__label {
+    padding-left: var(--ef-space-3);
+  }
+
+  .guide-nav .stage-bar__list {
+    flex-direction: column;
+    gap: 0;
+    overflow: visible;
+    border-left: 1px solid var(--ef-color-line);
+  }
+
+  .guide-nav .stage-bar__stage {
+    width: 100%;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--ef-space-2);
+    margin-left: -1px;
+    padding: var(--ef-space-2) var(--ef-space-3);
+    border: 0;
+    border-left: 2px solid transparent;
+  }
+
+  .guide-nav .stage-bar__stage[aria-pressed="true"] {
+    border-left-color: var(--ef-color-verdigris);
+    color: var(--ef-color-verdigris-bright);
   }
 
   .guide-page > .guide-nav {
-    grid-column: 1;
-    /* Beside the guide itself; the search floats. More rows would each add the page gap below. */
-    grid-row: 1 / span 1;
+    /* Beside the guide itself; the search floats. */
     align-self: start;
     top: calc(var(--app-bar) + var(--ef-space-4));
     margin-bottom: 0;
@@ -1207,6 +1299,34 @@ code {
     /* A long index scrolls on its own instead of running off the bottom of the window. */
     max-height: calc(100vh - var(--app-bar) - var(--ef-space-4) * 2);
     overflow-y: auto;
+  }
+}
+
+/* 27" and up: the rail stands right of the guide (after the rules above, which it overrides). */
+@media (width >= 2200px) {
+  .guide-page {
+    grid-template-columns: 12rem minmax(0, 1fr) 26rem;
+    grid-template-areas:
+      "nav head head"
+      "nav main rail";
+  }
+
+  .guide-page > .guide-rail {
+    position: sticky;
+    top: calc(var(--app-bar) + var(--ef-space-4));
+    align-self: start;
+    max-height: calc(100vh - var(--app-bar) - var(--ef-space-4) * 2);
+    overflow-y: auto;
+    margin-bottom: 0;
+  }
+
+  .guide-rail__exports {
+    flex-direction: column;
+  }
+
+  .guide-rail .power-curve {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ef-space-3);
   }
 }
 
@@ -1808,7 +1928,7 @@ code {
 }
 
 /* Two balanced columns: the text runs on into the second, so neither ends far above the other. */
-@media (width >= 1600px) {
+@container guide-main (width >= 80rem) {
   .guide-split {
     display: block;
     columns: 2;
@@ -1844,19 +1964,9 @@ code {
 }
 
 /* The summary text is as wide as its reading measure; the curve and the verdict take the rest. */
-@media (width >= 1900px) {
+@container guide-main (width >= 84rem) {
   .guide-summary {
     grid-template-columns: minmax(0, 50rem) minmax(0, 1fr);
-  }
-}
-
-/* Stage: the astrolabe and the stage's numbers stay in view beside the stage while it is read. */
-@media (width > 1180px) {
-  #guide-stages .ef-tabs__side {
-    position: sticky;
-    top: calc(var(--app-bar) + var(--guide-stage-bar) + var(--ef-space-4));
-    /* The dial's labels bring their own room; a tight gap keeps dial and numbers in one 1080p screen. */
-    gap: var(--ef-space-1);
   }
 }
 
@@ -2192,7 +2302,7 @@ code {
   align-items: start;
 }
 
-@media (width >= 1500px) {
+@container guide-main (width >= 74rem) {
   .gear-item {
     grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
   }
@@ -2202,7 +2312,7 @@ code {
   }
 }
 
-@media (width >= 2200px) {
+@container guide-main (width >= 110rem) {
   .gear-item {
     grid-template-columns: minmax(16rem, 22rem) minmax(0, var(--ef-measure)) minmax(16rem, 22rem);
   }
@@ -2261,7 +2371,7 @@ code {
   min-width: 0;
 }
 
-@media (width >= 2200px) {
+@container guide-main (width >= 110rem) {
   .gear-item__fallbacks {
     flex-direction: column;
   }
@@ -2278,6 +2388,8 @@ code {
 .gear-item__fallback {
   display: grid;
   gap: var(--ef-space-2);
+  /* Takes the row, so alternative items stand side by side instead of in a narrow stack. */
+  flex: 1 1 20rem;
   min-width: 0;
 }
 
@@ -2295,7 +2407,7 @@ code {
   margin-top: var(--ef-space-5);
 }
 
-@media (width >= 1600px) {
+@container guide-main (width >= 80rem) {
   .gear-after:has(> :nth-child(2)) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -2527,7 +2639,7 @@ code {
   margin: 0;
 }
 
-@media (width >= 1600px) {
+@container guide-main (width >= 80rem) {
   .craft-plan {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }

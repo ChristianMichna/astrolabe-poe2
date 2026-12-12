@@ -436,15 +436,29 @@ describe("guide page", () => {
     expect(within(plain).queryByRole("link", { name: /Further reading/ })).toBeNull();
   });
 
-  it("puts the numbers of the chosen stage under the stage dial, outside the stage text", async () => {
+  it("puts the numbers of the chosen stage in the rail with the exports, outside the stage text", async () => {
     vi.stubGlobal("fetch", () => json(view));
     window.location.hash = `#/guide/${GUIDE_ID}`;
     const { container } = render(<App />);
     expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
-    const numbers = container.querySelector("#guide-stages .ef-tabs__aside .stage__numbers");
-    expect(numbers?.textContent).toContain("Numbers");
+    const rail = screen.getByRole("complementary", { name: "Build file and numbers" });
+    expect(rail.querySelector(".stage__numbers")?.textContent).toContain("Numbers");
+    expect(within(rail).getByRole("button", { name: "Save as .build file" })).toBeTruthy();
     const panel = container.querySelector("#guide-stages .ef-tabs__panel") as HTMLElement;
     expect(within(panel).queryByText("Numbers")).toBeNull();
+  });
+
+  it("orders the sections like a build site and keeps the stage picker under the index", async () => {
+    vi.stubGlobal("fetch", () => json(view));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container } = render(<App />);
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    const ids = [...container.querySelectorAll(".guide-main > section[id^='guide-']")].map(
+      (s) => s.id,
+    );
+    const order = ["guide-summary", "guide-gear", "guide-gems", "guide-playstyle"];
+    expect(ids.filter((id) => order.includes(id))).toEqual(order);
+    expect(ids.indexOf("guide-tree")).toBeLessThan(ids.indexOf("guide-stages"));
   });
 
   it("shows an unavailable calculation as its stat name, never as a number", async () => {
@@ -1252,6 +1266,14 @@ describe("one stage picker for the whole guide", () => {
     const gear = [view.gear[0], { ...view.gear[0], budgetTier: "tier-b" }];
     return { ...view, guide, gear };
   }
+
+  it("keeps the stage picker under the section index", async () => {
+    vi.stubGlobal("fetch", () => json(twoStageGuide()));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    const index = await screen.findByRole("navigation", { name: "Guide sections" });
+    expect(within(index).getByRole("navigation", { name: "Stage of the game" })).toBeTruthy();
+  });
 
   it("moves the gear budget with the stage and says which budget is shown", async () => {
     vi.stubGlobal("fetch", () => json(twoStageGuide()));
