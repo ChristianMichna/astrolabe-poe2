@@ -348,9 +348,9 @@ function releaseVersions(id: string): { label: string; value: string }[] {
   ];
 }
 
-/** The game patch a release id names, or the id itself when it is not of the usual form. */
-function gamePatchOf(id: string): string {
-  return splitReleaseId(id)?.gamePatch ?? id;
+/** The game patch a release id names; undefined when the id is not of the usual form. */
+function gamePatchOf(id: string): string | undefined {
+  return splitReleaseId(id)?.gamePatch;
 }
 
 function GuideBody({
@@ -370,6 +370,7 @@ function GuideBody({
   const { guide } = view;
   const { summary, mechanics } = guide;
   const ascendancy = nameOf(view, { kind: "ascendancy", id: summary.ascendancyId });
+  const gamePatch = gamePatchOf(guide.metadata.dataReleaseId);
   const skill = nameOf(view, { kind: "gem", id: summary.mainSkillId });
   const sortedStages = [...guide.progression.stages].sort((a, b) => a.order - b.order);
   const [stageKey, setStageKey] = useState(sortedStages[0]?.key ?? "");
@@ -446,7 +447,7 @@ function GuideBody({
         <ul className="guide-tags" aria-label="Build">
           <li>{ascendancy ?? summary.ascendancyId}</li>
           <li>{skill ?? summary.mainSkillId}</li>
-          <li>Patch {gamePatchOf(guide.metadata.dataReleaseId)}</li>
+          {gamePatch === undefined ? null : <li>Patch {gamePatch}</li>}
         </ul>
         <GuideStatus view={view} />
       </div>

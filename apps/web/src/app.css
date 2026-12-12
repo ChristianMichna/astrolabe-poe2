@@ -932,11 +932,6 @@ code {
   font-size: var(--ef-text-sm);
   padding: var(--ef-space-1) var(--ef-space-4) 0;
 }
-.guide-columns {
-  display: grid;
-  gap: var(--ef-space-5);
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-}
 .stage-unsupported__note {
   color: var(--ef-color-text-muted);
 }
@@ -1926,10 +1921,6 @@ code {
   margin: 0;
 }
 
-.guide-columns {
-  margin-top: var(--ef-space-5);
-}
-
 .guide-prose .guide-in-short {
   margin-top: var(--ef-space-5);
 }
@@ -1964,23 +1955,6 @@ code {
 
   .guide-split > div > :first-child {
     margin-top: 0;
-  }
-}
-
-.guide-summary__side {
-  display: grid;
-  gap: var(--ef-space-5);
-  min-width: 0;
-}
-
-.guide-summary__side .guide-columns {
-  margin-top: 0;
-}
-
-/* The summary text is as wide as its reading measure; strengths and weaknesses take the rest. */
-@container guide-main (width >= 84rem) {
-  .guide-summary {
-    grid-template-columns: minmax(0, 50rem) minmax(0, 1fr);
   }
 }
 
@@ -4345,7 +4319,10 @@ html[data-comment-mode] .ef-hovercard__card:not(.ef-hovercard__card--pinned) {
  * Hover cards render outside the page and keep the item look of the game.
  */
 body:has(.guide-page) {
-  background: #0d0d0f;
+  /* The skin's colours, set here so the page ground behind the guide can use them too. */
+  --guide-ground: #0d0d0f;
+
+  background: var(--guide-ground);
   background-image: none;
 }
 
@@ -4355,7 +4332,7 @@ body:has(.guide-page) .engraving {
 }
 
 .guide-page {
-  --ef-color-ground: #0d0d0f;
+  --ef-color-ground: var(--guide-ground);
   --ef-color-surface-1: #151517;
   --ef-color-surface-2: #1b1b1e;
   --ef-color-surface-3: #232327;
@@ -4377,11 +4354,18 @@ body:has(.guide-page) .engraving {
   --ef-gradient-hairline: linear-gradient(90deg, var(--ef-color-line), var(--ef-color-line));
   --ef-font-display: var(--ef-font-sans);
   --ef-font-body: var(--ef-font-sans);
+  /* Numbers in plain sans as well; tabular figures (below) keep them from jumping. */
   --ef-font-mono: var(--ef-font-sans);
   --ef-tracking-display: 0;
   --guide-radius: 0.5rem;
   --guide-pro: #4ade80;
   --guide-con: #f87171;
+  /* Filled accent (chosen tab, build file button): darker than the accent so white text on it
+     keeps 5:1 contrast. */
+  --guide-accent-fill: #1769d6;
+  --guide-on-accent: #fff;
+  --guide-entity: #e4e4e7;
+  --guide-entity-passive: #e6c36a;
 
   font-family: var(--ef-font-sans);
   font-size: 0.9375rem;
@@ -4648,12 +4632,13 @@ body:has(.guide-page) .engraving {
 }
 
 .guide-page .ef-tabs__tab[aria-selected="true"] {
-  background: var(--ef-color-verdigris);
-  color: #fff;
+  background: var(--guide-accent-fill);
+  color: var(--guide-on-accent);
 }
 
 .guide-page .ef-tabs__tab[aria-selected="true"] .ef-tabs__hint {
-  color: rgb(255 255 255 / 75%);
+  color: var(--guide-on-accent);
+  font-weight: 400;
 }
 
 .guide-page .ef-tabs--underline .ef-tabs__tab[aria-selected="true"]::after {
@@ -4755,9 +4740,9 @@ body:has(.guide-page) .engraving {
 }
 
 .guide-rail__exports > :first-child .ef-button {
-  --ef-btn-border: var(--ef-color-verdigris);
-  --ef-btn-face: var(--ef-color-verdigris);
-  --ef-btn-text: #fff;
+  --ef-btn-border: var(--guide-accent-fill);
+  --ef-btn-face: var(--guide-accent-fill);
+  --ef-btn-text: var(--guide-on-accent);
 }
 
 .guide-rail__exports > :first-child .ef-button__face {
@@ -4778,11 +4763,11 @@ body:has(.guide-page) .engraving {
 /* ---- names in the text: coloured by kind, no dotted line, as on a build site ---- */
 .guide-page .guide-entity {
   font-weight: 500;
-  color: #e4e4e7;
+  color: var(--guide-entity);
 }
 
 .guide-page .guide-entity[data-kind="gem"] {
-  color: #3fc7a8;
+  color: var(--ef-color-gem);
 }
 
 .guide-page .guide-entity[data-kind="uniqueItem"] {
@@ -4790,7 +4775,7 @@ body:has(.guide-page) .engraving {
 }
 
 .guide-page .guide-entity:is([data-kind="passiveNode"], [data-kind="ascendancy"]) {
-  color: #e6c36a;
+  color: var(--guide-entity-passive);
 }
 
 .guide-page .guide-entity[data-kind="mod"] {
