@@ -495,6 +495,9 @@ importers:
       '@fontsource/marcellus-sc':
         specifier: 5.2.5
         version: 5.2.5
+      '@fontsource/noto-sans':
+        specifier: 5.3.1
+        version: 5.3.1
       pixi.js:
         specifier: 8.22.0
         version: 8.22.0
@@ -941,6 +944,9 @@ packages:
 
   '@fontsource/marcellus-sc@5.2.5':
     resolution: {integrity: sha512-J0HRHhzD0nB1KztA7GI5tECAItRxYgHA6+fGp3VmCh4n+FYj1dhK+LWt+ARbXUtW2rYn3/kfMgTx1BcOa7wsmA==}
+
+  '@fontsource/noto-sans@5.3.1':
+    resolution: {integrity: sha512-jCGTbYXOPiAZJXQdxQU9DXhjBxLyfd4htSC8rcy0S7KQg0jsHQ7XfCasA4Uoth4ehDe4r+dhSpFb+Jy7ZRoohA==}
 
   '@hono/node-server@2.1.11':
     resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
@@ -3925,6 +3931,8 @@ snapshots:
   '@fontsource/ibm-plex-mono@5.2.5': {}
 
   '@fontsource/marcellus-sc@5.2.5': {}
+
+  '@fontsource/noto-sans@5.3.1': {}
 
   '@hono/node-server@2.1.11(hono@4.13.21)':
     dependencies:

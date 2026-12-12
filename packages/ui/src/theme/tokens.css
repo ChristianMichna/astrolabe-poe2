@@ -115,6 +115,8 @@
   --ef-font-display: "Marcellus SC", "Palatino Linotype", Georgia, serif;
   --ef-font-body: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
   --ef-font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* Plain sans for build-site style reading (guide page, F-11): headings and text in one face. */
+  --ef-font-sans: "Noto Sans", "Segoe UI", system-ui, sans-serif;
   --ef-font-flavour: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
 
   --ef-text-3xs: 0.625rem;
