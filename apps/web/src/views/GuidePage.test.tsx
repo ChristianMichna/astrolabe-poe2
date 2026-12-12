@@ -1110,8 +1110,9 @@ describe("guide page", () => {
         name: /Second stage/,
       }),
     );
-    expect(await screen.findByText(/Changes since Fixture stage are marked/)).toBeTruthy();
-    expect(screen.getByText(/Level 5 → 8/)).toBeTruthy();
+    expect(await screen.findByText(/Level 5 → 8/)).toBeTruthy();
+    // Only levels changed: no gem is new, so the legend for new gems stays away.
+    expect(screen.queryByText(/New since Fixture stage/)).toBeNull();
   });
 
   it("leaves out the variants and troubleshooting sections when the guide has none", async () => {

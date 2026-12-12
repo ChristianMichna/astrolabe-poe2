@@ -2555,21 +2555,147 @@ code {
   }
 }
 
-/* Gem cards: one card per skill of the stage, supports in socket order. */
-.guide-prose .gem-cards {
-  margin-bottom: var(--ef-space-4);
+/* Gem pictures (GemIcon): the in-game art of a gem, its card on hover; a click pins it. */
+.gem-icon__trigger.ef-hovercard {
+  display: inline-flex;
+  cursor: pointer;
+  text-decoration: none;
 }
 
-.gem-cards__since,
-.gem-cards__removed {
-  color: var(--ef-color-text-muted);
+.gem-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--gem-icon-size);
+  height: var(--gem-icon-size);
+  --gem-icon-size: 2rem;
+}
+
+.gem-icon--skill {
+  --gem-icon-size: 2.75rem;
+}
+
+/* A gem without art in its release keeps its name, so the size of a picture does not apply. */
+.gem-icon--text {
+  width: auto;
+  height: auto;
+}
+
+.gem-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(var(--ef-shadow-art));
+  transition:
+    transform var(--ef-duration-fast) var(--ef-ease),
+    filter var(--ef-duration-fast) var(--ef-ease);
+}
+
+.ef-hovercard:hover .gem-icon img,
+.ef-hovercard--open .gem-icon img {
+  transform: scale(1.08);
+  filter: drop-shadow(0 0 4px var(--ef-color-verdigris-dim));
+}
+
+/* A support sits in an engraved socket, the way the game shows linked supports. */
+.gem-icon--support:not(.gem-icon--text) {
+  border: var(--ef-hairline) solid var(--ef-color-engraving);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--ef-color-surface-3) 0%, var(--ef-color-inset) 75%);
+}
+
+.gem-icon--support:not(.gem-icon--text) img {
+  width: 86%;
+  height: 86%;
+}
+
+/* A gem without art beside its name: an empty socket. */
+.gem-icon--blank {
+  border: var(--ef-hairline) dashed var(--ef-color-line);
+  border-radius: 50%;
+}
+
+/* New on this stage: a verdigris ring and a small diamond in the corner (not colour alone). */
+.gem-icon--new:not(.gem-icon--text) {
+  border-color: var(--ef-color-verdigris);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px var(--ef-color-verdigris),
+    var(--ef-glow-verdigris);
+}
+
+.gem-icon--new::after {
+  position: absolute;
+  top: -0.125rem;
+  right: -0.125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: var(--ef-hairline) solid var(--ef-color-ground);
+  background: var(--ef-color-verdigris-bright);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.gem-icon--text.gem-icon--new {
+  padding-left: var(--ef-space-2);
+  border-left: 2px solid var(--ef-color-verdigris);
+}
+
+.gem-icon--text.gem-icon--new::after {
+  display: none;
+}
+
+/* Gone since the stage before: faded and struck through. */
+.gem-icon--removed {
+  opacity: 0.55;
+}
+
+.gem-icon--removed img,
+.ef-hovercard:hover .gem-icon--removed img,
+.ef-hovercard--open .gem-icon--removed img {
+  filter: grayscale(1) drop-shadow(var(--ef-shadow-art));
+}
+
+.gem-cards__legend-removed {
+  display: inline-block;
+  width: 0.75rem;
+  height: 2px;
+  margin: 0 var(--ef-space-1) 0 var(--ef-space-3);
+  background: var(--ef-color-danger);
+  vertical-align: middle;
+  transform: rotate(-35deg);
+}
+
+.gem-icon--removed:not(.gem-icon--text)::after {
+  position: absolute;
+  top: 50%;
+  left: 8%;
+  width: 84%;
+  height: 2px;
+  background: var(--ef-color-danger);
+  content: "";
+  transform: rotate(-35deg);
+}
+
+.gem-icon--text.gem-icon--removed {
+  text-decoration: line-through;
+}
+
+/* Gem cards: one card per skill of the stage, its supports in socket order beside it. */
+.guide-prose .gem-cards {
+  display: grid;
+  gap: var(--ef-space-2);
+  margin-bottom: var(--ef-space-4);
 }
 
 .guide-prose .gem-cards__list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-  gap: var(--ef-space-3);
-  margin: 0 0 var(--ef-space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--ef-space-2);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -2580,35 +2706,38 @@ code {
 
 .gem-card {
   display: grid;
-  align-content: start;
-  gap: var(--ef-space-1);
-  padding: var(--ef-space-3) var(--ef-space-4);
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ef-space-2) var(--ef-space-3);
+  align-items: center;
+  padding: var(--ef-space-2) var(--ef-space-3);
   border: var(--ef-hairline) solid var(--ef-color-line);
-  border-top: 2px solid var(--ef-color-gem);
+  border-left: 2px solid var(--ef-color-gem);
   background: var(--ef-glass-sheen), var(--ef-color-surface-2);
-  clip-path: polygon(
-    var(--ef-chamfer-sm) 0,
-    calc(100% - var(--ef-chamfer-sm)) 0,
-    100% var(--ef-chamfer-sm),
-    100% 100%,
-    0 100%,
-    0 var(--ef-chamfer-sm)
-  );
+}
+
+.gem-card > .gem-icon--skill,
+.gem-card > .gem-icon__trigger > .gem-icon--skill {
+  --gem-icon-size: 3rem;
 }
 
 .gem-card--main {
   border-color: var(--ef-color-line-strong);
-  border-top-color: var(--ef-color-verdigris);
+  border-left-color: var(--ef-color-verdigris);
+}
+
+.gem-card__body {
+  display: grid;
+  min-width: 0;
 }
 
 .gem-card__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--ef-space-2);
 }
 
-.gem-card__role {
+.gem-card__role,
+.gem-cards__removed-label {
   color: var(--ef-color-text-faint);
   font-size: var(--ef-text-2xs);
   letter-spacing: var(--ef-tracking-caps);
@@ -2619,68 +2748,76 @@ code {
   margin: 0;
   color: var(--ef-color-gem);
   font-family: var(--ef-font-display);
-  font-size: var(--ef-text-lg);
+  font-size: var(--ef-text-md);
   letter-spacing: var(--ef-tracking-display);
   line-height: var(--ef-leading-heading);
 }
 
-.guide-prose .gem-card__meta,
-.guide-prose .gem-card__dropped {
+.guide-prose .gem-card__meta {
   margin: 0;
   color: var(--ef-color-text-muted);
-  font-size: var(--ef-text-sm);
+  font-size: var(--ef-text-xs);
   line-height: var(--ef-leading-body);
-}
-
-.gem-card__dropped {
-  text-decoration: line-through;
-  text-decoration-color: var(--ef-color-text-faint);
 }
 
 .gem-card__changed {
   color: var(--ef-color-verdigris-bright);
 }
 
-.guide-prose .gem-card__supports {
-  display: grid;
-  gap: var(--ef-space-1);
-  margin: var(--ef-space-2) 0 0;
-  padding: var(--ef-space-2) 0 0;
-  border-top: var(--ef-hairline) solid var(--ef-color-engraving);
-  list-style: none;
-  counter-reset: socket;
-  font-size: var(--ef-text-sm);
-  line-height: var(--ef-leading-body);
+.gem-card__sockets {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: var(--ef-space-1) var(--ef-space-3);
+  align-items: center;
 }
 
-.guide-prose .gem-card__supports > li + li {
+.gem-card__sockets .gem-icon--support {
+  --gem-icon-size: 2.25rem;
+}
+
+/* The skill's own picture stands beside its name and its supports. */
+.gem-card > .gem-icon__trigger,
+.gem-card > .gem-icon {
+  grid-row: span 2;
+  align-self: start;
+}
+
+.guide-prose .gem-card__supports,
+.guide-prose .gem-card__dropped,
+.guide-prose .gem-cards__icons,
+.guide-prose .gem-overview__supports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-prose .gem-card__supports > li + li,
+.guide-prose .gem-card__dropped > li + li,
+.guide-prose .gem-cards__icons > li + li,
+.guide-prose .gem-overview__supports > li + li {
   margin-top: 0;
 }
 
-.gem-card__support {
+.guide-prose .gem-card__dropped {
+  padding-left: var(--ef-space-3);
+  border-left: var(--ef-hairline) solid var(--ef-color-engraving);
+}
+
+.gem-cards__removed {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
   gap: var(--ef-space-2);
-  counter-increment: socket;
+  align-items: center;
 }
 
-.gem-card__support::before {
-  content: counter(socket);
-  flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  border: var(--ef-hairline) solid var(--ef-color-line-strong);
-  border-radius: 50%;
+.guide-prose .gem-cards__since {
+  margin: 0;
   color: var(--ef-color-text-faint);
-  font-family: var(--ef-font-mono);
-  font-size: var(--ef-text-3xs);
-  line-height: 1.25rem;
-  text-align: center;
-}
-
-.gem-card__support--new::before {
-  border-color: var(--ef-color-verdigris);
-  color: var(--ef-color-verdigris-bright);
+  font-size: var(--ef-text-xs);
 }
 
 /* Status line under the guide title: data release, PoB version, build date, patch check. */
@@ -3954,18 +4091,39 @@ html[data-comment-mode] .ef-hovercard__card:not(.ef-hovercard__card--pinned) {
   outline-offset: var(--ef-space-1);
 }
 
+/* Fixed columns: the stage columns keep their width whatever gems a stage holds. */
 .guide-prose .gem-overview__table {
   width: 100%;
   min-width: 48rem;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: var(--ef-text-sm);
   line-height: var(--ef-leading-body);
 }
 
+.gem-overview__col-skill {
+  width: 14rem;
+}
+
 .gem-overview__caption {
   padding-bottom: var(--ef-space-2);
-  color: var(--ef-color-text-muted);
+  color: var(--ef-color-text-faint);
+  font-size: var(--ef-text-xs);
   text-align: left;
+}
+
+.gem-overview__legend {
+  margin-left: var(--ef-space-3);
+  white-space: nowrap;
+}
+
+.gem-overview__legend-mark {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: var(--ef-space-1);
+  background: var(--ef-color-verdigris-bright);
+  transform: rotate(45deg);
 }
 
 .gem-overview__table th,
@@ -3973,12 +4131,13 @@ html[data-comment-mode] .ef-hovercard__card:not(.ef-hovercard__card--pinned) {
   padding: var(--ef-space-2) var(--ef-space-3);
   border-bottom: var(--ef-hairline) solid var(--ef-color-engraving);
   text-align: left;
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .gem-overview__table thead th {
   border-bottom-color: var(--ef-color-line-strong);
   font-weight: normal;
+  vertical-align: bottom;
 }
 
 .gem-overview__stage {
@@ -3998,12 +4157,22 @@ html[data-comment-mode] .ef-hovercard__card:not(.ef-hovercard__card--pinned) {
 }
 
 .gem-overview__skill {
-  width: 16rem;
   font-weight: normal;
 }
 
+.gem-overview__head {
+  display: flex;
+  gap: var(--ef-space-2);
+  align-items: center;
+}
+
 .gem-overview__row--main .gem-overview__skill {
-  border-left: 2px solid var(--ef-color-verdigris);
+  box-shadow: inset 2px 0 0 var(--ef-color-verdigris);
+}
+
+.gem-overview__title {
+  display: grid;
+  min-width: 0;
 }
 
 .gem-overview__name {
@@ -4012,45 +4181,32 @@ html[data-comment-mode] .ef-hovercard__card:not(.ef-hovercard__card--pinned) {
   font-family: var(--ef-font-display);
   font-size: var(--ef-text-md);
   letter-spacing: var(--ef-tracking-display);
+  line-height: var(--ef-leading-heading);
 }
 
-.gem-overview__why {
-  display: block;
-  margin-top: var(--ef-space-1);
-  color: var(--ef-color-text-muted);
-  font-size: var(--ef-text-xs);
+.gem-overview__cell:nth-child(even) {
+  background: color-mix(in srgb, var(--ef-color-surface-2) 45%, transparent);
 }
 
-.gem-overview__gem {
-  display: block;
-  margin-bottom: var(--ef-space-1);
-  color: var(--ef-color-gem);
-}
-
-.guide-prose .gem-overview__supports {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.guide-prose .gem-overview__supports > li + li {
-  margin-top: 0;
-}
-
-.gem-overview__support--new,
-.gem-overview__gem--new {
-  padding-left: var(--ef-space-2);
-  border-left: 2px solid var(--ef-color-verdigris);
-}
-
-.gem-overview__new {
-  color: var(--ef-color-verdigris-bright);
-  font-size: var(--ef-text-2xs);
+.gem-overview__setup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-1) var(--ef-space-2);
+  align-items: center;
 }
 
 .gem-overview__none,
 .gem-overview__empty {
+  display: inline-flex;
+  align-items: center;
   color: var(--ef-color-text-faint);
+}
+
+/* A skill without supports: one empty socket. */
+.gem-overview__socket {
+  width: 2rem;
+  height: 2rem;
+  border: var(--ef-hairline) dashed var(--ef-color-line);
+  border-radius: 50%;
+  opacity: 0.6;
 }
