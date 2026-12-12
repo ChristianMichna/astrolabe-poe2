@@ -136,11 +136,11 @@ export function EntityMention({
     `${KIND_LABEL[entity.kind] ?? entity.kind}: ${name}`,
   );
   const label = term ? (
-    <span className="guide-entity guide-entity--term" {...mark}>
+    <span className="guide-entity guide-entity--term" data-kind={entity.kind} {...mark}>
       {children ?? name}
     </span>
   ) : (
-    <strong className="guide-entity" {...mark}>
+    <strong className="guide-entity" data-kind={entity.kind} {...mark}>
       {children ?? name}
     </strong>
   );

@@ -52,6 +52,9 @@ export function GuideNav({
   }, [sections]);
   return (
     <nav className="guide-nav" aria-label="Guide sections">
+      <p className="guide-nav__title" aria-hidden="true">
+        Table of contents
+      </p>
       <ol>
         {sections.map((s, i) => (
           <li key={s.id}>
@@ -71,7 +74,7 @@ export function GuideNav({
                 setActive(s.id);
               }}
             >
-              <span className="guide-nav__index">{String(i + 1).padStart(2, "0")}</span>
+              <span className="guide-nav__index">{i + 1}.</span>
               {s.label}
             </a>
           </li>
