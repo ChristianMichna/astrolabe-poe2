@@ -76,7 +76,7 @@ jobs:
             echo "Rehearsal: nothing is published." | tee -a "$GITHUB_STEP_SUMMARY"
             [ -z "$GAME_VERSION" ] && exit 0
           fi
-          [[ "$GAME_VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "game-version '$GAME_VERSION' is not a version" >&2; exit 1; }
+          [[ "$GAME_VERSION" =~ ^[0-9]+(\.[0-9]+){1,4}$ ]] || { echo "game-version '$GAME_VERSION' is not a version" >&2; exit 1; }
           [[ "$REVISION" =~ ^[1-9][0-9]*$ ]] || { echo "revision '$REVISION' is not a whole number without leading zero" >&2; exit 1; }
           tag="data-poe2-${GAME_VERSION}-r${REVISION}"
           status=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" -i 2>&1 | head -n1 || true)
@@ -119,13 +119,13 @@ jobs:
               import { queryPatchServer } from "./apps/data-pipeline/dist/gamedata/patch.js";
               const config = await loadGameDataConfig("config/data-pipeline/game-data.json");
               console.log((await queryPatchServer(config.patchServer)).version);')
-            [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "update server announced '$version'" >&2; exit 1; }
+            [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,4}$ ]] || { echo "update server announced '$version'" >&2; exit 1; }
             echo "GAME_VERSION=$version" >> "$GITHUB_ENV"
           fi
           if [ -z "$PREVIOUS_TAG" ]; then
             # An API failure fails the rehearsal; only "no data release yet" goes on without a diff.
             tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName')
-            newest=$(printf '%s\n' "$tags" | grep -E '^data-poe2-[0-9]+(\.[0-9]+){1,3}-r[1-9][0-9]*$' | sort -V | tail -n 1 || true)
+            newest=$(printf '%s\n' "$tags" | grep -E '^data-poe2-[0-9]+(\.[0-9]+){1,4}-r[1-9][0-9]*$' | sort -V | tail -n 1 || true)
             if [ -z "$newest" ]; then
               echo "::notice::No published data release yet; the rehearsal runs without a diff."
             fi
@@ -183,7 +183,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$PREVIOUS_TAG" =~ ^data-poe2-[0-9]+(\.[0-9]+){1,3}-r[1-9][0-9]*$ ]] || { echo "previous-tag '$PREVIOUS_TAG' is not a data release tag" >&2; exit 1; }
+          [[ "$PREVIOUS_TAG" =~ ^data-poe2-[0-9]+(\.[0-9]+){1,4}-r[1-9][0-9]*$ ]] || { echo "previous-tag '$PREVIOUS_TAG' is not a data release tag" >&2; exit 1; }
           file="catalog-${PREVIOUS_TAG#data-}.tar.gz"
           mkdir -p previous
           gh release download "$PREVIOUS_TAG" --repo "$GITHUB_REPOSITORY" --dir previous --pattern "$file" --pattern "$file.sha256"

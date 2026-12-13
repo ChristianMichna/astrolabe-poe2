@@ -4,7 +4,7 @@
   "properties": {
     "dataReleaseId": {
       "type": "string",
-      "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+      "pattern": "^poe2-(\\d+(?:\\.\\d+){1,4})\\+r(\\d+)$",
       "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
     },
     "index": {
@@ -214,7 +214,7 @@
                     },
                     "dataReleaseId": {
                       "type": "string",
-                      "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+                      "pattern": "^poe2-(\\d+(?:\\.\\d+){1,4})\\+r(\\d+)$",
                       "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
                     },
                     "pobVersion": {
@@ -416,7 +416,7 @@
                     },
                     "dataReleaseId": {
                       "type": "string",
-                      "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+                      "pattern": "^poe2-(\\d+(?:\\.\\d+){1,4})\\+r(\\d+)$",
                       "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
                     },
                     "pobVersion": {
@@ -463,7 +463,7 @@
                     },
                     "dataReleaseId": {
                       "type": "string",
-                      "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+                      "pattern": "^poe2-(\\d+(?:\\.\\d+){1,4})\\+r(\\d+)$",
                       "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
                     },
                     "pobVersion": {
@@ -533,7 +533,7 @@
           },
           "dataReleaseId": {
             "type": "string",
-            "pattern": "^poe2-(\\d+(?:\\.\\d+){1,3})\\+r(\\d+)$",
+            "pattern": "^poe2-(\\d+(?:\\.\\d+){1,4})\\+r(\\d+)$",
             "description": "Data release id, e.g. poe2-<gameVersion>+r<revision>"
           },
           "entities": {

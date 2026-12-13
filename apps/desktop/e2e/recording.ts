@@ -134,7 +134,7 @@ function citedCalcProfiles(
   return { profiles, assumed };
 }
 
-const RELEASE_ID = /^poe2-(\d+(?:\.\d+){1,3})\+r(\d+)$/;
+const RELEASE_ID = /^poe2-(\d+(?:\.\d+){1,4})\+r(\d+)$/;
 
 /**
  * A recording names the data release it was made on. Another revision of the same game version

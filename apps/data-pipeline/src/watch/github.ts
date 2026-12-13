@@ -6,7 +6,7 @@ type FetchLike = (
   init?: { headers?: Record<string, string>; signal?: AbortSignal },
 ) => Promise<Response>;
 
-const RELEASE_ID_TAG = /^data-poe2-(\d+(?:\.\d+){1,3})-r([1-9]\d*)$/;
+const RELEASE_ID_TAG = /^data-poe2-(\d+(?:\.\d+){1,4})-r([1-9]\d*)$/;
 
 async function getJson(
   fetch: FetchLike,

@@ -47,6 +47,7 @@ async function fakeSnapshot(
 describe("releaseId", () => {
   it("builds poe2-<game>+r<n>", () => {
     expect(releaseId("1.0.0.3", 2)).toBe("poe2-1.0.0.3+r2");
+    expect(releaseId("1.0.0.3.3", 1)).toBe("poe2-1.0.0.3.3+r1");
   });
   it("rejects malformed versions", () => {
     expect(() => releaseId("1.0-beta", 1)).toThrow(/invalid release id/);

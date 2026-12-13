@@ -8,7 +8,7 @@ export interface ParsedReleaseId {
 /** Splits `poe2-<gameVersion>+r<revision>` into numbers; throws for anything else. */
 export function parseReleaseId(id: string): ParsedReleaseId {
   const valid = DataReleaseId.parse(id);
-  const match = /^poe2-(\d+(?:\.\d+){1,3})\+r(\d+)$/.exec(valid);
+  const match = /^poe2-(\d+(?:\.\d+){1,4})\+r(\d+)$/.exec(valid);
   if (match?.[1] === undefined || match[2] === undefined) {
     throw new Error(`Not a data release id: ${id}`);
   }
@@ -35,7 +35,7 @@ export function tagOf(id: string): string {
 
 /** Inverse of `tagOf`; undefined for tags that are not data releases. */
 export function releaseIdOfTag(tag: string): string | undefined {
-  const match = /^data-(poe2-\d+(?:\.\d+){1,3})-(r\d+)$/.exec(tag);
+  const match = /^data-(poe2-\d+(?:\.\d+){1,4})-(r\d+)$/.exec(tag);
   if (match?.[1] === undefined || match[2] === undefined) return undefined;
   const id = `${match[1]}+${match[2]}`;
   return DataReleaseId.safeParse(id).success ? id : undefined;

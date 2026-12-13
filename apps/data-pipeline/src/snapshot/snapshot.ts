@@ -10,13 +10,13 @@ import type { Json } from "../json.ts";
  * input for normalisation to the catalog contract and for diffs between
  * versions. Release ids follow `poe2-<gameVersion>+r<revision>`.
  */
-export const releaseIdPattern = /^poe2-\d+(?:\.\d+){1,3}\+r\d+$/;
+export const releaseIdPattern = /^poe2-\d+(?:\.\d+){1,4}\+r\d+$/;
 
 export const snapshotManifestSchema = z
   .object({
     format: z.literal("astrolabe-raw-snapshot/1"),
     releaseId: z.string().regex(releaseIdPattern),
-    gameVersion: z.string().regex(/^\d+(?:\.\d+){1,3}$/),
+    gameVersion: z.string().regex(/^\d+(?:\.\d+){1,4}$/),
     pobVersion: z.string().min(1),
     treeVersion: z.string().min(1),
     createdAt: z.iso.datetime(),
