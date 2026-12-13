@@ -11,7 +11,12 @@ import {
   renderReport,
   watchConfigSchema,
 } from "../src/watch/watch.ts";
-import { latestPobRelease, listDataGameVersions, listDataReleaseIds } from "../src/watch/github.ts";
+import {
+  isPinAheadOfRelease,
+  latestPobRelease,
+  listDataGameVersions,
+  listDataReleaseIds,
+} from "../src/watch/github.ts";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -209,6 +214,45 @@ describe("bumpPlanOf", () => {
     expect(
       bumpPlanOf({ ...base, pob: { pinnedSha: SHA_A, latestTag: "v0.24.0", latestSha: SHA_B } }),
     ).toEqual({ tag: "v0.24.0", sha: SHA_B, branch: "pob-bump/v0.24.0" });
+  });
+  it("plans no bump while the pin is a dev commit after the latest release", () => {
+    const base = { gamePatch: "1", dataGameVersions: ["1"] };
+    const pob = { pinnedSha: SHA_A, latestTag: "v0.25.0", latestSha: SHA_B };
+    expect(bumpPlanOf({ ...base, pob: { ...pob, pinnedAhead: true } })).toBeUndefined();
+    expect(decide({ ...base, pob: { ...pob, pinnedAhead: true } }).findings).toEqual([]);
+    expect(bumpPlanOf({ ...base, pob: { ...pob, pinnedAhead: false } })).toBeDefined();
+  });
+});
+
+describe("isPinAheadOfRelease", () => {
+  const answer = (status: string) => async () => new Response(JSON.stringify({ status }));
+  it("is true only when the pin is ahead of the release commit", async () => {
+    for (const [status, expected] of [
+      ["ahead", true],
+      ["behind", false],
+      ["diverged", false],
+      ["identical", false],
+    ] as const) {
+      expect(await isPinAheadOfRelease(answer(status), "p/b", SHA_A, SHA_B, 5)).toBe(expected);
+    }
+  });
+  it("asks GitHub to compare release and pin, and fails loudly otherwise", async () => {
+    const urls: string[] = [];
+    await isPinAheadOfRelease(
+      async (url) => {
+        urls.push(url);
+        return new Response(JSON.stringify({ status: "ahead" }));
+      },
+      "p/b",
+      SHA_A,
+      SHA_B,
+      5,
+    );
+    expect(urls).toEqual([`https://api.github.com/repos/p/b/compare/${SHA_A}...${SHA_B}`]);
+    await expect(
+      isPinAheadOfRelease(async () => new Response("{}", { status: 404 }), "p/b", SHA_A, SHA_B, 5),
+    ).rejects.toThrow(/404/);
+    await expect(isPinAheadOfRelease(answer("weird"), "p/b", SHA_A, SHA_B, 5)).rejects.toThrow();
   });
 });
 

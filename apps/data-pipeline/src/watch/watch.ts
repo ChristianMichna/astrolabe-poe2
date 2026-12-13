@@ -81,8 +81,17 @@ export interface BumpPlan {
   branch: string;
 }
 
+/**
+ * True when the latest PoB release is not the pinned commit and the pin is not already past it. A
+ * pin on a development commit after the latest release (`pinnedAhead`) waits for the next release
+ * instead of being bumped back to the older one.
+ */
+export function hasNewPobRelease(pob: WatchInput["pob"]): boolean {
+  return pob.latestSha !== pob.pinnedSha && pob.pinnedAhead !== true;
+}
+
 export function bumpPlanOf(input: WatchInput): BumpPlan | undefined {
-  if (input.pob.latestSha === input.pob.pinnedSha) return undefined;
+  if (!hasNewPobRelease(input.pob)) return undefined;
   return {
     tag: input.pob.latestTag,
     sha: input.pob.latestSha,
@@ -95,7 +104,13 @@ export interface WatchInput {
   gamePatch: string;
   /** Game versions of the published data releases. */
   dataGameVersions: readonly string[];
-  pob: { pinnedSha: string; latestTag: string; latestSha: string };
+  pob: {
+    pinnedSha: string;
+    latestTag: string;
+    latestSha: string;
+    /** The pinned commit is a descendant of the latest release's commit (a dev-branch pin). */
+    pinnedAhead?: boolean;
+  };
 }
 
 export type WatchFindingKind = "new-game-patch" | "new-pob-release";
@@ -124,7 +139,7 @@ export interface WatchReport {
 /** Decides what the hourly watcher reports; pure, so every case is tested. */
 export function decide(input: WatchInput): WatchReport {
   const newGamePatch = !input.dataGameVersions.includes(input.gamePatch);
-  const newPob = input.pob.latestSha !== input.pob.pinnedSha;
+  const newPob = hasNewPobRelease(input.pob);
   const findings: WatchFinding[] = [];
   if (newPob) {
     findings.push({
@@ -219,7 +234,7 @@ export function patchNoticeOf(input: NoticeInput): GamePatchNotice {
     input.dataReleaseIds.filter((id) => parseDataReleaseId(id).gameVersion === input.gamePatch),
   );
   const latest = newest(input.dataReleaseIds);
-  const newPob = input.pob.latestSha !== input.pob.pinnedSha;
+  const newPob = hasNewPobRelease(input.pob);
   return GamePatchNotice.parse({
     schemaVersion: 1,
     checkedAt: input.checkedAt,

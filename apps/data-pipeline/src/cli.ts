@@ -34,7 +34,7 @@ import {
   renderReport,
   watchConfigSchema,
 } from "./watch/watch.ts";
-import { latestPobRelease, listDataReleaseIds } from "./watch/github.ts";
+import { isPinAheadOfRelease, latestPobRelease, listDataReleaseIds } from "./watch/github.ts";
 import { buildSnapshot } from "./snapshot/build.ts";
 import { readManifest, readShard } from "./snapshot/snapshot.ts";
 
@@ -330,13 +330,25 @@ async function main(argv: string[]): Promise<void> {
       latestPobRelease(fetch, watch.pobRepo, watch.requestTimeoutSeconds, token),
       readFile(resolve(watch.pinFile), "utf8"),
     ]);
+    const pinnedSha = readPinnedCommit(pinText, watch.pinPattern);
+    const pinnedAhead =
+      pinnedSha !== pob.sha &&
+      (await isPinAheadOfRelease(
+        fetch,
+        watch.pobRepo,
+        pob.sha,
+        pinnedSha,
+        watch.requestTimeoutSeconds,
+        token,
+      ));
     const input = {
       gamePatch: patch.version,
       dataGameVersions: [...new Set(releaseIds.map((id) => parseDataReleaseId(id).gameVersion))],
       pob: {
-        pinnedSha: readPinnedCommit(pinText, watch.pinPattern),
+        pinnedSha,
         latestTag: pob.tag,
         latestSha: pob.sha,
+        pinnedAhead,
       },
     };
     const report = decide(input);

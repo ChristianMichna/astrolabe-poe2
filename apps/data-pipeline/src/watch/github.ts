@@ -113,3 +113,30 @@ export async function latestPobRelease(
     );
   return { tag: release.tag_name, sha: commit.sha };
 }
+
+/**
+ * Whether `pinnedSha` is a commit after the release commit `releaseSha` (GitHub's compare answers
+ * "ahead" or "identical"). A pin that was moved onto a development commit is ahead of the latest
+ * release, so the watcher must not propose a bump back to it. A pin that is behind or has
+ * diverged is not.
+ */
+export async function isPinAheadOfRelease(
+  fetch: FetchLike,
+  pobRepo: string,
+  releaseSha: string,
+  pinnedSha: string,
+  timeoutSeconds: number,
+  token?: string,
+): Promise<boolean> {
+  const body = z
+    .object({ status: z.enum(["ahead", "behind", "identical", "diverged"]) })
+    .parse(
+      await getJson(
+        fetch,
+        `https://api.github.com/repos/${pobRepo}/compare/${releaseSha}...${pinnedSha}`,
+        token,
+        timeoutSeconds,
+      ),
+    );
+  return body.status === "ahead";
+}
