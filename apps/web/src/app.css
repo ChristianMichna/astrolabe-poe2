@@ -932,11 +932,6 @@ code {
   font-size: var(--ef-text-sm);
   padding: var(--ef-space-1) var(--ef-space-4) 0;
 }
-.guide-columns {
-  display: grid;
-  gap: var(--ef-space-5);
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-}
 .stage-unsupported__note {
   color: var(--ef-color-text-muted);
 }
@@ -1153,9 +1148,9 @@ code {
 }
 
 /*
- * The rail of a build site: export, the chosen stage's numbers and the power curve. On a 27" screen
- * and up it stands right of the guide and stays in view; on smaller ones it is a band under the
- * title, so the guide column keeps the width its gear and tree need.
+ * The rail of a build site: export, the chosen stage's numbers and the power curve. From 1500px on
+ * it stands right of the guide and stays in view; on smaller windows it is a band under the title,
+ * so the guide column keeps the width its gear and tree need.
  */
 .guide-rail {
   display: grid;
@@ -1171,7 +1166,7 @@ code {
   gap: var(--ef-space-2);
 }
 
-@media (width >= 1100px) and (width < 2200px) {
+@media (width >= 1100px) and (width < 1500px) {
   .guide-rail {
     grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1.25fr);
   }
@@ -1309,10 +1304,11 @@ code {
   }
 }
 
-/* 27" and up: the rail stands right of the guide (after the rules above, which it overrides). */
-@media (width >= 2200px) {
+/* From laptop-wide windows on, the rail stands right of the guide as on a build site (after the
+   rules above, which it overrides); on 27" and up it gets wider. */
+@media (width >= 1500px) {
   .guide-page {
-    grid-template-columns: 12rem minmax(0, 1fr) 26rem;
+    grid-template-columns: 12rem minmax(0, 1fr) 22rem;
     grid-template-areas:
       "nav head head"
       "nav main rail";
@@ -1334,6 +1330,12 @@ code {
   .guide-rail .power-curve {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--ef-space-3);
+  }
+}
+
+@media (width >= 2200px) {
+  .guide-page {
+    grid-template-columns: 12rem minmax(0, 1fr) 26rem;
   }
 }
 
@@ -1919,10 +1921,6 @@ code {
   margin: 0;
 }
 
-.guide-columns {
-  margin-top: var(--ef-space-5);
-}
-
 .guide-prose .guide-in-short {
   margin-top: var(--ef-space-5);
 }
@@ -1935,7 +1933,7 @@ code {
 }
 
 /* Two balanced columns: the text runs on into the second, so neither ends far above the other. */
-@container guide-main (width >= 80rem) {
+@container guide-main (width >= 62rem) {
   .guide-split {
     display: block;
     columns: 2;
@@ -1957,23 +1955,6 @@ code {
 
   .guide-split > div > :first-child {
     margin-top: 0;
-  }
-}
-
-.guide-summary__side {
-  display: grid;
-  gap: var(--ef-space-5);
-  min-width: 0;
-}
-
-.guide-summary__side .guide-columns {
-  margin-top: 0;
-}
-
-/* The summary text is as wide as its reading measure; strengths and weaknesses take the rest. */
-@container guide-main (width >= 84rem) {
-  .guide-summary {
-    grid-template-columns: minmax(0, 50rem) minmax(0, 1fr);
   }
 }
 
@@ -4328,4 +4309,489 @@ html[data-comment-mode] .ef-hovercard__card:not(.ef-hovercard__card--pinned) {
   border: var(--ef-hairline) dashed var(--ef-color-line);
   border-radius: 50%;
   opacity: 0.6;
+}
+
+/* ======================================================================== build-site skin
+ * The guide page in the manner of a build site (Maxroll), on Christian's word (12.12.2026):
+ * neutral near-black ground, plain sans type, one blue accent, section headings with a bar,
+ * widgets in rounded cards, variant tabs as pills, the index and stage picker as cards.
+ * Only the guide page wears it (tokens set on .guide-page); the rest of the app keeps its style.
+ * Hover cards render outside the page and keep the item look of the game.
+ */
+body:has(.guide-page) {
+  /* The skin's colours, set here so the page ground behind the guide can use them too. */
+  --guide-ground: #0d0d0f;
+
+  background: var(--guide-ground);
+  background-image: none;
+}
+
+/* No engraved rings behind a guide: plain ground as on a build site. */
+body:has(.guide-page) .engraving {
+  display: none;
+}
+
+.guide-page {
+  --ef-color-ground: var(--guide-ground);
+  --ef-color-surface-1: #151517;
+  --ef-color-surface-2: #1b1b1e;
+  --ef-color-surface-3: #232327;
+  --ef-color-inset: #111113;
+  --ef-color-line: #26262b;
+  --ef-color-line-strong: #34343a;
+  --ef-color-engraving: #1a1a1d;
+  --ef-color-verdigris-deep: #10294a;
+  --ef-color-verdigris-dim: #3b82d6;
+  --ef-color-verdigris: #1f8fff;
+  --ef-color-verdigris-bright: #6db3ff;
+  --ef-color-text: #d4d4d8;
+  --ef-color-text-strong: #fafafa;
+  --ef-color-text-muted: #a1a1aa;
+  --ef-color-text-faint: #75757e;
+  --ef-color-focus: #6db3ff;
+  --ef-glow-verdigris: none;
+  --ef-glass-sheen: none;
+  --ef-gradient-hairline: linear-gradient(90deg, var(--ef-color-line), var(--ef-color-line));
+  --ef-font-display: var(--ef-font-sans);
+  --ef-font-body: var(--ef-font-sans);
+  /* Numbers in plain sans as well; tabular figures (below) keep them from jumping. */
+  --ef-font-mono: var(--ef-font-sans);
+  --ef-tracking-display: 0;
+  --guide-radius: 0.5rem;
+  --guide-pro: #4ade80;
+  --guide-con: #f87171;
+  /* Filled accent (chosen tab, build file button): darker than the accent so white text on it
+     keeps 5:1 contrast. */
+  --guide-accent-fill: #1769d6;
+  --guide-on-accent: #fff;
+  --guide-entity: #e4e4e7;
+  --guide-entity-passive: #e6c36a;
+
+  font-family: var(--ef-font-sans);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-page :is(h1, h2, h3, h4) {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.guide-page :is(h3, h4) {
+  font-size: 1.0625rem;
+}
+
+/* Small uppercase labels (card titles, kickers) as a build site sets them. */
+.guide-page :is(.ef-panel__kicker, .stage-bar__label, .guide-nav__title, .ef-stat__label) {
+  font-family: var(--ef-font-sans);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ef-color-text-muted);
+}
+
+/* ---- head: plain bold title, tag pills, one line of facts ---- */
+.guide-page .page-header__kicker {
+  display: none;
+}
+
+.guide-page .page-header__title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.guide-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-tags li {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--ef-color-line-strong);
+  border-radius: 0.375rem;
+  background: var(--ef-color-surface-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ef-color-text);
+}
+
+.guide-page .guide-status {
+  gap: var(--ef-space-2) var(--ef-space-5);
+  padding: var(--ef-space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--ef-color-line);
+  border-bottom: 1px solid var(--ef-color-line);
+  background: none;
+  font-size: 0.8125rem;
+}
+
+.guide-page .guide-status__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ef-space-2);
+}
+
+.guide-page .guide-status__item + .guide-status__item {
+  padding-left: var(--ef-space-5);
+  border-left: 1px solid var(--ef-color-line);
+}
+
+.guide-page .guide-status dt {
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ef-color-text-faint);
+}
+
+/* ---- sections: a bold heading with an accent bar and a line, the content on the page ---- */
+.guide-page :is(.guide-section > .ef-panel, .guide-section > div:not([class]) > .ef-panel) {
+  margin: 0;
+  border: 0;
+  background: none;
+}
+
+.guide-page :is(.guide-section > .ef-panel, .guide-section > div:not([class]) > .ef-panel)::before {
+  content: none;
+}
+
+.guide-page
+  :is(.guide-section > .ef-panel, .guide-section > div:not([class]) > .ef-panel)
+  > .ef-panel__header {
+  align-items: center;
+  padding: 0 0 var(--ef-space-4);
+}
+
+.guide-page
+  :is(.guide-section > .ef-panel, .guide-section > div:not([class]) > .ef-panel)
+  > .ef-panel__header
+  .ef-panel__kicker {
+  display: none;
+}
+
+.guide-page
+  :is(.guide-section > .ef-panel, .guide-section > div:not([class]) > .ef-panel)
+  > .ef-panel__header
+  .ef-panel__title {
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--ef-color-verdigris);
+  font-size: 1.625rem;
+  line-height: 1.25;
+}
+
+.guide-page
+  :is(.guide-section > .ef-panel, .guide-section > div:not([class]) > .ef-panel)
+  > .ef-panel__header
+  .ef-panel__rule {
+  margin: 0;
+  height: 1px;
+  background: var(--ef-color-line);
+}
+
+.guide-page
+  :is(.guide-section > .ef-panel, .guide-section > div:not([class]) > .ef-panel)
+  > .ef-panel__body {
+  padding: 0;
+}
+
+/* Cards inside a section and in the rail: rounded, a hairline, a slightly lighter ground. */
+.guide-page :is(.guide-section .ef-panel .ef-panel, .guide-rail .ef-panel) {
+  margin: 0;
+  border: 1px solid var(--ef-color-line);
+  border-radius: var(--guide-radius);
+  background: var(--ef-color-surface-1);
+}
+
+.guide-page :is(.guide-section .ef-panel .ef-panel, .guide-rail .ef-panel)::before {
+  content: none;
+}
+
+.guide-page :is(.guide-section .ef-panel .ef-panel, .guide-rail .ef-panel) .ef-panel__title {
+  font-size: 1.0625rem;
+}
+
+.guide-page :is(.guide-section .ef-panel .ef-panel, .guide-rail .ef-panel) .ef-panel__rule {
+  background: var(--ef-color-line);
+}
+
+/* Plain paragraphs, not a numbered run. */
+.guide-page .ef-notes > p {
+  padding-left: 0;
+}
+
+.guide-page .ef-notes > p::before {
+  content: none;
+}
+
+/* ---- overview: text, then pros and cons in one box ---- */
+.guide-proscons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  border: 1px solid var(--ef-color-line);
+  border-radius: var(--guide-radius);
+  background: var(--ef-color-surface-1);
+}
+
+.guide-proscons__col {
+  padding: var(--ef-space-4) var(--ef-space-5);
+}
+
+.guide-proscons__col + .guide-proscons__col {
+  border-left: 1px solid var(--ef-color-line);
+}
+
+.guide-page .guide-proscons h3 {
+  margin: 0 0 var(--ef-space-3);
+  padding-bottom: var(--ef-space-2);
+  border-bottom: 1px solid var(--ef-color-line);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.guide-proscons__col--pro h3 {
+  color: var(--guide-pro);
+}
+
+.guide-proscons__col--con h3 {
+  color: var(--guide-con);
+}
+
+.guide-proscons ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--ef-space-2);
+}
+
+.guide-proscons li {
+  position: relative;
+  padding-left: 1.5em;
+}
+
+.guide-proscons li::before {
+  position: absolute;
+  left: 0;
+  font-weight: 700;
+}
+
+.guide-proscons__col--pro li::before {
+  content: "✓";
+  color: var(--guide-pro);
+}
+
+.guide-proscons__col--con li::before {
+  content: "✕";
+  color: var(--guide-con);
+}
+
+/* Strengths and weaknesses beside the text as soon as both fit, so no half of the column stays empty. */
+@container guide-main (width >= 68rem) {
+  .guide-summary {
+    grid-template-columns: minmax(0, 44rem) minmax(0, 1fr);
+  }
+}
+
+/* ---- tabs: variants as pills in a bar, the chosen one filled ---- */
+.guide-page .ef-tabs--underline .ef-tabs__list {
+  flex-wrap: wrap;
+  gap: var(--ef-space-2);
+  padding: var(--ef-space-2);
+  border: 1px solid var(--ef-color-line);
+  border-radius: var(--guide-radius);
+  background: var(--ef-color-surface-1);
+}
+
+.guide-page .ef-tabs__tab {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.375rem;
+  padding: 0.375rem 0.875rem;
+  border-radius: 0.375rem;
+  background: var(--ef-color-surface-3);
+  color: var(--ef-color-text);
+}
+
+.guide-page .ef-tabs__label {
+  font-family: var(--ef-font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.guide-page .ef-tabs__hint {
+  font-size: 0.75rem;
+  color: var(--ef-color-text-faint);
+}
+
+.guide-page .ef-tabs__tab[aria-selected="true"] {
+  background: var(--guide-accent-fill);
+  color: var(--guide-on-accent);
+}
+
+.guide-page .ef-tabs__tab[aria-selected="true"] .ef-tabs__hint {
+  color: var(--guide-on-accent);
+  font-weight: 400;
+}
+
+.guide-page .ef-tabs--underline .ef-tabs__tab[aria-selected="true"]::after {
+  content: none;
+}
+
+/* ---- index and stage picker: two cards in the left rail ---- */
+@media (width >= 1100px) {
+  .guide-page > .guide-nav {
+    gap: var(--ef-space-4);
+  }
+
+  .guide-nav > ol,
+  .guide-nav .stage-bar {
+    padding: var(--ef-space-3) var(--ef-space-2);
+    border: 1px solid var(--ef-color-line);
+    border-radius: var(--guide-radius);
+    background: var(--ef-color-surface-1);
+  }
+
+  .guide-page .guide-nav ol {
+    border-left: 1px solid var(--ef-color-line);
+  }
+
+  .guide-nav__title {
+    margin: 0 0 calc(-1 * var(--ef-space-3));
+    padding: var(--ef-space-3) var(--ef-space-4) 0;
+  }
+
+  .guide-nav .stage-bar {
+    margin-top: 0;
+  }
+
+  .guide-nav .stage-bar__label {
+    padding: var(--ef-space-1) var(--ef-space-2) var(--ef-space-2);
+  }
+
+  .guide-nav .stage-bar__list {
+    border-left: 0;
+  }
+}
+
+@media (width < 1100px) {
+  .guide-nav__title {
+    display: none;
+  }
+}
+
+.guide-page .guide-nav__link {
+  font-size: 0.8125rem;
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.guide-page .guide-nav__index {
+  min-width: 1.5em;
+  text-align: right;
+  font-size: 0.8125rem;
+  color: var(--ef-color-text-faint);
+}
+
+.guide-page .guide-nav__link--active {
+  color: var(--ef-color-text-strong);
+  font-weight: 700;
+}
+
+.guide-page .stage-bar__stage {
+  font-size: 0.8125rem;
+}
+
+.guide-page .stage-bar__stage[aria-pressed="true"] {
+  color: var(--ef-color-text-strong);
+  font-weight: 700;
+}
+
+.guide-page .stage-bar__levels {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+/* ---- buttons: rounded, the build file as the one filled button ---- */
+.guide-page .ef-button,
+.guide-page .ef-button__face {
+  clip-path: none;
+  border-radius: 0.375rem;
+}
+
+.guide-page .ef-button__face {
+  font-family: var(--ef-font-sans);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+/* Each export is its own block (button plus its message); in the side rail they fill its width. */
+@media (width >= 1500px) {
+  .guide-rail__exports > *,
+  .guide-rail__exports .ef-button {
+    width: 100%;
+  }
+}
+
+.guide-rail__exports > :first-child .ef-button {
+  --ef-btn-border: var(--guide-accent-fill);
+  --ef-btn-face: var(--guide-accent-fill);
+  --ef-btn-text: var(--guide-on-accent);
+}
+
+.guide-rail__exports > :first-child .ef-button__face {
+  min-height: 2.75rem;
+  font-size: 0.875rem;
+}
+
+/* ---- callouts and stats: rounded like the cards ---- */
+.guide-page .ef-callout {
+  border-radius: var(--guide-radius);
+}
+
+.guide-page .ef-stat-grid {
+  border-radius: var(--guide-radius);
+  overflow: hidden;
+}
+
+/* ---- names in the text: coloured by kind, no dotted line, as on a build site ---- */
+.guide-page .guide-entity {
+  font-weight: 500;
+  color: var(--guide-entity);
+}
+
+.guide-page .guide-entity[data-kind="gem"] {
+  color: var(--ef-color-gem);
+}
+
+.guide-page .guide-entity[data-kind="uniqueItem"] {
+  color: var(--ef-color-rarity-unique);
+}
+
+.guide-page .guide-entity:is([data-kind="passiveNode"], [data-kind="ascendancy"]) {
+  color: var(--guide-entity-passive);
+}
+
+.guide-page .guide-entity[data-kind="mod"] {
+  color: var(--ef-color-mod);
+}
+
+.guide-page .guide-entity--term {
+  font-weight: inherit;
+  color: inherit;
+}
+
+.guide-page .ef-hovercard {
+  text-decoration: none;
+}
+
+.guide-page .ef-hovercard:hover .guide-entity {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }

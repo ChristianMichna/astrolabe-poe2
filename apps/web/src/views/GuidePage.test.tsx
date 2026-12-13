@@ -461,6 +461,34 @@ describe("guide page", () => {
     expect(ids.indexOf("guide-tree")).toBeLessThan(ids.indexOf("guide-stages"));
   });
 
+  it("names ascendancy, skill and patch as tags under the title and numbers the index", async () => {
+    vi.stubGlobal("fetch", () => json(view));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    const tags = within(screen.getByRole("list", { name: "Build" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(tags.slice(0, 2)).toEqual(["Fixture Ascendancy", "Main Skill"]);
+    const patch = tags.find((t) => t?.startsWith("Patch "));
+    // a patch tag only for a release id of the usual form, and never the raw id
+    expect(patch === undefined || !patch.includes("+")).toBe(true);
+    const index = screen.getByRole("navigation", { name: "Guide sections" });
+    expect(within(index).getByRole("link", { name: /Overview/ }).textContent).toMatch(/^1\./);
+  });
+
+  it("marks each name in the text with its kind, so the page can colour it", async () => {
+    vi.stubGlobal("fetch", () => json(view));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    const { container } = render(<App />);
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    const kinds = [...container.querySelectorAll(".guide-entity[data-kind]")].map((e) =>
+      e.getAttribute("data-kind"),
+    );
+    expect(kinds.length).toBeGreaterThan(0);
+    expect(kinds).toContain("gem");
+  });
+
   it("shows an unavailable calculation as its stat name, never as a number", async () => {
     vi.stubGlobal("fetch", () => json({ ...view, results: {}, unresolved: ["calc:calc-1"] }));
     window.location.hash = `#/guide/${GUIDE_ID}`;

@@ -348,6 +348,11 @@ function releaseVersions(id: string): { label: string; value: string }[] {
   ];
 }
 
+/** The game patch a release id names; undefined when the id is not of the usual form. */
+function gamePatchOf(id: string): string | undefined {
+  return splitReleaseId(id)?.gamePatch;
+}
+
 function GuideBody({
   view,
   guideId,
@@ -365,6 +370,7 @@ function GuideBody({
   const { guide } = view;
   const { summary, mechanics } = guide;
   const ascendancy = nameOf(view, { kind: "ascendancy", id: summary.ascendancyId });
+  const gamePatch = gamePatchOf(guide.metadata.dataReleaseId);
   const skill = nameOf(view, { kind: "gem", id: summary.mainSkillId });
   const sortedStages = [...guide.progression.stages].sort((a, b) => a.order - b.order);
   const [stageKey, setStageKey] = useState(sortedStages[0]?.key ?? "");
@@ -438,6 +444,11 @@ function GuideBody({
           kicker="Build guide"
           title={`${ascendancy ?? summary.ascendancyId}: ${skill ?? summary.mainSkillId}`}
         />
+        <ul className="guide-tags" aria-label="Build">
+          <li>{ascendancy ?? summary.ascendancyId}</li>
+          <li>{skill ?? summary.mainSkillId}</li>
+          {gamePatch === undefined ? null : <li>Patch {gamePatch}</li>}
+        </ul>
         <GuideStatus view={view} />
       </div>
       {/* The right rail of a build site: export, and the numbers of the chosen stage in view. */}
@@ -491,63 +502,55 @@ function GuideBody({
           tabIndex={-1}
           {...commentSection("S9.summary", "Overview")}
         >
-          <div className="guide-summary">
-            <Panel title="Summary" kicker="At a glance" className="guide-prose">
-              {/* One numbered run: introduction, playstyle and scaling read as one list. */}
-              <GuideNotes>
-                {summary.introduction.map((p, i) => (
-                  <p key={i}>
-                    <RichTextView text={p} view={view} />
+          <Panel title="Overview" className="guide-prose">
+            <div className="guide-summary">
+              <div>
+                <GuideNotes>
+                  {summary.introduction.map((p, i) => (
+                    <p key={i}>
+                      <RichTextView text={p} view={view} />
+                    </p>
+                  ))}
+                  <p>
+                    <RichTextView text={summary.playstyle} view={view} />
                   </p>
-                ))}
-                <p>
-                  <RichTextView text={summary.playstyle} view={view} />
-                </p>
-                <p>
-                  <RichTextView text={summary.scalingAxes} view={view} />
-                </p>
-              </GuideNotes>
-              {summary.closing === undefined ? null : (
-                <p className="guide-in-short">
-                  {/* Some texts already open with the label; it is not said twice. */}
-                  {opensWith(summary.closing, IN_SHORT) ? null : <strong>{IN_SHORT} </strong>}
-                  <RichTextView text={summary.closing} view={view} />
-                </p>
-              )}
-            </Panel>
-            {/* Wide windows: the strengths beside the text, not under it. */}
-            <div className="guide-summary__side">
-              <Panel
-                title="Strengths and weaknesses"
-                kicker="Before you commit"
-                variant="recessed"
-                className="guide-prose"
-              >
-                <div className="guide-columns">
-                  <div>
-                    <h3>Strengths</h3>
-                    <ul>
-                      {summary.strengths.map((t, i) => (
-                        <li key={i}>
-                          <RichTextView text={t} view={view} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div>
-                    <h3>Weaknesses</h3>
-                    <ul>
-                      {summary.weaknesses.map((t, i) => (
-                        <li key={i}>
-                          <RichTextView text={t} view={view} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <p>
+                    <RichTextView text={summary.scalingAxes} view={view} />
+                  </p>
+                </GuideNotes>
+                {summary.closing === undefined ? null : (
+                  <p className="guide-in-short">
+                    {/* Some texts already open with the label; it is not said twice. */}
+                    {opensWith(summary.closing, IN_SHORT) ? null : <strong>{IN_SHORT} </strong>}
+                    <RichTextView text={summary.closing} view={view} />
+                  </p>
+                )}
+              </div>
+              {/* Pros and cons in one box, as on a build site; beside the text on wide screens. */}
+              <div className="guide-proscons">
+                <div className="guide-proscons__col guide-proscons__col--pro">
+                  <h3>Strengths</h3>
+                  <ul>
+                    {summary.strengths.map((t, i) => (
+                      <li key={i}>
+                        <RichTextView text={t} view={view} />
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </Panel>
+                <div className="guide-proscons__col guide-proscons__col--con">
+                  <h3>Weaknesses</h3>
+                  <ul>
+                    {summary.weaknesses.map((t, i) => (
+                      <li key={i}>
+                        <RichTextView text={t} view={view} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
             </div>
-          </div>
+          </Panel>
         </section>
         <section id="guide-gear" className="guide-section" tabIndex={-1}>
           <GearSection
@@ -660,24 +663,26 @@ function GuideBody({
           tabIndex={-1}
           {...commentSection("S6.notes", "Stage notes")}
         >
-          <Tabs
-            label="Guide stages"
-            value={stageKey}
-            onChange={pickStage}
-            items={sortedStages.map((stage, i) => ({
-              id: stage.key,
-              label: stage.label,
-              hint: `Level ${stage.levelRange[0]}–${stage.levelRange[1]}`,
-              content: (
-                <StageView
-                  stage={stage}
-                  previous={sortedStages[i - 1]}
-                  view={view}
-                  guideId={guideId}
-                />
-              ),
-            }))}
-          />
+          <Panel title="Leveling to endgame">
+            <Tabs
+              label="Guide stages"
+              value={stageKey}
+              onChange={pickStage}
+              items={sortedStages.map((stage, i) => ({
+                id: stage.key,
+                label: stage.label,
+                hint: `Level ${stage.levelRange[0]}–${stage.levelRange[1]}`,
+                content: (
+                  <StageView
+                    stage={stage}
+                    previous={sortedStages[i - 1]}
+                    view={view}
+                    guideId={guideId}
+                  />
+                ),
+              }))}
+            />
+          </Panel>
         </section>
         <section
           id="guide-atlas"
