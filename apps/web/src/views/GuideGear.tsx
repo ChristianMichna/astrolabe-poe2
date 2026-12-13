@@ -5,7 +5,7 @@ import { GearPaperDoll, type CellMarks } from "./GearPaperDoll";
 import { CraftingPlanBody, gearTitle, planOfSlot } from "./GuideCrafting";
 import { GEAR_LAYOUT } from "../guide/gear-layout";
 import { rarityOf, toItemView } from "../guide/gear-item";
-import { ItemTooltip, Panel, Tabs } from "@astrolabe/ui";
+import { HoverCard, ItemTooltip, Panel, Tabs } from "@astrolabe/ui";
 import { Bullets, EntityName } from "./GuideText";
 import { RichTextView } from "../guide/RichTextView";
 import {
@@ -44,6 +44,33 @@ function RarityNote({ card }: { card: GuideItemCard }) {
       The game data this app runs with does not know the rarity
       {card.rarityId === undefined ? "" : ` (${card.rarityId})`}; the card is shown plain.
     </p>
+  );
+}
+
+/**
+ * An item named in a line, with its full card on hover, focus or click (pinned): a fallback or an
+ * alternative of a slot takes one line instead of a whole card.
+ */
+function ItemMention({
+  card,
+  id,
+  dataRelease,
+}: {
+  card: GuideItemCard;
+  id: string;
+  dataRelease: string;
+}) {
+  const item = toItemView(card, id, dataRelease);
+  return (
+    <HoverCard card={<ItemTooltip item={item} />}>
+      <strong
+        className="guide-entity gear-item__alt-name"
+        data-kind={card.kind === "unique" ? "uniqueItem" : "baseItem"}
+        data-rarity={item.rarity}
+      >
+        {itemName(card)}
+      </strong>
+    </HoverCard>
   );
 }
 
@@ -137,7 +164,15 @@ function ItemView({ entry, view }: { entry: GuideGearEntry; view: GuideView }) {
           {minimum === null ? null : (
             <div className="gear-item__fallback">
               <h4>Minimum to get started</h4>
-              <ItemTooltip item={toItemView(minimum, `${entry.slot}-minimum`, dataRelease)} />
+              <ul className="gear-item__alt-list">
+                <li>
+                  <ItemMention
+                    card={minimum}
+                    id={`${entry.slot}-minimum`}
+                    dataRelease={dataRelease}
+                  />
+                </li>
+              </ul>
               <RarityNote card={minimum} />
             </div>
           )}
@@ -148,20 +183,25 @@ function ItemView({ entry, view }: { entry: GuideGearEntry; view: GuideView }) {
                   ? "1 alternative item"
                   : `${entry.alternatives.length} alternative items`}
               </h4>
-              <div className="gear-item__alts">
+              {/* Names only: pointing at one shows its card, as names in the text do. */}
+              <ul className="gear-item__alt-list">
                 {entry.alternatives.map((alt, i) =>
                   alt === null ? (
-                    <p key={i} role="status">
+                    <li key={i} role="status">
                       This item is not in the game data this app runs with.
-                    </p>
+                    </li>
                   ) : (
-                    <div key={i}>
-                      <ItemTooltip item={toItemView(alt, `${entry.slot}-alt-${i}`, dataRelease)} />
+                    <li key={i}>
+                      <ItemMention
+                        card={alt}
+                        id={`${entry.slot}-alt-${i}`}
+                        dataRelease={dataRelease}
+                      />
                       <RarityNote card={alt} />
-                    </div>
+                    </li>
                   ),
                 )}
-              </div>
+              </ul>
             </div>
           )}
         </div>
