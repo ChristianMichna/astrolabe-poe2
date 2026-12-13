@@ -71,9 +71,6 @@
       "LightningResist": -50.0,
       "ChaosResist": 0.0
     },
-    "differs": [
-      "CombinedDPS",
-      "TotalDPS"
-    ]
+    "differs": ["CombinedDPS", "TotalDPS"]
   }
 }
