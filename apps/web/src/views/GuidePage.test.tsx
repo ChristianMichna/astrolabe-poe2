@@ -508,6 +508,28 @@ describe("guide page", () => {
     expect(screen.getAllByText(/Unknown modifier \(Fixture\/NoText\)/).length).toBeGreaterThan(0);
   });
 
+  it("names alternative items in one line each and shows their card only on pointing", async () => {
+    const alt = {
+      kind: "crafted",
+      rarityId: "rare",
+      rarityName: "Rare",
+      baseName: "Fixture Alt Base",
+      itemClass: "fixture_class",
+      implicits: [],
+      explicits: [{ text: "Alt line" }],
+    };
+    const [entry] = view.gear;
+    vi.stubGlobal("fetch", () => json({ ...view, gear: [{ ...entry, alternatives: [alt] }] }));
+    window.location.hash = `#/guide/${GUIDE_ID}`;
+    render(<App />);
+    const group = await screen.findByRole("group", { name: /alternatives and upgrades/ });
+    expect(within(group).getByText("1 alternative item")).toBeTruthy();
+    const name = within(group).getByText("Fixture Alt Base");
+    expect(within(group).queryByText("Alt line")).toBeNull();
+    fireEvent.focus(name.closest("[tabindex]") ?? name);
+    expect(await screen.findByText("Alt line")).toBeTruthy();
+  });
+
   it("shows the crafting flow with uncalibrated numbers as such and measured ones with their source", async () => {
     const measuredStep = {
       ...publishedGuide.crafting[0]?.steps[0],

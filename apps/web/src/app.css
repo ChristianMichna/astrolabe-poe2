@@ -2291,8 +2291,14 @@ code {
 }
 
 @container guide-main (width >= 74rem) {
+  /* The card stands beside notes and fallbacks; the fallbacks follow the notes without a gap. */
   .gear-item {
     grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .gear-item__card {
+    grid-row: span 2;
   }
 
   .gear-item__fallbacks {
@@ -2303,6 +2309,10 @@ code {
 @container guide-main (width >= 110rem) {
   .gear-item {
     grid-template-columns: minmax(16rem, 22rem) minmax(0, var(--ef-measure)) minmax(16rem, 22rem);
+  }
+
+  .gear-item__card {
+    grid-row: auto;
   }
 
   .gear-item__fallbacks {
@@ -2376,15 +2386,33 @@ code {
 .gear-item__fallback {
   display: grid;
   gap: var(--ef-space-2);
-  /* Takes the row, so alternative items stand side by side instead of in a narrow stack. */
-  flex: 1 1 20rem;
+  flex: 1 1 14rem;
   min-width: 0;
 }
 
-.gear-item__alts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-space-3);
+/* Fallback and alternative items as names; the card opens on hover, focus or click. */
+.gear-item__alt-list {
+  display: grid;
+  gap: var(--ef-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gear-item .gear-item__alt-name {
+  color: var(--ef-color-rarity-normal);
+}
+
+.gear-item .gear-item__alt-name[data-rarity="magic"] {
+  color: var(--ef-color-rarity-magic);
+}
+
+.gear-item .gear-item__alt-name[data-rarity="rare"] {
+  color: var(--ef-color-rarity-rare);
+}
+
+.gear-item .gear-item__alt-name[data-rarity="unique"] {
+  color: var(--ef-color-rarity-unique);
 }
 
 /* Under the board: the endgame numbers and what to improve next, side by side on wide windows. */
