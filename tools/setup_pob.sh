@@ -12,7 +12,7 @@ set -euo pipefail
 
 # --- pinned versions (update together, see docs/pob-headless.md) -------------
 POB_REPO="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git"
-POB_REF="${POB_REF:-9a094f80853e72e5ca4a71530363dd5ea478dcb0}"   # PoB-PoE2 release v0.25.0 = what players run
+POB_REF="${POB_REF:-868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9}"   # PoB-PoE2 dev branch commit of 2026-12-13 (0.25.0 + 1.0 data), until the next official release
 LUAJIT_REPO="https://github.com/LuaJIT/LuaJIT.git"
 # Must match PoB's SimpleGraphic vcpkg port: PoB uses newer LuaJIT syntax
 # (`x += 1`, `a?.b`) that older LuaJIT builds (e.g. distro packages) reject.

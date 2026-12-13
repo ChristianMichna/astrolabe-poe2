@@ -1,9 +1,9 @@
 {
   "id": "guide-lightning-arrow-endgame-pinnacle",
-  "recordedAt": "2026-12-11T13:15:57Z",
+  "recordedAt": "2026-12-13T13:18:42Z",
   "pobVersion": "0.25.0",
-  "pobRef": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
-  "replacedPobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
+  "pobRef": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
+  "replacedPobRef": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
   "build": {
     "ascendancy": "Deadeye",
     "className": "Ranger",
@@ -19,7 +19,7 @@
     "ColdResist": -50,
     "ColdResistOverCap": 0,
     "ColdResistTotal": -50,
-    "CombinedDPS": 125.51262255,
+    "CombinedDPS": 198.632361375,
     "CritChance": 6.75,
     "CritMultiplier": 2.9,
     "Dex": 45,
@@ -46,11 +46,11 @@
     "ReqDex": 157,
     "ReqInt": 10,
     "ReqStr": 0,
-    "Speed": 2.0412,
+    "Speed": 2.268,
     "Spirit": 100,
     "SpiritUnreserved": 100,
     "Str": 127,
-    "TotalDPS": 125.51262255,
+    "TotalDPS": 198.632361375,
     "TotalDot": 0,
     "TotalEHP": 1149.8705852885
   },
@@ -71,6 +71,6 @@
       "LightningResist": -50.0,
       "ChaosResist": 0.0
     },
-    "differs": []
+    "differs": ["CombinedDPS", "TotalDPS"]
   }
 }

@@ -1,9 +1,9 @@
 {
   "id": "guide-lightning-arrow-gear-start-mapping",
-  "recordedAt": "2026-12-11T13:16:03Z",
+  "recordedAt": "2026-12-13T13:18:45Z",
   "pobVersion": "0.25.0",
-  "pobRef": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
-  "replacedPobRef": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
+  "pobRef": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
+  "replacedPobRef": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
   "build": {
     "ascendancy": "Deadeye",
     "className": "Ranger",
@@ -19,7 +19,7 @@
     "ColdResist": 75,
     "ColdResistOverCap": 219,
     "ColdResistTotal": 294,
-    "CombinedDPS": 1405.5897044709,
+    "CombinedDPS": 2234.8648105028,
     "CritChance": 6.75,
     "CritMultiplier": 2.9,
     "Dex": 220,
@@ -46,11 +46,11 @@
     "ReqDex": 157,
     "ReqInt": 10,
     "ReqStr": 0,
-    "Speed": 2.0844,
+    "Speed": 2.316,
     "Spirit": 100,
     "SpiritUnreserved": 100,
     "Str": 302,
-    "TotalDPS": 1405.5897044709,
+    "TotalDPS": 2234.8648105028,
     "TotalDot": 0,
     "TotalEHP": 4052.4520523045
   },
@@ -71,6 +71,6 @@
       "LightningResist": 75.0,
       "ChaosResist": 0.0
     },
-    "differs": []
+    "differs": ["CombinedDPS", "TotalDPS"]
   }
 }

@@ -175,6 +175,13 @@ Nicht nachspielbar (und woran man es sieht):
 
 ## Bekannte Grenzen
 
+- **Pin auf einem dev-Commit (seit 13.12.2026, Christian):** `tools/setup_pob.sh` zeigt
+  auf Commit `868135a` des PoB-`dev`-Branches (Manifest meldet weiter 0.25.0, enthält aber
+  1.0-Daten und Cyclone), bis ein offizielles Release erscheint. Der Watcher bumpt nicht auf
+  ein Release zurück, das der Pin schon enthält (`isPinAheadOfRelease`); erscheint ein
+  Release, das er nicht enthält, läuft der Bump wie in Fall B und stellt auf das Release um.
+  Nach dem Merge das Daten-Release neu bauen (Fall B Schritt 4, nächste Revision), weil die
+  Version „0.25.0“ nicht mehr zwischen altem und neuem PoB unterscheidet.
 - GitHub führt geplante Workflows nicht pünktlich aus. Gemessen (27. bis 30.11.2026): Der Patch-Watcher (Zeitplan `17 * * * *`) lief 10-mal in rund 3,5 Tagen. Das Banner in der App („Game patch X is out“) hängt an der Meldung dieses Watchers und kommt deshalb am Release-Tag verspätet, solange niemand ihn von Hand startet.
 - Ohne PoB-Release für 1.0 bleibt die App auf dem alten Patch. Sie sagt das mit
   dem Banner, rechnet aber weiter mit den alten Daten und erzeugt Guides für
