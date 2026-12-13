@@ -5,7 +5,7 @@ import { z } from "zod";
  * `poe2-1.0.0.3+r2`. The game version part is whatever the pipeline detected;
  * nothing in code depends on a concrete value.
  */
-export const DATA_RELEASE_ID_PATTERN = /^poe2-(\d+(?:\.\d+){1,3})\+r(\d+)$/;
+export const DATA_RELEASE_ID_PATTERN = /^poe2-(\d+(?:\.\d+){1,4})\+r(\d+)$/;
 
 export const DataReleaseId = z
   .string()
@@ -16,7 +16,7 @@ export type DataReleaseId = z.infer<typeof DataReleaseId>;
 
 export const GameVersion = z
   .string()
-  .regex(/^\d+(?:\.\d+){1,3}$/, "expected dotted numeric game version")
+  .regex(/^\d+(?:\.\d+){1,4}$/, "expected dotted numeric game version")
   .describe("Game version as reported by the data source");
 export type GameVersion = z.infer<typeof GameVersion>;
 

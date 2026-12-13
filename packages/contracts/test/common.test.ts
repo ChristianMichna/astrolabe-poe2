@@ -25,14 +25,19 @@ describe("DataReleaseId", () => {
   it("accepts poe2-<version>+r<n>", () => {
     expect(DataReleaseId.safeParse("poe2-9.8.7+r3").success).toBe(true);
     expect(DataReleaseId.safeParse("poe2-9.8.7.6+r12").success).toBe(true);
+    expect(DataReleaseId.safeParse("poe2-9.8.7.6.5+r1").success).toBe(true);
   });
 
-  it.each(["", "poe2-9.8.7", "poe1-9.8.7+r1", "poe2-x.y+r1", "poe2-9.8.7+r"])(
-    "rejects %j",
-    (id) => {
-      expect(DataReleaseId.safeParse(id).success).toBe(false);
-    },
-  );
+  it.each([
+    "",
+    "poe2-9.8.7",
+    "poe1-9.8.7+r1",
+    "poe2-x.y+r1",
+    "poe2-9.8.7+r",
+    "poe2-9.8.7.6.5.4+r1",
+  ])("rejects %j", (id) => {
+    expect(DataReleaseId.safeParse(id).success).toBe(false);
+  });
 
   it("parses into parts and throws on garbage", () => {
     expect(parseDataReleaseId("poe2-9.8.7+r3")).toEqual({ gameVersion: "9.8.7", revision: 3 });

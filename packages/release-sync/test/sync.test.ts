@@ -102,6 +102,8 @@ describe("release ids", () => {
     expect(compareReleaseIds("poe2-0.5.10.1+r1", "poe2-0.5.9.9+r5")).toBeGreaterThan(0);
     expect(compareReleaseIds("poe2-1.0.0+r2", "poe2-1.0.0.0+r1")).toBeGreaterThan(0);
     expect(compareReleaseIds("poe2-1.0.0+r1", "poe2-1.0.0+r2")).toBeLessThan(0);
+    expect(compareReleaseIds("poe2-1.0.0.3.3+r1", "poe2-1.0.0.3+r5")).toBeGreaterThan(0);
+    expect(releaseIdOfTag("data-poe2-1.0.0.3.3-r1")).toBe("poe2-1.0.0.3.3+r1");
     expect(tagOf(ID)).toBe("data-poe2-9.8.8-r1");
     expect(releaseIdOfTag("data-poe2-9.8.8-r1")).toBe(ID);
     expect(releaseIdOfTag("v1.2.3")).toBeUndefined();
