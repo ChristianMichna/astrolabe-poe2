@@ -1,9 +1,9 @@
 {
   "id": "guide-boneshatter-act-1-mapping",
-  "recordedAt": "2026-12-13T13:18:49Z",
-  "pobVersion": "0.25.0",
-  "pobRef": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
-  "replacedPobRef": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
+  "recordedAt": "2026-12-14T15:47:20Z",
+  "pobVersion": "0.26.0",
+  "pobRef": "3d6df1a6600976d50131baa5698e606f31e51db5",
+  "replacedPobRef": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
   "build": {
     "ascendancy": "Titan",
     "className": "Warrior",
@@ -19,7 +19,7 @@
     "ColdResist": -50,
     "ColdResistOverCap": 0,
     "ColdResistTotal": -50,
-    "CombinedDPS": 67.396888120354,
+    "CombinedDPS": 42.512887724551,
     "CritChance": 4.9,
     "CritMultiplier": 2,
     "Dex": 7,
@@ -46,11 +46,11 @@
     "ReqDex": 0,
     "ReqInt": 0,
     "ReqStr": 21,
-    "Speed": 1.302,
+    "Speed": 0.79877300613497,
     "Spirit": 100,
     "SpiritUnreserved": 100,
     "Str": 35,
-    "TotalDPS": 61.863873799483,
+    "TotalDPS": 41.129453472927,
     "TotalDot": 0,
     "TotalEHP": 196.95281789308
   },
@@ -71,6 +71,9 @@
       "LightningResist": -50.0,
       "ChaosResist": 0.0
     },
-    "differs": ["CombinedDPS", "TotalDPS"]
+    "differs": [
+      "CombinedDPS",
+      "TotalDPS"
+    ]
   }
 }

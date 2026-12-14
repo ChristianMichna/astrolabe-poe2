@@ -1,9 +1,9 @@
 {
   "id": "pobb-ljOBlCON5WGB",
-  "recordedAt": "2026-12-13T13:18:17Z",
-  "pobVersion": "0.25.0",
-  "pobRef": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
-  "replacedPobRef": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
+  "recordedAt": "2026-12-14T15:46:50Z",
+  "pobVersion": "0.26.0",
+  "pobRef": "3d6df1a6600976d50131baa5698e606f31e51db5",
+  "replacedPobRef": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
   "build": {
     "ascendancy": "Stormweaver",
     "className": "Sorceress",
@@ -72,6 +72,12 @@
       "LightningResist": 75.0,
       "ChaosResist": 75.0
     },
-    "differs": ["CombinedDPS", "Evasion", "Mana", "TotalDPS", "TotalEHP"]
+    "differs": [
+      "CombinedDPS",
+      "Evasion",
+      "Mana",
+      "TotalDPS",
+      "TotalEHP"
+    ]
   }
 }
